@@ -16,6 +16,7 @@ WARNING, so debug and info stay silent and warning and above print.
 #include <time.h>
 
 typedef struct {
+    uint64_t rc;
     PsBuf name;
 } PsLogger;
 

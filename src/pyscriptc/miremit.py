@@ -3293,6 +3293,23 @@ class MirEmitter:
                 return cls
         raise IRError(f"the MIR lane has no class record for {name}")
 
+    def _mir_class_rc_word(self, name: str) -> int:
+        """The ps_rc_new word of one class: count 1 and the layout id the
+        declaration order assigns from PS_LAYOUT_USER_BASE (16) - the same
+        numbering the direct lane's `_class_rc_word` uses, since both walk
+        the same module class table. Nothing reads the word back yet."""
+        if not hasattr(self, "_mir_layout_ids"):
+            ids: Dict[str, int] = {}
+            next_id = 16
+            for cls in _items(self.module, "classes"):
+                cls_name = _opt_str(cls, "name")
+                if cls_name and cls_name not in ids:
+                    ids[cls_name] = next_id if next_id < 64 else 0
+                    next_id += 1
+            self._mir_layout_ids = ids
+        layout = self._mir_layout_ids.get(name, 0)
+        return 1 | (layout << 32)
+
     def _mir_field(self, cls_name: str, field_name: str) -> tuple[Dict[str, Any], int]:
         """One class field record and its struct index, the direct
         `_field`'s enumerate order."""
@@ -3344,6 +3361,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = call ptr @ps_alloc(i64 {size})")
+        self.line(f"store i64 {self._mir_class_rc_word(name)}, ptr {reg}")
         tset(self.reg, dst, reg)
 
     def _emit_initcall(self, fn: MirFunction, i: int, dst: int, a1: int) -> None:
@@ -3373,6 +3391,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem: str = self.tmp_reg()
         self.line(f"{mem} = call ptr @ps_alloc(i64 {size})")
+        self.line(f"store i64 {self._mir_class_rc_word(name)}, ptr {mem}")
         if init is not None:
             params: list[Dict[str, Any]] = tacc(init, "params")
             parts: list[str] = []
@@ -3401,7 +3420,7 @@ class MirEmitter:
         field, index = self._mir_field(cls_name, field_name)
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
-        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
+        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
         owns = tacc(field_type, "kind") == "str"
         if owns:
             # The object keeps the field past the statement: the store
@@ -3422,7 +3441,7 @@ class MirEmitter:
         field, index = self._mir_field(cls_name, field_name)
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
-        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
+        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
         if tacc(field_type, "kind") == "str":

@@ -40,6 +40,7 @@ are not searched. as_file of one of these paths is the path itself.
 #endif
 
 typedef struct PsPath {
+    uint64_t rc;
     PsBuf path;
 } PsPath;
 
@@ -998,6 +999,7 @@ PsIO *ps_temp_named(int64_t mode, int64_t keep) {
 /* The terminal size record: two i64 fields, columns then lines. The layout
    matches the TerminalSize class in stdmore.CLASS_FIELDS. */
 typedef struct {
+    uint64_t rc;
     int64_t columns;
     int64_t lines;
 } PsTerminalSize;
