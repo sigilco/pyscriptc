@@ -1337,12 +1337,17 @@ class MirEmitter:
 
         # A slot captured into a try outline's env is out of the counting
         # discipline entirely: the trypack packs the slot's own alloca by
-        # NAME (the operands never reach the value scan above), the
-        # outline reads and spreads the sequence through that pointer, and
-        # the argument packing inside consumes it - the scope-exit release
-        # then frees memory the outline already released. The capture is
-        # invisible to every vid-based walk, so the exclusion reads the
-        # helpers entries directly.
+        # NAME (the operands never reach the value scan above), and the
+        # outline reads and writes through that pointer. Most reads are
+        # borrowed under the counting contract, but the starred-call
+        # splat binding consumes the sequence it spreads: a captured
+        # list that reaches `probe(*xs)` inside the outline dies there,
+        # and the scope-exit release then releases dead memory (the
+        # test_t2_kwargs starred-spread oracle, measured 2026-12-22).
+        # Until the splat packing discriminates construction provenance
+        # from borrowed reads the way the slot stores do, the exclusion
+        # is the leak-safe posture. The capture is invisible to every
+        # vid-based walk, so it reads the helpers entries directly.
         captured: set[int] = set()
         for entry in fn.helpers.values():
             parts = entry.strip().split(" ")
