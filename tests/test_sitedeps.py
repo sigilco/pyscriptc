@@ -236,3 +236,68 @@ def test_check_pure_accepts_this_venv_s_pure_deps() -> None:
     # `packaging` (a pyscriptc dependency) is pure; if it ever grows a wheel
     # extension this test flips and the refusal is the honest answer.
     sitedeps.check_pure(["packaging"])
+
+
+def _program_text(tmp_path: Path, text: str) -> Path:
+    src = tmp_path / "prog.py"
+    src.write_text(text, encoding="utf-8")
+    return src
+
+
+def test_optional_roots_try_import_error_guard(tmp_path: Path) -> None:
+    src = _program_text(
+        tmp_path,
+        "try:\n    import fastjson\nexcept ImportError:\n    fastjson = None\nimport requests\n",
+    )
+    assert sitedeps.optional_third_party_roots(src) == {"fastjson"}
+
+
+def test_optional_roots_type_checking(tmp_path: Path) -> None:
+    src = _program_text(
+        tmp_path,
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import stubonly\n",
+    )
+    assert sitedeps.optional_third_party_roots(src) == {"stubonly"}
+
+
+def test_optional_roots_availability_check_idiom(tmp_path: Path) -> None:
+    # The dynamic-guard pattern: one guarded probe in the module, unguarded
+    # function-level imports of the same root behind it.
+    src = _program_text(
+        tmp_path,
+        "def _probe():\n"
+        "    try:\n"
+        "        import oraclemod\n"
+        "    except ImportError:\n"
+        "        return None\n"
+        "    return oraclemod\n"
+        "\n"
+        "def use():\n"
+        "    import oraclemod.types\n"
+        "    return oraclemod.types\n",
+    )
+    assert sitedeps.optional_third_party_roots(src) == {"oraclemod"}
+
+
+def test_optional_roots_module_level_unguarded_stays_required(tmp_path: Path) -> None:
+    # A module-level unguarded import kills the program at startup when the
+    # dependency is absent: the root is required no matter how many guarded
+    # sites it also has.
+    src = _program_text(
+        tmp_path,
+        "import mixedmod\ndef f():\n    try:\n        import mixedmod.extra\n    except ImportError:\n        pass\n",
+    )
+    assert sitedeps.optional_third_party_roots(src) == set()
+
+
+def test_optional_roots_function_level_without_guard_evidence_stays_required(tmp_path: Path) -> None:
+    src = _program_text(tmp_path, "def f():\n    import lazymod\n    return lazymod\n")
+    assert sitedeps.optional_third_party_roots(src) == set()
+
+
+def test_split_pure_optional_drops_native_and_missing() -> None:
+    # `packaging` is pure and installed in the venv; a never-existent root
+    # drops as absent.
+    stageable, dropped = sitedeps.split_pure_optional(["packaging", "definitely-not-here-emb660"])
+    assert stageable == ["packaging"]
+    assert "definitely-not-here-emb660" in dropped
