@@ -765,8 +765,55 @@ class StmtAMixin:
             elif isinstance(stmt.value, ast.Dict) and stmt.value.keys:
                 return None
             target = stmt.targets[0].id
-        if self.function is None or self.inf_peek:
+        if self.inf_peek:
             return None
+        module_window: list[ast.stmt] | None = None
+        if self.function is None or self.function in ("__module__", "__entry__"):
+            # Module scope: an unannotated `CACHE = {}` types from the item
+            # writes the module's own functions make. The window is the
+            # module's statements minus every function body that binds the
+            # name itself (a plain assignment, parameter, loop or with
+            # target): inside those the name is function-local and its
+            # writes never reach the module global. Subscript writes in
+            # every other body refer to the module slot whether or not a
+            # `global` declaration says so - mutation never rebinds.
+            stmts = getattr(self, "_module_stmts", None)
+            if stmts is None:
+                return None
+
+            def _binds_name(fn: ast.FunctionDef) -> bool:
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.arg) and node.arg == target:
+                        return True
+                    if isinstance(node, ast.Assign) and any(
+                        isinstance(t, ast.Name) and t.id == target for t in node.targets
+                    ):
+                        return True
+                    if (
+                        isinstance(node, ast.AnnAssign)
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id == target
+                    ):
+                        return True
+                    if (
+                        isinstance(node, (ast.For, ast.AsyncFor))
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id == target
+                    ):
+                        return True
+                    if (
+                        isinstance(node, ast.NamedExpr)
+                        and isinstance(node.target, ast.Name)
+                        and node.target.id == target
+                    ):
+                        return True
+                return False
+
+            module_window = [
+                item
+                for item in stmts
+                if not (isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and _binds_name(item))
+            ]
 
         def _locals_upto(node: ast.AST) -> None:
             """Bind the names assigned before `node` in source order.
@@ -874,6 +921,9 @@ class StmtAMixin:
         elem: dict[str, Any] | None = None
         key_t: dict[str, Any] | None = None
         value: dict[str, Any] | None = None
+        saved_fn_body = self.fn_body
+        if module_window is not None:
+            self.fn_body = list(module_window)
         try:
             _bind_for_targets()
             for item in self.fn_body:
@@ -967,6 +1017,7 @@ class StmtAMixin:
                             return None
         finally:
             self.locals = saved_locals
+            self.fn_body = saved_fn_body
         if bare == "dict":
             if value is not None and key_t is not None:
                 return {"kind": "dict", "key": key_t, "value": value}
