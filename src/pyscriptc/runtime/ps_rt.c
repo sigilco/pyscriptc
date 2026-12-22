@@ -1658,6 +1658,35 @@ void ps_obj_release(void *obj) {
         ps_free(obj);
         return;
     }
+    if (layout >= PS_LAYOUT_USER_BASE) {
+        /* The scalar-class fallback (slice (b) of the step-3 layout
+           program): a user layout with no registered row is a record
+           whose fields carry no counted memory, so the release is the
+           bare countdown and free. A class with str or object fields
+           must register its descriptor row before its instances join
+           the counting discipline - the walk the row carries is what
+           ends the member references the field stores retain. Until
+           then the unrowed release is exact for scalar classes and
+           leak-safe for everything else, never corrupt: members are
+           owned by the slots and containers the counting discipline
+           already covers, so nothing is owed here. */
+        if (!ps_rc_countdown((uint64_t *)obj)) {
+            return;
+        }
+        ps_disown(obj);
+        ps_free(obj);
+        return;
+    }
+}
+
+/* The rebind twin of the generic object release: the identity guard the
+   shell release pairs carry, so re-storing an unchanged object neither
+   releases nor retains - the two guards are what keep a rebind balanced
+   when old and new alias. */
+void ps_obj_release_rebind(void *obj, void *next) {
+    if (obj != next) {
+        ps_obj_release(obj);
+    }
 }
 
 /* The iterator shell: construction retains the source shell, so the

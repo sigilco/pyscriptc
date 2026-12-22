@@ -398,6 +398,11 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                     map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                     if (seq_container or map_container) and operand == fn.arg1[i]:
                         continue
+                    if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
+                        # The object position of an attribute op is a pure
+                        # use of the parameter, the same shape the escape
+                        # scan exempts: the record is borrowed, never moved.
+                        continue
                     if op == MIR_SEQPUSH and operand == fn.arg2[i]:
                         # Value-position store: retain-at-store always
                         # fires, so the object keeps a count of its own
@@ -793,6 +798,11 @@ class MirEmitter:
         for i in range(len(fn.ops)):
             if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
                 cons_vids.add(fn.dsts[i])
+            if fn.ops[i] in (MIR_NEWOBJ, MIR_INITCALL) and fn.dsts[i] >= 0:
+                # Class constructions are the same ownership shape: the
+                # fresh record carries count 1 from the construction
+                # store, and the evaluator's reference is exactly one.
+                cons_vids.add(fn.dsts[i])
             if fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
                 callee = fn.callees.get(fn.arg1[i], "")
                 if callee in (
@@ -1067,14 +1077,21 @@ class MirEmitter:
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        return tacc(ret, "kind") in ("list", "dict")
+        if tacc(ret, "kind") in ("list", "dict"):
+            return True
+        # Scalar-only class returns join the contract in slice (b) of the
+        # step-3 layout program: the callee increfs exactly as it does for
+        # the container shells, so the caller receives one owned reference.
+        return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
     def _fn_returns_shell(self, fn: MirFunction) -> bool:
         ir_fn = self._ir_fn_or_none(fn.name)
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        return tacc(ret, "kind") in ("list", "dict")
+        if tacc(ret, "kind") in ("list", "dict"):
+            return True
+        return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
     def _slot_vids(self) -> list[int]:
         """The name-slot value ids, in locals order (the alloca order)."""
@@ -1105,12 +1122,28 @@ class MirEmitter:
             return "ps_map_release_objects", "ps_map_release_objects_rebind"
         if flavor == "iter_objects":
             return "ps_iter_release_objects", "ps_iter_release_objects_rebind"
+        if flavor == "class_objects":
+            return "ps_obj_release", "ps_obj_release_rebind"
         return f"ps_seq_release_{flavor}", f"ps_seq_release_{flavor}_rebind"
 
     def _teardown_flavor(self, typ: Any) -> str:
         flavor = self._seq_release_flavor(typ)
         if flavor:
             return flavor
+        if tacc(typ, "kind") == "class" and self._scalar_only_class(tacc(typ, "name")):
+            # Scalar-only class instances (slice (b) of the step-3 layout
+            # program): every field is int/float/bool, so no member memory
+            # is owed and the release is the bare countdown plus free the
+            # runtime's user-layout fallback performs. The counting is the
+            # shells' own discipline unchanged - construction provenance,
+            # retain at the store, reads borrowed - sound here because no
+            # container or object-field path admits class values yet:
+            # `_shell_val_container`/`_shell_elem_container` exclude the
+            # class kind and a class-typed field disqualifies the owner
+            # from this admission, so the instance only ever lives in
+            # slots. json model instances stay out regardless: the json
+            # surface keeps the whole function out of the mir lane.
+            return "class_objects"
         if tacc(typ, "kind") == "iter":
             # The iterator shell: ps_iter_release_objects ends the retain
             # the constructor took on the source sequence and frees the
@@ -1466,6 +1499,17 @@ class MirEmitter:
                 seq_container_op = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
                 map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                 if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
+                    continue
+                if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
+                    # The object position of an attribute op is a pure use:
+                    # the read borrows the record and the write borrows it
+                    # too - neither moves the instance's ownership anywhere.
+                    # The stored value (arg3 of setattr) is NOT exempted:
+                    # attribute stores are not proven retaining, so a shell
+                    # or instance written into a field still escapes. Methods
+                    # stay escaping in slice (b): they emit direct-lane,
+                    # where no ownership counting exists to audit, so a
+                    # stashed self would dangle past the scope-exit free.
                     continue
                 if op == MIR_RET:
                     # The return handoff is an ownership transfer, not an
@@ -3292,6 +3336,39 @@ class MirEmitter:
             if _opt_str(cls, "name") == name:
                 return cls
         raise IRError(f"the MIR lane has no class record for {name}")
+
+    def _scalar_only_class(self, name: Any) -> bool:
+        """Whether every field of the named class is a scalar the
+        counting discipline never walks: int, float or bool. Cached per
+        module - the class table is frozen at emission time.
+        """
+        if not isinstance(name, str) or not name:
+            return False
+        cache = getattr(self, "_scalar_class_cache", None)
+        if cache is None:
+            cache = {}
+            self._scalar_class_cache = cache
+        if name in cache:
+            return cache[name]
+        answer = False
+        for cls in _items(self.module, "classes"):
+            if _opt_str(cls, "name") != name:
+                continue
+            fields = _class_fields(cls)
+            if all(
+                tacc(_field_type(field), "kind") in ("int", "float", "bool")
+                and not _field_name(field).startswith(".ps")
+                for field in fields
+            ):
+                # The hidden-field exclusion is what keeps the synthetic
+                # records out: generator frames and the coroutine machinery
+                # carry `.ps_` slots with runtime-owned lifetimes, and an
+                # empty user class vacuously passes - correctly, since a
+                # fieldless instance is the bare record.
+                answer = True
+            break
+        cache[name] = answer
+        return answer
 
     def _mir_class_rc_word(self, name: str) -> int:
         """The ps_rc_new word of one class: count 1 and the layout id the
