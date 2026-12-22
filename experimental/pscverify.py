@@ -24,6 +24,15 @@ everything outside scope is a loud refusal, never a silent skip:
   Proving absence of overflow itself is a documented follow-up target.
 
 Usage: uv run --with z3-solver python experimental/pscverify.py <file.py>
+
+The container slice: list[int] joins the scalars. Cells model aliasing
+exactly - a copy shares the cell id, so mutation through either name is
+visible to both. Lengths carry the capacity assumption [0, 2^31), the
+documented line between machine-reachable behavior and theoretical
+i64max noise. seqget/seqset model Python negative indexing and the
+IndexError crash; newseq/seqpush/seqlen round out the vocabulary.
+Contents are z3 arrays, quantified lazily - verification covers every
+list of every length within the capacity assumption.
 """
 
 from __future__ import annotations
@@ -57,6 +66,11 @@ from pyscriptc.mir import (
     MIR_SUBW,
     MIR_W,
     MIR_XORW,
+    MIR_NEWSEQ,
+    MIR_SEQGET,
+    MIR_SEQSET,
+    MIR_SEQPUSH,
+    MIR_SEQLEN,
 )
 from pyscriptc.mirlower import lower_module
 
@@ -91,10 +105,20 @@ _SCALAR_OPS = {
     MIR_BR,
     MIR_RET,
     MIR_RAISE,
+    MIR_NEWSEQ,
+    MIR_SEQGET,
+    MIR_SEQSET,
+    MIR_SEQPUSH,
+    MIR_SEQLEN,
 }
 
 _OP_NAMES = {
     MIR_COPY: "copy",
+    MIR_NEWSEQ: "newseq",
+    MIR_SEQGET: "seqget",
+    MIR_SEQSET: "seqset",
+    MIR_SEQPUSH: "seqpush",
+    MIR_SEQLEN: "seqlen",
     MIR_ADDW: "addw",
     MIR_SUBW: "subw",
     MIR_MULW: "mulw",
@@ -196,6 +220,8 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
             name = helpers[i].split(" ")[0]
             if name not in ("floordiv", "mod", "imod"):
                 return Verdict(fn.name, "unsupported", f"runtime helper {helpers[i]} outside the modeled division lane")
+        if op == MIR_SEQGET and fn.arg3[i] != 0:
+            return Verdict(fn.name, "unsupported", "seqget over non-int elements - the container slice models list[int] only")
 
     spans = _block_spans(fn)
     block_index = {}
@@ -204,9 +230,36 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
 
     inputs: dict[int, Any] = {}
     input_list: list[Any] = []
+    cell_counter = [0]
+    cell_lens: dict[int, Any] = {}
+
+    def fresh_cell(length: Any, label: str) -> tuple[int, Any, Any]:
+        cell_counter[0] += 1
+        cid = cell_counter[0]
+        arr = z3.Array(f"{fn.name}.c{cid}.{label}", z3.BitVecSort(64), z3.BitVecSort(64))
+        return cid, length, arr
+
+    initial_state: dict[int, Any] = {}
+    initial_cells: dict[int, tuple[Any, Any]] = {}
+    param_len_by_pos: dict[int, Any] = {}
     for position, param in enumerate(fn.params):
-        inputs[param.vid] = z3.BitVec(f"{fn.name}.p{position}", 64)
-        input_list.append(inputs[param.vid])
+        if getattr(param, "typ", 0) == 5:
+            # A list parameter is an abstract cell: unconstrained contents,
+            # a length constrained only to be non-negative. Verification is
+            # over every possible list of every length - no bound needed,
+            # because array theory quantifies over contents lazily.
+            length = z3.BitVec(f"{fn.name}.len{position}", 64)
+            cid, len_e, arr = fresh_cell(length, "param")
+            initial_state[param.vid] = ("cell", cid)
+            initial_cells[cid] = (len_e, arr)
+            cell_lens[cid] = length
+            param_len_by_pos[position] = length
+        else:
+            inputs[param.vid] = z3.BitVec(f"{fn.name}.p{position}", 64)
+        while len(input_list) <= position:
+            input_list.append(None)
+        if param.vid in inputs:
+            input_list[position] = inputs[param.vid]
 
     # The requires assumptions: contract expressions are written against
     # the source parameter names, and the caller passes them as a
@@ -215,7 +268,25 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
     param_names, expressions = requires
     for expression in expressions:
         env = {name: input_list[pos] for pos, name in enumerate(param_names) if pos < len(input_list)}
+        lenenv = {name: param_len_by_pos[pos] for pos, name in enumerate(param_names) if pos in param_len_by_pos}
+        env["__lenenv__"] = lenenv
         seed.append(eval_contract(expression, env, fn.name))
+    for length in cell_lens.values():
+        # The capacity assumption: real lists are bounded by memory, so
+        # lengths live in [0, 2^31). Without it every push is a theoretical
+        # i64max overflow no machine can reach - noise, not signal.
+        seed.append(z3.And(length >= 0, length < (1 << 31)))
+
+    def concrete_inputs(model: Any) -> dict[str, int]:
+        concrete: dict[str, int] = {}
+        for position, param in enumerate(fn.params):
+            if param.vid in inputs:
+                zv = inputs[param.vid]
+                concrete[f"arg{position}"] = model.evaluate(zv, model_completion=True).as_signed_long()
+            elif position in param_len_by_pos:
+                lv = model.evaluate(param_len_by_pos[position], model_completion=True)
+                concrete[f"arg{position}_len"] = lv.as_signed_long()
+        return concrete
 
     def read(state: dict[int, Any], operand: int) -> Any:
         kind, value = _const_operand(fn, operand)
@@ -231,9 +302,15 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
             return _z3_of_const(value)
         return state.get(value, z3.BoolVal(False))
 
-    # Worklist items: (bid, state, conditions, visits)
+    # Worklist items: (bid, state, cells, conditions, visits). state maps a
+    # vid either to a scalar z3 expr or to a ("cell", id) pair; cells maps
+    # the id to its current (length, array) version. Copies share the cell
+    # id, which is exactly aliasing: mutation versions the cell once and
+    # every alias reads the new version.
     entry_bid = fn.entry
-    work: list[tuple[int, dict[int, Any], list[Any], dict[int, int]]] = [(entry_bid, dict(), list(seed), {})]
+    work: list[tuple[int, dict[int, Any], dict[int, tuple[Any, Any]], list[Any], dict[int, int]]] = [
+        (entry_bid, dict(initial_state), dict(initial_cells), list(seed), {})
+    ]
     paths = 0
     incomplete = False
     violations: list[tuple[list[Any], int]] = []
@@ -243,7 +320,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
         if paths >= path_cap:
             incomplete = True
             break
-        bid, state, conditions, visits = work.pop()
+        bid, state, cells, conditions, visits = work.pop()
         position = block_index.get(bid)
         if position is None:
             return Verdict(fn.name, "unsupported", f"successor block {bid} missing")
@@ -255,6 +332,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
             incomplete = True
             continue
         state = dict(state)
+        cells = dict(cells)
         conditions = list(conditions)
         # Block arguments bind from the predecessor's br/jmp args - the
         # binding happened at the jump, so nothing to do at entry.
@@ -281,10 +359,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                     probe.add(conditions + probe_conditions)
                     if probe.check() == z3.sat:
                         model = probe.model()
-                        concrete = {}
-                        for position, param in enumerate(fn.params):
-                            zv = inputs[param.vid]
-                            concrete[f"arg{position}"] = model.evaluate(zv, model_completion=True).as_signed_long()
+                        concrete = concrete_inputs(model)
                         guard_raises.setdefault(code, []).append((list(conditions), concrete))
                 conditions = conditions + [
                     right != 0,
@@ -304,6 +379,14 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                 continue
             if op == MIR_COPY:
                 if dst >= 0:
+                    if a2 == 5:
+                        # A pointer copy moves the cell reference itself -
+                        # this IS aliasing, and the shared cell id is what
+                        # makes mutation through either name visible to both.
+                        kind, value = _const_operand(fn, a1)
+                        if kind != "const" and value in state:
+                            state[dst] = state[value]
+                        continue
                     # Copies move whatever the source carries; bool vs
                     # word is ambiguous at this layer, so try word first
                     # and fall back to the bool read.
@@ -316,6 +399,57 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                         state[dst] = inputs[value]
                     else:
                         state[dst] = z3.BitVecVal(0, 64)
+                continue
+            if op == MIR_NEWSEQ:
+                # arg1 is the allocation capacity - no semantic content -
+                # and arg2 the initial length. Contents start unconstrained
+                # because the construction is immediately followed by the
+                # seqset writes that fill it.
+                length = read(state, a2)
+                cid, len_e, arr = fresh_cell(length, "new")
+                cells[cid] = (len_e, arr)
+                state[dst] = ("cell", cid)
+                continue
+            if op in (MIR_SEQGET, MIR_SEQSET, MIR_SEQPUSH, MIR_SEQLEN):
+                kind, seqvid = _const_operand(fn, a1)
+                binding = state.get(seqvid) if kind != "const" else None
+                if not (isinstance(binding, tuple) and binding[0] == "cell"):
+                    return Verdict(fn.name, "unsupported", "seq op on a value with no cell - construction shape outside the slice")
+                cid = binding[1]
+                if cid not in cells:
+                    return Verdict(fn.name, "unsupported", "seq op on a cell that never materialized")
+                len_e, arr = cells[cid]
+                if op == MIR_SEQLEN:
+                    state[dst] = len_e
+                    continue
+                if op == MIR_SEQPUSH:
+                    value = read(state, a2)
+                    cells[cid] = (len_e + 1, z3.Store(arr, len_e, value))
+                    continue
+                index = read(state, a2)
+                # Python indexing: a negative index counts back from the
+                # end, and either way an out-of-range index is the runtime's
+                # IndexError crash - a guard raise, modeled exactly like the
+                # arithmetic crashes.
+                effective = z3.If(index < 0, index + len_e, index)
+                out_of_range = z3.Or(effective < 0, effective >= len_e)
+                probe = z3.Solver()
+                probe.add(conditions + [out_of_range])
+                if probe.check() == z3.sat:
+                    model = probe.model()
+                    concrete = {}
+                    for position, param in enumerate(fn.params):
+                        if param.vid in inputs:
+                            if param.vid in inputs:
+                                zv = inputs[param.vid]
+                                concrete[f"arg{position}"] = model.evaluate(zv, model_completion=True).as_signed_long()
+                    guard_raises.setdefault(19, []).append((list(conditions), concrete))
+                conditions = conditions + [z3.Not(out_of_range)]
+                if op == MIR_SEQGET:
+                    state[dst] = arr[effective]
+                else:
+                    value = read(state, fn.arg3[i])
+                    cells[cid] = (len_e, z3.Store(arr, effective, value))
                 continue
             if op in (MIR_ADDW, MIR_SUBW, MIR_MULW, MIR_ANDW, MIR_ORW, MIR_XORW):
                 left = read(state, a1)
@@ -351,10 +485,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                     overflow_probe.add(conditions + [z3.Not(fits)])
                     if overflow_probe.check() == z3.sat:
                         model = overflow_probe.model()
-                        concrete = {}
-                        for position, param in enumerate(fn.params):
-                            zv = inputs[param.vid]
-                            concrete[f"arg{position}"] = model.evaluate(zv, model_completion=True).as_signed_long()
+                        concrete = concrete_inputs(model)
                         guard_raises.setdefault(10, []).append((list(conditions), concrete))
                         conditions = conditions + [fits]
                     else:
@@ -387,7 +518,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                 target = block.succ1
                 state2 = dict(state)
                 _bind_block_args(fn, fn.blocks[block_index[target]], [], state2, read)
-                work.append((target, state2, conditions, visits))
+                work.append((target, state2, dict(cells), conditions, visits))
                 break
             if op == MIR_BR:
                 cond = read_bool(state, a1)
@@ -406,7 +537,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                     for position, argument in enumerate(target_block.args):
                         if position < len(args):
                             state2[argument.vid] = read(state, args[position])
-                    work.append((succ, state2, branch_conditions, visits))
+                    work.append((succ, state2, dict(cells), branch_conditions, visits))
                     paths += 1
                 break
             if op == MIR_RAISE:
@@ -418,11 +549,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                     if code == PS_ASSERTIONERROR:
                         violations.append((list(conditions), code))
                         model = probe.model()
-                        concrete = {}
-                        for position, param in enumerate(fn.params):
-                            zv = inputs[param.vid]
-                            if model.evaluate(zv, model_completion=True) is not None:
-                                concrete[f"arg{position}"] = model.evaluate(zv, model_completion=True).as_signed_long()
+                        concrete = concrete_inputs(model)
                         return Verdict(fn.name, "counterexample", "assertion violation reachable", concrete)
                     guard_raises.setdefault(code, []).append(list(conditions))
                 break
@@ -449,10 +576,8 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
             first = guard_raises[code][0]
             inputs_text = ", ".join(f"{k} = {v}" for k, v in sorted(first[1].items()))
             parts.append(f"{name} reachable ({inputs_text})" if inputs_text else f"{name} reachable")
-            if not concrete_inputs:
-                concrete_inputs = dict(first[1])
         prefix = "incomplete" if incomplete else "counterexample"
-        return Verdict(fn.name, prefix, "; ".join(parts), concrete_inputs)
+        return Verdict(fn.name, prefix, "; ".join(parts))
     if incomplete:
         return Verdict(fn.name, "incomplete", f"loop bound {bound} or path cap reached; no violation within the explored space")
     return Verdict(fn.name, "verified", f"no assertion violation on any path within bound {bound}")
@@ -597,6 +722,19 @@ def eval_contract(expr: Any, env: dict[str, Any], fname: str) -> Any:
                 raise Unsupported(f"{fname}: comparison in requires")
             left = right
         return z3.And(*clauses)
+    if isinstance(expr, ast.Call):
+        if (
+            isinstance(expr.func, ast.Name)
+            and expr.func.id == "len"
+            and len(expr.args) == 1
+            and isinstance(expr.args[0], ast.Name)
+        ):
+            target = expr.args[0].id
+            lenenv = env.get("__lenenv__", {})
+            if target in lenenv:
+                return lenenv[target]
+            raise Unsupported(f"{fname}: len() in requires names '{target}', not a list parameter")
+        raise Unsupported(f"{fname}: Call in requires")
     if isinstance(expr, ast.Name):
         if expr.id not in env:
             raise Unsupported(f"{fname}: requires names '{expr.id}', not a parameter")
