@@ -1011,30 +1011,98 @@ pub fn ps_str_isascii(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return 1;
 }
 
-pub fn ps_str_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
-    var i: i64 = 0;
+// Substring scanning goes through KMP (issue #2341): the scan pointer never
+// revisits a byte, so the worst case is linear in the scan length where the
+// naive memcmp loop it replaced went quadratic on large repetitive inputs -
+// CPython's own adaptive two-way scan exists for the same shape. The needle's
+// bytes match inside valid UTF-8 only at code-point boundaries, so the byte
+// scan answers the character-indexed surfaces exactly.
+fn ps_kmp_build(sn: usize, sp: [*]const u8, table: [*]i64) void {
+    table[0] = 0;
+    var i: usize = 1;
+    while (i < sn) : (i += 1) {
+        var l: i64 = table[i - 1];
+        while (l > 0 and sp[i] != sp[@intCast(l)]) {
+            l = table[@intCast(l - 1)];
+        }
+        if (sp[i] == sp[@intCast(l)]) {
+            l += 1;
+        }
+        table[i] = l;
+    }
+}
+
+fn ps_kmp_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const u8, table: [*]const i64, counting: bool) i64 {
+    var q: usize = 0;
+    var i: usize = start;
     var hits: i64 = 0;
+    while (i < end) : (i += 1) {
+        const c = p[i];
+        while (q > 0 and sp[q] != c) {
+            q = @intCast(table[q - 1]);
+        }
+        if (sp[q] == c) {
+            q += 1;
+        }
+        if (q == sn) {
+            if (!counting) {
+                return @intCast(i + 1 - sn);
+            }
+            // CPython counts non-overlapping occurrences left to right:
+            // resetting the match state makes the next hit start no
+            // earlier than the byte after this match's end.
+            hits += 1;
+            q = 0;
+        }
+    }
+    return if (counting) hits else -1;
+}
+
+fn ps_naive_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const u8, counting: bool) i64 {
+    // The allocation-failure fallback: the same answers, the old complexity.
+    var i: usize = start;
+    var hits: i64 = 0;
+    while (i + sn <= end) : (i += 1) {
+        if (ps.memcmp(p + i, sp, sn) == 0) {
+            if (!counting) {
+                return @intCast(i);
+            }
+            hits += 1;
+            i += sn - 1;
+        }
+    }
+    return if (counting) hits else -1;
+}
+
+fn ps_sub_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const u8, counting: bool) i64 {
+    if (sn == 0 or end <= start or end - start < sn) {
+        return if (counting) 0 else -1;
+    }
+    const mem = ps.malloc(sn * @sizeOf(i64));
+    if (mem == null) {
+        return ps_naive_pass(p, start, end, sn, sp, counting);
+    }
+    const table: [*]i64 = @ptrCast(@alignCast(mem.?));
+    ps_kmp_build(sn, sp, table);
+    const out = ps_kmp_pass(p, start, end, sn, sp, table, counting);
+    ps.free(mem);
+    return out;
+}
+
+pub fn ps_str_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     if (sn == 0) {
         return ps_str_nchars(n, p) + 1;
     }
-    while (i + sn <= n) {
-        if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-            hits += 1;
-            i += sn;
-        } else {
-            i += ps_utf8_len(p.?[@intCast(i)]);
-        }
-    }
-    return hits;
+    return ps_sub_pass(p.?, 0, @intCast(n), @intCast(sn), sp.?, true);
 }
 
 pub fn ps_str_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
-    var i: i64 = 0;
-    while (i + sn <= n) {
-        if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-            return ps_str_nchars(i, p);
-        }
-        i += ps_utf8_len(p.?[@intCast(i)]);
+    if (sn == 0) {
+        return 0;
+    }
+    const at = ps_sub_pass(p.?, 0, @intCast(n), @intCast(sn), sp.?, false);
+    if (at >= 0) {
+        return ps_str_nchars(at, p);
     }
     ps.ps_raise_cstr(ps.PS_VALUE, "substring not found");
 }
@@ -1100,11 +1168,9 @@ pub fn ps_str_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, sta
     }
     const b0 = ps_cp_byte_offset(n, p, start);
     const b1 = ps_cp_byte_offset(n, p, end);
-    var i: i64 = b0;
-    while (i + sn <= b1) : (i += 1) {
-        if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-            return ps_str_nchars(i, p);
-        }
+    const at = ps_sub_pass(p.?, @intCast(b0), @intCast(b1), @intCast(sn), sp.?, false);
+    if (at >= 0) {
+        return ps_str_nchars(at, p);
     }
     return -1;
 }
@@ -1143,17 +1209,7 @@ pub fn ps_str_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, st
     }
     const b0 = ps_cp_byte_offset(n, p, start);
     const b1 = ps_cp_byte_offset(n, p, end);
-    var hits: i64 = 0;
-    var i: i64 = b0;
-    while (i + sn <= b1) {
-        if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-            hits += 1;
-            i += sn;
-        } else {
-            i += ps_utf8_len(p.?[@intCast(i)]);
-        }
-    }
-    return hits;
+    return ps_sub_pass(p.?, @intCast(b0), @intCast(b1), @intCast(sn), sp.?, true);
 }
 pub fn ps_str_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_str_find_range(n, p, sn, sp, start, end);
@@ -1192,13 +1248,7 @@ pub fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, sta
     if (sn == 0) {
         return start;
     }
-    var i: i64 = start;
-    while (i + sn <= end) : (i += 1) {
-        if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-            return i;
-        }
-    }
-    return -1;
+    return ps_sub_pass(p.?, @intCast(start), @intCast(end), @intCast(sn), sp.?, false);
 }
 pub fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const start = ps_slice_start(start_in, n);
@@ -1229,17 +1279,7 @@ pub fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, st
     if (sn == 0) {
         return end - start + 1;
     }
-    var hits: i64 = 0;
-    var i: i64 = start;
-    while (i + sn <= end) {
-        if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-            hits += 1;
-            i += sn;
-        } else {
-            i += 1;
-        }
-    }
-    return hits;
+    return ps_sub_pass(p.?, @intCast(start), @intCast(end), @intCast(sn), sp.?, true);
 }
 
 // str.replace/bytes.replace with the count argument: at most maxcount

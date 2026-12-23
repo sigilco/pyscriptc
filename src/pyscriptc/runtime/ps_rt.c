@@ -666,6 +666,68 @@ int32_t ps_str_endswith(int64_t n, char *p, int64_t pn, char *pp) {
     return memcmp(p + (n - pn), pp, (size_t)pn) == 0;
 }
 
+/* Substring scanning goes through KMP (issue #2341): the scan pointer never
+   revisits a byte, so the worst case is linear in the scan length where the
+   naive memcmp loop it replaces went quadratic on large repetitive inputs.
+   The zig unit carries the twin implementation for the mir lane. */
+static void ps_kmp_build(int64_t sn, const char *sp, int64_t *table) {
+    int64_t i;
+    table[0] = 0;
+    for (i = 1; i < sn; i++) {
+        int64_t l = table[i - 1];
+        while (l > 0 && sp[i] != sp[l]) {
+            l = table[l - 1];
+        }
+        if (sp[i] == sp[l]) {
+            l += 1;
+        }
+        table[i] = l;
+    }
+}
+
+static int64_t ps_kmp_pass(const char *p, int64_t start, int64_t end, int64_t sn, const char *sp,
+                           const int64_t *table) {
+    int64_t q = 0;
+    int64_t i;
+    for (i = start; i < end; i++) {
+        char c = p[i];
+        while (q > 0 && sp[q] != c) {
+            q = table[q - 1];
+        }
+        if (sp[q] == c) {
+            q += 1;
+        }
+        if (q == sn) {
+            return i + 1 - sn;
+        }
+    }
+    return -1;
+}
+
+static int64_t ps_sub_pass(const char *p, int64_t start, int64_t end, int64_t sn, const char *sp) {
+    int64_t *table;
+    int64_t out;
+    int64_t i;
+    if (sn <= 0 || end <= start || end - start < sn) {
+        return -1;
+    }
+    table = (int64_t *)malloc((size_t)sn * sizeof(int64_t));
+    if (table == NULL) {
+        /* Allocation failure is no reason to change the answer: the naive
+           scan answers the same, only slower. */
+        for (i = start; i + sn <= end; i++) {
+            if (memcmp(p + i, sp, (size_t)sn) == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+    ps_kmp_build(sn, sp, table);
+    out = ps_kmp_pass(p, start, end, sn, sp, table);
+    free(table);
+    return out;
+}
+
 int64_t ps_str_find(int64_t n, char *p, int64_t pn, char *pp) {
     return ps_str_find_from(n, p, pn, pp, 0);
 }
@@ -702,12 +764,13 @@ int64_t ps_str_find_from(int64_t n, char *p, int64_t pn, char *pp, int64_t start
     if (pn > n - begin) {
         return -1;
     }
-    for (int64_t i = begin; i + pn <= n; i++) {
-        if (memcmp(p + i, pp, (size_t)pn) == 0) {
+    {
+        int64_t at = ps_sub_pass(p, begin, n, pn, pp);
+        if (at >= 0) {
             if (ps_all_ascii(n, p)) {
-                return i;
+                return at;
             }
-            return ps_str_nchars(i, p);
+            return ps_str_nchars(at, p);
         }
     }
     return -1;
