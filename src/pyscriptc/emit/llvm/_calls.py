@@ -410,6 +410,13 @@ class CallsMixin(EmitterBase):
                 self.line(f"{p1} = insertvalue %ps.str {agg}, ptr {raw_ptr}, 1")
                 self.line(f"{p2} = insertvalue %ps.str {p1}, i64 {count}, 2")
                 self.line(f"{p3} = insertvalue %ps.str {p2}, i32 {flag}, 3")
+                # The projection is a read of backing the dynamic cell owns:
+                # the returned evaluation reference needs its own count before
+                # the consuming operation releases it.
+                retained = self.tmp()
+                self.line(f"{retained} = extractvalue %ps.str {p3}, 1")
+                self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+                self.line(f"call void @ps_rt_str_retain(ptr {retained})")
                 return p3
             if symbol in {"ps_dyn_int", "ps_dyn_float", "ps_dyn_bool", "ps_dyn_list", "ps_dyn_dict"}:
                 # The narrowed read of a scalar or heap arm (issue #1280):
