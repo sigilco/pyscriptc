@@ -1116,7 +1116,7 @@ fn ps_sub_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const
 // replaced went quadratic on large repetitive inputs the same way the
 // find family did (issue #2341). The positions buffer is the caller's,
 // sized floor(n / sn) + 1 at most for a non-overlapping scan.
-fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positions: [*]i64, cap: i64) i64 {
+fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positions: [*]i64, cap: i64, overlap: bool) i64 {
     if (sn <= 0 or n < sn or cap <= 0) {
         return 0;
     }
@@ -1131,7 +1131,7 @@ fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positio
             if (ps.memcmp(p.? + i, sp, usn) == 0) {
                 positions[@intCast(count)] = @intCast(i);
                 count += 1;
-                i += usn;
+                i += if (overlap) 1 else usn;
             } else {
                 i += 1;
             }
@@ -1153,7 +1153,11 @@ fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positio
         if (q == usn) {
             positions[@intCast(count)] = @intCast(i + 1 - usn);
             count += 1;
-            q = 0;
+            // split/replace scan non-overlapping (reset); rsplit needs
+            // every occurrence first because its non-overlapping scan
+            // walks from the right, a different match set than the
+            // forward scan's on overlapping needles.
+            q = if (overlap) @intCast(table[q - 1]) else 0;
         }
     }
     ps.free(mem);
@@ -1385,7 +1389,7 @@ pub fn ps_str_replace_count(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, 
     const bound: i64 = @divTrunc(n, on) + 1;
     const cap: i64 = if (maxcount < 0 or maxcount > bound) bound else maxcount;
     const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
-    const count = ps_scan_positions(n, p, on, op, positions, cap);
+    const count = ps_scan_positions(n, p, on, op, positions, cap, false);
     const total: i64 = n + count * (nn - on);
     if (total < 0) {
         ps.ps_raise_code(ps.PS_OVERFLOW);
@@ -1697,7 +1701,7 @@ pub fn ps_str_split_m(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, mode: 
             const bound: i64 = @divTrunc(n, sn) + 1;
             const cap: i64 = if (maxsplit < 0 or maxsplit > bound) bound else maxsplit;
             const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
-            const count = ps_scan_positions(n, p, sn, sp, positions, cap);
+            const count = ps_scan_positions(n, p, sn, sp, positions, cap, false);
             var prev: i64 = 0;
             var k: i64 = 0;
             while (k < count) : (k += 1) {
@@ -1709,27 +1713,47 @@ pub fn ps_str_split_m(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, mode: 
             ps.free(positions);
             return seq;
         }
-        // rsplit: the scan answers positions left to right either way, so
-        // the right splits are the last k positions of the one linear pass.
-        const cap: i64 = @divTrunc(n, if (sn > 0) sn else 1) + 2;
+        // rsplit scans non-overlapping from the RIGHT, which is a
+        // different match set than the forward scan on overlapping
+        // needles: "aaa".rsplit("aa") splits at position 1 where split
+        // takes 0. The one linear pass collects every overlapping
+        // occurrence, and the right-greedy filter below reproduces the
+        // backward scan exactly.
+        const cap: i64 = n + 2;
         const cuts: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
-        const count = ps_scan_positions(n, p, sn, sp, cuts, cap);
+        const kept: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+        const raw = ps_scan_positions(n, p, sn, sp, cuts, cap, true);
+        // The right-greedy filter: walking the occurrences right to left,
+        // keep a position when it ends at or before the previously kept
+        // start. kept fills in descending order, exactly the backward
+        // scan's own discovery order.
+        var count: i64 = 0;
+        var next_start: i64 = std.math.maxInt(i64);
+        {
+            var jj: i64 = raw - 1;
+            while (jj >= 0) : (jj -= 1) {
+                const pos = cuts[@intCast(jj)];
+                if (pos + sn <= next_start) {
+                    kept[@intCast(count)] = pos;
+                    count += 1;
+                    next_start = pos;
+                }
+            }
+        }
+        ps.free(cuts);
         const k: i64 = if (maxsplit < 0 or maxsplit > count) count else maxsplit;
         if (k > 0) {
-            // use the last k positions, ascending positions[count - k .. count]
-            const base: i64 = count - k;
-            ps_push_view(seq, p, cuts[@intCast(base)]);
-            var j: i64 = 0;
-            while (j < k) : (j += 1) {
-                const pos = cuts[@intCast(base + j)];
-                const start = pos + sn;
-                const end: i64 = if (j + 1 < k) cuts[@intCast(base + j + 1)] else n;
+            ps_push_view(seq, p, kept[@intCast(k - 1)]);
+            var j: i64 = k - 1;
+            while (j >= 0) : (j -= 1) {
+                const start = kept[@intCast(j)] + sn;
+                const end: i64 = if (j > 0) kept[@intCast(j - 1)] else n;
                 ps_push_view(seq, p.? + @as(usize, @intCast(start)), end - start);
             }
         } else {
             ps_push_view(seq, p, n);
         }
-        ps.free(cuts);
+        ps.free(kept);
         return seq;
     }
     // whitespace modes
