@@ -290,6 +290,11 @@ class CallsMoreMixin:
                 args.append(_const_str(str(default), span))
                 continue
             arg = self._expr(node.args[index])
+            if _type_kind(want) == "float" and _node_type_kind(arg) == "int":
+                # CPython's C rows read the double with PyFloat_AsDouble,
+                # which takes any int: the i64 spelling must widen or the
+                # callee reads register garbage (issue #2449).
+                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
             self._expect_wave(node, tacc(arg, "type"), want, f"{module}.{attr}")
             args.append(arg)
         expr = _mod_call(module, attr, args, tacc(spec, "return"), span)

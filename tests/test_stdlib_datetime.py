@@ -147,6 +147,38 @@ def test_combine_and_fromtimestamp_and_timestamp(tmp_path: Path) -> None:
     )
 
 
+def test_fromtimestamp_int_stamp_widens(tmp_path: Path) -> None:
+    # Issue #2449: CPython takes any int where the stamp is a float. The
+    # C row reads a double, so the i64 spelling must widen at lowering -
+    # before the coercion the binary read register garbage and segfaulted.
+    _oracle(
+        tmp_path,
+        "intstamp.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def stamp() -> int:",
+                "    return 1700000000",
+                "",
+                "def run() -> int:",
+                "    a: datetime.datetime = datetime.datetime.fromtimestamp(0)",
+                "    print(a.isoformat())",
+                "    b: datetime.datetime = datetime.datetime.fromtimestamp(stamp())",
+                "    print(b.isoformat())",
+                "    c: datetime.datetime = datetime.datetime.fromtimestamp(-86400)",
+                "    print(c.isoformat())",
+                "    d: datetime.datetime = datetime.datetime.fromtimestamp(0, None)",
+                "    print(d.isoformat())",
+                "    e: datetime.date = datetime.date.fromtimestamp(0)",
+                "    print(e.isoformat())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
 def test_class_constants(tmp_path: Path) -> None:
     _oracle(
         tmp_path,

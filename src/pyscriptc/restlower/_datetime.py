@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.restlower._shared import _binary, _class, _const_int
+from pyscriptc.restlower._shared import _binary, _cast_float, _class, _const_int
 from pyscriptc.tacc import tacc, tget, tset
 
 
@@ -165,6 +165,11 @@ def _fromtimestamp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
     if len(rest_args) != 1:
         lo.fail(node, "PS2003", "datetime.datetime.fromtimestamp expects 1 or 2 argument(s)")
     ts = lo._expr(rest_args[0])
+    if tget(tacc(ts, "type"), "kind") == "int":
+        # CPython takes any int where the stamp is a float: the C row reads
+        # a double, so the i64 spelling must widen or the timestamp is
+        # register garbage (issue #2449).
+        ts = _cast_float(ts, span)
     if tz_node is None or (isinstance(tz_node, ast.Constant) and tz_node.value is None):
         return lo._abi_call("datetime", "datetime.fromtimestamp", [ts], _class("DateTime"), "ps_dt_fromtimestamp", span)
     tz = lo._expr(tz_node)
