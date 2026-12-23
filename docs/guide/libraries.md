@@ -40,7 +40,7 @@ pyscriptc compile script.py --fallback=cpython -o script_bin
 pyscriptc run --fallback=cpython script.py
 ```
 
-`--island` is an alias for `--fallback=cpython`.
+`--fallback=cpython` is the spelling; the `--island` alias is deprecated (issue #2369).
 Imports outside the closed import table are already routed to the island lane without any flag; these flags route the definitions (functions and classes) that the compiler refuses, per definition.
 You can also set fallback mode in `pyproject.toml` so no flag is needed:
 

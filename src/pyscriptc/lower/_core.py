@@ -540,6 +540,9 @@ def _show(typ: dict[str, Any]) -> str:
             return str(label)
         name: str = tacc(typ, "name")
         return str(name)
+    if kind == "iter":
+        elem_t: dict[str, Any] = tacc(typ, "elem")
+        return f"iter[{_show(elem_t)}]"
     if kind == "any":
         return "Any"
     return str(kind)

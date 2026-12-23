@@ -63,7 +63,10 @@ EOF
 
   exported="$(nm -gU "$work/runner" | awk '{print $3}' | grep -v '__mh_execute_header' | sed 's/^_//' | sort -u | tr '\n' ' ')"
   log "runner exports: $exported"
-  [[ "$exported" == "main pyscriptc_init pyscriptc_main " ]] \
+  # The documented surface is the entry pair plus the ps_bind exception
+  # introspection triple, default-visible so a host reads a parked raise
+  # out of the hidden-visibility archive (#2368).
+  [[ "$exported" == "main ps_bind_clear ps_bind_message ps_bind_name ps_bind_pending pyscriptc_init pyscriptc_main " ]] \
     || fail "the runner exports more than the documented entry: $exported"
 elif want ios-sim; then
   fail "the ios simulator leg needs macOS with Xcode"

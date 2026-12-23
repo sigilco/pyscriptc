@@ -47,6 +47,7 @@ and relative path with . and .. segments).
    stdmore.CLASS_FIELDS uses. Field order is status, headers, body; a PsBuf
    is two words, so this matches the emitted class layout. */
 typedef struct {
+    uint64_t rc;
     int64_t status;
     PsBuf headers;
     PsBuf body;
@@ -55,6 +56,7 @@ typedef struct {
 /* The HttpRequest record: the layout the HttpRequest class in
    stdmore.CLASS_FIELDS uses. Field order is url, method, body, timeout. */
 typedef struct {
+    uint64_t rc;
     PsBuf url;
     PsBuf method;
     PsBuf body;
@@ -787,7 +789,7 @@ PsHttpResp *ps_http_request(
                is the first i64 field of the synthetic layout. */
             PsExc *exc = ps_exc_make_cstr(code, msg);
             if (exc->payload != NULL) {
-                *(int64_t *)exc->payload = (int64_t)status_copy;
+                *(int64_t *)((char *)exc->payload + sizeof(uint64_t)) = (int64_t)status_copy;
             }
             ps_raise_exc(exc);
         }
@@ -871,10 +873,11 @@ PsHttpResp *ps_http_request(
         char msg[128];
         snprintf(msg, sizeof msg, "HTTP Error %d", status);
         /* The payload record the field reads dereference (#1896): status
-           is the first i64 field of the synthetic layout. */
+           is the first field of the synthetic layout, one word behind the
+           rc word every class record now heads with. */
         PsExc *exc = ps_exc_make_cstr(code, msg);
         if (exc->payload != NULL) {
-            *(int64_t *)exc->payload = (int64_t)status;
+            *(int64_t *)((char *)exc->payload + sizeof(uint64_t)) = (int64_t)status;
         }
         ps_raise_exc(exc);
     }
@@ -981,12 +984,14 @@ static void ps_http_unsupported(void) {
 }
 
 typedef struct {
+    uint64_t rc;
     int64_t status;
     PsBuf headers;
     PsBuf body;
 } PsHttpResp;
 
 typedef struct {
+    uint64_t rc;
     PsBuf url;
     PsBuf method;
     PsBuf body;

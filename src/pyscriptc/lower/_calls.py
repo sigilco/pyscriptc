@@ -195,6 +195,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             copied_t = tacc(copied_src, "type")
             if _type_kind(copied_t) == "dict":
                 return self._abi_call("builtins", "dict", [copied_src], copied_t, "ps_copy_map", span)
+        if name == "dict" and not node.args and not node.keywords:
+            # dict(): the empty display spelled as a call. The type comes
+            # from the expect channel only - the accumulated-type pass or
+            # an annotation - since the constructor itself says nothing.
+            if expect is None or _type_kind(expect) != "dict":
+                self.fail(node, "PS1001", "an empty dict() needs the type its writes or annotation prove")
+            return _dict_node([], expect, span)
         if name == "dict" and not node.args and node.keywords and all(kw.arg is not None for kw in node.keywords):
             # dict(k=v, ...): the keyword constructor is exactly the dict
             # display {"k": v} - string keys in written order, one entry per
@@ -834,9 +841,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if (
             _type_kind(want) == "class"
             and tget(want, "iterator_template") is not None
-            and _type_kind(got) == "class"
-            and (tget(got, "elem") is not None and not isinstance(tget(got, "elem"), (str, int, bool, list)))
-            and tget(self.classes.get(tacc(got, "name"), {}), "iterator")
+            and (
+                (_type_kind(got) == "iter" and tget(got, "elem") is not None)
+                or (
+                    _type_kind(got) == "class"
+                    and (tget(got, "elem") is not None and not isinstance(tget(got, "elem"), (str, int, bool, list)))
+                    and tget(self.classes.get(tacc(got, "name"), {}), "iterator")
+                )
+            )
         ):
             # The `Iterator[T]` template (issue #1432): the argument is a
             # concrete cursor, so the TypeVar binds from the cursor's
@@ -1307,9 +1319,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             return self._needs_callable_frame_copy(want, got)
         want_name = tget(want, "name") if _type_kind(want) == "class" else None
         got_name = tget(got, "name") if _type_kind(got) == "class" else None
-        if not isinstance(want_name, str) or not isinstance(got_name, str):
+        if not isinstance(got_name, str):
             return False
-        if not tget(self.classes.get(want_name, {}), "iterator"):
+        # The iterator shell retype: the cursor the annotation names is the
+        # shell type now, and the frame crossing is the same shape it was -
+        # the callee must not read the frame through cursor expectations.
+        want_is_cursor = _type_kind(want) == "iter"
+        if not want_is_cursor and isinstance(want_name, str):
+            want_is_cursor = bool(tget(self.classes.get(want_name, {}), "iterator"))
+        if not want_is_cursor:
             return False
         if not got_name.startswith(("gen.", "coro.")):
             return False
@@ -1335,13 +1353,16 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             or isinstance(got_ret, (str, int, bool))
         ):
             return False
-        if _type_kind(want_ret) != "class" or _type_kind(got_ret) != "class":
+        if _type_kind(got_ret) != "class":
             return False
-        want_name = tget(want_ret, "name")
+        want_name = tget(want_ret, "name") if _type_kind(want_ret) == "class" else None
         got_name = tget(got_ret, "name")
-        if not isinstance(want_name, str) or not isinstance(got_name, str):
+        if not isinstance(got_name, str):
             return False
-        if not tget(self.classes.get(want_name, {}), "iterator"):
+        want_is_cursor = _type_kind(want_ret) == "iter"
+        if not want_is_cursor and isinstance(want_name, str):
+            want_is_cursor = bool(tget(self.classes.get(want_name, {}), "iterator"))
+        if not want_is_cursor:
             return False
         if not got_name.startswith(("gen.", "coro.")):
             return False
@@ -2402,11 +2423,17 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
 
     def _list_call(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         self._reject_keywords(node)
+        if not node.args:
+            # list(): the empty display spelled as a call, typed through
+            # the expect channel exactly like the set() nullary form.
+            if expect is None or _type_kind(expect) != "list" or tget(expect, "set"):
+                self.fail(node, "PS1001", "an empty list() needs the type its writes or annotation prove")
+            return _list_node([], expect, span)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "list expects 1 argument(s)")
         source = self._expr(node.args[0])
         src_t = tacc(source, "type")
-        if _type_kind(src_t) == "class" and tget(self.classes.get(_type_name(src_t), {}), "iterator"):
+        if _type_kind(src_t) == "iter":
             # list(it): drain the remaining elements and move the cursor to
             # the end, like CPython's consuming list(iterator).
             elem = tacc(src_t, "elem")
@@ -2418,8 +2445,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             itn = self._pin(source, self.prelude, span)
             int_t = _t_leaf("int")
             seq_t = _t_list(elem)
-            seq_r = _attr(itn, "seq", seq_t, span)
-            idx_r = _attr(itn, "idx", int_t, span)
+            seq_r = self._abi_call("builtins", "iter.seq", [itn], seq_t, "ps_iter_seq", span)
+            idx_r = self._abi_call("builtins", "iter.idx", [itn], int_t, "ps_iter_idx", span)
             out = self._temp("dr")
             tset(self.locals, out, typ)
             self.prelude.extend(
@@ -2443,7 +2470,19 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         ),
                         span,
                     ),
-                    _ir.setattr_stmt(dict_to_node(itn), "idx", dict_to_node(_len_call(seq_r, span)), _mk_span(span)),
+                    _ir.expr_stmt(
+                        dict_to_node(
+                            self._abi_call(
+                                "builtins",
+                                "iter.set_idx",
+                                [itn, _len_call(seq_r, span)],
+                                _t_leaf("none"),
+                                "ps_iter_set_idx",
+                                span,
+                            )
+                        ),
+                        _mk_span(span),
+                    ),
                 ]
             )
             return _name(out, typ, span)

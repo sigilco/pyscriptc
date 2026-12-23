@@ -41,8 +41,16 @@ def _stripped_env(tmp_path: Path) -> dict[str, str]:
     empty.mkdir()
     # HOME moves too: a `zig` shim left in ~/.cache/pyscriptc/shim by another
     # run on this machine would otherwise satisfy `--driver zig` and turn the
-    # expected diagnostic into a successful compile.
-    return {**ENV, "PATH": str(empty), "HOME": str(tmp_path), "PYSC_NO_TELEMETRY": "1"}
+    # expected diagnostic into a successful compile. PYSC_DISABLE_ZIGLANG
+    # simulates the absent wheel: ziglang is a hard dependency now, so the
+    # import would resolve in every real install.
+    return {
+        **ENV,
+        "PATH": str(empty),
+        "HOME": str(tmp_path),
+        "PYSC_NO_TELEMETRY": "1",
+        "PYSC_DISABLE_ZIGLANG": "1",
+    }
 
 
 def test_missing_toolchain_fails_up_front_and_points_at_doctor(tmp_path: Path) -> None:

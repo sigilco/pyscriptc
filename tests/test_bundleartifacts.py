@@ -86,6 +86,17 @@ def test_macos_arm64_selects_the_expected_artifacts() -> None:
     }
 
 
+def test_host_toolchain_never_enters_the_bundle() -> None:
+    # ziglang only runs on the compile host: its macosx_13_0 wheels cannot
+    # satisfy an macOS >= 11 target, and it must not ship in the bundle.
+    text = lock(
+        package("ziglang", ["py3-none-macosx_13_0_arm64"]),
+        package("pathspec", ["py3-none-any"]),
+    )
+    chosen = files(text, MACOS)
+    assert chosen == {"pathspec": "pathspec-1.0-py3-none-any.whl"}
+
+
 def test_selection_records_the_lock_row() -> None:
     (pyyaml,) = [w for w in select_wheels(UNIVERSAL, MACOS) if w.distribution == "pyyaml"]
     assert pyyaml.version == "6.0.3"

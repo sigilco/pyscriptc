@@ -12,17 +12,17 @@ from typing import Any
 from build_compiler_payload import EXCLUDE_DIRS, HOST_ONLY_FILES, INCLUDE_SUFFIXES
 
 
-def kernel_files(repo: Path) -> list[str]:
+def kernel_files(repo: Path, full: bool = False) -> list[str]:
     root = repo / "src" / "pyscriptc"
     files: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDE_DIRS)
+        dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDE_DIRS or (full and d in {"cli", "parser"}))
         for filename in sorted(filenames):
             path = Path(dirpath) / filename
             if path.suffix not in INCLUDE_SUFFIXES:
                 continue
             rel = path.relative_to(root).as_posix()
-            if rel.startswith("runtime/") or rel in HOST_ONLY_FILES:
+            if rel.startswith("runtime/") or (rel in HOST_ONLY_FILES and not full):
                 continue
             files.append(rel)
     return files
@@ -43,11 +43,11 @@ def plane(row: dict[str, Any]) -> str:
     return "compatibility"
 
 
-def build(repo: Path, assess_path: Path) -> dict[str, Any]:
+def build(repo: Path, assess_path: Path, full: bool = False) -> dict[str, Any]:
     assess = json.loads(assess_path.read_text())
     by_file = {row["file"]: row for row in assess["files"]}
     modules: list[dict[str, Any]] = []
-    for rel in kernel_files(repo):
+    for rel in kernel_files(repo, full):
         if not rel.endswith(".py"):
             continue
         row = by_file.get(rel)
@@ -93,8 +93,9 @@ def main() -> int:
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--assess", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--full", action="store_true", help="the full compiler surface, not the browser kernel")
     args = parser.parse_args()
-    payload = build(args.repo, args.assess)
+    payload = build(args.repo, args.assess, full=args.full)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
     print(json.dumps(payload["summary"], indent=2, sort_keys=True))

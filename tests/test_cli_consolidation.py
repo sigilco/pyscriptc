@@ -184,3 +184,132 @@ def test_build_program_flag_routes_a_directory_to_the_compile_pipeline(tmp_path:
     assert rc == 0
     ran = subprocess.run([str(out)], capture_output=True, text=True, timeout=30)
     assert ran.stdout.strip() == "program ran"
+
+
+# --- the options consolidation (issue #2369) ---
+
+
+def test_options_count_ratchet() -> None:
+    """The compile surface's option count is data: growth needs justification."""
+    from pyscriptc.cli._main import build_parser
+
+    pins = json.loads((Path(__file__).parent / "cli_options_count.json").read_text(encoding="utf-8"))
+    parser = build_parser()
+    compile_parser = parser._subparsers._group_actions[0].choices["compile"]
+    count = len([action for action in compile_parser._actions if action.option_strings])
+    assert count <= pins["compile"], (
+        f"the compile surface grew to {count} options over the pinned {pins['compile']}: "
+        "justify the growth in the PR body and regenerate tests/cli_options_count.json"
+    )
+
+
+@pytest.mark.parametrize(
+    ("old_flag", "new_spelling"),
+    (
+        ("--allow-host-libpython", "--embed-python host"),
+        ("--island", "--fallback=cpython"),
+        ("--timings", "--debug timings"),
+    ),
+)
+def test_retired_flags_print_the_deprecation_pointer(
+    probe: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    old_flag: str,
+    new_spelling: str,
+) -> None:
+    monkeypatch.delenv("PYSC_NO_DEPRECATION", raising=False)
+    out = tmp_path / "prog-out"
+    argv = ["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", old_flag]
+    rc = main(argv)
+    assert rc == 0
+    err = capsys.readouterr().err
+    assert f"note: `{old_flag}` is deprecated; `{new_spelling}`" in err
+    assert "the alias retires next release" in err
+
+
+def test_linker_prints_the_deprecation_pointer(
+    probe: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PYSC_NO_DEPRECATION", raising=False)
+    out = tmp_path / "prog-out"
+    rc = main(["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", "--linker", "clang"])
+    assert rc == 0
+    err = capsys.readouterr().err
+    assert "note: `--linker` is deprecated; `--driver` carries the same toolchain" in err
+
+
+def test_no_deprecation_env_silences_the_pointers(
+    probe: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYSC_NO_DEPRECATION", "1")
+    out = tmp_path / "prog-out"
+    rc = main(["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", "--timings"])
+    assert rc == 0
+    assert "deprecated" not in capsys.readouterr().err
+
+
+def test_embed_python_host_implies_the_acceptance(probe: Path, tmp_path: Path) -> None:
+    """`--embed-python host` IS the acceptance: the post-link audit warns instead
+    of refusing, without --allow-host-libpython anywhere."""
+    import argparse
+
+    from pyscriptc.cli._main import _compile_env_defaults
+
+    args = argparse.Namespace(
+        embed_python="host",
+        allow_host_libpython=False,
+        strict=None,
+        strict_modules="",
+        driver=None,
+        linker=None,
+        target=None,
+        sanitize=None,
+        debug_info=False,
+        emit="bin",
+    )
+    _compile_env_defaults(args)
+    assert args.allow_host_libpython is True
+
+
+def test_embed_python_auto_does_not_imply_the_acceptance() -> None:
+    """`auto` resolving to host keeps the audit gate: only the deliberate
+    `host` spelling is the acceptance."""
+    import argparse
+
+    from pyscriptc.cli._main import _compile_env_defaults
+
+    args = argparse.Namespace(
+        embed_python="auto",
+        allow_host_libpython=False,
+        strict=None,
+        strict_modules="",
+        driver=None,
+        linker=None,
+        target=None,
+        sanitize=None,
+        debug_info=False,
+        emit="bin",
+    )
+    _compile_env_defaults(args)
+    assert args.allow_host_libpython is False
+
+
+def test_debug_timings_topic_is_the_stages_table() -> None:
+    from pyscriptc.debug import parse_topics
+
+    assert parse_topics("timings") == {"stages"}
+    assert parse_topics("timings,cc") == {"stages", "cc"}
+
+
+def test_bundling_group_in_help() -> None:
+    """The bundle knobs group under one help section."""
+    from pyscriptc.cli._main import build_parser
+
+    parser = build_parser()
+    compile_parser = parser._subparsers._group_actions[0].choices["compile"]
+    groups = {group.title: group for group in compile_parser._action_groups}
+    assert "bundling" in groups
+    dests = {action.dest for action in groups["bundling"]._group_actions}
+    assert dests == {"embed_python", "embed_stdlib", "bundle_exclude", "embed_headers", "onefile", "strip_runtime"}

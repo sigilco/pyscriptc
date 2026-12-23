@@ -27,13 +27,17 @@ jobs:
         with:
           version: ">=0.13.4"
           enable-cache: true
-          python-version: "3.14"
+          # The patch version pins the cache key as well as the provisioned
+          # interpreter: a venv cached under plain "3.14" keeps whatever
+          # patch built it, and uv sync accepts it since requires-python is
+          # a range - the oracle pin below then mismatches the runner.
+          python-version: "3.14.10"
 
-      - run: uv python install 3.14.9
+      - run: uv python install 3.14.10
       - run: uv sync --frozen
 
-      - name: oracle is CPython 3.14.9
-        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 9), sys.version"
+      - name: oracle is CPython 3.14.10
+        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 10), sys.version"
 
       - name: TIR gate
         id: gate
@@ -76,3 +80,31 @@ jobs:
             echo "Nightly gate failed: gate=${{ steps.gate.outcome }} fixpoint=${{ steps.fixpoint.outcome }}" >&2
             exit 1
           fi
+
+  selfcompile-receipt:
+    name: self-compile receipt (both shapes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          enable-cache: true
+          python-version: "3.14"
+
+      - run: uv sync --frozen
+
+      - name: self-compile receipt, host and bundle legs
+        run: uv run python scripts/selfcompile_receipt.py --json --bundle --out receipt.json
+
+      - name: upload the receipt json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selfcompile-receipt
+          path: receipt.json
+          retention-days: 30

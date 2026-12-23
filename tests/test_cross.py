@@ -112,12 +112,17 @@ def test_default_driver_falls_back_to_clang_when_zig_missing(monkeypatch: pytest
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    # ziglang is a hard dependency now, so a missing PATH entry no longer
+    # means zig is absent: the wheel resolution would still find it.
+    # Simulating a zig-less host means breaking the wheel resolution too.
+    monkeypatch.setattr(zigshim, "resolve_zig", lambda: None)
     assert _resolve_default_driver() == "clang"
 
 
 def test_default_driver_returns_none_when_neither_found(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda _cmd: None)
     monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(zigshim, "resolve_zig", lambda: None)
     assert _resolve_default_driver() is None
 
 
@@ -256,6 +261,7 @@ def test_doctor_reports_the_shape_aware_toolchain_fix(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(shutil, "which", lambda _cmd: None)
     monkeypatch.setattr(doctor, "install_shape", lambda: "tool")
+    monkeypatch.setattr(zigshim, "resolve_zig", lambda: None)
     info = doctor.gather()
     assert info["toolchain"]["found"] is False
     assert "uv tool install pyscriptc --with ziglang --force" in info["toolchain"]["fix"]

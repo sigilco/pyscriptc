@@ -951,6 +951,26 @@
       "status": "divergent"
     },
     {
+      "id": "D130",
+      "seam": "a drained list iterator revives when the list grows; CPython's exhaustion drops the iterator's reference to the list, so the appended rows stay invisible to it",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#130",
+      "probe": "probes/divergences/d130_list_iterator_sinkstate.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "[0, 1, 2, 3, 4]\n[]\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "[0, 1, 2, 3, 4]\n[5, 6, 7, 8, 9]\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
@@ -1358,7 +1378,7 @@
     },
     {
       "id": "D69",
-      "seam": "the archive read surface: r:bz2 and r:xz raise RuntimeError at run time (no bzip2 or lzma link), and the extractfile KeyError wording is the runtime's",
+      "seam": "the archive read surface: r:bz2 and r:xz read through libbz2/liblzma where the toolchain links them and keep the RuntimeError raise on wasm and Windows, and the extractfile KeyError wording is the runtime's",
       "listed": true,
       "docs": "docs/reference/divergences.md#69",
       "probe": "probes/divergences/d69_archive.py",

@@ -5,13 +5,20 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.restlower._iterators import _elem_list, _fn_ref, _lambda_params, _mk_iter
+from pyscriptc.restlower._iterators import (
+    _elem_list,
+    _fn_ref,
+    _it_idx,
+    _it_seq,
+    _it_set_idx,
+    _lambda_params,
+    _mk_iter,
+)
 from pyscriptc.restlower._shared import (
     _asg,
     _bin,
     _cmp,
     _emit,
-    _field,
     _if_stmt,
     _incr,
     _int,
@@ -23,15 +30,13 @@ from pyscriptc.restlower._shared import (
     _pin,
     _raise_stmt,
     _same,
-    _set_field,
     _span_to,
     _t_leaf,
     _t_list,
     _tname,
     _type_kind,
-    _type_name,
 )
-from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tacc import tacc, tset
 
 
 def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], hint: str) -> dict[str, Any]:
@@ -40,11 +45,10 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
     `for` lowering (str, bytes, dict keys, files)."""
     typ = _node_type(source)
     name = _tname(lo, hint)
-    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
+    if _type_kind(typ) == "iter":
         list_t = _t_list(tacc(typ, "elem"))
-        int_t = _t_leaf("int")
         itn = _pin(lo, source, span, hint)
-        seq_r = _field(itn, "seq", list_t, span)
+        seq_r = _it_seq(lo, itn, list_t, span)
         tset(lo.locals, name, list_t)
         lo.prelude.extend(
             [
@@ -55,7 +59,7 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
                         "list",
                         [
                             seq_r,
-                            _field(itn, "idx", int_t, span),
+                            _it_idx(lo, itn, span),
                             _int(0, span),
                             _int(1, span),
                             _int(0, span),
@@ -67,7 +71,7 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
                     ),
                     span,
                 ),
-                _set_field(itn, "idx", _len_of(seq_r, span), span),
+                _it_set_idx(lo, itn, _len_of(seq_r, span), span),
             ]
         )
         return _nm(name, list_t, span)
@@ -137,20 +141,20 @@ def _islice(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         )
     source = lo._expr(node.args[0])
     typ = _node_type(source)
-    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
+    if _type_kind(typ) == "iter":
         itn = _pin(lo, source, span, "sl")
         elem = tacc(typ, "elem")
         int_t = _t_leaf("int")
         list_t = _t_list(elem)
-        seq_r = _field(itn, "seq", list_t, span)
-        idx_r = _field(itn, "idx", int_t, span)
+        seq_r = _it_seq(lo, itn, list_t, span)
+        idx_r = _it_idx(lo, itn, span)
         new_idx = _bin("+", idx_r, stop, int_t, span)
         sliced = lo._abi_call(
             "builtins",
             "list",
             [
                 seq_r,
-                _bin("+", _field(itn, "idx", int_t, span), start, int_t, span),
+                _bin("+", _it_idx(lo, itn, span), start, int_t, span),
                 new_idx,
                 _int(1, span),
                 _int(1, span),
@@ -164,8 +168,8 @@ def _islice(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.prelude.append(
             _if_stmt(
                 _cmp("<=", new_idx, _len_of(seq_r, span), span),
-                [_set_field(itn, "idx", new_idx, span)],
-                [_set_field(itn, "idx", _len_of(seq_r, span), span)],
+                [_it_set_idx(lo, itn, new_idx, span)],
+                [_it_set_idx(lo, itn, _len_of(seq_r, span), span)],
                 span,
             )
         )
@@ -369,11 +373,11 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     typ = _node_type(source)
     int_t = _t_leaf("int")
     itn = None
-    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
+    if _type_kind(typ) == "iter":
         itn = _pin(lo, source, span, "tw")
         elem = tacc(typ, "elem")
         list_t = _t_list(elem)
-        seq_r = _field(itn, "seq", list_t, span)
+        seq_r = _it_seq(lo, itn, list_t, span)
         pool = _tname(lo, "twp")
         tset(lo.locals, pool, list_t)
         lo.prelude.append(
@@ -384,7 +388,7 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                     "list",
                     [
                         seq_r,
-                        _field(itn, "idx", int_t, span),
+                        _it_idx(lo, itn, span),
                         _int(0, span),
                         _int(1, span),
                         _int(0, span),
@@ -430,15 +434,15 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if itn is not None:
         lo.prelude.extend(
             [
-                _set_field(
+                _it_set_idx(
+                    lo,
                     itn,
-                    "idx",
-                    _bin("+", _field(itn, "idx", int_t, span), _nm(i, int_t, span), int_t, span),
+                    _bin("+", _it_idx(lo, itn, span), _nm(i, int_t, span), int_t, span),
                     span,
                 ),
                 _if_stmt(
                     _cmp("<", _nm(i, int_t, span), _nm(n, int_t, span), span),
-                    [_set_field(itn, "idx", _incr(_field(itn, "idx", int_t, span), 1, span), span)],
+                    [_it_set_idx(lo, itn, _incr(_it_idx(lo, itn, span), 1, span), span)],
                     [],
                     span,
                 ),
@@ -459,11 +463,11 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     typ = _node_type(source)
     int_t = _t_leaf("int")
     itn = None
-    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
+    if _type_kind(typ) == "iter":
         itn = _pin(lo, source, span, "dw")
         elem = tacc(typ, "elem")
         list_t = _t_list(elem)
-        seq_r = _field(itn, "seq", list_t, span)
+        seq_r = _it_seq(lo, itn, list_t, span)
         pool = _tname(lo, "dwp")
         tset(lo.locals, pool, list_t)
         lo.prelude.append(
@@ -474,7 +478,7 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                     "list",
                     [
                         seq_r,
-                        _field(itn, "idx", int_t, span),
+                        _it_idx(lo, itn, span),
                         _int(0, span),
                         _int(1, span),
                         _int(0, span),
@@ -525,8 +529,8 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     )
     _fn_restore(lo, saves)
     if itn is not None:
-        seq_full = _field(itn, "seq", _t_list(elem), span)
-        lo.prelude.append(_set_field(itn, "idx", _len_of(seq_full, span), span))
+        seq_full = _it_seq(lo, itn, _t_list(elem), span)
+        lo.prelude.append(_it_set_idx(lo, itn, _len_of(seq_full, span), span))
     return _mk_iter(lo, _nm(out, lo.locals[out], span), node, span)
 
 

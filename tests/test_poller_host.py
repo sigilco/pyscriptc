@@ -76,6 +76,9 @@ def test_poller_host_harness(tmp_path: Path) -> None:
         done = subprocess.run([cc, *flags, "-c", str(src), "-o", str(obj)], capture_output=True, text=True, check=False)
         assert done.returncode == 0, f"{src.name}: {done.stderr}"
         objects.append(str(obj))
+    from tests.zigobjects import compile_zig_units
+
+    objects += compile_zig_units(RUNTIME, tmp_path)
     binary = tmp_path / "host_poller"
     link = subprocess.run(
         [cc, *objects, "-lm", "-lpthread", "-o", str(binary)], capture_output=True, text=True, check=False

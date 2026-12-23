@@ -474,6 +474,13 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#129",
     ),
     _row(
+        "D130",
+        "a drained list iterator revives when the list grows; CPython's exhaustion "
+        "drops the iterator's reference to the list, so the appended rows stay invisible to it",
+        "d130_list_iterator_sinkstate.py",
+        docs=f"{DOC}#130",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
@@ -629,7 +636,8 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D69",
-        "the archive read surface: r:bz2 and r:xz raise RuntimeError at run time (no bzip2 or lzma link), "
+        "the archive read surface: r:bz2 and r:xz read through libbz2/liblzma where the toolchain "
+        "links them and keep the RuntimeError raise on wasm and Windows, "
         "and the extractfile KeyError wording is the runtime's",
         "d69_archive.py",
         docs=f"{DOC}#69",

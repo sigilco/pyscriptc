@@ -553,7 +553,21 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - run: uv sync --frozen
+      # Warm the runtime-object cache before the xdist stampede: a cold
+      # compile costs ~30s of zig unit builds, and every worker paying it
+      # simultaneously on the first wave stretched individual compiles past
+      # the 120s test timeouts on these runners. One warm compile here and
+      # every test reads the cache instead.
+      - name: Warm the runtime-object cache
+        run: |
+          set -euo pipefail
+          echo 'print("warm")' > /tmp/rtwarm.py
+          uv run python -m pyscriptc compile /tmp/rtwarm.py --skip-check --emit bin -o /tmp/rtwarm-bin
       # pytest-split shards by recorded durations (tests/.test_durations), xdist parallelises inside a shard.
       # Refresh with: uv run pytest -n 6 -m "not linux_container" --store-durations --durations-path tests/.test_durations
       - run: uv run pytest -q tests --ignore=tests/compat2 -m "not linux_container" -n auto --splits 3 --group ${{ matrix.group }} --durations-path tests/.test_durations
@@ -634,6 +648,10 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - run: uv sync --frozen
       # The yaml oracle compares against PyYAML, which the project env does
       # not carry; the lane installs it pinned for the oracle only.
@@ -686,6 +704,10 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - run: uv sync --frozen
       - name: The declared floor matches the tool and this host parses it
         run: |
@@ -1263,6 +1285,10 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
 
       - name: Install the host interpreters
         run: uv python install 3.11 3.13
@@ -1327,6 +1353,10 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - name: Compile with --sanitize and run
         env:
           WORK: ${{ runner.temp }}/sanitize-smoke
@@ -1353,6 +1383,109 @@ jobs:
           [ ! -s "$WORK/sanitizer.err" ] || { cat "$WORK/sanitizer.err"; exit 1; }
       - name: Sanitizer also passes the local test
         run: uv run pytest -q tests/test_sanitize.py -m "not linux_container"
+
+  # Memcheck smoke: the runtime under valgrind. The small-object pool
+  # annotates its free-list recycling with client requests, so use-after-free
+  # and double-free inside the pool surface as hard errors the same way
+  # system-malloc memory does natively - coverage the ASan lane cannot give,
+  # because the pool never passes through malloc. Leak kinds are excluded:
+  # flatness is the plateau harness's evidence, and program-lifetime immortal
+  # objects are a design feature. The positive control compiles a deliberate
+  # pool use-after-free (tests/fixtures/vgtest.zig) and asserts memcheck
+  # reports exactly one error, so a silently broken annotation path cannot
+  # turn the lane vacuously green.
+  valgrind-smoke:
+    name: Valgrind memcheck smoke
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - name: Install valgrind
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq valgrind && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
+      - name: Compile the container probes and run them under memcheck
+        env:
+          WORK: ${{ runner.temp }}/valgrind-smoke
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          cat > "$WORK/churn.py" <<'PY'
+          def run() -> int:
+              total: int = 0
+              for r in range(2000):
+                  rows: list[dict[str, int]] = []
+                  for i in range(50):
+                      row: dict[str, int] = {}
+                      row["a"] = i
+                      row["b"] = i * 2
+                      rows.append(row)
+                  acc: dict[str, int] = {}
+                  for row in rows:
+                      acc["sum"] = acc.get("sum", 0) + row.get("a", 0)
+                  xs: list[str] = []
+                  for i in range(20):
+                      xs.append("item")
+                  ys: list[str] = xs[:]
+                  total = total + acc.get("sum", 0) + len(ys)
+              caught: str = ""
+              d: dict[str, int] = {"x": 1}
+              try:
+                  bad: int = d["missing"]
+                  caught = "no"
+              except KeyError:
+                  caught = "keyerror caught"
+              print(caught)
+              print(total)
+              return 0
+
+          run()
+          PY
+          uv run pyscriptc compile "$WORK/churn.py" --emit bin -o "$WORK/churn" --call run
+          golden="$("$WORK/churn")"
+          set +e
+          valgrind --tool=memcheck --error-exitcode=99 --errors-for-leak-kinds=none \
+            "$WORK/churn" > "$WORK/out.txt" 2> "$WORK/memcheck.err"
+          status=$?
+          set -e
+          [ "$status" -eq 0 ] || { cat "$WORK/memcheck.err"; echo "memcheck exited $status"; exit 1; }
+          [ "$(cat "$WORK/out.txt")" = "$golden" ]
+          ! grep -q "ERROR SUMMARY: [1-9]" "$WORK/memcheck.err" || { cat "$WORK/memcheck.err"; exit 1; }
+      - name: Positive control - the deliberate pool use-after-free must error
+        env:
+          WORK: ${{ runner.temp }}/valgrind-positive
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          zig_bin="$(uv run python -c 'from pyscriptc import zigshim; print(zigshim.resolve_zig() or "")')"
+          [ -n "$zig_bin" ] || { echo "no zig resolvable"; exit 1; }
+          # zig imports resolve inside the root module only, so the fixture
+          # compiles from a copy beside the allocator sources.
+          cp tests/fixtures/vgtest.zig src/pyscriptc/runtime/vgtest_build.zig
+          (cd src/pyscriptc/runtime && "$zig_bin" build-exe -O ReleaseSafe -lc -mcpu=baseline -femit-bin="$WORK/vgtest" vgtest_build.zig)
+          rm src/pyscriptc/runtime/vgtest_build.zig
+          set +e
+          valgrind --tool=memcheck --error-exitcode=99 --errors-for-leak-kinds=none \
+            "$WORK/vgtest" > /dev/null 2> "$WORK/vgtest.err"
+          status=$?
+          set -e
+          cat "$WORK/vgtest.err"
+          [ "$status" -eq 99 ] || { echo "the deliberate use-after-free did not error (status $status)"; exit 1; }
+          [ "$(grep -c 'Invalid write' "$WORK/vgtest.err")" -ge 1 ]
 
   # TSan smoke: the thread sanitizer on the programs that exercise the
   # runtime's thread primitives. TSan cannot share a process with ASan, so
@@ -1385,6 +1518,10 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - name: Compile the thread programs with --sanitize=thread and run
         env:
           WORK: ${{ runner.temp }}/tsan-smoke
@@ -1513,6 +1650,10 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
+          # libbz2/liblzma dev headers for the archive-adoption receipts
+          # (the driver degrades gracefully without them, but the oracle
+          # tests then skip and the feature ships untested).
+          sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - name: The certifi receipt compiles and matches CPython
         env:
           PYSC_NETWORK_TESTS: "1"

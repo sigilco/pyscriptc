@@ -32,6 +32,7 @@ from pyscriptc.lower._core import (
     _const_bool,  # noqa: F401  # moved-verbatim import
     _const_int,  # noqa: F401  # moved-verbatim import
     _const_str,  # noqa: F401  # moved-verbatim import
+    _flag,  # noqa: F401  # moved-verbatim import
     _item,  # noqa: F401  # moved-verbatim import
     _len_call,  # noqa: F401  # moved-verbatim import
     _maybe_type_kind,  # noqa: F401  # moved-verbatim import
@@ -275,6 +276,10 @@ class StmtBMixin:
             return self._for_enumerate(stmt, span)
         if _is_call_name(stmt.iter, "zip"):
             return self._for_zip(stmt, span)
+        if _is_call_name(stmt.iter, "reversed") and len(stmt.iter.args) == 1 and not stmt.iter.keywords:
+            rev_t = self._infer_type_of(stmt.iter.args[0])
+            if rev_t is not None and _type_kind(rev_t) == "list" and not _flag(rev_t, "set"):
+                return self._for_reversed(stmt, span)
         iter_node: ast.AST = stmt.iter
         if isinstance(iter_node, ast.Tuple):
             if not iter_node.elts:
@@ -399,6 +404,8 @@ class StmtBMixin:
                 if inl is not None:
                     out.insert(0, inl)
             return out
+        if kind == "iter":
+            return self._for_iter(stmt, iterable, span)
         if kind == "class" and tget(self.classes.get(tacc(tacc(iterable, "type"), "name"), {}), "iterator"):
             return self._for_iter(stmt, iterable, span)
         if kind == "class" and self._definer(tacc(tacc(iterable, "type"), "name"), "__next__") is not None:
@@ -428,10 +435,8 @@ class StmtBMixin:
             fresh = self._bind_loop_target(target, elem, stmt.target)
         seq = self._temp("seq")
         idx = self._temp("idx")
-        length = self._temp("len")
         tset(self.locals, seq, tacc(iterable, "type"))
         tset(self.locals, idx, {"kind": "int"})
-        tset(self.locals, length, {"kind": "int"})
         int_t = {"kind": "int"}
         item = _item(_name(seq, tacc(iterable, "type"), span), _name(idx, int_t, span), elem, span)
         if unpack:
@@ -472,13 +477,109 @@ class StmtBMixin:
         prefix.extend(
             [
                 _assign(seq, iterable, span),
-                _assign(length, _builtin_call("len", [_name(seq, tacc(iterable, "type"), span)], int_t, span), span),
                 _assign(idx, _const_int(0, span), span),
                 *self._user_while(
-                    _compare("<", _name(idx, int_t, span), _name(length, int_t, span), span),
+                    _compare(
+                        "<",
+                        _name(idx, int_t, span),
+                        _len_call(_name(seq, tacc(iterable, "type"), span), span),
+                        span,
+                    ),
                     step,
                     span,
                 ),
+            ]
+        )
+        return prefix
+
+    def _for_reversed(self, stmt: ast.For, span: dict[str, Any]) -> list[dict[str, Any]]:
+        """`for x in reversed(xs)` over a list iterates the sequence itself by
+        a descending live index: no materialized copy, no iterator record. The
+        guard re-reads len every step, which is exactly CPython's reverseiterator
+        mutation semantics - measured against the oracle: popping the tail still
+        visits every element, popping the head re-reads shifted cells, appended
+        items are never visited, a clear stops the loop after the current item."""
+        source = self._expr(stmt.iter.args[0])
+        src_t = tacc(source, "type")
+        elem = tacc(src_t, "elem")
+        scalarish = _type_kind(elem) in _SCALAR | {"bool", "list", "dict", "dynval", "exc"}
+        if not scalarish and not self._plain_class_elem(elem):
+            self.fail(stmt, "PS2002", f"for over list[{_show(elem)}] is not lowered")
+        unpack = not isinstance(stmt.target, ast.Name)
+        target = ""
+        fresh = False
+        if unpack:
+            if _type_kind(elem) != "class" or not tget(self.classes.get(tacc(elem, "name"), {}), "tuple"):
+                self.fail(stmt, "PS2002", "for unpacks a list of tuples or enumerate/zip")
+        else:
+            target = stmt.target.id
+            fresh = self._bind_loop_target(target, elem, stmt.target)
+        seq = self._temp("seq")
+        idx = self._temp("idx")
+        cap = self._temp("cap")
+        inr = self._temp("inr")
+        tset(self.locals, seq, src_t)
+        tset(self.locals, idx, {"kind": "int"})
+        tset(self.locals, cap, {"kind": "int"})
+        tset(self.locals, inr, {"kind": "bool"})
+        int_t = {"kind": "int"}
+        seq_n = _name(seq, src_t, span)
+        idx_n = _name(idx, int_t, span)
+        cap_n = _name(cap, int_t, span)
+        item = _item(seq_n, idx_n, elem, span)
+        if unpack:
+            item_t = self._temp("item")
+            tset(self.locals, item_t, elem)
+            fields = tacc(self.classes[tacc(elem, "name")], "fields")
+            values = [
+                _attr(_name(item_t, elem, span), tacc(field, "name"), tacc(field, "type"), span) for field in fields
+            ]
+            bind = [
+                _assign(item_t, item, span),
+                *self._for_unpack(stmt, [tacc(field, "type") for field in fields], values, span),
+            ]
+        else:
+            bind = [_assign(target, item, span)]
+        body = self._loop_body(stmt)
+        step = [
+            *bind,
+            *body,
+            *self._skip_on_break(
+                [_assign(idx, _binary_int("-", idx_n, _const_int(1, span), span), span)],
+                span,
+            ),
+        ]
+        # The guard `0 <= idx < len(seq)` with len re-read every iteration. Both
+        # comparisons are side-effect free, so the compound spells as a bool
+        # temp corrected by the negative case rather than short-circuit
+        # scaffolding: inr starts as idx < cap and the negative idx overrides.
+        cond_pre = [
+            _assign(cap, _len_call(seq_n, span), span),
+            _assign(inr, _compare("<", idx_n, cap_n, span), span),
+            _if_stmt(
+                _compare("<", idx_n, _const_int(0, span), span),
+                [_assign(inr, _const_bool(False, span), span)],
+                span,
+            ),
+        ]
+        cond = _name(inr, {"kind": "bool"}, span)
+        prefix = []
+        record = _type_kind(elem) == "class" and (
+            tacc(elem, "name") not in self.classes or not tget(self.classes[tacc(elem, "name")], "tuple")
+        )
+        if fresh and not record:
+            inl = self._loop_zero(target, elem, span, allow_skip=True)
+            if inl is not None:
+                prefix.append(inl)
+        prefix.extend(
+            [
+                _assign(seq, source, span),
+                _assign(
+                    idx,
+                    _binary_int("-", _len_call(seq_n, span), _const_int(1, span), span),
+                    span,
+                ),
+                *self._user_while(cond, step, span, cond_pre=cond_pre),
             ]
         )
         return prefix
@@ -492,8 +593,18 @@ class StmtBMixin:
         itn = self._temp("it")
         tset(self.locals, itn, tacc(iterable, "type"))
         itn_n = _name(itn, tacc(iterable, "type"), span)
-        seq_r = _attr(itn_n, "seq", seq_t, span)
-        idx_r = _attr(itn_n, "idx", int_t, span)
+        shell = _type_kind(tacc(iterable, "type")) == "iter"
+        if shell:
+            # The runtime iterator shell carries no user-visible fields:
+            # the cursor reads and writes go through the rt accessors the
+            # shell type exports, exactly like the restlower drains.
+            from pyscriptc.restlower._iterators import _it_idx, _it_seq, _it_set_idx
+
+            seq_r = _it_seq(self, itn_n, seq_t, span)
+            idx_r = _it_idx(self, itn_n, span)
+        else:
+            seq_r = _attr(itn_n, "seq", seq_t, span)
+            idx_r = _attr(itn_n, "idx", int_t, span)
         unpack = not isinstance(stmt.target, ast.Name)
         target = ""
         fresh = False
@@ -517,12 +628,15 @@ class StmtBMixin:
             ]
         else:
             bind = [_assign(target, item, span)]
-        advance = _ir.setattr_stmt(
-            dict_to_node(itn_n),
-            "idx",
-            dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
-            _mk_span_of(span),
-        )
+        if shell:
+            advance = _it_set_idx(self, itn_n, _binary_int("+", idx_r, _const_int(1, span), span), span)
+        else:
+            advance = _ir.setattr_stmt(
+                dict_to_node(itn_n),
+                "idx",
+                dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
+                _mk_span_of(span),
+            )
         body = self._loop_body(stmt)
         out = [_assign(itn, iterable, span)]
         if fresh:

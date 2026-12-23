@@ -7,10 +7,13 @@ member) plus the path the archive was opened from. The compiler lowers
 helpers, the member calls onto the getnames/read/extractall helpers and the
 context-manager form onto the close helper.
 
-Two compressors are read: gzip (through zlib) for the `r:gz` tar mode and
-the deflate method of a zip member. The bzip2 and lzma tar modes are
-accepted at compile time and raise at run time, because the runtime links
-no bzip2 or lzma library (the divergence is recorded in the docs).
+Four compressors are read: gzip (through zlib) for the `r:gz` tar mode and
+the deflate method of a zip member, bzip2 (through libbz2) for the `r:bz2`
+tar mode and the bzip2 zip member, and xz (through liblzma) for the `r:xz`
+tar mode. A build whose link line never reaches an archive symbol links
+none of the three, and the wasm and Windows toolchains link none either -
+the compressed paths raise at run time there (the divergence is recorded
+in the docs).
 
 The tar reader walks the 512-byte blocks of a POSIX ustar archive (the GNU
 long-name and long-link extensions ride the same walk), and the zip reader
@@ -39,6 +42,14 @@ zlib. */
 
 #if !defined(__wasi__) && !defined(_WIN32) && defined(PSC_HAVE_ZLIB)
 #include <zlib.h>
+#endif
+
+#if !defined(__wasi__) && !defined(_WIN32) && defined(PSC_HAVE_BZ2)
+#include <bzlib.h>
+#endif
+
+#if !defined(__wasi__) && !defined(_WIN32) && defined(PSC_HAVE_LZMA)
+#include <lzma.h>
 #endif
 
 /* One member of the archive: the name as the archive spells it, the offset
@@ -262,6 +273,134 @@ static void ps_archive_inflate(const unsigned char *data, int64_t size, int64_t 
     (void)out_size;
     (void)out;
     ps_archive_fail("the deflate method needs zlib, which this build does not link");
+}
+#endif
+
+/* The bzip2 stream of a `r:bz2` tar or a zip member compressed with method
+   12: one burrows-wheeler stream, read through libbz2. Without the library
+   the mode raises, the way the gzip mode raises without zlib. */
+#if !defined(__wasi__) && !defined(_WIN32) && defined(PSC_HAVE_BZ2)
+static unsigned char *ps_archive_bunzip2(const unsigned char *data, int64_t size, int64_t *out_size) {
+    bz_stream stream;
+    unsigned char *out;
+    int64_t cap = size * 4 + 1024;
+    int64_t total = 0;
+    if (cap < 1024) {
+        cap = 1024;
+    }
+    out = malloc((size_t)cap);
+    if (out == NULL) {
+        abort();
+    }
+    memset(&stream, 0, sizeof(stream));
+    if (BZ2_bzDecompressInit(&stream, 0, 0) != BZ_OK) {
+        free(out);
+        ps_archive_fail("the bzip2 stream could not be opened");
+    }
+    stream.next_in = (char *)data;
+    stream.avail_in = (unsigned int)size;
+    for (;;) {
+        int rc;
+        if (total == cap) {
+            unsigned char *grown = realloc(out, (size_t)(cap * 2));
+            if (grown == NULL) {
+                abort();
+            }
+            out = grown;
+            cap = cap * 2;
+        }
+        stream.next_out = (char *)(out + total);
+        stream.avail_out = (unsigned int)(cap - total);
+        rc = BZ2_bzDecompress(&stream);
+        total = cap - stream.avail_out;
+        if (rc == BZ_STREAM_END) {
+            break;
+        }
+        if (rc != BZ_OK) {
+            BZ2_bzDecompressEnd(&stream);
+            free(out);
+            ps_archive_fail("the bzip2 stream could not be read");
+        }
+        if (stream.avail_in == 0 && stream.avail_out != 0) {
+            BZ2_bzDecompressEnd(&stream);
+            free(out);
+            ps_archive_fail("the bzip2 stream could not be read");
+        }
+    }
+    BZ2_bzDecompressEnd(&stream);
+    *out_size = total;
+    return out;
+}
+#else
+static unsigned char *ps_archive_bunzip2(const unsigned char *data, int64_t size, int64_t *out_size) {
+    (void)data;
+    (void)size;
+    (void)out_size;
+    ps_archive_fail("the bzip2 mode needs libbz2, which this build does not link");
+    return NULL;
+}
+#endif
+
+/* The xz stream of a `r:xz` tar or a zip member compressed with method 14:
+   one lzma container stream, read through liblzma. */
+#if !defined(__wasi__) && !defined(_WIN32) && defined(PSC_HAVE_LZMA)
+static unsigned char *ps_archive_unxz(const unsigned char *data, int64_t size, int64_t *out_size) {
+    lzma_stream stream = LZMA_STREAM_INIT;
+    unsigned char *out;
+    int64_t cap = size * 4 + 1024;
+    int64_t total = 0;
+    if (cap < 1024) {
+        cap = 1024;
+    }
+    out = malloc((size_t)cap);
+    if (out == NULL) {
+        abort();
+    }
+    if (lzma_stream_decoder(&stream, UINT64_MAX, 0) != LZMA_OK) {
+        free(out);
+        ps_archive_fail("the xz stream could not be opened");
+    }
+    stream.next_in = data;
+    stream.avail_in = (size_t)size;
+    for (;;) {
+        lzma_ret rc;
+        if (total == cap) {
+            unsigned char *grown = realloc(out, (size_t)(cap * 2));
+            if (grown == NULL) {
+                abort();
+            }
+            out = grown;
+            cap = cap * 2;
+        }
+        stream.next_out = out + total;
+        stream.avail_out = (size_t)(cap - total);
+        rc = lzma_code(&stream, LZMA_FINISH);
+        total = cap - (int64_t)stream.avail_out;
+        if (rc == LZMA_STREAM_END) {
+            break;
+        }
+        if (rc != LZMA_OK) {
+            lzma_end(&stream);
+            free(out);
+            ps_archive_fail("the xz stream could not be read");
+        }
+        if (stream.avail_in == 0 && stream.avail_out != 0) {
+            lzma_end(&stream);
+            free(out);
+            ps_archive_fail("the xz stream could not be read");
+        }
+    }
+    lzma_end(&stream);
+    *out_size = total;
+    return out;
+}
+#else
+static unsigned char *ps_archive_unxz(const unsigned char *data, int64_t size, int64_t *out_size) {
+    (void)data;
+    (void)size;
+    (void)out_size;
+    ps_archive_fail("the lzma mode needs liblzma, which this build does not link");
+    return NULL;
 }
 #endif
 
@@ -521,15 +660,25 @@ void *ps_tarfile_open(int64_t pn, const char *path, int64_t mn, const char *mode
         free(text);
         ps_archive_fail("the tar mode is not a read mode");
     }
-    if (kind == 2 || kind == 3) {
-        free(text);
-        ps_archive_fail("the bzip2 and lzma tar modes are not lowered");
-    }
     data = ps_archive_slurp(text, &size);
     archive = ps_archive_new(text, 0);
     if (kind == 1) {
         int64_t plain_size = 0;
         unsigned char *plain = ps_archive_gunzip(data, size, &plain_size);
+        free(data);
+        data = plain;
+        size = plain_size;
+    }
+    if (kind == 2) {
+        int64_t plain_size = 0;
+        unsigned char *plain = ps_archive_bunzip2(data, size, &plain_size);
+        free(data);
+        data = plain;
+        size = plain_size;
+    }
+    if (kind == 3) {
+        int64_t plain_size = 0;
+        unsigned char *plain = ps_archive_unxz(data, size, &plain_size);
         free(data);
         data = plain;
         size = plain_size;
@@ -557,6 +706,7 @@ void *ps_zipfile_open(int64_t pn, const char *path) {
    uses. Field order is name, size; the member kind (0 file, 1 directory)
    rides behind the visible prefix for the is-file/is-dir rows. */
 typedef struct {
+    uint64_t rc;
     PsBuf name;
     int64_t size;
     int64_t kind;
@@ -609,6 +759,14 @@ static void ps_archive_member_bytes(PsArchive *archive, PsArchiveMember *member,
         }
         ps_archive_inflate(data + member->offset, member->stored_size, member->size, plain);
         ps_buf_copy(out, (const char *)plain, member->size);
+        free(plain);
+        return;
+    }
+    if (member->method == 12) {
+        int64_t plain_size = 0;
+        unsigned char *plain =
+            ps_archive_bunzip2(data + member->offset, member->stored_size, &plain_size);
+        ps_buf_copy(out, (const char *)plain, plain_size);
         free(plain);
         return;
     }

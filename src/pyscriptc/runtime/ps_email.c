@@ -141,14 +141,32 @@ static int ps_email_hex(char c) {
     return -1;
 }
 
+/* The two-byte token scan bounded to the length-delimited window. The
+   input here is a header value carried as (pointer, length) - not a
+   NUL-terminated string - so strstr would scan past the end of the
+   allocation hunting for its terminator. */
+static const char *ps_email_find2(const char *p, int64_t n, const char *tok) {
+    if (n < 2) {
+        return NULL;
+    }
+    const char first = tok[0];
+    const char second = tok[1];
+    for (int64_t k = 0; k + 1 < n; k++) {
+        if (p[k] == first && p[k + 1] == second) {
+            return p + k;
+        }
+    }
+    return NULL;
+}
+
 /* RFC 2047 encoded-word decode for the us-ascii, iso-8859-1 and utf-8
    charsets, Q and B encodings. Text in an unlisted charset stays raw, the
    way CPython's Header string form keeps an undecodable word. */
 static void ps_email_rfc2047(const char *p, int64_t n, PsGrow *out) {
     int64_t i = 0;
     while (i < n) {
-        const char *start = strstr(p + i, "=?");
-        if (start == NULL || start - p >= n) {
+        const char *start = ps_email_find2(p + i, n - i, "=?");
+        if (start == NULL) {
             ps_grow_add(out, p + i, n - i);
             return;
         }
@@ -167,7 +185,8 @@ static void ps_email_rfc2047(const char *p, int64_t n, PsGrow *out) {
             ps_grow_add(out, start, n - at);
             return;
         }
-        const char *q3 = strstr(q2 + 1, "?=");
+        int64_t rest = n - (q2 + 1 - p);
+        const char *q3 = ps_email_find2(q2 + 1, rest > 0 ? rest : 0, "?=");
         if (q3 == NULL) {
             ps_grow_add(out, start, n - at);
             return;
@@ -490,6 +509,10 @@ static PsEmailPart *ps_email_parse(const char *p, int64_t n) {
                 prev.data = grown;
                 prev.len = old + (nl - at);
             }
+            /* The allocation already reserves the spare byte: the value
+               stays a NUL-terminated string the way every other value in
+               the module is, so a stray scan can never run off the end. */
+            grown[prev.len] = '\0';
             ps_seq_set(part->values, part->values->len - 1, &prev);
             /* The map holds the same buffer. */
             PsBuf name;
@@ -684,7 +707,7 @@ PsSeq *ps_email_keys(void *handle) {
 /* items(): the (name, decoded value) pairs as tuple records at the class
    layout the emitter passes (the value offset and the record size). The
    order is the wire order, CPython's items() order. */
-PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize) {
+PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize, int64_t koff) {
     PsEmailPart *part = handle;
     PsSeq *seq = ps_seq_new((int64_t)sizeof(void *), 0);
     for (int64_t i = 0; i < part->names->len; i++) {
@@ -701,7 +724,7 @@ PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize) {
            the wire name and the decode both live in the plain economy. */
         PsBuf keycopy;
         ps_buf_copy(&keycopy, wire.data, wire.len);
-        memcpy(tuple, &keycopy, sizeof keycopy);
+        memcpy(tuple + koff, &keycopy, sizeof keycopy);
         char *decoded = ps_email_decode_value(raw.data, raw.len);
         PsBuf value;
         ps_buf_copy(&value, decoded, (int64_t)strlen(decoded));

@@ -47,6 +47,7 @@ enum { PS_ARG_STR = 0, PS_ARG_INT = 1, PS_ARG_BOOL = 2, PS_ARG_FLOAT = 3, PS_ARG
 /* The parser is `{ PsSeq *specs; PsSeq *subs }`, the same shape as the ArgParser
    class: each list field is a pointer to a sequence. */
 typedef struct {
+    uint64_t rc;
     PsSeq *specs;
     PsSeq *subs;
 } PsArgParser;
@@ -189,9 +190,11 @@ void ps_argparse_add_parser(PsSubParsers *holder, int64_t nn, const char *name, 
     free(canon);
 }
 
-/* The offset of the slot-th namespace slot, given the kind table. */
+/* The offset of the slot-th namespace slot, given the kind table. The
+   slots start one word in: the rc word heads every class record (slice
+   (a) of the step-3 layout program). */
 static int64_t ps_arg_offset(PsSeq *kinds, int64_t index) {
-    int64_t offset = 0;
+    int64_t offset = 8;
     int64_t count = ps_seq_len(kinds);
     for (int64_t i = 0; i < count && i < index; i++) {
         int64_t kind = 0;

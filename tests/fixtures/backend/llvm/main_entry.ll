@@ -6,6 +6,7 @@
 
 declare i32 @printf(ptr, ...)
 declare void @ps_argv_init(i32, ptr)
+declare void @ps_layout_register(i32, i32, ptr, ptr)
 declare void @ps_thread_join_nondaemon()
 
 define void @ps.user.main() {

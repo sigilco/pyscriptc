@@ -103,6 +103,18 @@ def test_wordcount_program_directory_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout == "three 3\n"
 
 
+def test_log_tally_matches_cpython(tmp_path: Path) -> None:
+    # The README five-minute-trial script: argv-fed size, byte-identical output.
+    # Program-mode argv goes after `--` (arguments for `--call` use `--args`).
+    source = EXAMPLES / "log_tally.py"
+    got = run_cli("compile", str(source), "--run", "--", "100000", "-o", str(tmp_path / "log_tally"))
+    assert got.returncode == 0, got.stderr
+    expected = subprocess.run(
+        [sys.executable, str(source), "100000"], cwd=EXAMPLES, capture_output=True, text=True, check=True
+    )
+    assert got.stdout == expected.stdout
+
+
 def test_log_pipeline(tmp_path: Path) -> None:
     csv_file = EXAMPLES / "access_logs.csv"
     args = repr([str(csv_file)])

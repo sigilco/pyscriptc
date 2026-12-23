@@ -13,7 +13,13 @@ compare.
 
 int32_t ps_i64_lex(const int64_t *a, const int64_t *b, int64_t n) {
     int64_t i;
-    for (i = 0; i < n; i++) {
+    /* The rc word heads every compared record (slice (a) of the step-3
+       layout program), so field i of the comparison lives at index i + 1:
+       the count the emitter passes is the class's field count, and the
+       walk reads the fields, never the count word - two instances of one
+       layout always tied there, which hid every difference behind an
+       equal verdict. */
+    for (i = 1; i <= n; i++) {
         if (a[i] < b[i]) {
             return -1;
         }
@@ -116,7 +122,7 @@ static int ps_cmp_buf(const void *a, const void *b) {
 }
 
 static PsSeq *ps_sorted(PsSeq *src, int (*cmp)(const void *, const void *)) {
-    PsSeq *out = ps_seq_new(src->elem, src->len);
+    PsSeq *out = ps_seq_new_k(src->elem, src->len, src->cell_kind);
     if (src->len > 0) {
         memcpy(out->data, src->data, (size_t)src->len * (size_t)src->elem);
         for (int64_t i = 0; i < out->len; i++) {

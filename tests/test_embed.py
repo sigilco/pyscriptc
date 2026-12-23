@@ -55,6 +55,21 @@ def _fake_pack(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def test_bundle_target_gate_names_the_linux_runtime_floor() -> None:
+    from pyscriptc import bundletarget
+    from pyscriptc.emit.llvm._driver import LINUX_X86_64_BUNDLE_GLIBC_FLOOR, _bundle_target_matches_linux_x86_64
+
+    locked = bundletarget.target_from_lock(embed.read_lock(), "linux-x86_64")
+    assert locked.libc_floor == LINUX_X86_64_BUNDLE_GLIBC_FLOOR
+    assert _bundle_target_matches_linux_x86_64("x86_64-linux-gnu", "2.17", "linux-x86_64")
+    assert _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.17", "2.17", "linux-x86_64")
+    assert _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.35", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.4", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("x86_64-linux-musl", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("aarch64-linux-gnu.2.17", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.17", "2.17", "macos-arm64")
+
+
 def test_lock_pins_the_two_slice_platforms() -> None:
     data = embed.read_lock(LOCK)
     assert data["schema"] == 1
@@ -323,6 +338,90 @@ def test_bundle_runs_without_system_python(tmp_path: Path) -> None:
     )
     assert run.returncode == 0, run.stderr
     assert run.stdout == "11/12\n"
+
+
+@pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
+def test_bundle_drops_guarded_native_imports(tmp_path: Path) -> None:
+    # Absence-tolerated imports cannot hard-refuse the bundle: the guard
+    # encodes exactly the semantics of a missing module. The compile notes
+    # the drop and the bundled binary runs with the guard's branch taken.
+    src = tmp_path / "prog.py"
+    src.write_text(
+        "try:\n"
+        "    import mypy\n"
+        "except ImportError:\n"
+        "    mypy = None\n"
+        "\n"
+        "try:\n"
+        "    import definitely_absent_xyz\n"
+        "except ImportError:\n"
+        "    definitely_absent_xyz = None\n"
+        "\n"
+        "def main() -> None:\n"
+        "    print('guarded', mypy is None or mypy is not None)\n"
+        "\n"
+        "main()\n",
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            "--island",
+            "--embed-python=bundle",
+            str(src),
+            "--emit",
+            "bin",
+            "-o",
+            "bundle/prog",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYSC_RUNTIME_DIR": os.environ["PYSC_EMBED_POC_PREFIX"]},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "optional import mypy is not carried in the bundle" in done.stderr
+    assert "PS4302" not in done.stderr
+    run = subprocess.run(
+        [str(tmp_path / "bundle" / "prog" / "bin" / "prog")], env={}, capture_output=True, text=True, timeout=60
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == "guarded True\n"
+
+
+@pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
+def test_bundle_unguarded_native_import_still_refuses(tmp_path: Path) -> None:
+    # The protection the guard-aware split keeps: an unguarded import of a
+    # native-backed distribution means the bundle cannot start, so the
+    # compile still refuses with PS4302 rather than shipping a dead binary.
+    src = tmp_path / "prog.py"
+    src.write_text("import mypy\nprint('never')\n", encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            "--island",
+            "--embed-python=bundle",
+            str(src),
+            "--emit",
+            "bin",
+            "-o",
+            "bundle/prog",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYSC_RUNTIME_DIR": os.environ["PYSC_EMBED_POC_PREFIX"]},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode != 0
+    assert "PS4302" in done.stderr
 
 
 def test_run_refuses_bundle_mode(tmp_path: Path) -> None:

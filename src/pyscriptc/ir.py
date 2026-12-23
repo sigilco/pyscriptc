@@ -38,6 +38,7 @@ TYPE_KINDS = {
     "any",
     "buffer",
     "dynval",
+    "iter",
 }
 # The element kinds a buffer may carry (issue #372): flat numeric arrays
 # only. Multi-dimensional shapes are ndarray surface over one flat buffer,

@@ -8,6 +8,7 @@ declare void @ps_raise_msg(i32, i64, ptr) noreturn
 declare void @ps_reraise() noreturn
 declare i32 @ps_exc_code()
 declare i32 @ps_exc_isa(i32, i32)
+declare void @ps_exc_release_current()
 
 define void @try_stmt() {
 entry:
@@ -25,6 +26,7 @@ L1.try.handler:
   br i1 %t8, label %L5.try.h0, label %L6.try.miss
 L5.try.h0:
   store i64 2, ptr %t1
+  call void @ps_exc_release_current()
   br label %L3.try.merge
 L6.try.miss:
   call void @ps_reraise() noreturn

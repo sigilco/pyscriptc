@@ -40,6 +40,7 @@ are not searched. as_file of one of these paths is the path itself.
 #endif
 
 typedef struct PsPath {
+    uint64_t rc;
     PsBuf path;
 } PsPath;
 
@@ -326,6 +327,14 @@ static void ps_copy_bytes(FILE *in, FILE *out) {
 #elif defined(__linux__) && !defined(__ANDROID__)
         int cfr_failed = 0;
         off_t total_copied = 0;
+#if !defined(__GLIBC__)
+#define PS_HAVE_COPY_FILE_RANGE 1
+#elif defined(__GLIBC_PREREQ) && __GLIBC_PREREQ(2, 27)
+#define PS_HAVE_COPY_FILE_RANGE 1
+#else
+#define PS_HAVE_COPY_FILE_RANGE 0
+#endif
+#if PS_HAVE_COPY_FILE_RANGE
         while (1) {
             ssize_t n = copy_file_range(infd, NULL, outfd, NULL, (size_t)1024 * 1024 * 128, 0);
             if (n == 0) {
@@ -344,6 +353,10 @@ static void ps_copy_bytes(FILE *in, FILE *out) {
             }
             total_copied += n;
         }
+#else
+        cfr_failed = 1;
+#endif
+#undef PS_HAVE_COPY_FILE_RANGE
 
         if (cfr_failed) {
             rewind(in);
@@ -864,7 +877,12 @@ void ps_global_set_path(int64_t n, const char *name, PsPath *path) {
     pthread_mutex_unlock(&ps_global_lock);
 }
 
-void ps_global_get_path(int64_t n, const char *name, PsPath *out) {
+/* The out cell is the bare buf, not a PsPath: the slot stores the path
+   text alone, and the compiler's side of this round trip allocs exactly a
+   `%ps.buf` and reconstructs the Path itself - writing through the
+   rc-first class struct would land the length and pointer eight bytes
+   past where the reader expects them. */
+void ps_global_get_path(int64_t n, const char *name, PsBuf *out) {
     PsGlobal *slot = ps_global_slot(n, name, 0);
     if (slot == NULL) {
         ps_raise_cstr(PS_RUNTIME, "global is unset");
@@ -874,7 +892,7 @@ void ps_global_get_path(int64_t n, const char *name, PsPath *out) {
         pthread_mutex_unlock(&ps_global_lock);
         ps_raise_cstr(PS_RUNTIME, "global is unset");
     }
-    ps_buf_copy(&out->path, slot->buf.data == NULL ? "" : slot->buf.data, slot->buf.len);
+    ps_buf_copy(out, slot->buf.data == NULL ? "" : slot->buf.data, slot->buf.len);
     pthread_mutex_unlock(&ps_global_lock);
 }
 
@@ -998,6 +1016,7 @@ PsIO *ps_temp_named(int64_t mode, int64_t keep) {
 /* The terminal size record: two i64 fields, columns then lines. The layout
    matches the TerminalSize class in stdmore.CLASS_FIELDS. */
 typedef struct {
+    uint64_t rc;
     int64_t columns;
     int64_t lines;
 } PsTerminalSize;

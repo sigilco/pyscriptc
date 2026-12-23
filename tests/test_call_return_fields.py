@@ -141,13 +141,14 @@ def test_method_call_and_imported_callee_gain_no_type() -> None:
 
 def test_generator_return_gains_no_scan_time_type() -> None:
     # A generator's runtime answer is the coro frame, not the annotation's
-    # synthetic iterator class: a field typed from the annotation alone
-    # would misread the frame's slots (the probe segfaulted before the
-    # exclusion). When no constructor write proves the frame — the field
-    # arrives as a parameter here, so nothing proves it — the annotation
-    # collapses to the iterator cursor and the protocol fences exactly as
-    # before the narrowing slice (#1925); the provable-write shape the
-    # narrowing handles is pinned byte-exact in test_coro_generators.
+    # iterator type: a field typed from the annotation alone would misread
+    # the frame's slots (the probe segfaulted before the exclusion). When
+    # no constructor write proves the frame — the field arrives as a
+    # parameter here, so nothing proves it — the annotation collapses to
+    # the iterator type and the protocol fences exactly as before the
+    # narrowing slice (#1925); the provable-write shape the narrowing
+    # handles is pinned byte-exact in test_coro_generators. The iterator
+    # shell retype renames the type in the fence message - same refusal.
     fences = _fences(
         "\n".join(
             [

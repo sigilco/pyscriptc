@@ -125,6 +125,14 @@ args=(
   "--include-data-files=$nroot/src/pyscriptc/native_packages.json=pyscriptc/native_packages.json"
   "--include-data-files=$nroot/src/pyscriptc/runtime/*.c=pyscriptc/runtime/"
   "--include-data-files=$nroot/src/pyscriptc/runtime/*.h=pyscriptc/runtime/"
+  # The zig runtime units (ps_*.zig) compile beside every program exactly like
+  # the C units - the distribution must carry them or every link misses the
+  # zig-object symbols (ps_alloc, ps_seq_new, ps_raise_code - the rehearsal
+  # smoke failure).
+  "--include-data-files=$nroot/src/pyscriptc/runtime/*.zig=pyscriptc/runtime/"
+  # rt_wasm.c joins wasm-target compiles from the runtime/wasm subdirectory;
+  # the top-level glob does not reach it.
+  "--include-data-files=$nroot/src/pyscriptc/runtime/wasm/*.c=pyscriptc/runtime/wasm/"
   # The third-party license texts a bundle output stages (issue #709).
   "--include-data-files=$nroot/src/pyscriptc/pbs_licenses=pyscriptc/pbs_licenses/=**/*"
   --nofollow-import-to=pytest

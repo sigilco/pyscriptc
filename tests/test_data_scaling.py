@@ -262,8 +262,11 @@ def test_set_push_past_a_power_of_two_does_not_rehash(tmp_path: Path) -> None:
     # The island and mix units embed the host CPython and are not part of
     # this probe; the driver drops them for non-fallback builds too.
     sources = sorted(p for p in runtime.glob("*.c") if p.name not in ("ps_island.c", "ps_mix.c"))
+    from tests.zigobjects import compile_zig_units
+
+    zig_objects = compile_zig_units(runtime, tmp_path)
     built = subprocess.run(
-        [cc, "-O1", *includes, str(probe_c), *(str(p) for p in sources), "-o", str(probe), "-lm"],
+        [cc, "-O1", *includes, str(probe_c), *(str(p) for p in sources), *zig_objects, "-o", str(probe), "-lm"],
         capture_output=True,
         text=True,
         timeout=300,

@@ -33,6 +33,7 @@ enum {
     PS_LAYOUT_TUPLE = 7,
     PS_LAYOUT_BYTES = 8,
     PS_LAYOUT_BOOL = 9,
+    PS_LAYOUT_ITER = 10,
     PS_LAYOUT_USER_BASE = 16
 };
 

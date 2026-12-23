@@ -307,8 +307,9 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--island",
         action="store_true",
-        help="alias of --fallback=cpython: route every import outside the closed table and "
-        "every function pyscriptc cannot compile to embedded CPython (fallback mode)",
+        help="deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): "
+        "route every import outside the closed table and every function pyscriptc cannot "
+        "compile to embedded CPython (fallback mode)",
     )
     compile_parser.add_argument(
         "--strict",
@@ -335,7 +336,11 @@ def build_parser() -> argparse.ArgumentParser:
         "strict on the modules already migrated, the rest rides the island loudly but "
         "uncharged (issue #2233). Mutually exclusive with --strict",
     )
-    compile_parser.add_argument(
+    bundling = compile_parser.add_argument_group(
+        "bundling",
+        "the relocatable-output knobs: what a bundle carries and how it is shaped",
+    )
+    bundling.add_argument(
         "--embed-python",
         choices=("host", "bundle", "auto"),
         default=None,
@@ -345,7 +350,7 @@ def build_parser() -> argparse.ArgumentParser:
         "libpython, bundle otherwise; the default). Also read from the `embed` key of "
         "[tool.pyscriptc.island]",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--embed-stdlib",
         choices=stdlibzip.STDLIB_MODES,
         default=None,
@@ -354,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
         "tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen "
         "closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island]",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--bundle-exclude",
         action="append",
         default=[],
@@ -370,21 +375,21 @@ def build_parser() -> argparse.ArgumentParser:
         "or cpython for the built-in embedded-CPython engine); resolved, validated and recorded "
         "in the debug summary. Also read from the `engine` key of [tool.pyscriptc.island]",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--embed-headers",
         action="store_true",
         help="stage the runtime pack's CPython headers into a bundle: a bundle that is "
         "itself a compiler (the self-compiled pyscriptc) needs Python.h to compile "
         "island programs at run time",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--onefile",
         action="store_true",
         help="write the bundle as one executable: the payload travels appended to a small "
         "stub, which extracts it into the cache (keyed by the payload's sha256) on the first "
         "run and execs it on every run. Needs --embed-python=bundle",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--strip-runtime",
         action="store_true",
         help="strip the staged libpython of a bundle: the dynamic symbols the interpreter "
@@ -393,9 +398,9 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--allow-host-libpython",
         action="store_true",
-        help="accept a binary that links the build host's libpython: the post-link audit "
-        "warns instead of refusing (issue #1247). The binary then runs only where that "
-        "exact interpreter library exists",
+        help="deprecated spelling of `--embed-python host` (issue #2369), which is the "
+        "acceptance itself: the post-link audit warns instead of refusing (issue #1247). "
+        "The binary then runs only where that exact interpreter library exists",
     )
     # boxed:end
     compile_parser.add_argument("--call", metavar="FUNC", help="function the generated main calls")
@@ -430,7 +435,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--linker",
         choices=("clang", "zig"),
         default=None,
-        help="driver for the final link step only; env PYSC_LINKER, defaults to --driver",
+        help="deprecated override of --driver for the final link step (issue #2369: zig cc "
+        "drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver",
     )
     compile_parser.add_argument(
         "--sanitize",
@@ -489,7 +495,8 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--timings",
         action="store_true",
-        help="print per-stage wall times (parse, check, lower, emit, cc/link) to stderr",
+        help="deprecated spelling of `--debug timings` (issue #2369): print per-stage "
+        "wall times (parse, check, lower, emit, cc/link) to stderr",
     )
     # `check` is compile's analysis half as a command (#2279): same flags, no
     # artifact, no execution. The actions are the compile parser's own objects
@@ -652,6 +659,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
     )
     verify_parser.set_defaults(sanitize=None, debug_info=False)
+    prove_parser: argparse.ArgumentParser = sub.add_parser(
+        "prove",
+        help="statically discharge requires/ensures/assert contracts through bounded mir verification (experimental)",
+        parents=[common],
+    )
+    prove_parser.add_argument("source", nargs="+", help="Python file(s) to verify")
+    prove_parser.add_argument(
+        "--bound",
+        type=int,
+        default=8,
+        metavar="N",
+        help="per-block loop activation bound (default 8); loops past it report incomplete, never silent",
+    )
     assess_parser: argparse.ArgumentParser = sub.add_parser(
         "assess",
         help="assess any script, library or app for native gains and fallback routes",
@@ -1134,6 +1154,30 @@ def _deprecation_note(old: str, new: str, unit: str = "report") -> None:
         )
 
 
+def _surface_deprecations(raw: list[str]) -> None:
+    """The retired flag spellings of the options consolidation (issue #2369).
+
+    Scanned over the raw argv rather than the parsed namespace so a config
+    file that resolves the same surface never raises the note: the pointer
+    belongs to the spelling the user typed, and only while the spelling
+    still parses. `--island` is one vocabulary with `--fallback=cpython`
+    (the machine-complete tiers win), `--linker` folds into `--driver`
+    (zig cc drives both steps), `--timings` folds into `--debug timings`,
+    and `--allow-host-libpython` is what `--embed-python host` means.
+    """
+    pairs = (
+        ("--allow-host-libpython", "--embed-python host", "acceptance"),
+        ("--island", "--fallback=cpython", "routing"),
+        ("--timings", "--debug timings", "report"),
+    )
+    for token in raw:
+        for old_flag, new_flag, unit in pairs:
+            if token == old_flag:
+                _deprecation_note(old_flag, new_flag, unit)
+        if token == "--linker" or token.startswith("--linker="):
+            _deprecation_note("--linker", "--driver", "toolchain")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     try:
@@ -1180,6 +1224,7 @@ def main(argv: list[str] | None = None) -> int:
                     raw.insert(target_idx + 1, "--report")
         # boxed:end
         args = parser.parse_args(raw)
+        _surface_deprecations(raw)
         args.run_argv = run_argv
         if run_argv and not (args.cmd in ("verify", "run", "assess", "audit") or (args.cmd == "compile" and args.run)):
             parser.error("arguments after `--` need `run`, `compile --run`, `verify`, `assess` or `audit`")
@@ -1203,6 +1248,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "verify":
             _load_compiler()
             return verify_cmd(args)
+        if args.cmd == "prove":
+            _load_compiler()
+            return prove_cmd(args)
         if args.cmd == "audit":
             _load_compiler()
             return audit_cmd(args)
@@ -1639,6 +1687,29 @@ def _exec_binary(binary: Path, argv: list[str], env: dict[str, str] | None = Non
     code: int = 128 + (-completed.returncode) if completed.returncode < 0 else completed.returncode
     log.info("run.exit", binary=str(binary), code=code)
     return code
+
+
+def prove_cmd(args: argparse.Namespace) -> int:
+    """`pyscriptc prove FILE...`: bounded contract verification over the mir.
+
+    Discharges requires/ensures/assert contracts statically through Z3
+    bitvectors - exact i64 semantics including checked-arithmetic crashes -
+    and prints one verdict per function: verified, counterexample (with
+    concrete inputs), incomplete, or unsupported. z3 is an optional
+    dependency of exactly this command.
+    """
+    try:
+        from pyscriptc import verifytool
+    except ImportError as exc:
+        if "z3" in str(exc):
+            print(
+                "pyscriptc prove needs the z3-solver package: pip install z3-solver "
+                "(it is an optional dependency of the verification lane only)",
+                file=sys.stderr,
+            )
+            return 2
+        raise
+    return verifytool.prove_files(list(args.source), bound=args.bound)
 
 
 def verify_cmd(args: argparse.Namespace) -> int:
@@ -2140,6 +2211,12 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
         args.driver = _resolve_default_driver(args.target, _sanitize_list(args.sanitize))
     if not getattr(args, "debug_info", False):
         args.debug_info = tget(os.environ, "PYSC_DEBUG_INFO", "") not in ("", "0", "false", "no")
+    # Issue #2369: `--embed-python host` IS the deliberate acceptance of the
+    # host libpython link, so it implies what `--allow-host-libpython` used
+    # to spell. The implication lands here, after the config merge, so the
+    # `[tool.pyscriptc.island] embed` key resolves the same way.
+    if getattr(args, "embed_python", None) == "host" and hasattr(args, "allow_host_libpython"):
+        args.allow_host_libpython = True
 
 
 def _compile_env_defaults(args: argparse.Namespace) -> None:
@@ -3182,6 +3259,32 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(state, "stage", "archive")
             dbg.begin("archive")
             mobile = require_mobile_target(args.target, "--emit lib")
+            # The typed-export widening (#2368): the module's typed public
+            # functions join the archive surface in the rung-B seam's own
+            # shape - the same analysis, the same LLVM scalar-ABI wrappers,
+            # the same exception-guard shim, the same ownership contract
+            # (copy in, copy out, ps_bind_free). An island-routed function
+            # cannot cross the boundary, so it drops out of the export list
+            # with a note instead of refusing the archive: the library mode
+            # is island-tolerant by design.
+            from pyscriptc import binding as _libbind
+
+            export_units: list[Path] = []
+            export_block = ""
+            emitted_lib, skipped_lib = _libbind.analyze_binding(module)
+            emitted_lib, dropped_lib = _libbind.filter_island_exports(emitted_lib, fallback_map)
+            for name, reason in sorted(dropped_lib):
+                print(f"note: {name} is not exported: {reason} (island plane)", file=sys.stderr)
+            if emitted_lib:
+                llvm_text = ll_path.read_text(encoding="utf-8")
+                _write_text(ll_path, llvm_text.rstrip() + "\n\n" + _libbind.render_binding_llvm_shim(emitted_lib))
+                shim_c = _library_dir(args, source_path) / f"{source_path.stem}_export_shim.c"
+                shim_c.parent.mkdir(parents=True, exist_ok=True)
+                _write_text(shim_c, _libbind.render_binding_shim(source_path.stem, emitted_lib))
+                export_units.append(shim_c)
+                export_block = "\n".join(_libbind.render_export_prototypes(emitted_lib))
+            from pyscriptc import _resolve_version
+
             artifacts: dict[str, Path] = build_library(
                 ll_path,
                 _library_dir(args, source_path),
@@ -3191,6 +3294,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 record=dbg.commands,
                 timings=dbg.timings_map,
                 debug_info=debug_info,
+                extra_units=export_units,
+                export_block=export_block,
+                version=_resolve_version(),
             )
             dbg.end("archive")
             tset(outputs, "lib", str(tacc(artifacts, "archive")))
@@ -3435,7 +3541,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     f"the linked binary {binary} dynamically links the build host's libpython "
                     f"({dylibs}), so it runs only where that exact interpreter library exists; "
                     "rebuild with `--embed-python=bundle` to ship the pinned runtime next to the "
-                    "binary (relocatable), or pass `--allow-host-libpython` to accept the host link"
+                    "binary (relocatable), or build with `--embed-python host` to accept the host link"
                 )
                 if getattr(args, "allow_host_libpython", False):
                     print(f"warning: {message}.", file=sys.stderr)
@@ -3513,7 +3619,29 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     file=sys.stderr,
                 )
         if resolved_embed == "bundle":
-            sitedeps.check_pure(host_roots)
+            # Absence-tolerated imports (try/except ImportError guards,
+            # TYPE_CHECKING, the availability-check idiom) cannot hard-refuse:
+            # their guard encodes exactly the semantics of a missing module.
+            # Required roots keep the PS4302 refusal - a bundle that cannot
+            # start is never a favor. Optional roots split instead: the pure
+            # ones stage, the native-backed or absent ones drop with a note
+            # and the program treats them as missing, as the guard expects.
+            optional_dep_roots = sitedeps.optional_third_party_roots(
+                source_path, getattr(args, "bundle_exclude", []) or []
+            )
+            required_hosts = [root for root in host_roots if root not in optional_dep_roots]
+            optional_hosts = [root for root in host_roots if root in optional_dep_roots]
+            sitedeps.check_pure(required_hosts)
+            if optional_hosts:
+                keep, dropped = sitedeps.split_pure_optional(optional_hosts)
+                for root, reason in sorted(dropped.items()):
+                    print(
+                        f"note: optional import {root} is not carried in the bundle "
+                        f"({reason}); its import guard treats it as absent, exactly as "
+                        "the guard expects",
+                        file=sys.stderr,
+                    )
+                host_roots = required_hosts + keep
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()

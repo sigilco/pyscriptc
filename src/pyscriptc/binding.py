@@ -237,6 +237,24 @@ def island_binding_violations(emitted: list[dict[str, Any]], plane_map: dict[str
     return violations
 
 
+def filter_island_exports(
+    emitted: list[dict[str, Any]], plane_map: dict[str, Any] | None
+) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
+    """Split the exportable functions into the native survivors and the island drops.
+
+    The binding seam is zero-island by contract and refuses; the library
+    archive is island-tolerant by design (#2368), so an island-routed
+    function drops out of its export list with a note instead. A `<module>`
+    top-level violation does not drop anything: the archive carries the
+    island runtime and the module entry runs fine inside it.
+    """
+    violations = island_binding_violations(emitted, plane_map)
+    dropped = [(name, reason) for name, reason in violations if name != "<module>"]
+    names = {name for name, _ in dropped}
+    kept = [fn for fn in emitted if _node_name(fn) not in names]
+    return kept, dropped
+
+
 def shim_symbol(name: str) -> str:
     """The C symbol of the guarded wrapper for an exported function.
 
@@ -379,6 +397,11 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("#include <stdlib.h>")
     lines.append("#include <string.h>")
     lines.append("")
+    lines.append("/* The export surface keeps default visibility even when the objects")
+    lines.append("   compile into a `-fvisibility=hidden` archive (`--emit lib`, #2368):")
+    lines.append("   these are exactly the symbols the consumer is meant to call. */")
+    lines.append('#define PS_BIND_VIS __attribute__((visibility("default")))')
+    lines.append("")
     lines.append('#include "ps_rt.h"')
     lines.append('#include "ps_rc.h"')
     lines.append("")
@@ -416,7 +439,7 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("    return value;")
     lines.append("}")
     lines.append("")
-    lines.append("void ps_bind_free(void *ptr) {")
+    lines.append("PS_BIND_VIS void ps_bind_free(void *ptr) {")
     lines.append("    free(ptr);")
     lines.append("}")
     lines.append("")
@@ -430,7 +453,7 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("    return pyscriptc_main();")
     lines.append("}")
     lines.append("")
-    lines.append("int32_t ps_bind_init(void) {")
+    lines.append("PS_BIND_VIS int32_t ps_bind_init(void) {")
     lines.append("    ps_bind_guard(ps_bind_call_init, NULL);")
     lines.append("    return 0;")
     lines.append("}")
@@ -552,7 +575,7 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
         if args:
             call_args += ", " + args
         lines.append(f"extern {target_ret} {target_symbol(name)}({target_sig});")
-        lines.append(f"{c_ret} {export_symbol(name)}({c_params}) {{")
+        lines.append(f"PS_BIND_VIS {c_ret} {export_symbol(name)}({c_params}) {{")
         if ret_kind == "none":
             lines.append(f"    {shim_symbol(name)}({call_args});")
         else:
@@ -561,6 +584,26 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
         lines.append("")
 
     return "\n".join(lines)
+
+
+def render_export_prototypes(emitted: list[dict[str, Any]]) -> list[str]:
+    """The C prototypes of the exported functions, one line each.
+
+    Shared by the binding header and the libpyscriptc archive header
+    (#2368): one prototype shape, one ownership contract, two consumers.
+    """
+    lines: list[str] = []
+    for fn in emitted:
+        name = _node_name(fn)
+        params = _items(fn, "params")
+        rtyp = _opt_record(fn, "returnType")
+        ret_kind = _kind_or_none(rtyp) if rtyp is not None else None
+        if ret_kind is None:
+            ret_kind = "none"
+        c_ret = _C_TYPE_MAP[ret_kind]
+        c_params = ", ".join(f"{_C_TYPE_MAP[_kind(_type_of(p))]} p{i}" for i, p in enumerate(params)) or "void"
+        lines.append(f"{c_ret} {export_symbol(name)}({c_params});")
+    return lines
 
 
 def render_binding_header(module_name: str, emitted: list[dict[str, Any]]) -> str:
@@ -588,16 +631,7 @@ def render_binding_header(module_name: str, emitted: list[dict[str, Any]]) -> st
         "void ps_bind_free(void *ptr);",
         "",
     ]
-    for fn in emitted:
-        name = _node_name(fn)
-        params = _items(fn, "params")
-        rtyp = _opt_record(fn, "returnType")
-        ret_kind = _kind_or_none(rtyp) if rtyp is not None else None
-        if ret_kind is None:
-            ret_kind = "none"
-        c_ret = _C_TYPE_MAP[ret_kind]
-        c_params = ", ".join(f"{_C_TYPE_MAP[_kind(_type_of(p))]} p{i}" for i, p in enumerate(params)) or "void"
-        lines.append(f"{c_ret} {export_symbol(name)}({c_params});")
+    lines.extend(render_export_prototypes(emitted))
     lines.extend(["", f"#endif /* {guard} */", ""])
     return "\n".join(lines)
 

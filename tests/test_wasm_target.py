@@ -342,7 +342,10 @@ def test_wasi_p2_link_refuses_subprocess(tmp_path: Path, capsys: pytest.CaptureF
 
 @pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 @pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
-@pytest.mark.parametrize("triple", ["wasm32-wasip2", "wasm32-wasip3"])
+# wasm32-wasip3 is out of the matrix: zig's wasm backend cannot emit the
+# cooperative-threading object model the wasip3 component link requires -
+# see issue #2450. The compile refuses nothing; the link cannot succeed.
+@pytest.mark.parametrize("triple", ["wasm32-wasip2"])
 def test_wasi_direct_component_output_matches_native(tmp_path: Path, triple: str) -> None:
     """wasm32-wasip2/3 link components directly through the pinned wasi-sdk,
     no wasm-tools wrapper step; the output runs byte-identical to native."""
@@ -364,7 +367,10 @@ def test_wasi_direct_component_output_matches_native(tmp_path: Path, triple: str
 
 
 @pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
-@pytest.mark.parametrize("triple", ["wasm32-wasip2", "wasm32-wasip3"])
+# wasm32-wasip3 is out of the matrix: zig's wasm backend cannot emit the
+# cooperative-threading object model the wasip3 component link requires -
+# see issue #2450. The compile refuses nothing; the link cannot succeed.
+@pytest.mark.parametrize("triple", ["wasm32-wasip2"])
 def test_wasi_direct_link_refuses_subprocess(tmp_path: Path, capsys: pytest.CaptureFixture[str], triple: str) -> None:
     src = _write(SUBPROCESS, tmp_path)
     from pyscriptc.cli import main

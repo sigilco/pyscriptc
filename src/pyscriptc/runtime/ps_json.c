@@ -337,13 +337,15 @@ static void ps_parse_float(PsJson *j, double *out) {
     *out = ps_json_strtod(j->p, start, j->i - start);
 }
 
-/* Byte offset of the `_val` field in an opt_* cell: { i1 tag, pad, T val }.
-   A bool payload (i1) sits right behind the tag; everything wider aligns 8. */
+/* Byte offset of the `_val` field in an opt_* cell: { i64 rc, i1 tag, pad,
+   T val } - the rc word heads every class record (slice (a) of the step-3
+   layout program). A bool payload (i1) sits right behind the tag;
+   everything wider aligns 8. */
 static int64_t ps_opt_off(int kind) {
     if (kind == PS_JSON_BOOL) {
-        return 1;
+        return 9;
     }
-    return 8;
+    return 16;
 }
 
 static int64_t ps_slot(int kind) {
@@ -399,7 +401,7 @@ static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
         int64_t off = ps_opt_off(child.kind);
         char *cell = ps_alloc(off + ps_slot(child.kind));
         ps_parse_value(j, typ.child, cell + off);
-        cell[0] = 1;
+        cell[8] = 1;
         memcpy(out, &cell, 8);
         return;
     }
@@ -689,7 +691,7 @@ static void ps_json_model_defaults(char *obj, const PsJsonField *fields, int32_t
             char *cell = ps_alloc(cellsize);
             if (fields[f].hasdef == 1) {
                 memcpy(cell + ps_opt_off(fields[f].kind), &fields[f].defbits, fields[f].kind == PS_JSON_BOOL ? 4 : 8);
-                cell[0] = 1;
+                cell[8] = 1;
             }
             memcpy(obj + fields[f].off, &cell, 8);
         } else {
@@ -816,10 +818,14 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                     memset(sub, 0, (size_t)umodel->size);
                     ps_json_model_defaults(sub, umodel->fields, umodel->nfields);
                     ps_parse_model_obj(jp, umodel->fields, umodel->nfields, sub);
-                    char *ucell = ps_alloc(16);
+                    /* The union cell is the synthetic class record: the rc
+                       word heads it (slice (a) of the step-3 layout
+                       program), the arm index behind it, the payload
+                       pointer last. */
+                    char *ucell = ps_alloc(24);
                     int64_t tag = arm;
-                    memcpy(ucell, &tag, 8);
-                    memcpy(ucell + 8, &sub, 8);
+                    memcpy(ucell + 8, &tag, 8);
+                    memcpy(ucell + 16, &sub, 8);
                     memcpy(slot, &ucell, 8);
                 } else if (field->kind & 0x20) {
                     /* The nested model field (issue #1666 slice 4): the
@@ -838,8 +844,8 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                             memset(sub, 0, (size_t)child->size);
                             ps_json_model_defaults(sub, child->fields, child->nfields);
                             ps_parse_model_obj(jp, child->fields, child->nfields, sub);
-                            memcpy(cell + 8, &sub, 8);
-                            cell[0] = 1;
+                            memcpy(cell + 16, &sub, 8);
+                            cell[8] = 1;
                         }
                         memcpy(slot, &cell, 8);
                     } else {
@@ -909,7 +915,7 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                         jp->i += 4;
                     } else {
                         ps_parse_scalar(jp, field->kind, cell + ps_opt_off(field->kind));
-                        cell[0] = 1;
+                        cell[8] = 1;
                     }
                     memcpy(slot, &cell, 8);
                 } else {
@@ -1259,7 +1265,7 @@ static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsG
     if (typ.kind == PS_JSON_OPT) {
         char *cell = NULL;
         memcpy(&cell, value, 8);
-        if (cell[0] == 0) {
+        if (cell[8] == 0) {
             ps_grow_add(g, "null", 4);
             return;
         }
@@ -1460,7 +1466,7 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, in
         if (field->isopt) {
             char *cell = NULL;
             memcpy(&cell, slot, 8);
-            if (cell == NULL || cell[0] == 0) {
+            if (cell == NULL || cell[8] == 0) {
                 if (exclude_none) {
                     /* The field drops out whole; the separator counter
                        below never advances, so the commas stay correct
@@ -1498,9 +1504,9 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, in
             char *ucell = NULL;
             memcpy(&ucell, slot, 8);
             int64_t tag = 0;
-            memcpy(&tag, ucell, 8);
+            memcpy(&tag, ucell + 8, 8);
             char *payload = NULL;
-            memcpy(&payload, ucell + 8, 8);
+            memcpy(&payload, ucell + 16, 8);
             const PsJsonUnion *u = (const PsJsonUnion *)(uintptr_t)field->defbits;
             if (tag >= 0 && tag < u->narms) {
                 ps_dump_model_obj(u->arms[tag].model, payload, g, flags);

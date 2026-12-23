@@ -38,6 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # missing probes are skipped so the harness survives corpus reorgs.
 PROBES = [
     "probes/differential/closure_forward_capture.py",
+    "probes/differential/log_pipeline.py",
+    "probes/differential/str_pad_affix_counting.py",
+    "probes/differential/dict_get_counting.py",
+    "probes/differential/list_sort_inplace_counting.py",
 ]
 
 
@@ -85,7 +89,6 @@ def compile_self(workspace: Path, output: Path, extra: list[str]) -> dict:
             "--program",
             "--fallback=cpython",
             "--skip-check",
-            "--allow-host-libpython",
             "--emit",
             "bin",
             "-o",
@@ -109,6 +112,11 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="print only the JSON report")
     parser.add_argument("--keep", action="store_true", help="keep the workspace for debugging")
     parser.add_argument("--out", default="", help="write the JSON report here")
+    parser.add_argument(
+        "--bundle",
+        action="store_true",
+        help="also compile the --embed-python=bundle shape and run the probe corpus through the bundled compiler",
+    )
     args = parser.parse_args()
 
     report: dict[str, object] = {"schemaVersion": 1, "issue": 2365, "probes": []}
@@ -116,7 +124,7 @@ def main() -> int:
     try:
         stage_package(workspace)
         binary = workspace / "psc-self"
-        build = compile_self(workspace, binary, [])
+        build = compile_self(workspace, binary, ["--allow-host-libpython"])
         report["selfCompile"] = {
             "exit": build["exit"],
             "wall_seconds": build["wall_seconds"],
@@ -173,6 +181,55 @@ def main() -> int:
                 entry["verdict"] = "divergent exit codes"
                 failures += 1
             report["probes"].append(entry)
+
+        if args.bundle:
+            # The bundle leg (acceptance item 1, second leg): the same
+            # staging compiled with --embed-python=bundle. mypy rides the
+            # documented exclude - it is an optional oracle extra the
+            # skip-check compile path never reaches, and the byte-compile
+            # of the embed payload needs the invoking interpreter on 3.14.
+            bundle_root = workspace / "psc-bundle-tree"
+            bundle_build = compile_self(
+                workspace,
+                bundle_root,
+                ["--embed-python=bundle", "--bundle-exclude", "mypy"],
+            )
+            bundle_bin = bundle_root / "bin" / bundle_root.name
+            leg: dict[str, object] = {
+                "exit": bundle_build["exit"],
+                "wall_seconds": bundle_build["wall_seconds"],
+                "stderr_tail": bundle_build["stderr"][-400:],
+            }
+            report["bundleCompile"] = leg
+            if bundle_build["exit"] != 0 or not bundle_bin.is_file():
+                report["verdict"] = "blocker: the compiler does not compile itself in the bundle shape"
+                print(json.dumps(report, indent=1) if args.json else report["verdict"])
+                return 1
+            bundle_failures = 0
+            for rel in PROBES:
+                probe = ROOT / rel
+                if not probe.is_file():
+                    continue
+                bund_out = probes_dir / f"bundle-{probe.stem}"
+                host_out = probes_dir / f"host-{probe.stem}"
+                bund_run = compile_probe([str(bundle_bin)], probe, bund_out, env)
+                entry = {
+                    "probe": rel,
+                    "bundleExit": bund_run["exit"],
+                    "bundleWall": bund_run["wall_seconds"],
+                }
+                host_art = Path(str(host_out) + ".ll")
+                bund_art = Path(str(bund_out) + ".ll")
+                if bund_run["exit"] == 0 and bund_art.is_file() and host_art.is_file():
+                    identical = bund_art.read_bytes() == host_art.read_bytes()
+                    entry["identical.ll"] = identical
+                    if not identical:
+                        bundle_failures += 1
+                elif bund_run["exit"] != 0:
+                    bundle_failures += 1
+                report["probes"].append(entry)
+            leg["divergences"] = bundle_failures
+            failures += bundle_failures
 
         if failures:
             report["verdict"] = f"receipt-failing: {failures} divergence(s)"

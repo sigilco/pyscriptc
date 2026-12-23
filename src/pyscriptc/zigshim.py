@@ -146,8 +146,18 @@ def resolve_zig() -> str | None:
     `subprocess`.
     """
     found = shutil.which("zig")
-    if found:
+    if found and probe_zig(found):
         return found
+    # A PATH hit that does not run (a version-manager shim with no version
+    # configured, issue #1443) or runs outside the supported range falls
+    # through to the wheel resolution: since the zig runtime units compile
+    # through this path even under --driver clang, trusting the broken hit
+    # would kill every compile with another tool's error text.
+    if tget(os.environ, "PYSC_DISABLE_ZIGLANG", "") == "1":
+        # Diagnostics/test hatch: treat the wheel as absent. ziglang is a
+        # hard dependency now, so a zig-less host is otherwise impossible
+        # to simulate (or to limp through when the wheel itself is broken).
+        return None
     if sys.platform == "win32":
         return _package_zig_exe()
     existing = shim_dir() / "zig"

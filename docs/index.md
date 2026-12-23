@@ -60,4 +60,5 @@ That prints `285`, the same value CPython returns, from a native binary.
   - [The service framework](/reference/service-framework/)
   - [Direct WASM backend evaluation](/reference/wasm-backend-evaluation/)
   - [Memory model](/reference/memory-model/)
+  - [The native parser lane](/reference/native-parser/)
   - [Stability and contracts](/reference/stability/)

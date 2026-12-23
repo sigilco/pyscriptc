@@ -43,6 +43,12 @@ trap 'rm -rf "$work"' EXIT
 # ps_http_curl.c builds to the stub and no libcurl symbol reaches a macOS
 # cross link (Mach-O has no undefined-weak story; see the fix(tls) commit).
 mapfile -t rt < <(find "$root/src/pyscriptc/runtime" -maxdepth 1 -name '*.c' ! -name 'ps_island.c' | sort)
+# The ported units: the runtime's object core, sequence/map cores, method
+# surfaces and exception machinery live in zig now (the zig-port spike). They
+# compile through `zig build-obj` exactly like the compiler driver's per-unit
+# loop does - no C compiler parses zig source, and the objects are plain
+# target objects the same link line takes.
+mapfile -t zrt < <(find "$root/src/pyscriptc/runtime" -maxdepth 1 -name 'ps_*.zig' | sort)
 
 # build <ll> <target> <out> [extra C units...]: every unit to .o, then objects
 # link. C sources and -O on the link line both crash zig's Mach-O driver on
@@ -70,6 +76,12 @@ build() {
                 || fail "zig cc -c failed on $unit ($target)"
         fi
         objects+=("$work/${name%.*}.o")
+    done
+    for unit in "${zrt[@]}"; do
+        name="$(basename "$unit")"
+        zig build-obj -O ReleaseSafe -lc -fno-stack-check "$unit" -target "$target" -femit-bin="$work/${name%.zig}.o" 2>/dev/null \
+            || fail "zig build-obj failed on $unit ($target)"
+        objects+=("$work/${name%.zig}.o")
     done
     zig cc "${objects[@]}" -target "$target" -lm -o "$out" 2>/dev/null \
         || fail "zig cc failed on $ll ($target)"

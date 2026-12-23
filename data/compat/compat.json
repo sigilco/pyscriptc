@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-19",
-  "commit": "2c3eee7dddcd089943721ebc83d734cad14bda35",
+  "generated": "2026-12-23",
+  "commit": "6b42dd9fa568addd4021698905e5c02ef8c90dce",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,7 +9,7 @@
     "score": "nightly/visible-score.json"
   },
   "channel": {
-    "released": "0.12.0",
+    "released": "0.13.0",
     "install_released": "uv tool install pyscriptc",
     "install_master": "uv pip install git+https://github.com/sigilco/pyscriptc"
   },
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-19",
-    "commit": "2c3eee7dddcd089943721ebc83d734cad14bda35",
+    "date": "2026-12-23",
+    "commit": "6b42dd9fa568addd4021698905e5c02ef8c90dce",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3295
+    "fences": 3292
   },
   "builtins": [
     {
@@ -2208,14 +2208,14 @@
       "island": "runs",
       "plane": {
         "definitions": 132,
-        "native": 48,
+        "native": 49,
         "island": 0,
-        "blocked": 84
+        "blocked": 83
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 167,
+      "fences": 164,
       "definitions": 132,
-      "fenced_definitions": 74,
+      "fenced_definitions": 73,
       "top_families": [
         {
           "family": "construct-other",
@@ -2233,7 +2233,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 94
+          "count": 92
         },
         {
           "code": "PS1106",
@@ -2821,7 +2821,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1662,
+      "count": 1660,
       "packages": 17
     },
     {
@@ -2833,7 +2833,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 380,
+      "count": 379,
       "packages": 15
     },
     {
@@ -2975,6 +2975,24 @@
       "packages_partial": 10,
       "packages_none": 8,
       "fences": 3295
+    },
+    {
+      "date": "2026-12-22",
+      "commit": "fd692c07f633c4b028acc2e170cc567646aee9e3",
+      "weighted_pass": 958.1,
+      "packages_full": 3,
+      "packages_partial": 10,
+      "packages_none": 8,
+      "fences": 3292
+    },
+    {
+      "date": "2026-12-23",
+      "commit": "6b42dd9fa568addd4021698905e5c02ef8c90dce",
+      "weighted_pass": 958.1,
+      "packages_full": 3,
+      "packages_partial": 10,
+      "packages_none": 8,
+      "fences": 3292
     }
   ]
 }

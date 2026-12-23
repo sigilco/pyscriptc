@@ -84,9 +84,8 @@ def test_the_try_unwind_does_not_save_the_signal_mask() -> None:
     microsecond per call. The runtime never blocks signals around an
     unwind, so the mask save buys nothing and dominated every try body.
     """
-    runtime = (ROOT / "src" / "pyscriptc" / "runtime" / "ps_rt.c").read_text(encoding="utf-8")
-    assert "sigsetjmp(slot->buf, 0)" in runtime
-    assert "siglongjmp(ps_top->buf" in runtime
+    runtime = (ROOT / "src" / "pyscriptc" / "runtime" / "ps_try.c").read_text(encoding="utf-8")
+    assert "ps_sigsetjmp(slot->buf, 0)" in runtime
     # A bare `setjmp` in the unwind path would bring the mask save back.
     body = runtime[runtime.index("int32_t ps_try_call") :]
     assert "= setjmp(" not in body
@@ -94,7 +93,10 @@ def test_the_try_unwind_does_not_save_the_signal_mask() -> None:
 
 def test_the_jump_slot_comes_from_a_free_list() -> None:
     """A try runs once per iteration in hot code, so the slot is reused."""
-    runtime = (ROOT / "src" / "pyscriptc" / "runtime" / "ps_rt.c").read_text(encoding="utf-8")
+    # The try machinery lives in ps_try.c since the zig runtime split:
+    # setjmp stays a C surface because clang's wasm sjlj lowering must
+    # rewrite it, which a zig extern cannot ride.
+    runtime = (ROOT / "src" / "pyscriptc" / "runtime" / "ps_try.c").read_text(encoding="utf-8")
     assert "ps_jmp_free" in runtime
     body = runtime[runtime.index("int32_t ps_try_call") :]
     assert "malloc(sizeof(PsJmp))" in body

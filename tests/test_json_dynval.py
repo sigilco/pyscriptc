@@ -9,8 +9,9 @@ compiles with the worktree's own `pyscriptc`, runs the native binary,
 and byte-compares stdout, stderr and the exit code against the pinned
 CPython 3.14 interpreter running the same source. The committed
 differential probe `probes/differential/json_dynval_roundtrip.py` is the
-AGENTS.md differential-probe row for the lowering; the tests here are
-the pinned-oracle replay of the same surface.
+AGENTS.md differential-probe row for the lowering, and
+`json_dynval_owned_narrowing.py` pins the repeated owned-read boundary; the
+tests here are the pinned-oracle replay of the same surface.
 """
 
 from __future__ import annotations
@@ -157,6 +158,27 @@ def walk(msg: dict[str, object]) -> int:
     return total
 
 print(walk(json.loads('{"a": 1, "b": "two", "c": {"d": 4}}')))
+"""
+            ),
+            # A narrowed string member is an owned read: repeated uses must
+            # not consume the dynamic cell's own backing reference.
+            "loads_narrowed_str_twice": (
+                """
+import json
+
+def validate(value: object) -> int:
+    if not isinstance(value, dict):
+        return 0
+    country = value.get("country")
+    if not isinstance(country, str):
+        return 0
+    first = len(country)
+    second = len(country)
+    if first != second:
+        return 0
+    return 1
+
+print(validate(json.loads('{"country":"es"}')))
 """
             ),
             # The error rows: a malformed document and trailing text raise

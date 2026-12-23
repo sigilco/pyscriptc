@@ -15,8 +15,10 @@ import tarfile as py_tarfile
 import zipfile as py_zipfile
 from pathlib import Path
 
+import pytest
 from tests.test_gates import compile_run, oracle, write_case
 
+from pyscriptc.emit.llvm._driver import cc_has_header
 from pyscriptc.lower import lower_source
 
 _PAYLOAD = "hello archive\n"
@@ -36,6 +38,16 @@ def _build(tmp_path: Path) -> dict[str, str]:
         t.add(plain_dir / "hello.txt", arcname="hello.txt")
         t.add(plain_dir / "docs", arcname="docs")
     paths["gz"] = str(gz)
+    bz2 = tmp_path / "plain.tar.bz2"
+    with py_tarfile.open(bz2, "w:bz2") as t:
+        t.add(plain_dir / "hello.txt", arcname="hello.txt")
+        t.add(plain_dir / "docs", arcname="docs")
+    paths["bz2"] = str(bz2)
+    xz = tmp_path / "plain.tar.xz"
+    with py_tarfile.open(xz, "w:xz") as t:
+        t.add(plain_dir / "hello.txt", arcname="hello.txt")
+        t.add(plain_dir / "docs", arcname="docs")
+    paths["xz"] = str(xz)
     plain = tmp_path / "plain.tar"
     with py_tarfile.open(plain, "w") as t:
         t.add(plain_dir / "hello.txt", arcname="hello.txt")
@@ -49,6 +61,11 @@ def _build(tmp_path: Path) -> dict[str, str]:
     with py_zipfile.ZipFile(stored, "w", py_zipfile.ZIP_STORED) as z:
         z.write(plain_dir / "hello.txt", arcname="hello.txt")
     paths["stored"] = str(stored)
+    bzip2_zip = tmp_path / "bzip2.zip"
+    with py_zipfile.ZipFile(bzip2_zip, "w", py_zipfile.ZIP_BZIP2) as z:
+        z.write(plain_dir / "hello.txt", arcname="hello.txt")
+        z.write(plain_dir / "docs" / "readme.txt", arcname="docs/readme.txt")
+    paths["zipbzip2"] = str(bzip2_zip)
     return paths
 
 
@@ -141,6 +158,35 @@ def test_zipfile_read_matches_cpython(tmp_path: Path) -> None:
                 ]
             ),
         )
+
+
+@pytest.mark.skipif(
+    not cc_has_header("zig cc", "bzlib.h", None),
+    reason="the host cc has no bzlib.h; the mode degrades to the runtime raise",
+)
+def test_zipfile_bzip2_member_matches_cpython(tmp_path: Path) -> None:
+    """The bzip2 zip member (method 12) reads through libbz2 (issue #2370)."""
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "zip_bzip2.py",
+        "\n".join(
+            [
+                "import zipfile",
+                "",
+                "def run() -> int:",
+                f"    with zipfile.ZipFile({paths['zipbzip2']!r}) as z:",
+                "        names: list[str] = z.namelist()",
+                "        print(sorted(names))",
+                "        data: bytes = z.read('hello.txt')",
+                "        print(data)",
+                "        nested: bytes = z.read('docs/readme.txt')",
+                "        print(nested)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
 
 
 def test_zipfile_mode_keyword(tmp_path: Path) -> None:
@@ -392,6 +438,64 @@ def test_getmembers_gz_byte_exact(tmp_path: Path) -> None:
                 "            count = count + 1",
                 "            total = total + member.size",
                 "        print(count, total)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+@pytest.mark.skipif(
+    not cc_has_header("zig cc", "bzlib.h", None),
+    reason="the host cc has no bzlib.h; the mode degrades to the runtime raise",
+)
+def test_tarfile_bz2_reads_match_cpython(tmp_path: Path) -> None:
+    """The r:bz2 mode reads through libbz2 (issue #2370's adoption slice)."""
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "tar_bz2.py",
+        "\n".join(
+            [
+                "import tarfile",
+                "",
+                "def run() -> int:",
+                f'    with tarfile.open({paths["bz2"]!r}, "r:bz2") as t:',
+                "        names: list[str] = t.getnames()",
+                "        print(sorted(names))",
+                "        f = t.extractfile('hello.txt')",
+                "        if f is not None:",
+                "            data: bytes = f.read()",
+                "            print(len(data))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+@pytest.mark.skipif(
+    not cc_has_header("zig cc", "lzma.h", None),
+    reason="the host cc has no lzma.h; the mode degrades to the runtime raise",
+)
+def test_tarfile_xz_reads_match_cpython(tmp_path: Path) -> None:
+    """The r:xz mode reads through liblzma (issue #2370's adoption slice)."""
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "tar_xz.py",
+        "\n".join(
+            [
+                "import tarfile",
+                "",
+                "def run() -> int:",
+                f'    with tarfile.open({paths["xz"]!r}, "r:xz") as t:',
+                "        names: list[str] = t.getnames()",
+                "        print(sorted(names))",
+                "        f = t.extractfile('hello.txt')",
+                "        if f is not None:",
+                "            data: bytes = f.read()",
+                "            print(len(data))",
                 "    return 0",
                 "",
             ]
