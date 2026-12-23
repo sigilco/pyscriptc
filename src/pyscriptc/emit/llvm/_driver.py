@@ -704,8 +704,20 @@ def link_binary(
             # encodings (the memcheck lane dies inside memset). Baseline is
             # the honest contract for a runtime object: the C units already
             # behave this way because their memset is glibc's ifunc.
+            # -fstrip: zig emits full DWARF into every object by default, and
+            # it is verbose enough to dominate the whole link - measured in
+            # the shipped prebuilt objects (ps_rt.o 44% debug, ps_email.o 71%)
+            # and in the final binaries (a native executable was 82% DWARF,
+            # wasip1 89%). Unless the user asked for --debug-info the sections
+            # are dead weight in every output on every target. Linking is
+            # unaffected: the linker reads the symbol table, which -fstrip
+            # keeps in object files.
+            zig_strip: list[str] = [] if debug_info else ["-fstrip"]
             zig_flags: list[str] = (
-                ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", "-mcpu=baseline"] + pic_flags + zig_target_flags
+                ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", "-mcpu=baseline"]
+                + zig_strip
+                + pic_flags
+                + zig_target_flags
             )
             unit_cc = [zig_unit_bin or "zig", "build-obj"]
         else:
@@ -810,11 +822,27 @@ def link_binary(
             )
         ):
             pie_flags = ["-no-pie"]
+        # Distribution weight (#2464): unless --debug-info asked for the
+        # metadata, strip DWARF at the link. The runtime's zig objects carry
+        # it by default and it dominates every output - measured 82% of a
+        # native ELF, 89% of a wasip1 module, with byte-exact behavior after
+        # the strip. --strip-debug keeps the symbol table (crash backtraces
+        # stay readable); the measured difference to --strip-all is under
+        # 200 KB on a multi-MB binary. Darwin needs nothing: its linker
+        # externalizes DWARF into the dSYM bundle either way. Other targets
+        # (windows COFF) keep their current behavior pending measurement.
+        strip_link: list[str] = []
+        if not debug_info:
+            target_s = target or ""
+            linuxish = (target is None and sys.platform.startswith("linux")) or "linux" in target_s
+            if is_wasm or is_wasi_p2 or linuxish:
+                strip_link = ["-Wl,--strip-debug"]
         argv: list[Any] = [
             *_cc_argv(link_cc),
             *link_mode,
             *mcpu_link,
             *pie_flags,
+            *strip_link,
             gc_sections_link_flag(target),
             *objects,
             *ffi_archives,
