@@ -46,6 +46,9 @@ fi
 if [ "$os" != windows ]; then
   [ -x "$bin" ] || fail "binary not found or not executable: $bin"
   command -v clang >/dev/null || fail "clang is not on PATH (see packaging/TOOLCHAIN.md)"
+  # zig is a hard requirement on unix since #2416: the runtime carries zig
+  # units whatever the driver, so a missing zig fails every compile (PS0001).
+  command -v zig >/dev/null || fail "zig is not on PATH (the ziglang wheel supplies it - see packaging/TOOLCHAIN.md)"
 else
   command -v zig >/dev/null || fail "zig is not on PATH (the ziglang wheel supplies it — see packaging/TOOLCHAIN.md)"
 fi

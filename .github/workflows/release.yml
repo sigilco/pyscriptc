@@ -240,6 +240,18 @@ jobs:
           path: packaging/dist/${{ matrix.artifact }}
           if-no-files-found: error
 
+      # Since #2416 the runtime itself carries zig units, so zig is a compile
+      # requirement on every platform, not just the windows driver: the unix
+      # smoke compiles through the same PS0001 fence. Same ziglang-wheel
+      # provisioning as the windows legs.
+      - name: zig on PATH (unix)
+        if: matrix.platform == 'unix'
+        shell: bash
+        run: |
+          python -m pip install "ziglang>=0.16,<0.18"
+          zigdir="$(python -c "import ziglang, pathlib; print(pathlib.Path(ziglang.__file__).parent)")"
+          echo "$zigdir" >> "$GITHUB_PATH"
+
       - name: Smoke (full)
         if: matrix.platform == 'unix'
         shell: bash
