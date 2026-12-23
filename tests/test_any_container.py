@@ -612,3 +612,50 @@ def test_nested_list_list_unproven_read_keeps_the_fence(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode != 0
     assert "PS" in got.stderr
+
+
+def test_module_scope_nested_list_list_pins_native(tmp_path: Path) -> None:
+    # Issue #2467 at module scope: a half-bare module-global container pins
+    # from the writes the module's functions make, so the writer function
+    # keeps the native plane instead of islanding.
+    source = "\n".join(
+        [
+            "CACHE: list[list] = []",
+            "",
+            "def fill() -> None:",
+            "    CACHE.append([1])",
+            "",
+            "def main() -> int:",
+            "    fill()",
+            "    print(CACHE)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "module_nested_list.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr
+
+
+def test_module_scope_nested_dict_str_list_pins_native(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "REGISTRY: dict[str, list] = {}",
+            "",
+            "def fill() -> None:",
+            "    REGISTRY['k'] = [1]",
+            "",
+            "def main() -> int:",
+            "    fill()",
+            "    print(REGISTRY)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "module_nested_dict.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr

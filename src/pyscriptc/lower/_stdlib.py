@@ -1828,6 +1828,12 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     typ = self._optimistic_module_annotation(stmt.annotation)
                     if typ is None:
                         raise
+                accumulated = self._infer_accumulated_type(stmt)
+                if accumulated is not None:
+                    # Issue #2467 at module scope: a partially bare nested
+                    # annotation pins from the writes the module's functions
+                    # make, the same scan the function-local binding gets.
+                    typ = accumulated
                 is_call = isinstance(stmt.value, ast.Call)
                 shape = stmt.value.func if is_call else None
                 is_pattern_call = (
