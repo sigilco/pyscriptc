@@ -11,6 +11,7 @@ The verdict taxonomy is stable; the coverage boundary grows incrementally and ne
 ```python
 from pyscriptc.contracts import requires, ensures
 
+
 def clamp(x: int, lo: int, hi: int) -> int:
     requires(lo <= hi)
     if x < lo:
