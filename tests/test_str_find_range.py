@@ -71,6 +71,12 @@ def main() -> int:
     nb = needle.encode()
     print(repr(hb.find(nb)), repr(hb.rfind(nb)), repr(hb.count(nb)))
     print(repr((nb + hb).rfind(nb)))
+    print(len(haystack.split(needle)), len(haystack.rsplit(needle)))
+    print(len(haystack.replace(needle, "x")))
+    print(repr(haystack.partition(needle)[0][:0]))
+    dense = ",".join(["ab"] * 20000)
+    print(len(dense.split(",")), len(dense.rsplit(",", 100)))
+    print(len(dense.replace(",", ";", 5000)))
     return 0
 """,
     )
