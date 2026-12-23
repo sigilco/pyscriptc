@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-22",
-  "commit": "fd692c07f633c4b028acc2e170cc567646aee9e3",
+  "generated": "2026-12-23",
+  "commit": "6b42dd9fa568addd4021698905e5c02ef8c90dce",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,7 +9,7 @@
     "score": "nightly/visible-score.json"
   },
   "channel": {
-    "released": "0.12.0",
+    "released": "0.13.0",
     "install_released": "uv tool install pyscriptc",
     "install_master": "uv pip install git+https://github.com/sigilco/pyscriptc"
   },
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-22",
-    "commit": "fd692c07f633c4b028acc2e170cc567646aee9e3",
+    "date": "2026-12-23",
+    "commit": "6b42dd9fa568addd4021698905e5c02ef8c90dce",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -2979,6 +2979,15 @@
     {
       "date": "2026-12-22",
       "commit": "fd692c07f633c4b028acc2e170cc567646aee9e3",
+      "weighted_pass": 958.1,
+      "packages_full": 3,
+      "packages_partial": 10,
+      "packages_none": 8,
+      "fences": 3292
+    },
+    {
+      "date": "2026-12-23",
+      "commit": "6b42dd9fa568addd4021698905e5c02ef8c90dce",
       "weighted_pass": 958.1,
       "packages_full": 3,
       "packages_partial": 10,
