@@ -378,9 +378,17 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
         return True
     if ekind in ("list", "dict", "set"):
         # The shell element kinds ride the same rc-first object-member
-        # discipline the emitter keys on `_shell_elem_container`: tuple
-        # elements stay out because their records carry no rc word.
+        # discipline the emitter keys on `_shell_elem_container`.
         return supported_type(elem)
+    if ekind == "class":
+        # Slice (d) of the step-3 layout program: tuple classes are
+        # rc-first records since slice (a), and the items rows are born
+        # counted - the historical exclusion's rationale ("their records
+        # carry no rc word") is exactly what the layout program retired.
+        # User classes as elements stay out: their member discipline is
+        # the slice (c) surface, a separate admission.
+        name: str = tacc(elem, "name")
+        return name.startswith("tuple_")
     return False
 
 
@@ -398,14 +406,30 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
     """The field types an `attr`/`setattr` pair may carry.
 
     Scalars and nested tuple classes load and store as plain LLVM
-    values; `str`/`bytes` fields need the `%ps.buf` narrow/widen the
-    slice does not emit here, `none` fields are placeholder bytes, and
-    the pointer containers stay out until their own slice lands.
+    values; `str`/`bytes` fields ride the narrow/widen pair both lanes
+    emit, `none` fields are placeholder bytes, and the pointer
+    containers stay out until their own slice lands.
     """
     fkind: str = tacc(typ, "kind")
     if fkind in ("int", "float", "bool"):
         return True
+    if fkind in ("str", "bytes"):
+        # The narrow/widen pair exists in both lanes now (slice (c) of the
+        # step-3 layout program): the read widens with a retain, the store
+        # narrows with retain-new/release-old, and the teardown walker's
+        # kind-1 entry ends the field's own reference at the instance's
+        # death.
+        return True
     if fkind == "class":
+        return supported_type(typ)
+    if fkind in ("list", "dict"):
+        # The object-field read/write pair exists in the mir emission
+        # (slice (c) second half): the read retains - it owns a
+        # reference, the same rule the str backing reads follow - and
+        # the store retains the new and releases the old. The lane's
+        # consume machinery carries the reader's reference exactly like
+        # a construction's, so the admission is the element discipline
+        # of the container type itself.
         return supported_type(typ)
     return False
 
@@ -668,6 +692,26 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
             copy_arg: Dict[str, Any] = args[0]
             copy_atype: Dict[str, Any] = tacc(copy_arg, "type")
             if _type_kind(copy_atype) == "dict" and supported_type(copy_atype) and supported_expr(copy_arg):
+                return True
+        if cmodule == "builtins" and mname == "dict.items" and len(args) == 1:
+            # Slice (d) of the step-3 layout program: the rows are born
+            # counted (the runtime writes the tuple class's rc word and
+            # retains the members the row references), and the seq owns
+            # them through its object cell kind - the teardown ends the
+            # rows exactly like class instances. Scalar/str member dicts
+            # only for now: the object-member retain path in the packing
+            # is written, but the tuple-class registration the member
+            # walk needs lands with the class admission audit.
+            items_arg: Dict[str, Any] = args[0]
+            items_atype: Dict[str, Any] = tacc(items_arg, "type")
+            if (
+                _type_kind(items_atype) == "dict"
+                and supported_type(items_atype)
+                and _is_supported_list(tacc(expr, "type"))
+                and thas(expr, "symbol")
+                and _expr_symbol(expr) == "ps_dict_items"
+                and supported_expr(items_arg)
+            ):
                 return True
         if cmodule == "builtins" and mname in ("dict.keys", "dict.values") and len(args) == 1:
             arg: Dict[str, Any] = args[0]
@@ -1354,7 +1398,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
-    if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict"):
+    if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop", "list.clear"):
         return symbol
@@ -2683,6 +2727,18 @@ class _FnLowerer:
             builder.start_block(hint="try.h" + str(index), label_id=take_lid)
             self.emit_body(_mir_items(handler, "body"))
             if not builder.terminated:
+                # The exception spike, stage 1: the record dies with the
+                # handler. Every admitted handler is the safe shape -
+                # `_supported_try_handler` refuses the excslot binding, so
+                # nothing can carry the record past this point, and a
+                # handler that re-raises terminates the block (the release
+                # simply never emits). The clear rides the runtime helper:
+                # a nested exception caught inside the body already ended
+                # its own record, so the threadlocal no longer names this
+                # one and the release no-ops - the leak direction, never
+                # corruption.
+                release_vid: int = builder.add_callee("rt:ps_exc_release_current")
+                builder.emit_call(release_vid, [], MIR_VOID)
                 builder.emit_jmp(-1)
                 self._record_terminator()
                 jmp_bids.append(builder.current_bid())
@@ -2943,7 +2999,17 @@ class _FnLowerer:
                 if rkind != "none":
                     rtag = _param_tag(rkind)
                 rt_vid: int = self.builder.add_callee("rt:" + rt_symbol)
-                return self.builder.emit_call(rt_vid, rargs, rtag)
+                dst: int = self.builder.emit_call(rt_vid, rargs, rtag)
+                if rt_symbol == "ps_dict_items":
+                    # The emission needs the element tuple class's layout:
+                    # the byte offsets are compile-time constants of the
+                    # class type, which the mir does not carry - the
+                    # direct lane reads them off the LLVM type with
+                    # null-GEPs, and the marker carries the class name so
+                    # the mir emission renders the same recipe.
+                    elem: Dict[str, Any] = tacc(tacc(expr, "type"), "elem")
+                    self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "items " + tacc(elem, "name")
+                return dst
         name: str = tacc(callee, "name")
         ckind: str = tacc(callee, "kind")
         if ckind == "builtin" and name == "print":

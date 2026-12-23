@@ -706,6 +706,7 @@ void *ps_zipfile_open(int64_t pn, const char *path) {
    uses. Field order is name, size; the member kind (0 file, 1 directory)
    rides behind the visible prefix for the is-file/is-dir rows. */
 typedef struct {
+    uint64_t rc;
     PsBuf name;
     int64_t size;
     int64_t kind;

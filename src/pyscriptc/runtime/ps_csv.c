@@ -196,8 +196,9 @@ typedef struct {
 } PsCsvDict;
 
 /* The layout of the opt-str cell the compiler spells for `str | None`:
-   { i1 tag, %ps.buf val }. */
-enum { CSV_OPT_SIZE = 24, CSV_OPT_VAL = 8 };
+   { i64 rc, i1 tag, pad, %ps.buf val } - the rc word heads every class
+   record (slice (a) of the step-3 layout program). */
+enum { CSV_OPT_SIZE = 32, CSV_OPT_VAL = 16 };
 
 /* The None cell: the tag stays clear. */
 static void *csv_opt_none(void) {
@@ -210,7 +211,7 @@ static void *csv_opt_none(void) {
 static void *csv_opt_str(PsBuf val) {
     void *cell = ps_alloc(CSV_OPT_SIZE);
     memset(cell, 0, CSV_OPT_SIZE);
-    *(unsigned char *)cell = 1;
+    *(unsigned char *)((char *)cell + 8) = 1;
     PsBuf *slot = (PsBuf *)((char *)cell + CSV_OPT_VAL);
     *slot = val;
     return cell;

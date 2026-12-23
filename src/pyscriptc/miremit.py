@@ -37,6 +37,7 @@ from typing import Any, Dict
 from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import (
     _class_fields,
+    _counted_class_fields,
     _field_name,
     _field_type,
     _fn_symbol,
@@ -131,7 +132,7 @@ from pyscriptc.mir import (
     op_result_type,
 )
 from pyscriptc.mirlower import _param_tag
-from pyscriptc.tacc import tacc, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 # The MIR lane switch. One variable, three values the contract names:
 #   PYSC_MIR=1  (MIR_ON)  force the MIR lane
@@ -162,6 +163,8 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_pop_f64": (0,),
     "rt:ps_dict_keys": (0,),
     "rt:ps_dict_values": (0,),
+    "rt:ps_dict_items": (0,),
+    "dict.items": (0,),
     "rt:ps_iter_new": (0,),
     "rt:ps_iter_seq": (0,),
     "rt:ps_iter_idx": (0,),
@@ -173,6 +176,14 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_has_f64": (0,),
     "rt:ps_seq_has_buf": (0,),
     "str.join": (0, 1),
+    # The tuple row accessors of slice (d): each reads a field off the row
+    # at position 0 and never escapes the row itself - what the read
+    # produces carries its own counting (the str/object field reads
+    # retain in the emission exactly like a getattr).
+    "head.int": (0,),
+    "head.str": (0,),
+    "rows.int": (0,),
+    "wide.int": (0,),
     "rt:ps_seq_slice": (0,),
     "rt:ps_copy_map": (0,),
     "rt:ps_sorted_i64": (0,),
@@ -306,7 +317,9 @@ def _param_reg(name: str) -> str:
     return _safe("pv_" + name)
 
 
-def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) -> Dict[str, set[int]]:
+def _param_borrow_summary(
+    module: MirModule, shell_fns: set[str] | None = None, seed: Dict[str, set[int]] | None = None
+) -> Dict[str, set[int]]:
     """The callee parameter positions whose uses are borrow-or-retained.
 
     The interprocedural kernel of the escaping-container discipline: a
@@ -331,6 +344,8 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
     """
     if shell_fns is None:
         shell_fns = set()
+    if seed is None:
+        seed = {}
     by_name: Dict[str, Any] = {}
     for fn in module.functions:
         by_name[fn.name] = fn
@@ -398,6 +413,11 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                     map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                     if (seq_container or map_container) and operand == fn.arg1[i]:
                         continue
+                    if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
+                        # The object position of an attribute op is a pure
+                        # use of the parameter, the same shape the escape
+                        # scan exempts: the record is borrowed, never moved.
+                        continue
                     if op == MIR_SEQPUSH and operand == fn.arg2[i]:
                         # Value-position store: retain-at-store always
                         # fires, so the object keeps a count of its own
@@ -434,6 +454,15 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                             and arg_position < len(target.params)
                         ):
                             pass_edges.append((callee, arg_position))
+                        elif (
+                            target is None
+                            and callee in seed
+                            and not callee.startswith("rt:")
+                        ):
+                            # A chain into a direct-lane callee whose
+                            # borrow positions the IR scan proved: the edge
+                            # resolves against the seed in the fixpoint.
+                            pass_edges.append((callee, arg_position))
                         else:
                             escaped = True
                             break
@@ -456,6 +485,9 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
     out: Dict[str, set[int]] = {}
     for fn in module.functions:
         out[fn.name] = set()
+    for seed_name, seed_positions in seed.items():
+        if seed_name not in out:
+            out[seed_name] = set(seed_positions)
     changed = True
     rounds = len(module.functions) + 1
     while changed and rounds > 0:
@@ -468,6 +500,270 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                 edges = chains[fn.name][position]
                 if all(eposition in out.get(ecallee, set()) for ecallee, eposition in edges):
                     out[fn.name].add(position)
+                    changed = True
+    return out
+
+
+_DL_PURE_BUILTINS = frozenset(
+    {
+        "print", "len", "str", "repr", "int", "float", "bool", "type",
+        "isinstance", "hash", "ord", "chr", "abs", "min", "max", "sum",
+        "round", "sorted", "reversed", "enumerate", "range", "any", "all",
+        "zip", "hex", "oct", "bin", "divmod", "pow",
+    }
+)
+
+
+def _dl_each_stmt(stmts: Any, visit: Any) -> None:
+    for stmt in stmts or []:
+        visit(stmt)
+        for key in ("then", "else", "body", "orelse", "finalbody"):
+            sub = tget(stmt, key)
+            if sub:
+                _dl_each_stmt(sub, visit)
+        handlers = tget(stmt, "handlers")
+        if handlers:
+            for handler in handlers:
+                _dl_each_stmt(tget(handler, "body"), visit)
+
+
+def _dl_any_carrier(expr: Any, carriers: set) -> bool:
+    """Whether a carrier name reference appears anywhere in the tree -
+    the unknown-shape fallback, context blind."""
+    if expr is None or isinstance(expr, (str, int, bool)):
+        return False
+    if isinstance(expr, list):
+        for item in expr:
+            if _dl_any_carrier(item, carriers):
+                return True
+        return False
+    if not hasattr(expr, "keys"):
+        return False
+    if tget(expr, "kind") == "name" and tget(expr, "id") in carriers:
+        return True
+    for key in expr.keys():
+        if key in ("kind", "span", "type", "id"):
+            continue
+        if _dl_any_carrier(tget(expr, key), carriers):
+            return True
+    return False
+
+
+def _dl_expr_escape(expr: Any, carriers: set, proven: Dict[str, set], dangerous: bool) -> bool:
+    """Whether a carrier reference in `expr` sits in an ownership-moving
+    position for a direct-lane callee. `dangerous` is the inherited
+    context: the value position of a store, a return, a display element or
+    an unproven call argument. Direct lane stores never retain, so every
+    position that moves the object into memory which outlives the call is
+    disqualifying - only pure reads are benign."""
+    if expr is None or isinstance(expr, (str, int, bool)):
+        return False
+    if not hasattr(expr, "keys"):
+        return False
+    kind = tget(expr, "kind")
+    if kind == "name":
+        return dangerous and tget(expr, "id") in carriers
+    if kind == "const":
+        return False
+    if kind == "call":
+        callee = tget(expr, "callee")
+        args = tget(expr, "args") or []
+        # The callee tree carries the receiver of a builtin-type method:
+        # a pure read of the object, never a move.
+        if _dl_expr_escape(callee, carriers, proven, False):
+            return True
+        ckind = tget(callee, "kind")
+        cname = tget(callee, "name") or ""
+        for pos, arg in enumerate(args):
+            if ckind == "builtin" and cname in _DL_PURE_BUILTINS:
+                pos_dangerous = False
+            elif ckind == "function" and pos in proven.get(cname, set()):
+                pos_dangerous = False
+            else:
+                pos_dangerous = True
+            if _dl_expr_escape(arg, carriers, proven, pos_dangerous):
+                return True
+        return False
+    if kind in ("list", "tuple", "dict", "set"):
+        # Display elements move the object into a fresh container the
+        # direct lane never counts: always a dangerous position.
+        for key in expr.keys():
+            if key in ("kind", "span", "type"):
+                continue
+            child = tget(expr, key)
+            if isinstance(child, list):
+                for item in child:
+                    if _dl_expr_escape(item, carriers, proven, True):
+                        return True
+                    if isinstance(item, list):
+                        for pair in item:
+                            if _dl_expr_escape(pair, carriers, proven, True):
+                                return True
+            elif _dl_expr_escape(child, carriers, proven, True):
+                return True
+        return False
+    if kind in ("binary", "compare", "boolop", "unary", "cast", "contains", "attr", "subscript", "ternary"):
+        # Pure reads: the object is inspected, never moved. Nested
+        # dangerous positions (a call argument inside an operand) still
+        # surface through their own context.
+        for key in expr.keys():
+            if key in ("kind", "span", "type"):
+                continue
+            child = tget(expr, key)
+            if isinstance(child, list):
+                for item in child:
+                    if _dl_expr_escape(item, carriers, proven, False):
+                        return True
+            elif _dl_expr_escape(child, carriers, proven, False):
+                return True
+        return False
+    # Unknown shapes refuse the benefit of the doubt: any carrier
+    # reference at all disqualifies.
+    return _dl_any_carrier(expr, carriers)
+
+
+def _direct_lane_borrow_summary(module: Dict[str, Any], mir_names: set) -> Dict[str, set]:
+    """The borrow positions of user functions and methods the mir lane
+    does not lower - the direct-lane twin of `_param_borrow_summary`.
+
+    Class methods never mir-lower, so the mir kernel's callee summaries
+    never cover them, and every object passed to any method escaped -
+    the dominant real-world memory hole, since `r = Rec(); r.m()` in a
+    mir-lane loop dropped the whole slot out of the counting discipline.
+    The scan here proves the common case directly on the IR body: a
+    parameter whose uses are pure reads (attribute access, comparisons,
+    iteration, passing into already-proven borrow positions) never moves
+    ownership anywhere, because the direct lane neither retains nor
+    consumes - so the caller's teardown of the argument's owner slot is
+    balanced. Positions that move the object into memory which outlives
+    the call stay disqualifying: store values (field, item, display
+    element), returns (the mir caller would treat the alias as owned
+    while the callee never increfs - a double-free), unproven call
+    arguments, and global bindings. The pass-through fixpoint mirrors
+    the mir kernel's: seeds are positions with no escaping use, each
+    round admits positions whose call edges all land in proven ones.
+    """
+    bodies: Dict[str, Any] = {}
+    for fn in tget(module, "functions") or []:
+        fname = tget(fn, "name")
+        if fname not in mir_names:
+            bodies[fname] = fn
+    for cls in _items(module, "classes"):
+        cls_name = _opt_str(cls, "name")
+        for method in _items(cls, "methods"):
+            bodies["cls." + cls_name + "." + _opt_str(method, "name")] = method
+
+    def param_escapes(entry: Any, position: int, proven: Dict[str, set]) -> bool:
+        params = tget(entry, "params") or []
+        if position >= len(params):
+            return True
+        pname = tget(params[position], "name")
+        local_names = set()
+        for local in tget(entry, "locals") or []:
+            local_names.add(tget(local, "name"))
+        for param in params:
+            local_names.add(tget(param, "name"))
+        # Carrier propagation: `x = self` and copies of copies. A bare
+        # name copy is the only shape that carries the object itself -
+        # every other expression produces a borrow or a new object.
+        carriers = {pname}
+        assigns: list[Any] = []
+        _dl_each_stmt(tget(entry, "body"), lambda s: assigns.append(s) if tacc(s, "kind") == "assign" else None)
+        changed = True
+        rounds = len(assigns) + 1
+        while changed and rounds > 0:
+            changed = False
+            rounds -= 1
+            for stmt in assigns:
+                target = tget(stmt, "target")
+                value = tget(stmt, "value")
+                if (
+                    isinstance(target, str)
+                    and target not in carriers
+                    and target in local_names
+                    and tget(value, "kind") == "name"
+                    and tget(value, "id") in carriers
+                ):
+                    carriers.add(target)
+                    changed = True
+        escaped = False
+
+        def visit(stmt: Any) -> None:
+            nonlocal escaped
+            if escaped:
+                return
+            kind = tget(stmt, "kind")
+            if kind == "assign":
+                target = tget(stmt, "target")
+                value = tget(stmt, "value")
+                if tget(value, "kind") == "name" and tget(value, "id") in carriers:
+                    # A bare copy: benign into a local, a stash into
+                    # anything else (a global binding).
+                    if not isinstance(target, str) or target not in local_names:
+                        escaped = True
+                    return
+                if _dl_expr_escape(value, carriers, proven, False):
+                    escaped = True
+                return
+            if kind == "return":
+                value = tget(stmt, "value")
+                if value is not None and _dl_expr_escape(value, carriers, proven, True):
+                    escaped = True
+                return
+            if kind == "setattr":
+                if _dl_expr_escape(tget(stmt, "object"), carriers, proven, False):
+                    escaped = True
+                    return
+                if _dl_expr_escape(tget(stmt, "value"), carriers, proven, True):
+                    escaped = True
+                return
+            if kind == "setitem":
+                if _dl_expr_escape(tget(stmt, "container"), carriers, proven, False):
+                    escaped = True
+                    return
+                if _dl_expr_escape(tget(stmt, "index"), carriers, proven, False):
+                    escaped = True
+                    return
+                if _dl_expr_escape(tget(stmt, "value"), carriers, proven, True):
+                    escaped = True
+                return
+            if kind in ("expr", "raise"):
+                sub = tget(stmt, "expr")
+                if sub is None:
+                    sub = tget(stmt, "value")
+                if _dl_expr_escape(sub, carriers, proven, False):
+                    escaped = True
+                return
+            if kind in ("if", "while"):
+                if _dl_expr_escape(tget(stmt, "cond"), carriers, proven, False):
+                    escaped = True
+                return
+            if kind in ("pass", "break", "continue", "try"):
+                return
+            # Unknown statement shapes: context-blind refusal.
+            for key in stmt.keys() if hasattr(stmt, "keys") else []:
+                if key in ("kind", "span"):
+                    continue
+                if _dl_any_carrier(tget(stmt, key), carriers):
+                    escaped = True
+                    return
+
+        _dl_each_stmt(tget(entry, "body"), visit)
+        return escaped
+
+    out: Dict[str, set] = {name: set() for name in bodies}
+    changed = True
+    rounds = len(bodies) + 1
+    while changed and rounds > 0:
+        changed = False
+        rounds -= 1
+        for name, entry in bodies.items():
+            params = tget(entry, "params") or []
+            for position in range(len(params)):
+                if position in out[name]:
+                    continue
+                if not param_escapes(entry, position, out):
+                    out[name].add(position)
                     changed = True
     return out
 
@@ -623,7 +919,12 @@ class MirEmitter:
             ret: Dict[str, Any] = tacc(ir_fn, "returnType")
             if tacc(ret, "kind") in ("list", "dict"):
                 shell_fns.add(mir_fn.name)
-        self._param_borrows = _param_borrow_summary(mir_module, shell_fns)
+        mir_names = {mir_fn.name for mir_fn in mir_module.functions}
+        dl_summary = _direct_lane_borrow_summary(self.module, mir_names)
+        self._param_borrows = _param_borrow_summary(mir_module, shell_fns, seed=dl_summary)
+        for dl_name, dl_positions in dl_summary.items():
+            if dl_name not in self._param_borrows:
+                self._param_borrows[dl_name] = dl_positions
         lines = direct.split("\n")
         out: list[str] = []
         i = 0
@@ -793,6 +1094,24 @@ class MirEmitter:
         for i in range(len(fn.ops)):
             if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
                 cons_vids.add(fn.dsts[i])
+            if fn.ops[i] in (MIR_NEWOBJ, MIR_INITCALL) and fn.dsts[i] >= 0:
+                # Class constructions are the same ownership shape: the
+                # fresh record carries count 1 from the construction
+                # store, and the evaluator's reference is exactly one.
+                cons_vids.add(fn.dsts[i])
+            if fn.ops[i] == MIR_GETATTR and fn.dsts[i] >= 0:
+                # The object-field read owns exactly one reference (the
+                # emission retains because the register outlives the
+                # statement): the same ownership shape a construction
+                # carries, so a store of the read result consumes rather
+                # than retain-copying one more.
+                try:
+                    cls_name, field_name = self._class_field_key(fn, fn.arg2[i])
+                    field, _findex = self._mir_field(cls_name, field_name)
+                    if tacc(_field_type(field), "kind") in ("list", "dict", "class"):
+                        cons_vids.add(fn.dsts[i])
+                except IRError:
+                    pass
             if fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
                 callee = fn.callees.get(fn.arg1[i], "")
                 if callee in (
@@ -801,6 +1120,8 @@ class MirEmitter:
                     "rt:ps_seq_pop_obj",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
+                    "rt:ps_dict_items",
+                    "dict.items",
                     "rt:ps_seq_slice",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
@@ -1067,14 +1388,21 @@ class MirEmitter:
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        return tacc(ret, "kind") in ("list", "dict")
+        if tacc(ret, "kind") in ("list", "dict"):
+            return True
+        # Scalar-only class returns join the contract in slice (b) of the
+        # step-3 layout program: the callee increfs exactly as it does for
+        # the container shells, so the caller receives one owned reference.
+        return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
     def _fn_returns_shell(self, fn: MirFunction) -> bool:
         ir_fn = self._ir_fn_or_none(fn.name)
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        return tacc(ret, "kind") in ("list", "dict")
+        if tacc(ret, "kind") in ("list", "dict"):
+            return True
+        return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
     def _slot_vids(self) -> list[int]:
         """The name-slot value ids, in locals order (the alloca order)."""
@@ -1105,12 +1433,28 @@ class MirEmitter:
             return "ps_map_release_objects", "ps_map_release_objects_rebind"
         if flavor == "iter_objects":
             return "ps_iter_release_objects", "ps_iter_release_objects_rebind"
+        if flavor == "class_objects":
+            return "ps_obj_release", "ps_obj_release_rebind"
         return f"ps_seq_release_{flavor}", f"ps_seq_release_{flavor}_rebind"
 
     def _teardown_flavor(self, typ: Any) -> str:
         flavor = self._seq_release_flavor(typ)
         if flavor:
             return flavor
+        if tacc(typ, "kind") == "class" and self._scalar_only_class(tacc(typ, "name")):
+            # Scalar-only class instances (slice (b) of the step-3 layout
+            # program): every field is int/float/bool, so no member memory
+            # is owed and the release is the bare countdown plus free the
+            # runtime's user-layout fallback performs. The counting is the
+            # shells' own discipline unchanged - construction provenance,
+            # retain at the store, reads borrowed - sound here because no
+            # container or object-field path admits class values yet:
+            # `_shell_val_container`/`_shell_elem_container` exclude the
+            # class kind and a class-typed field disqualifies the owner
+            # from this admission, so the instance only ever lives in
+            # slots. json model instances stay out regardless: the json
+            # surface keeps the whole function out of the mir lane.
+            return "class_objects"
         if tacc(typ, "kind") == "iter":
             # The iterator shell: ps_iter_release_objects ends the retain
             # the constructor took on the source sequence and frees the
@@ -1151,9 +1495,20 @@ class MirEmitter:
             # teardown walk ends exactly the container's reference, and reads stay
             # borrowed end to end - sound because zero-init, rebind and
             # scope-exit releases only ever touch construction-provenance
-            # slots, never read-fed ones. tuple elements are excluded:
-            # their records carry no rc word.
+            # slots, never read-fed ones.
             return "objects"
+        if kind == "class":
+            # Slice (d) of the step-3 layout program: tuple classes are
+            # rc-first records since slice (a) and the items rows are born
+            # counted, so the object teardown walk ends each row's own
+            # reference exactly like a container element's. The historical
+            # exclusion's rationale ("their records carry no rc word") is
+            # what the layout program retired. User classes as elements
+            # stay out: their member discipline is the slice (c) surface.
+            name: str = tacc(elem, "name")
+            if name.startswith("tuple_"):
+                return "objects"
+            return ""
         return ""
 
     def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
@@ -1245,6 +1600,8 @@ class MirEmitter:
                     "rt:ps_map_new_k",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
+                    "rt:ps_dict_items",
+                    "dict.items",
                     "rt:ps_seq_slice",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
@@ -1467,6 +1824,17 @@ class MirEmitter:
                 map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                 if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
                     continue
+                if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
+                    # The object position of an attribute op is a pure use:
+                    # the read borrows the record and the write borrows it
+                    # too - neither moves the instance's ownership anywhere.
+                    # The stored value (arg3 of setattr) is NOT exempted:
+                    # attribute stores are not proven retaining, so a shell
+                    # or instance written into a field still escapes. Methods
+                    # stay escaping in slice (b): they emit direct-lane,
+                    # where no ownership counting exists to audit, so a
+                    # stashed self would dangle past the scope-exit free.
+                    continue
                 if op == MIR_RET:
                     # The return handoff is an ownership transfer, not an
                     # escape: the incref the ret emission places ahead of
@@ -1474,7 +1842,7 @@ class MirEmitter:
                     # alive across them, so the caller receives exactly one
                     # owned reference and the callee's own counting closes.
                     continue
-                if op == MIR_CALL and operand in fn.call_args.get(i, []):
+                if op in (MIR_CALL, MIR_INITCALL) and operand in fn.call_args.get(i, []):
                     # The interprocedural borrow kernel: an argument in a
                     # position the callee's summary proves borrow-only
                     # cannot outlive the call, so the escape is benign.
@@ -1648,21 +2016,15 @@ class MirEmitter:
             value = self.operand(fn, a1)
             if llvm == "ptr" and self._fn_returns_shell(fn):
                 # The return handoff incref of the uniform ownership
-                # contract fires exactly where it has a balancing release:
-                # either the value's chain reaches a counted owner (whose
-                # scope-exit release fires moments later), or the value is
-                # not construction-derived at all (a borrow - the handoff
-                # must manufacture the reference the caller will release).
-                # A construction-derived value with no counted owner in
-                # its chain carries the construction reference itself, and
-                # that reference transfers to the caller bare: increfing
-                # it leaks one reference per call, since no slot release
-                # exists to balance the incref. Every ptr value such a
-                # function can return is rc-first: seqs and maps carry the
-                # stage-1 rc word, and tuple-key records cannot appear
-                # because the slice admits only int and str dict keys.
-                if self._ret_counted_owner(a1) or a1 not in self._obj_provenance:
-                    self._retain_obj_value(value)
+                # contract: a function whose static return type is a
+                # container shell increfs every object it returns, whether
+                # it owned the object or borrowed it - the incref and the
+                # caller's eventual release balance either way. Every ptr
+                # value such a function can return is rc-first: seqs and
+                # maps carry the stage-1 rc word, and tuple-key records
+                # cannot appear because the slice admits only int and str
+                # dict keys.
+                self._retain_obj_value(value)
             self._emit_scope_exit_decrefs_mir()
             self.line(f"ret {llvm} {value}")
             return
@@ -2105,6 +2467,25 @@ class MirEmitter:
             left = self.operand(fn, a1)
             right = self.operand(fn, a2)
             reg = self.tmp_reg()
+            lt = self._operand_tag(fn, a1)
+            rt = self._operand_tag(fn, a2)
+            if lt == MIR_B or rt == MIR_B:
+                # Bool operands are i1 in the lane: a bool-equality compare
+                # needs the i1 width (the groupby key comparison), and a
+                # mixed bool/int compare first widens the bool exactly like
+                # CPython's bool-as-int arithmetic does.
+                if lt == MIR_B and rt == MIR_B:
+                    self.line(f"{reg} = icmp {_ICMP_W[op]} i1 {left}, {right}")
+                    tset(self.reg, dst, reg)
+                    return
+                if lt == MIR_B:
+                    zreg = self.tmp_reg()
+                    self.line(f"{zreg} = zext i1 {left} to i64")
+                    left = zreg
+                if rt == MIR_B:
+                    zreg = self.tmp_reg()
+                    self.line(f"{zreg} = zext i1 {right} to i64")
+                    right = zreg
             self.line(f"{reg} = icmp {_ICMP_W[op]} i64 {left}, {right}")
             tset(self.reg, dst, reg)
             return
@@ -2191,17 +2572,25 @@ class MirEmitter:
 
     def _shell_elem_container(self, vid: int) -> bool:
         # Whether the container vid's static type is a list whose elements
-        # are rc-first shells (list/dict/set). tuple elements are excluded:
-        # their records carry no rc word. Only slot types are available in
-        # the MIR - a temporary container carries no type and falls back to
-        # the leak-safe uncounted default.
+        # are rc-first objects (list/dict/set shells, and tuple classes
+        # since slice (d) of the step-3 layout program - their records are
+        # rc-first since slice (a) and the items rows are born counted).
+        # Only slot types are available in the MIR - a temporary container
+        # carries no type and falls back to the leak-safe uncounted
+        # default.
         typ = self.slot_type.get(vid)
         if typ is None or tacc(typ, "kind") != "list":
             return False
         elem = tacc(typ, "elem")
         if elem is None:
             return False
-        return tacc(elem, "kind") in ("list", "dict", "set")
+        ekind = tacc(elem, "kind")
+        if ekind in ("list", "dict", "set"):
+            return True
+        if ekind == "class":
+            name = tacc(elem, "name")
+            return isinstance(name, str) and name.startswith("tuple_")
+        return False
 
     def _shell_val_container(self, vid: int) -> bool:
         # The dict twin: values that are rc-first shells.
@@ -2385,6 +2774,20 @@ class MirEmitter:
             if vid < 0 or vid in self.slot_vid_set:
                 continue
             is_cons = fn.ops[d] == MIR_NEWSEQ
+            if fn.ops[d] == MIR_GETATTR:
+                # The object-field read owns exactly one reference (the
+                # emission's retain) and the result is a temporary - the
+                # same ownership shape a construction carries, so the
+                # borrow-death release applies with the same soundness
+                # rules: len(rec.tags) and kin end the reference at the
+                # last borrow use instead of leaking it per round.
+                try:
+                    cls_name, field_name = self._class_field_key(fn, fn.arg2[d])
+                    field, _findex = self._mir_field(cls_name, field_name)
+                    if tacc(_field_type(field), "kind") in ("list", "dict", "class"):
+                        is_cons = True
+                except IRError:
+                    pass
             if fn.ops[d] == MIR_CALL:
                 callee = fn.callees.get(fn.arg1[d], "")
                 if callee in counted_calls or (not fn.helpers.get(d) and self._callee_shell_return(callee)):
@@ -2415,9 +2818,69 @@ class MirEmitter:
                     continue
                 op_j = fn.ops[j]
                 if vid in uses:
-                    # The container itself only feeds the read ops, and
-                    # only in its first operand position.
-                    if not is_read_op(op_j) or fn.arg1[j] != vid:
+                    # The container itself only feeds the read ops and the
+                    # mutation container positions, and only in its first
+                    # operand position. The mutation ops borrow the
+                    # container exactly like the reads: seqpush/seqset/
+                    # map_put never keep the container past the op, so the
+                    # owned reference the object-field read took still dies
+                    # at the last use - the rec.tags.append shape. The
+                    # value position is not exempted: pushing the container
+                    # into itself is an ownership event, caught by the
+                    # first-operand test.
+                    if op_j == MIR_INITCALL:
+                        # The constructor's init call is a user method, and
+                        # the direct lane it emits in does NOT retain at
+                        # field stores: the bare write means a stashed
+                        # argument stays owned by the instance (the layout
+                        # teardown releases it), so releasing the caller's
+                        # construction reference at the call would
+                        # double-free. Only positions the direct-lane
+                        # borrow proof certifies die at the call.
+                        callee = fn.callees.get(fn.arg1[j], "")
+                        call0 = fn.call_args.get(j, [])
+                        proven = getattr(self, "_param_borrows", {}).get(callee, set())
+                        positions = [k for k, v in enumerate(call0) if v == vid]
+                        if vid not in call0 or not positions or not all(k in proven for k in positions):
+                            ok = False
+                            break
+                    elif op_j == MIR_CALL:
+                        # Only user-function and user-method borrow-proven
+                        # positions qualify. rt: runtime calls do NOT: a
+                        # construction root feeding any runtime call already
+                        # dies exactly once through the transfer-once
+                        # machinery, so a transient release here double-fires
+                        # (the keys sequence feeding ps_iter_new was released
+                        # twice and the iterator walked freed memory).
+                        callee = fn.callees.get(fn.arg1[j], "")
+                        call0 = fn.call_args.get(j, [])
+                        borrow_vids: set[int] = set()
+                        if (
+                            vid not in borrow_vids
+                            and vid in call0
+                            and not callee.startswith("rt:")
+                            and fn.helpers.get(j) is None
+                            and self._ir_fn_or_none(callee) is not None
+                        ):
+                            # A user-function or user-method call argument
+                            # dies at the call only where the callee's
+                            # parameter positions are proven borrows: the
+                            # direct lane never retains at field stores,
+                            # so a stashed argument is owned by the stashing
+                            # object (whose teardown releases it) and
+                            # releasing the construction reference here
+                            # would double-free. Proven-borrow positions
+                            # never move the object anywhere - reads,
+                            # comparisons, iteration - so the construction
+                            # reference dies exactly once, at the call.
+                            proven = getattr(self, "_param_borrows", {}).get(callee, set())
+                            positions = [k for k, v in enumerate(call0) if v == vid]
+                            if positions and all(k in proven for k in positions):
+                                borrow_vids = borrow_vids | {vid}
+                        if vid not in borrow_vids:
+                            ok = False
+                            break
+                    elif not (is_read_op(op_j) or op_j in mutation_ops) or fn.arg1[j] != vid:
                         ok = False
                         break
                 derived_uses = [u for u in uses if u != vid]
@@ -2847,6 +3310,39 @@ class MirEmitter:
                 parts.append(f"i64 {value}")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
+        if symbol == "ps_dict_items":
+            # Slice (d) of the step-3 layout program: the rows pack at
+            # byte offsets read off the element tuple class's LLVM layout,
+            # the direct lane's null-GEP recipe mirrored exactly. The
+            # class name rides the helper marker (`items <name>`) because
+            # the mir carries no type information of its own. The fifth
+            # argument is the class's rc word: the rows are born counted
+            # and the seq owns them through its object cell kind.
+            marker: str = fn.helpers.get(i, "")
+            tname: str = marker[len("items ") :] if marker.startswith("items ") else ""
+            if not tname:
+                raise IRError("ps_dict_items without the tuple-class marker")
+            size_ptr = self.tmp_reg()
+            size = self.tmp_reg()
+            self.line(f"{size_ptr} = getelementptr %cls.{tname}, ptr null, i64 1")
+            self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
+            voff_ptr = self.tmp_reg()
+            voff = self.tmp_reg()
+            self.line(f"{voff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 2")
+            self.line(f"{voff} = ptrtoint ptr {voff_ptr} to i64")
+            koff_ptr = self.tmp_reg()
+            koff = self.tmp_reg()
+            self.line(f"{koff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
+            self.line(f"{koff} = ptrtoint ptr {koff_ptr} to i64")
+            rcword: int = self._mir_class_rc_word(tname)
+            self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64", "i64"])
+            reg_items = self.tmp_reg()
+            self.line(
+                f"{reg_items} = call ptr @ps_dict_items("
+                f"ptr {values[0]}, i64 {voff}, i64 {size}, i64 {koff}, i64 {rcword})"
+            )
+            tset(self.reg, dst, reg_items)
+            return
         if symbol in {"ps_map_del", "ps_map_del_owning"}:
             key_slot = self._stash_cell_tag(tags[1], values[1])
             self._abi_decl(symbol, "void", ["ptr", "ptr"])
@@ -2854,6 +3350,11 @@ class MirEmitter:
             if tags[1] == MIR_S:
                 self._release_str_value(values[1])
             return
+        if symbol == "ps_exc_release_current":
+            # The exception spike stage 1: the nullary void release - the
+            # generic path renders it but only `_abi_decl` writes the
+            # declaration, so it is spelled here.
+            self._abi_decl(symbol, "void", [])
         if symbol == "ps_map_new":
             # ps_map_new's first word is the i32 key-kind selector; the
             # remaining three stay i64.
@@ -3299,6 +3800,45 @@ class MirEmitter:
                 return cls
         raise IRError(f"the MIR lane has no class record for {name}")
 
+    def _scalar_only_class(self, name: Any) -> bool:
+        """Whether every field of the named class is a scalar the
+        counting discipline never walks: int, float or bool. Cached per
+        module - the class table is frozen at emission time.
+        """
+        if not isinstance(name, str) or not name:
+            return False
+        cache = getattr(self, "_scalar_class_cache", None)
+        if cache is None:
+            cache = {}
+            self._scalar_class_cache = cache
+        if name in cache:
+            return cache[name]
+        answer = False
+        for cls in _items(self.module, "classes"):
+            if _opt_str(cls, "name") != name:
+                continue
+            answer = _counted_class_fields(cls) is not None
+            break
+        cache[name] = answer
+        return answer
+
+    def _mir_class_rc_word(self, name: str) -> int:
+        """The ps_rc_new word of one class: count 1 and the layout id the
+        declaration order assigns from PS_LAYOUT_USER_BASE (16) - the same
+        numbering the direct lane's `_class_rc_word` uses, since both walk
+        the same module class table. Nothing reads the word back yet."""
+        if not hasattr(self, "_mir_layout_ids"):
+            ids: Dict[str, int] = {}
+            next_id = 16
+            for cls in _items(self.module, "classes"):
+                cls_name = _opt_str(cls, "name")
+                if cls_name and cls_name not in ids:
+                    ids[cls_name] = next_id if next_id < 64 else 0
+                    next_id += 1
+            self._mir_layout_ids = ids
+        layout = self._mir_layout_ids.get(name, 0)
+        return 1 | (layout << 32)
+
     def _mir_field(self, cls_name: str, field_name: str) -> tuple[Dict[str, Any], int]:
         """One class field record and its struct index, the direct
         `_field`'s enumerate order."""
@@ -3350,6 +3890,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = call ptr @ps_alloc(i64 {size})")
+        self.line(f"store i64 {self._mir_class_rc_word(name)}, ptr {reg}")
         tset(self.reg, dst, reg)
 
     def _emit_initcall(self, fn: MirFunction, i: int, dst: int, a1: int) -> None:
@@ -3379,6 +3920,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem: str = self.tmp_reg()
         self.line(f"{mem} = call ptr @ps_alloc(i64 {size})")
+        self.line(f"store i64 {self._mir_class_rc_word(name)}, ptr {mem}")
         if init is not None:
             params: list[Dict[str, Any]] = tacc(init, "params")
             parts: list[str] = []
@@ -3407,8 +3949,35 @@ class MirEmitter:
         field, index = self._mir_field(cls_name, field_name)
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
-        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
-        owns = tacc(field_type, "kind") == "str"
+        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
+        owns = tacc(field_type, "kind") in ("str", "bytes")
+        owns_obj = tacc(field_type, "kind") in ("list", "dict", "class")
+        old_data = ""
+        if owns_obj:
+            # The object-field twin of the str backing store: the field
+            # keeps the object past the statement, so the store retains
+            # like every owning container store, and the overwrite ends
+            # the field's reference to the object it held - released after
+            # the store so the object stays counted across the swap no
+            # matter how the two alias. The value itself is inside the
+            # mir lane's counting discipline already, so nothing here
+            # consumes it: retain-at-store always fires and the lane's
+            # own bookkeeping carries the consume half.
+            self._abi_decl("ps_obj_retain", "void", ["ptr"])
+            self.line(f"call void @ps_obj_retain(ptr {value})")
+            old_obj = self.tmp_reg()
+            self.line(f"{old_obj} = load ptr, ptr {slot}")
+            self.line(f"store ptr {value}, ptr {slot}")
+            self._abi_decl("ps_obj_release", "void", ["ptr"])
+            self.line(f"call void @ps_obj_release(ptr {old_obj})")
+            if a2 in self._obj_consumable:
+                # The consume half the comment above owes: a construction
+                # (or owned object-field read) stored into the field dies
+                # at the store exactly like the seqpush value does - the
+                # field's retain is the reference that lives on, and the
+                # evaluator's own reference ends here.
+                self.line(f"call void @ps_obj_release(ptr {value})")
+            return
         if owns:
             # The object keeps the field past the statement: the store
             # retains like every owning container store (stage 2 of #2337).
@@ -3416,9 +3985,33 @@ class MirEmitter:
             self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
             self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
-        self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
+            # The overwrite ends the field's reference to the backing it
+            # held: the walker releases the field at teardown exactly
+            # once, so a rebind that skipped this release would leak the
+            # old backing for the instance's life (slice (c) of the
+            # step-3 layout program). The load precedes the store, the
+            # release follows it - the backing stays counted across the
+            # swap no matter how the two alias.
+            old_ptr = self.tmp_reg()
+            old_data = self.tmp_reg()
+            self.line(f"{old_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"{old_data} = load ptr, ptr {old_ptr}")
         if owns:
+            length = self.tmp_reg()
+            ptr = self.tmp_reg()
+            self.line(f"{length} = extractvalue %ps.str {value}, 0")
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            len_ptr = self.tmp_reg()
+            self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
+            self.line(f"store i64 {length}, ptr {len_ptr}")
+            data_ptr = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"store ptr {ptr}, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_data})")
             self._release_str_value(value)
+        else:
+            self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
 
     def _emit_getattr(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
         """A field load: the direct `emit_attr`'s field gep and `_load`,
@@ -3428,15 +4021,57 @@ class MirEmitter:
         field, index = self._mir_field(cls_name, field_name)
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
-        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
-        reg: str = self.tmp_reg()
-        self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
-        if tacc(field_type, "kind") == "str":
-            # The read owns a reference, the same rule as the cell reads.
+        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
+        fkind: str = tacc(field_type, "kind")
+        if fkind in ("str", "bytes"):
+            # The cell stores only the 16-byte %ps.buf prefix: the widen
+            # reloads len and data, refills count and flags from the bytes
+            # (`ps_str_counts`, the direct `_widen_cell`'s own recipe), and
+            # retains - the read owns a reference, the same rule as the
+            # cell reads.
+            length = self.tmp_reg()
+            self.line(f"{length} = load i64, ptr {slot}")
+            data_ptr = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
             ptr = self.tmp_reg()
-            self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+            self.line(f"{ptr} = load ptr, ptr {data_ptr}")
             self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            first = self.tmp_reg()
+            second = self.tmp_reg()
+            third = self.tmp_reg()
+            self.line(f"{first} = insertvalue %ps.str poison, i64 {length}, 0")
+            self.line(f"{second} = insertvalue %ps.str {first}, ptr {ptr}, 1")
+            self.line(f"{third} = insertvalue %ps.str {second}, i64 0, 2")
+            reg = self.tmp_reg()
+            self.line(f"{reg} = insertvalue %ps.str {third}, i32 0, 3")
+            if fkind == "str":
+                slot_ptr = self._mir_alloca("%ps.str")
+                count_ptr = self.tmp_reg()
+                flags_ptr = self.tmp_reg()
+                self.line(f"store %ps.str {reg}, ptr {slot_ptr}")
+                self.line(f"{count_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 2")
+                self.line(f"{flags_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 3")
+                self._abi_decl("ps_str_counts", "void", ["i64", "ptr", "ptr", "ptr"])
+                self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
+                reg = self.tmp_reg()
+                self.line(f"{reg} = load %ps.str, ptr {slot_ptr}")
+            tset(self.reg, dst, reg)
+            return
+        if fkind in ("list", "dict", "class"):
+            # The object-field read owns a reference, the same rule as
+            # the cell reads and the str backing reads: the register the
+            # lane fills outlives the statement, and a rebind of the
+            # field before the consume would otherwise drop the object
+            # under the reader.
+            reg: str = self.tmp_reg()
+            self.line(f"{reg} = load ptr, ptr {slot}")
+            self._abi_decl("ps_obj_retain", "void", ["ptr"])
+            self.line(f"call void @ps_obj_retain(ptr {reg})")
+            tset(self.reg, dst, reg)
+            return
+        reg: str = self.tmp_reg()
+        self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
         tset(self.reg, dst, reg)
 
     def _block_of(self, fn: MirFunction, i: int) -> MirBlock:

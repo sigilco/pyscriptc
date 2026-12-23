@@ -148,6 +148,15 @@ pyscriptc verify SOURCE [options]
 | `--oracle-version X.Y` | `X.Y` | use an oracle of that CPython minor instead of the pinned 3.14 (3.11 through 3.13; parity is then meaningful only for the subset both share) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable |
 
+### `prove`
+
+```sh
+pyscriptc prove SOURCE [options]
+```
+| Flag | Value | Effect |
+| ---- | ----- | ------ |
+| `--bound N` | `N` | per-block loop activation bound (default 8); loops past it report incomplete, never silent |
+
 ### `assess`
 
 ```sh
