@@ -635,6 +635,12 @@ def stage_bundle(
         # The host-scan path stays for roots no locked wheel covers — a
         # warned legacy fallback while declarations move over.
         sitedeps.stage_site_packages(lib_dir, version, dependency_roots)
+    # Issue #2408: byte-compile the dependency payload in place so read-only
+    # or relocated cold starts do not recompile every module. This runs
+    # after both staging paths, so locked artifacts and the legacy closure
+    # are covered uniformly, and before the manifest so its size split
+    # counts the `.pyc` bytes it adds.
+    bytecompile_site_packages(lib_dir / f"python{version}" / "site-packages")
     # Issue #661: the staged program data tree (issue #665) sits beside the
     # binary the compile produced, and the binary moves into `bin/`. The
     # island bootstrap resolves the tree from the running image (the binary's
@@ -662,6 +668,39 @@ def stage_bundle(
         shutil.rmtree(str(out_dir))
     shutil.move(str(staging), str(out_dir))
     return out_dir / "bin" / binary.name
+
+
+def bytecompile_site_packages(site_packages: Path) -> int:
+    """Byte-compile the staged dependency payload in place (issue #2408).
+
+    The dependency half of a bundle ships as raw `.py` sources while the
+    stdlib already travels byte-compiled (`stdlibzip`). A bundle is deployed
+    read-only or relocated in practice, so the interpreter cannot cache
+    bytecode at runtime: every cold start recompiled the whole payload,
+    which a locked FastAPI/uvicorn/pydantic measurement put at about half of
+    startup-to-first-response. The compilation here uses the packaging
+    interpreter, matching the `.pyc` magic `stdlibzip` already relies on; it
+    never imports dependency code. A module that does not compile warns and
+    is left for the runtime rather than failing the bundle: it would have
+    failed the same way uncompiled, and the rest of the tree still starts
+    faster.
+    """
+
+    if not site_packages.is_dir():
+        return 0
+    import compileall
+
+    count = len(list(site_packages.rglob("*.py")))
+    if count == 0:
+        return 0
+    ok = compileall.compile_dir(str(site_packages), quiet=1, legacy=False)
+    if not ok:
+        print(
+            "warning: parts of the dependency payload did not byte-compile; "
+            "those modules fall back to runtime compilation",
+            file=sys.stderr,
+        )
+    return count
 
 
 def _python_version() -> str:

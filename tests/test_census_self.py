@@ -538,6 +538,9 @@ def test_self_census_ballpark() -> None:
     # The module-scope container-identity fix (#2318): the type-kind branch
     # in module_needs_slot is one more dynamic-annotation row in lower._core,
     # the same shape as the file's other AST helpers: lower._core 125 -> 126.
+    # The dependency-payload byte compilation (#2408): embed.py's local
+    # compileall import and directory walk add one dynamic row in a boxed-only
+    # module: embed 31 -> 32.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.

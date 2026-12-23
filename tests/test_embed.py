@@ -240,6 +240,52 @@ def test_stage_bundle_licenses_follow_site_packages(tmp_path: Path, monkeypatch:
     assert staged.read_text(encoding="utf-8") == "example license"
 
 
+def test_stage_bundle_bytecompiles_the_dependency_payload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #2408: staged pure-Python dependencies ship `__pycache__` bytecode.
+
+    A relocated or read-only bundle cannot cache bytecode at runtime, so an
+    uncompiled payload recompiles on every cold start; the staged tree must
+    carry the compiled form beside its sources instead.
+    """
+    pack = _fake_pack(tmp_path / "pack")
+    (tmp_path / "work").mkdir()
+    binary = tmp_path / "work" / "prog"
+    binary.write_bytes(b"\xcf\xfa\xed\xfe")
+
+    def fake_stage(lib_dir: Path, version: str, roots: list[str]) -> list[str]:
+        package = lib_dir / f"python{version}" / "site-packages" / "example_dist"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
+        (package / "core.py").write_text("def answer():\n    return 42\n", encoding="utf-8")
+        return ["example-dist"]
+
+    monkeypatch.setattr(embed.sitedeps, "stage_site_packages", fake_stage)
+    embed.stage_bundle(binary, pack, VERSION, binary, dependency_roots=["example"])
+    site_packages = tmp_path / "work" / "prog" / "lib" / f"python{VERSION}" / "site-packages"
+    cache = site_packages / "example_dist" / "__pycache__"
+    assert cache.is_dir()
+    names = {entry.name for entry in cache.iterdir()}
+    assert any(name.startswith("__init__.cpython-") and name.endswith(".pyc") for name in names)
+    assert any(name.startswith("core.cpython-") and name.endswith(".pyc") for name in names)
+    # The sources stay shipped beside the bytecode: `.pyc` validation is
+    # mtime/size-based against them, so dropping them would go stale unseen.
+    assert (site_packages / "example_dist" / "__init__.py").is_file()
+    # Bytecode must not import the payload: a module that does not compile
+    # warns but does not fail the bundle.
+    assert embed.bytecompile_site_packages(site_packages) == 2
+
+
+def test_bytecompile_site_packages_warns_without_failing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A module the packaging interpreter cannot compile is left for the runtime."""
+    package = tmp_path / "site-packages" / "broken_dist"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("VALID = 1\n", encoding="utf-8")
+    (package / "broken.py").write_text("def broken(:\n", encoding="utf-8")
+    assert embed.bytecompile_site_packages(tmp_path / "site-packages") == 2
+    assert "did not byte-compile" in capsys.readouterr().err
+    assert embed.bytecompile_site_packages(tmp_path / "missing") == 0
+
+
 def test_default_island_link_is_the_host_libpython(tmp_path: Path) -> None:
     src = tmp_path / "prog.py"
     src.write_text(ISLAND_SRC, encoding="utf-8")
