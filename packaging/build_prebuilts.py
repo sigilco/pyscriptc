@@ -80,7 +80,10 @@ def harvest_one(probe: Path, target: str, tier: Path) -> tuple[int, int]:
             timeout=900,
         )
         if comp.returncode != 0:
-            print(f"probe compile failed for {target or 'native'}: {comp.stderr.decode('utf-8', 'replace')[:300]}", file=sys.stderr)
+            print(
+                f"probe compile failed for {target or 'native'}: {comp.stderr.decode('utf-8', 'replace')[:300]}",
+                file=sys.stderr,
+            )
             return (0, 0)
         objects = sorted(cache.rglob("*.o"))
         if not objects:
@@ -144,7 +147,10 @@ def main() -> int:
             "note": "objects are keyed by content+compiler+flags; the filename IS the manifest (issue #2291)",
         }
         (TIER / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        print(f"prebuilt tier: {len(objects)} objects across {len(TARGETS)} targets, {total / 1e6:.1f} MB, built in {elapsed:.1f}s")
+        print(
+            f"prebuilt tier: {len(objects)} objects across {len(TARGETS)} targets, "
+            f"{total / 1e6:.1f} MB, built in {elapsed:.1f}s"
+        )
         return 0
 
 
