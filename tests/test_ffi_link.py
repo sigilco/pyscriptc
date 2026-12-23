@@ -59,9 +59,11 @@ def test_a_build_with_no_manifest_has_the_master_link_line(tmp_path: Path) -> No
     assert link[0] == "clang"
     # every argument is a runtime object, then the fixed tail
     payload = link[1:-3]
-    linker_gc = [arg for arg in payload if arg in {"-Wl,--gc-sections", "-Wl,-dead_strip"}]
-    objects = [arg for arg in payload if arg not in linker_gc]
-    assert len(linker_gc) == 1
+    linker_flags = [arg for arg in payload if arg in {"-Wl,--gc-sections", "-Wl,-dead_strip", "-Wl,--strip-debug"}]
+    objects = [arg for arg in payload if arg not in linker_flags]
+    assert sum(1 for arg in linker_flags if arg in {"-Wl,--gc-sections", "-Wl,-dead_strip"}) == 1
+    # the distribution-weight strip joins every non-debug link (#2464)
+    assert "-Wl,--strip-debug" in linker_flags
     assert objects, "no objects on the link line"
     for obj in objects:
         assert obj.endswith(".o"), obj
