@@ -565,6 +565,18 @@ class ClassesMoreMixin:
         An `any` slot (an Any container's value, issue #781) accepts every
         concrete value: the write site stamps what it wrote, and the read
         site proves its own type."""
+        if _type_kind(want) == "iter" and tget(want, "elem") is not None and _type_kind(got) == "class":
+            # The iterator shell retype: the annotation names the shell
+            # type now, and the frame crossing is the proof it always was -
+            # the frame's `__next__` return must equal the annotation's
+            # element, and the caller narrows the slot to the frame.
+            got_name0 = tget(got, "name")
+            if isinstance(got_name0, str) and got_name0.startswith("gen."):
+                frame0 = self.classes.get(got_name0)
+                if frame0 is not None and tget(frame0, "coro") == "generator":
+                    next_ret0 = tget(tacc(frame0, "methods"), "__next__", (None, None))[1]
+                    if next_ret0 is not None and types_equal(next_ret0, tacc(want, "elem")):
+                        return True
         if _type_kind(want) != "class" or _type_kind(got) != "class":
             return self._accepts_protocol_value(want, got)
         want_name = tget(want, "name")
@@ -631,7 +643,10 @@ class ClassesMoreMixin:
         frame = self.classes.get(got_name)
         if frame is None or tget(frame, "coro") != "generator":
             return ret
-        if _type_kind(ret) != "class" or not tget(self.classes.get(tget(ret, "name", ""), {}), "iterator"):
+        ret_is_cursor = _type_kind(ret) == "iter" or (
+            _type_kind(ret) == "class" and tget(self.classes.get(tget(ret, "name", ""), {}), "iterator")
+        )
+        if not ret_is_cursor:
             return ret
         next_ret = tget(tacc(frame, "methods"), "__next__", (None, None))[1]
         elem = tget(ret, "elem")
@@ -678,10 +693,15 @@ class ClassesMoreMixin:
         it through `_accepts_protocol`'s iterator arm, which proves the
         frame's element against the annotation's element.
         """
-        if _type_kind(want) != "class" or tget(want, "elem") is None:
+        if tget(want, "elem") is None:
             return None
-        want_name = tget(want, "name")
-        if not isinstance(want_name, str) or not tget(self.classes.get(want_name, {}), "iterator"):
+        if _type_kind(want) == "iter":
+            pass
+        elif _type_kind(want) == "class":
+            want_name = tget(want, "name")
+            if not isinstance(want_name, str) or not tget(self.classes.get(want_name, {}), "iterator"):
+                return None
+        else:
             return None
         found: set[str] = set()
         for node in ast.walk(fn):
@@ -732,13 +752,16 @@ class ClassesMoreMixin:
         the value is a frame, the slot keeps the frame type so `next()`,
         `send()` and `for` dispatch on the real shape.
         """
-        if _maybe_type_kind(want) != "class" or _maybe_type_kind(got) != "class":
+        if _maybe_type_kind(got) != "class":
             return False
-        want_name = tget(want, "name")
+        want_is_cursor = _maybe_type_kind(want) == "iter"
+        if not want_is_cursor and _maybe_type_kind(want) == "class":
+            want_name0 = tget(want, "name")
+            want_is_cursor = isinstance(want_name0, str) and bool(tget(self.classes.get(want_name0, {}), "iterator"))
+        if not want_is_cursor:
+            return False
         got_name = tget(got, "name")
-        if not isinstance(want_name, str) or not isinstance(got_name, str):
-            return False
-        if not tget(self.classes.get(want_name, {}), "iterator"):
+        if not isinstance(got_name, str):
             return False
         frame = self.classes.get(got_name)
         if frame is None or tget(frame, "coro") != "generator":

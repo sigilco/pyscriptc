@@ -139,7 +139,8 @@ def _sum(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     src = _node_type(arg)
     cls = lo.classes.get(_type_name(src), {}) if _type_kind(src) == "class" else {}
     if (
-        tget(cls, "iterator")
+        _type_kind(src) == "iter"
+        or tget(cls, "iterator")
         or tget(cls, "coro") == "generator"
         or (
             _type_kind(src) == "class"

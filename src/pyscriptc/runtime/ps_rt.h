@@ -478,6 +478,7 @@ __attribute__((noreturn)) void ps_raise_system_exit(int32_t code, int64_t status
 __attribute__((noreturn)) void ps_raise_msg(int32_t code, int64_t n, const char *data);
 void ps_report_current(const char *prefix);
 PsExc *ps_exc_current(void);
+void ps_exc_release_current(void);
 void ps_exc_restore(PsExc *e);
 PsExc *ps_exc_make(int32_t code, int64_t n, const char *data);
 PsExc *ps_exc_make_group(int32_t code, int64_t mn, const char *mdata, PsSeq *excs);
@@ -537,10 +538,33 @@ int64_t ps_seq_len(PsSeq *s);
 void ps_seq_cell_retain(PsSeq *s, void *cell);
 PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind);
 void ps_obj_release(void *obj);
+void ps_obj_release_rebind(void *obj, void *next);
+void ps_layout_register(int32_t layout, int32_t count, const int64_t *offsets, const int32_t *kinds);
 void ps_seq_release_objects(PsSeq *s);
 void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next);
 void ps_obj_retain(void *obj);
+
+/* The iterator shell (the layout spike's retype): the iter state {seq, idx}
+   as a first-class runtime object instead of a compiler-synthetic class
+   instance. The shell retains the sequence it walks, so an iterator keeps
+   its source alive exactly like CPython's iterator objects do; the cursor
+   is plain scalar state. Construction transfers nothing - the caller keeps
+   its own reference to the source - and the release ends the shell's own
+   retain. */
+typedef struct PsIter {
+    uint64_t rc;
+    void *seq;
+    int64_t idx;
+} PsIter;
+
+PsIter *ps_iter_new(void *seq);
+void *ps_iter_seq(PsIter *it);
+int64_t ps_iter_idx(PsIter *it);
+void ps_iter_set_idx(PsIter *it, int64_t idx);
+void ps_iter_release_objects(PsIter *it);
+void ps_iter_release_objects_rebind(PsIter *it, PsIter *next);
 void ps_seq_retain(PsSeq *s);
+void ps_shell_retain_if_neq(void *old, void *value);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_release_scalars(PsSeq *s);
@@ -776,6 +800,10 @@ void ps_seq_del(PsSeq *s, int64_t i);
 void ps_seq_insert_obj(PsSeq *s, int64_t i, void *shell);
 void ps_seq_remove_obj(PsSeq *s, void *shell);
 void *ps_seq_pop_obj(PsSeq *s, int64_t i);
+void ps_seq_clear_i64(PsSeq *s);
+void ps_seq_clear_f64(PsSeq *s);
+void ps_seq_clear_buf(PsSeq *s);
+void ps_seq_clear_obj(PsSeq *s);
 void ps_seq_del_str(PsSeq *s, int64_t i);
 void ps_seq_del_obj(PsSeq *s, int64_t i);
 void ps_map_put_owning_obj(PsMap *m, void *key, void *val);
@@ -838,7 +866,7 @@ void ps_map_clear(PsMap *m);
 void ps_map_update(PsMap *dst, PsMap *src);
 void ps_dict_first_key(PsMap *m, void *out);
 PsSeq *ps_dict_values(PsMap *m);
-PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t esz);
+PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t esz, int64_t koff, int64_t rcword);
 PsSeq *ps_str_split_m(
     int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode, int64_t maxsplit, int64_t right
 );
@@ -888,6 +916,7 @@ void ps_loop_reset(void);
 void ps_loop_run_root(void *frame);
 void ps_loop_sleep(void *frame, double delay);
 void ps_loop_wait(void *child, void *parent);
+void ps_coro_frame_release(void *frame);
 void ps_loop_wait_fd(int fd);
 void ps_loop_wait_fd_write(int fd);
 /* `ps_loop_wait_fd(fd)`: park the running task on a descriptor. The loop

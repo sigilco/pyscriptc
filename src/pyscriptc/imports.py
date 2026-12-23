@@ -259,21 +259,140 @@ def collect_imports(target: Path) -> list[dict[str, Any]]:
         except (OSError, SyntaxError, UnicodeDecodeError):
             continue
         lines = text.splitlines()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    sites.append(_site(path, node, lines, alias.name, 0))
-            elif isinstance(node, ast.ImportFrom):
-                name = _relative_name(node, package)
-                sites.append(_site(path, node, lines, name, node.level))
+        _collect_stmts(tree.body, False, False, path, lines, package, sites)
+        _apply_module_guard_evidence(sites, path)
     sites.sort(key=lambda site: (tacc(site, "file"), tacc(site, "line"), tacc(site, "name")))
     return sites
 
 
-def _site(path: Path, node: ast.AST, lines: list[str], name: str, level: int) -> dict[str, Any]:
+def _collect_stmts(
+    stmts: list[ast.stmt],
+    optional: bool,
+    in_function: bool,
+    path: Path,
+    lines: list[str],
+    package: str,
+    sites: list[dict[str, Any]],
+) -> None:
+    """Walk statements, tracking whether imports tolerate absence.
+
+    An import is `optional` when a failing import cannot kill the program:
+    inside the body of a `try` whose handlers catch `ImportError` (the
+    guard exists precisely because the module may be absent) or inside
+    `if TYPE_CHECKING` (never executed at runtime). The flag drives bundle
+    dependency staging only - a native-backed optional dependency drops
+    with a note instead of refusing the compile, exactly the semantics the
+    guard already encodes. Every other consumer of the import table is
+    unaffected: the sites are identical, only the flag is new.
+    """
+
+    for node in stmts:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                sites.append(_site(path, node, lines, alias.name, 0, optional, in_function))
+            continue
+        if isinstance(node, ast.ImportFrom):
+            name = _relative_name(node, package)
+            sites.append(_site(path, node, lines, name, node.level, optional, in_function))
+            continue
+        if isinstance(node, ast.Try):
+            guarded = optional or _catches_import_error(node)
+            _collect_stmts(node.body, guarded, in_function, path, lines, package, sites)
+            for handler in node.handlers:
+                _collect_stmts(handler.body, optional, in_function, path, lines, package, sites)
+            _collect_stmts(node.orelse, optional, in_function, path, lines, package, sites)
+            _collect_stmts(node.finalbody, optional, in_function, path, lines, package, sites)
+            continue
+        if isinstance(node, ast.If):
+            in_type_checking = optional or _is_type_checking(node.test)
+            _collect_stmts(node.body, in_type_checking, in_function, path, lines, package, sites)
+            _collect_stmts(node.orelse, optional, in_function, path, lines, package, sites)
+            continue
+        child_in_function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.stmt):
+                _collect_stmts([child], optional, child_in_function, path, lines, package, sites)
+
+
+def _catches_import_error(node: ast.Try) -> bool:
+    """True when some handler catches what a failed import raises.
+
+    `ImportError` and `ModuleNotFoundError` directly, plus the catch-alls
+    (`Exception`, `BaseException`, bare `except:`) - the semantics only care
+    that a missing module cannot escape the try, not what the handler does
+    with it.
+    """
+
+    names = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+    for handler in node.handlers:
+        if handler.type is None:
+            return True
+        types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+        for entry in types:
+            leaf = entry.id if isinstance(entry, ast.Name) else getattr(entry, "attr", None)
+            if leaf in names:
+                return True
+    return False
+
+
+def _is_type_checking(test: ast.expr) -> bool:
+    """`if TYPE_CHECKING:` in either spelling (never `if not TYPE_CHECKING`)."""
+
+    if isinstance(test, ast.Name):
+        return test.id == "TYPE_CHECKING"
+    if isinstance(test, ast.Attribute):
+        return test.attr == "TYPE_CHECKING"
+    return False
+
+
+def _site(
+    path: Path,
+    node: ast.AST,
+    lines: list[str],
+    name: str,
+    level: int,
+    optional: bool = False,
+    in_function: bool = False,
+) -> dict[str, Any]:
     line = getattr(node, "lineno", 1)
     statement = lines[line - 1].strip() if 1 <= line <= len(lines) else ""
-    return {"file": str(path), "line": line, "statement": statement, "name": name, "level": level}
+    return {
+        "file": str(path),
+        "line": line,
+        "statement": statement,
+        "name": name,
+        "level": level,
+        "optional": optional,
+        "function_level": in_function,
+    }
+
+
+def _apply_module_guard_evidence(sites: list[dict[str, Any]], path: Path) -> None:
+    """The dynamic-guard pattern: availability-checked lazy imports.
+
+    A module that guards one import of a root (`try: import x except
+    ImportError`) and imports the same root unguarded inside function bodies
+    is the availability-check idiom: the guarded probe decides whether the
+    feature exists, and the function-level imports only run when it does
+    (pyscriptc's own mypy bridge is the canonical instance). Lexically the
+    unguarded sites cannot see the probe, but the guarded import in the same
+    module is positive evidence the author designed for absence, so the
+    function-level sites of that root count as optional too. Module-level
+    unguarded imports never qualify: one of those kills the program at
+    startup when the dependency is absent, which is exactly the case the
+    compile-time refusal protects.
+    """
+
+    own = [site for site in sites if tacc(site, "file") == str(path)]
+    guarded_roots = {tacc(site, "name").split(".")[0] for site in own if tacc(site, "optional") and tacc(site, "name")}
+    for site in own:
+        if (
+            not tacc(site, "optional")
+            and site.get("function_level")
+            and tacc(site, "name")
+            and tacc(site, "name").split(".")[0] in guarded_roots
+        ):
+            site["optional"] = True
 
 
 def _source_files(target: Path) -> list[Path]:

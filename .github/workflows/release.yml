@@ -240,6 +240,18 @@ jobs:
           path: packaging/dist/${{ matrix.artifact }}
           if-no-files-found: error
 
+      # Since #2416 the runtime itself carries zig units, so zig is a compile
+      # requirement on every platform, not just the windows driver: the unix
+      # smoke compiles through the same PS0001 fence. Same ziglang-wheel
+      # provisioning as the windows legs.
+      - name: zig on PATH (unix)
+        if: matrix.platform == 'unix'
+        shell: bash
+        run: |
+          python -m pip install "ziglang>=0.16,<0.18"
+          zigdir="$(python -c "import ziglang, pathlib; print(pathlib.Path(ziglang.__file__).parent)")"
+          echo "$zigdir" >> "$GITHUB_PATH"
+
       - name: Smoke (full)
         if: matrix.platform == 'unix'
         shell: bash
@@ -424,7 +436,11 @@ jobs:
           # the count below pins the 5 compiler binaries only.
           find dist -type f -name 'pyscriptc-runtime-*' -exec cp -t bundle {} +
           find dist -type f -name 'pyscriptc-wasm-*' -exec cp -t bundle {} +
-          find dist -type f -name 'pyscriptc-*' ! -name '*.whl' ! -name '*.tar.gz' ! -name 'pyscriptc-runtime-*' ! -name 'pyscriptc-wasm-*' -exec cp -t bundle {} +
+          # pyscriptc-windows-arm64.exe stays out: the #2294 probe leg is
+          # experimental and does not ship - v0.12.0 released five binaries
+          # (2 macos, 2 linux, windows-x86_64) and the count gate pins exactly
+          # that set. The leg graduates by joining this list deliberately.
+          find dist -type f -name 'pyscriptc-*' ! -name '*.whl' ! -name '*.tar.gz' ! -name 'pyscriptc-runtime-*' ! -name 'pyscriptc-wasm-*' ! -name 'pyscriptc-windows-arm64.exe' -exec cp -t bundle {} +
           mapfile -t bins < <(find bundle -maxdepth 1 -type f -name 'pyscriptc-*' ! -name 'pyscriptc-runtime-*' ! -name 'pyscriptc-wasm-*' | sort)
           if [ "${#bins[@]}" -ne 5 ]; then
             echo "expected 5 release binaries, found ${#bins[@]}" >&2

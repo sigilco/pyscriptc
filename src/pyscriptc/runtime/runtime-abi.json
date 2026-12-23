@@ -1047,6 +1047,58 @@
       },
       "notes": "transfer: the container's reference moves to the caller untouched; binding it to a variable is balanced, a temporary use leaks until object-temporary consumption lands"
     },
+    "ps_seq_clear_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "empties the sequence in place; int elements own nothing"
+    },
+    "ps_seq_clear_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "empties the sequence in place; float elements own nothing"
+    },
+    "ps_seq_clear_buf": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "ends every str/bytes element reference owned by the sequence, then empties it in place"
+    },
+    "ps_seq_clear_obj": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "ends every object-shell element reference owned by the sequence, then empties it in place"
+    },
     "ps_cmp_int_float": {
       "params": {
         "a": {

@@ -659,6 +659,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
     )
     verify_parser.set_defaults(sanitize=None, debug_info=False)
+    prove_parser: argparse.ArgumentParser = sub.add_parser(
+        "prove",
+        help="statically discharge requires/ensures/assert contracts through bounded mir verification (experimental)",
+        parents=[common],
+    )
+    prove_parser.add_argument("source", nargs="+", help="Python file(s) to verify")
+    prove_parser.add_argument(
+        "--bound",
+        type=int,
+        default=8,
+        metavar="N",
+        help="per-block loop activation bound (default 8); loops past it report incomplete, never silent",
+    )
     assess_parser: argparse.ArgumentParser = sub.add_parser(
         "assess",
         help="assess any script, library or app for native gains and fallback routes",
@@ -1235,6 +1248,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "verify":
             _load_compiler()
             return verify_cmd(args)
+        if args.cmd == "prove":
+            _load_compiler()
+            return prove_cmd(args)
         if args.cmd == "audit":
             _load_compiler()
             return audit_cmd(args)
@@ -1671,6 +1687,29 @@ def _exec_binary(binary: Path, argv: list[str], env: dict[str, str] | None = Non
     code: int = 128 + (-completed.returncode) if completed.returncode < 0 else completed.returncode
     log.info("run.exit", binary=str(binary), code=code)
     return code
+
+
+def prove_cmd(args: argparse.Namespace) -> int:
+    """`pyscriptc prove FILE...`: bounded contract verification over the mir.
+
+    Discharges requires/ensures/assert contracts statically through Z3
+    bitvectors - exact i64 semantics including checked-arithmetic crashes -
+    and prints one verdict per function: verified, counterexample (with
+    concrete inputs), incomplete, or unsupported. z3 is an optional
+    dependency of exactly this command.
+    """
+    try:
+        from pyscriptc import verifytool
+    except ImportError as exc:
+        if "z3" in str(exc):
+            print(
+                "pyscriptc prove needs the z3-solver package: pip install z3-solver "
+                "(it is an optional dependency of the verification lane only)",
+                file=sys.stderr,
+            )
+            return 2
+        raise
+    return verifytool.prove_files(list(args.source), bound=args.bound)
 
 
 def verify_cmd(args: argparse.Namespace) -> int:
@@ -3580,7 +3619,29 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     file=sys.stderr,
                 )
         if resolved_embed == "bundle":
-            sitedeps.check_pure(host_roots)
+            # Absence-tolerated imports (try/except ImportError guards,
+            # TYPE_CHECKING, the availability-check idiom) cannot hard-refuse:
+            # their guard encodes exactly the semantics of a missing module.
+            # Required roots keep the PS4302 refusal - a bundle that cannot
+            # start is never a favor. Optional roots split instead: the pure
+            # ones stage, the native-backed or absent ones drop with a note
+            # and the program treats them as missing, as the guard expects.
+            optional_dep_roots = sitedeps.optional_third_party_roots(
+                source_path, getattr(args, "bundle_exclude", []) or []
+            )
+            required_hosts = [root for root in host_roots if root not in optional_dep_roots]
+            optional_hosts = [root for root in host_roots if root in optional_dep_roots]
+            sitedeps.check_pure(required_hosts)
+            if optional_hosts:
+                keep, dropped = sitedeps.split_pure_optional(optional_hosts)
+                for root, reason in sorted(dropped.items()):
+                    print(
+                        f"note: optional import {root} is not carried in the bundle "
+                        f"({reason}); its import guard treats it as absent, exactly as "
+                        "the guard expects",
+                        file=sys.stderr,
+                    )
+                host_roots = required_hosts + keep
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()

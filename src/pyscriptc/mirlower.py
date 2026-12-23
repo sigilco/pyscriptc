@@ -358,6 +358,11 @@ def supported_type(typ: Dict[str, Any]) -> bool:
         value: Dict[str, Any] = tacc(typ, "value")
         kkind: str = tacc(key, "kind")
         return kkind in ("int", "str") and supported_type(value)
+    if kind == "iter":
+        # The iterator shell rides MIR_P exactly like the sequence it
+        # wraps: the cursor state is the runtime record's business, mir
+        # sees only the pointer shape.
+        return _supported_seq_elem(tacc(typ, "elem"))
     if kind != "list":
         return False
     return _supported_seq_elem(tacc(typ, "elem"))
@@ -373,9 +378,17 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
         return True
     if ekind in ("list", "dict", "set"):
         # The shell element kinds ride the same rc-first object-member
-        # discipline the emitter keys on `_shell_elem_container`: tuple
-        # elements stay out because their records carry no rc word.
+        # discipline the emitter keys on `_shell_elem_container`.
         return supported_type(elem)
+    if ekind == "class":
+        # Slice (d) of the step-3 layout program: tuple classes are
+        # rc-first records since slice (a), and the items rows are born
+        # counted - the historical exclusion's rationale ("their records
+        # carry no rc word") is exactly what the layout program retired.
+        # User classes as elements stay out: their member discipline is
+        # the slice (c) surface, a separate admission.
+        name: str = tacc(elem, "name")
+        return name.startswith("tuple_")
     return False
 
 
@@ -393,14 +406,30 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
     """The field types an `attr`/`setattr` pair may carry.
 
     Scalars and nested tuple classes load and store as plain LLVM
-    values; `str`/`bytes` fields need the `%ps.buf` narrow/widen the
-    slice does not emit here, `none` fields are placeholder bytes, and
-    the pointer containers stay out until their own slice lands.
+    values; `str`/`bytes` fields ride the narrow/widen pair both lanes
+    emit, `none` fields are placeholder bytes, and the pointer
+    containers stay out until their own slice lands.
     """
     fkind: str = tacc(typ, "kind")
     if fkind in ("int", "float", "bool"):
         return True
+    if fkind in ("str", "bytes"):
+        # The narrow/widen pair exists in both lanes now (slice (c) of the
+        # step-3 layout program): the read widens with a retain, the store
+        # narrows with retain-new/release-old, and the teardown walker's
+        # kind-1 entry ends the field's own reference at the instance's
+        # death.
+        return True
     if fkind == "class":
+        return supported_type(typ)
+    if fkind in ("list", "dict"):
+        # The object-field read/write pair exists in the mir emission
+        # (slice (c) second half): the read retains - it owns a
+        # reference, the same rule the str backing reads follow - and
+        # the store retains the new and releases the old. The lane's
+        # consume machinery carries the reader's reference exactly like
+        # a construction's, so the admission is the element discipline
+        # of the container type itself.
         return supported_type(typ)
     return False
 
@@ -655,6 +684,35 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
                     and supported_expr(seq_arg)
                     and supported_expr(elem_arg)
                 )
+        if cmodule == "builtins" and mname == "dict" and len(args) == 1 and _expr_symbol(expr) == "ps_copy_map":
+            # dict(d) copies the map: keys and values arrive retained per
+            # the kind tags inside the runtime composite (shell values
+            # included since the obj-put fix), so the result is an owning
+            # construction of exactly the input's type.
+            copy_arg: Dict[str, Any] = args[0]
+            copy_atype: Dict[str, Any] = tacc(copy_arg, "type")
+            if _type_kind(copy_atype) == "dict" and supported_type(copy_atype) and supported_expr(copy_arg):
+                return True
+        if cmodule == "builtins" and mname == "dict.items" and len(args) == 1:
+            # Slice (d) of the step-3 layout program: the rows are born
+            # counted (the runtime writes the tuple class's rc word and
+            # retains the members the row references), and the seq owns
+            # them through its object cell kind - the teardown ends the
+            # rows exactly like class instances. Scalar/str member dicts
+            # only for now: the object-member retain path in the packing
+            # is written, but the tuple-class registration the member
+            # walk needs lands with the class admission audit.
+            items_arg: Dict[str, Any] = args[0]
+            items_atype: Dict[str, Any] = tacc(items_arg, "type")
+            if (
+                _type_kind(items_atype) == "dict"
+                and supported_type(items_atype)
+                and _is_supported_list(tacc(expr, "type"))
+                and thas(expr, "symbol")
+                and _expr_symbol(expr) == "ps_dict_items"
+                and supported_expr(items_arg)
+            ):
+                return True
         if cmodule == "builtins" and mname in ("dict.keys", "dict.values") and len(args) == 1:
             arg: Dict[str, Any] = args[0]
             atype: Dict[str, Any] = tacc(arg, "type")
@@ -1029,6 +1087,40 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "iter":
+        # The iterator shell construction: ps_iter_new retains the source
+        # sequence itself, so the argument is a borrow and the result an
+        # owning construction of the iter kind. Scalar-element sequences
+        # only, the same slice the for-loop cursor already counts.
+        if symbol != "ps_iter_new" or len(args) != 1:
+            return False
+        if _type_kind(tacc(expr, "type")) != "iter":
+            return False
+        it_arg: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(it_arg, "type")) and supported_expr(it_arg)
+    if cmodule == "builtins" and mname in ("iter.seq", "iter.idx"):
+        # The accessors borrow the shell: the sequence read answers a
+        # borrowed reference the subscript consumer copies or discards,
+        # the cursor read a scalar.
+        if len(args) != 1:
+            return False
+        if symbol not in ("ps_iter_seq", "ps_iter_idx"):
+            return False
+        acc_arg: Dict[str, Any] = args[0]
+        if _type_kind(tacc(acc_arg, "type")) != "iter":
+            return False
+        return supported_expr(acc_arg)
+    if cmodule == "builtins" and mname == "iter.set_idx":
+        if symbol != "ps_iter_set_idx" or len(args) != 2:
+            return False
+        set_arg: Dict[str, Any] = args[0]
+        idx_arg: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(set_arg, "type")) == "iter"
+            and _type_kind(tacc(idx_arg, "type")) == "int"
+            and supported_expr(set_arg)
+            and supported_expr(idx_arg)
+        )
     if cmodule == "builtins" and mname in ("min", "max"):
         # The scan reads the container and answers a scalar; the buf
         # spellings' str result needs its own counting audit.
@@ -1048,6 +1140,17 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         scan_seq: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(scan_seq, "type")) and supported_expr(scan_seq) and supported_expr(args[1])
+    if cmodule == "builtins" and mname == "list.delitem":
+        # The scalar deletion drops a row that carries no reference: the
+        # plain ps_seq_del is memory-complete for scalar elements, the
+        # same rule the dict twin follows. The str/obj spellings stay
+        # outside with the str counting audit, as insert/remove do.
+        if symbol != "ps_seq_del" or len(args) != 2:
+            return False
+        del_seq: Dict[str, Any] = args[0]
+        if not _is_supported_list(tacc(del_seq, "type")):
+            return False
+        return supported_expr(del_seq) and supported_expr(args[1])
     if cmodule == "builtins" and mname in ("list.insert", "list.remove"):
         # Scalar in-place mutations: the container is a pure borrow, the
         # scalar operands carry no ownership, and the result is none.
@@ -1095,11 +1198,23 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         # The owning deletion releases the key and value references
         # inside the runtime; the caller's own key reference ends with
         # the call, which the emission's ps_map_del arm already renders.
-        if symbol != "ps_map_del_owning" or len(args) != 2:
+        # The plain deletion counts exactly when there is nothing to
+        # release: key and value both scalar, so the dead row carries no
+        # reference and the dense row memory dies with the map shell.
+        if len(args) != 2:
             return False
         del_map: Dict[str, Any] = args[0]
         del_key: Dict[str, Any] = args[1]
         if _type_kind(tacc(del_map, "type")) != "dict":
+            return False
+        if symbol == "ps_map_del_owning":
+            return supported_expr(del_map) and supported_expr(del_key)
+        if symbol != "ps_map_del":
+            return False
+        dtype: Dict[str, Any] = tacc(del_map, "type")
+        if _type_kind(tacc(dtype, "key")) in {"str", "bytes"}:
+            return False
+        if _type_kind(tacc(dtype, "value")) in {"str", "bytes", "list", "dict", "set"}:
             return False
         return supported_expr(del_map) and supported_expr(del_key)
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
@@ -1130,8 +1245,8 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         sort_arg: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(sort_arg, "type")) and supported_expr(sort_arg)
-    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
-        # `xs[a:b:c]` and `xs.copy()` are the runtime slice copy: six
+    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy" or mname == "list"):
+        # `xs[a:b:c]`, `xs.copy()` and the `list(xs)` conversion are the runtime slice copy: six
         # arguments (value, start, stop, has_start, has_stop, step), the
         # bounds and step int-shaped and the value kind keyed by the
         # symbol. The runtime retains every copied cell, so the result
@@ -1181,6 +1296,24 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             pop_idx_s: Dict[str, Any] = args[1]
             return _type_kind(tacc(pop_idx_s, "type")) == "int" and supported_expr(pop_idx_s)
         return True
+    if (
+        cmodule == "builtins"
+        and mname == "list.clear"
+        and symbol
+        in (
+            "ps_seq_clear_i64",
+            "ps_seq_clear_f64",
+            "ps_seq_clear_buf",
+            "ps_seq_clear_obj",
+        )
+    ):
+        # In-place drain: the container is a pure borrow, nothing returns,
+        # and the runtime walk ends exactly the references the container
+        # owned. The scalar spellings release nothing at all.
+        if len(args) != 1:
+            return False
+        clear_seq: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(clear_seq, "type")) and supported_expr(clear_seq)
     if cmodule == "builtins" and mname == "list.pop" and symbol == "ps_seq_pop_obj":
         if len(args) not in (1, 2):
             return False
@@ -1257,23 +1390,27 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if not thas(expr, "symbol"):
         return ""
     symbol: str = tacc(expr, "symbol")
+    if cmodule == "builtins" and mname in ("iter", "iter.seq", "iter.idx", "iter.set_idx"):
+        return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol
     if cmodule == "builtins" and mname == "repeat":
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
-    if cmodule == "builtins" and mname in ("dict.keys", "dict.values"):
+    if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol
-    if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
+    if cmodule == "builtins" and mname in ("list.insert", "list.pop", "list.clear"):
         return symbol
-    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
+    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy" or mname == "list"):
         return symbol
     if cmodule == "builtins" and mname == "sorted":
         return symbol
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
     if cmodule == "builtins" and mname == "dict.delitem":
+        return symbol
+    if cmodule == "builtins" and mname == "list.delitem":
         return symbol
     if cmodule == "builtins" and mname == "dict.update":
         return symbol
@@ -1891,7 +2028,7 @@ def _param_tag(kind: str) -> int:
         return MIR_B
     if kind == "str":
         return MIR_S
-    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer":
+    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer" or kind == "iter":
         return MIR_P
     return MIR_W
 
@@ -1940,6 +2077,52 @@ def _mir_used_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
             # An except handler: its excslot stores the bound record at
             # the callsite, so the slot must be packed even when no
             # statement names it.
+            slot: str | None = None
+            if tacc(node, "excslot") is not None:
+                slot = tacc(node, "excslot")
+            if slot is not None:
+                tset(names, slot, 1)
+        for key, value in titems(node):
+            if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
+                continue
+            if tisnode(value) or isinstance(value, list):
+                stack.append(value)
+    if thas(names, ""):
+        del names[""]
+    return names
+
+
+def _mir_written_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
+    """Every local name an IR fragment writes, as a set-dict.
+
+    The write-only twin of `_mir_used_names`: assignment targets, loop
+    and with targets, and handler excslots. The try env capture analysis
+    needs the distinction because the outline's writes are invisible
+    bare stores to the parent's counting while its reads are harmless
+    borrows. The walk is deliberately conservative — comprehension and
+    nested-scope targets count as writes of a same-named outer slot —
+    because over-exclusion leaks where under-exclusion corrupts.
+    """
+    names: Dict[str, int] = {}
+    stack: list[Any] = list(body)
+    while stack:
+        node: Any = stack.pop()
+        if isinstance(node, list):
+            stack.extend(node)
+            continue
+        if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
+            continue
+        kind: str | None = None
+        if thas(node, "kind"):
+            kind = tacc(node, "kind")
+        if kind == "assign" or kind == "annassign" or kind == "augassign":
+            names[tacc(node, "target")] = 1
+        elif kind == "for" or kind == "with":
+            target_name: str = ""
+            if thas(node, "target"):
+                target_name = tacc(node, "target")
+            tset(names, target_name, 1)
+        elif kind is None and thas(node, "excslot"):
             slot: str | None = None
             if tacc(node, "excslot") is not None:
                 slot = tacc(node, "excslot")
@@ -2460,9 +2643,19 @@ class _FnLowerer:
                 touched.append(name)
         return touched
 
-    def _try_pack(self, names: list[str]) -> int:
+    def _try_pack(self, names: list[str], written: list[str] | None = None) -> int:
         vid: int = self.builder.emit_val(MIR_TRYPACK, -1, -1, MIR_P)
-        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "trypack " + " ".join(names)
+        entry = "trypack " + " ".join(names)
+        if written:
+            # The write-captures trail the env names behind the `;w`
+            # separator: the outline's stores through the env pointers
+            # are bare memory writes the parent's ownership counting
+            # cannot see, so a slot the body writes must stay out of the
+            # teardown discipline. A slot it only reads is a borrowed
+            # alias the counting tolerates - the read-only capture is
+            # what lets try-region containers count at all.
+            entry += " ;w " + " ".join(written)
+        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = entry
         return vid
 
     def _try_call(self, env: int, outline: str) -> int:
@@ -2502,7 +2695,8 @@ class _FnLowerer:
         outline: str = self._outline_name(stmt)
         body: list[Dict[str, Any]] = _mir_items(stmt, "body")
         env_names: list[str] = self._try_env_names(body)
-        env: int = self._try_pack(env_names)
+        written_names: list[str] = sorted(name for name in _mir_written_names(body) if name in env_names)
+        env: int = self._try_pack(env_names, written_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -2533,6 +2727,18 @@ class _FnLowerer:
             builder.start_block(hint="try.h" + str(index), label_id=take_lid)
             self.emit_body(_mir_items(handler, "body"))
             if not builder.terminated:
+                # The exception spike, stage 1: the record dies with the
+                # handler. Every admitted handler is the safe shape -
+                # `_supported_try_handler` refuses the excslot binding, so
+                # nothing can carry the record past this point, and a
+                # handler that re-raises terminates the block (the release
+                # simply never emits). The clear rides the runtime helper:
+                # a nested exception caught inside the body already ended
+                # its own record, so the threadlocal no longer names this
+                # one and the release no-ops - the leak direction, never
+                # corruption.
+                release_vid: int = builder.add_callee("rt:ps_exc_release_current")
+                builder.emit_call(release_vid, [], MIR_VOID)
                 builder.emit_jmp(-1)
                 self._record_terminator()
                 jmp_bids.append(builder.current_bid())
@@ -2600,7 +2806,8 @@ class _FnLowerer:
             if thas(stmt, flag) and tacc(stmt, flag) is not None:
                 tset(inner, flag, tacc(stmt, flag))
         env_names: list[str] = self._try_env_names([inner])
-        env: int = self._try_pack(env_names)
+        written_names: list[str] = sorted(name for name in _mir_written_names([inner]) if name in env_names)
+        env: int = self._try_pack(env_names, written_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -2792,7 +2999,17 @@ class _FnLowerer:
                 if rkind != "none":
                     rtag = _param_tag(rkind)
                 rt_vid: int = self.builder.add_callee("rt:" + rt_symbol)
-                return self.builder.emit_call(rt_vid, rargs, rtag)
+                dst: int = self.builder.emit_call(rt_vid, rargs, rtag)
+                if rt_symbol == "ps_dict_items":
+                    # The emission needs the element tuple class's layout:
+                    # the byte offsets are compile-time constants of the
+                    # class type, which the mir does not carry - the
+                    # direct lane reads them off the LLVM type with
+                    # null-GEPs, and the marker carries the class name so
+                    # the mir emission renders the same recipe.
+                    elem: Dict[str, Any] = tacc(tacc(expr, "type"), "elem")
+                    self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "items " + tacc(elem, "name")
+                return dst
         name: str = tacc(callee, "name")
         ckind: str = tacc(callee, "kind")
         if ckind == "builtin" and name == "print":

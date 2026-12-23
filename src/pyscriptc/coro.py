@@ -1258,6 +1258,13 @@ class CoroMixin:
             marker = _call_node(
                 {"kind": "builtin", "name": AWAIT_MARKER}, [_name(slot, child_t, span)], dict(_NONE), span
             )
+            if isinstance(node.value, ast.Call):
+                # Slice (e) of the step-3 layout program: `await worker(...)`
+                # borns the frame inline, so the slot is the only reference
+                # the frame ever has - the consume can end it. An aliased
+                # await (`c = worker(3); await c`) keeps the frame alive in
+                # the user's mental model and stays out.
+                tset(marker, "owned", "1")
             self.prelude.append(_expr_node(marker, span))
             # The awaited value: the child's result field once it completes.
             return _name(result, child_elem, span)
@@ -2779,7 +2786,7 @@ class _Frame:
             if _is_marker(stmt, PROC_MARKER):
                 return self._await_proc(ref, span)
             if self.kind.awaits and _is_marker(stmt, AWAIT_MARKER):
-                return self._await(ref, span)
+                return self._await(ref, span, owned=_call_str(expr, "owned") == "1")
             if self.kind.yields and _is_marker(stmt, YIELD_MARKER):
                 self.points += 1
                 point = self.points
@@ -3077,7 +3084,7 @@ class _Frame:
             self._exc_local = self.temp("exc", _EXC)
         return self._exc_local
 
-    def _await(self, ref: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+    def _await(self, ref: dict[str, Any], span: dict[str, Any], owned: bool = False) -> list[dict[str, Any]]:
         """Expand `__ps_await__(child)` into the child-poll suspension.
 
         The child frame is in the local the lowerer bound (the marker's
@@ -3115,6 +3122,34 @@ class _Frame:
         if result_t is None:
             raise CoroError(f"await of an unknown coroutine frame {child_frame}", self.span)
         read = _attr_expr(_name(slot, child_t, span), RESULT, result_t, span)
+        consume = False
+        for plan in self.plans.values():
+            if plan.frame == child_frame and plan.kind == "async_generator":
+                consume = True
+        if child_frame.startswith(("coro.aiter.", "coro.agen.")):
+            # A frame held through the synthetic protocol type: no plan in
+            # this unit names it, but the pinned prefix puts the round flag
+            # at the same offset the synthetic class declares.
+            consume = True
+        releasable = owned and not consume
+        fail_release: list[dict[str, Any]] = []
+        if releasable:
+            # A failed inline-born frame is exactly as dead as a completed
+            # one - the failure path is where StopAsyncIteration ends every
+            # async-for loop, so this is the hot release. It must fire before
+            # the re-raise: the raise unwinds.
+            fail_release.append(
+                _expr_node(
+                    _call_node(
+                        {"kind": "module", "module": "asyncio", "name": "frame_release"},
+                        [_name(slot, child_t, span)],
+                        _NONE,
+                        span,
+                        "ps_coro_frame_release",
+                    ),
+                    span,
+                )
+            )
         pending = [
             _assign(done, _compare("==", _name(status, _INT, span), _const(COMPLETE, _INT, span), span), span),
             # A hybrid frame's yield answers ROUND: the round produced its
@@ -3131,6 +3166,7 @@ class _Frame:
             _if(
                 _name(failed, _BOOL, span),
                 [
+                    *fail_release,
                     _expr_node(
                         _call_node(
                             {"kind": "module", "module": "asyncio", "name": "raise"},
@@ -3186,20 +3222,31 @@ class _Frame:
             *pending,
         ]
         result_set = [_assign(result, read, span)] if result is not None else []
-        consume = False
-        for plan in self.plans.values():
-            if plan.frame == child_frame and plan.kind == "async_generator":
-                consume = True
-        if child_frame.startswith(("coro.aiter.", "coro.agen.")):
-            # A frame held through the synthetic protocol type: no plan in
-            # this unit names it, but the pinned prefix puts the round flag
-            # at the same offset the synthetic class declares.
-            consume = True
         if consume:
             # Consume the round: the value is read, so the ready flag
             # clears and the next `__anext__` drive advances the body
             # instead of short-circuiting in the prologue.
             result_set.append(_attr_set(_name(slot, child_t, span), YREADY, _const(0, _INT, span), span))
+        if releasable:
+            # Slice (e) of the step-3 layout program: the frame was born
+            # inline in the await expression, so the consume is its death -
+            # singly referenced, never retained anywhere, and this statement
+            # runs exactly once per completion (a pending round parks above,
+            # a failure re-raises before the read). Async generator rounds
+            # keep their frame (consume) and aliased awaits stay out (no
+            # owned stamp) - both documented residuals.
+            result_set.append(
+                _expr_node(
+                    _call_node(
+                        {"kind": "module", "module": "asyncio", "name": "frame_release"},
+                        [_name(slot, child_t, span)],
+                        _NONE,
+                        span,
+                        "ps_coro_frame_release",
+                    ),
+                    span,
+                )
+            )
         return [
             _if(self.fresh(span), leave, arrive, span),
             *result_set,

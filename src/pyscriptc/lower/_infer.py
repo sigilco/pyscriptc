@@ -128,7 +128,7 @@ class TypeInferMixin:
 
         class _Peek:
             def __enter__(s) -> bool:
-                if self.inf_peek or self.function is None:
+                if self.inf_peek:
                     return False
                 s.saved_prelude = self.prelude
                 s.saved_temp_n = self.temp_n
@@ -452,6 +452,8 @@ class TypeInferMixin:
             return {"kind": "str"}
         if kind == "bytes":
             return {"kind": "int"}
+        if kind == "iter" and tget(typ, "elem") is not None:
+            return tacc(typ, "elem")
         if kind == "class":
             name = tget(typ, "name")
             info = self.classes.get(name) if isinstance(name, str) else None

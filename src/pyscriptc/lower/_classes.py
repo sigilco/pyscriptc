@@ -396,6 +396,38 @@ _CONST_FIELD_TYPES: dict[type, dict[str, Any]] = {
     bytes: {"kind": "bytes"},
 }
 
+_CONTAINER_CTOR_NAMES = frozenset({"list", "dict", "set"})
+
+
+def _empty_container_value(node: ast.expr) -> bool:
+    """An empty container display or its nullary constructor spelling."""
+    if isinstance(node, (ast.List, ast.Set)):
+        return not node.elts
+    if isinstance(node, ast.Dict):
+        return not node.keys
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in _CONTAINER_CTOR_NAMES
+        and not node.args
+        and not node.keywords
+    )
+
+
+def _container_value_kind(node: ast.expr) -> str | None:
+    if isinstance(node, ast.List):
+        return "list"
+    if isinstance(node, ast.Dict):
+        return "dict"
+    if isinstance(node, ast.Set):
+        return "set"
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _CONTAINER_CTOR_NAMES:
+        return node.func.id
+    return None
+
+
+_SCALAR_WRITE_KINDS = frozenset({"bool", "int", "float", "str", "bytes"})
+
 
 class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
     def _install_class_export(
@@ -1549,6 +1581,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         {tacc(field, "name") for field in fields} | set(inherited_types),
                         const_types,
                         {method.name for method, _kind in methods if _scan_is_generator(method)},
+                        methods,
+                        method_sigs,
+                        node.name,
                     )
                 )
         # A method other than `__init__` may write a field the class body
@@ -1617,9 +1652,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 collapsed = (
                     typ is not None
                     and not isinstance(typ, (str, int, bool, list))
-                    and tget(typ, "kind") == "class"
-                    and isinstance(tget(typ, "name"), str)
-                    and bool(self.classes.get(tget(typ, "name"), {}).get("iterator"))
+                    and (
+                        tget(typ, "kind") == "iter"
+                        or (
+                            tget(typ, "kind") == "class"
+                            and isinstance(tget(typ, "name"), str)
+                            and bool(self.classes.get(tget(typ, "name"), {}).get("iterator"))
+                        )
+                    )
                 )
                 if collapsed:
                     tset(field, "type", {"kind": "class", "name": frame_name})
@@ -1840,6 +1880,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         taken: set[str],
         const_types: dict[str, dict[str, Any]] | None = None,
         gen_methods: set[str] | None = None,
+        methods: list[tuple[ast.FunctionDef, str]] | None = None,
+        method_sigs: dict[str, Any] | None = None,
+        class_name: str | None = None,
     ) -> list[dict[str, Any]]:
         """Fields a written `__init__` proves by `self.<name>` targets.
 
@@ -1939,6 +1982,19 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # is self-evidently an exception record, the same rule
                     # the literal arm follows (issue #1750).
                     typ = {"kind": "exc"}
+                elif _empty_container_value(stmt.value):
+                    # `self.tags = []` / `self.x = list()`: the empty
+                    # container carries no element type, but the mutation
+                    # writes the class's own methods make on the field do -
+                    # the same accumulated-type proof the function-local
+                    # display gets (#483), scoped to the class boundary:
+                    # `self.x` in a method is self-evidently this class's
+                    # field, no cross-function resolution needed. Writes
+                    # through an instance outside the class stay out of the
+                    # proof; the field keeps the class-body fallback.
+                    typ = self._field_container_write_type(stmt.value, target.attr, methods, method_sigs, class_name)
+                    if typ is None:
+                        typ = const_types.get(target.attr)
                 else:
                     # A value that is neither a parameter nor a literal: the
                     # class body's annotation is the only type the field has.
@@ -1957,6 +2013,54 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         ret = self.fn_return_types.get(stmt.value.func.id)
                         if (ret is not None and not isinstance(ret, (str, int, bool, list))) and tget(ret, "kind"):
                             typ = ret
+                if (
+                    typ is not None
+                    and not isinstance(typ, (str, int, bool, list))
+                    and isinstance(stmt.value, ast.Name)
+                    and stmt.value.id in arg_types
+                    and methods
+                ):
+                    # `self.tags = tags` where the constructor parameter is a
+                    # bare `list`/`dict`/`set` annotation: the any-element
+                    # type admits nothing, but the mutation writes the rest
+                    # of the module makes on the field prove the element
+                    # type exactly the way the empty-display arm proves it.
+                    # The narrowing lands on the parameter's own signature
+                    # type as well as the field - the two must agree or the
+                    # assignment mismatches - and the body checker's own
+                    # call-site validation then enforces the refined type on
+                    # every constructor argument, so the inference cannot
+                    # admit a wrongly-typed container. Scalar elements only:
+                    # the scan refuses everything else by construction.
+                    tkind = tget(typ, "kind")
+                    elem_any = False
+                    bare_kind = None
+                    if tkind in ("list", "set"):
+                        et = tget(typ, "elem")
+                        elem_any = tget(et, "kind") in (None, "any")
+                        bare_kind = "set" if tkind == "set" else "list"
+                        if tkind == "set" and not tget(typ, "set"):
+                            bare_kind = "set"
+                    elif tkind == "dict":
+                        et = tget(typ, "value")
+                        kt = tget(typ, "key")
+                        elem_any = tget(et, "kind") in (None, "any") or tget(kt, "kind") in (None, "any")
+                        bare_kind = "dict"
+                    if elem_any and bare_kind is not None:
+                        inferred = self._field_container_write_type(
+                            stmt.value, target.attr, methods, method_sigs, class_name, kind_override=bare_kind
+                        )
+                        if inferred is not None:
+                            plain_names = [a.arg for a in list(fn.args.posonlyargs) + list(fn.args.args)]
+                            pindex = plain_names.index(stmt.value.id) if stmt.value.id in plain_names else -1
+                            if pindex >= 0 and self._ctor_call_sites_consistent(
+                                class_name, pindex, stmt.value.id, inferred, methods
+                            ):
+                                typ = inferred
+                                if pindex < len(params):
+                                    prec = params[pindex]
+                                    tset(prec, "type", copy.deepcopy(inferred))
+
                 if isinstance(stmt.value, ast.Call):
                     # `self.gen = counter()` / `self.gen = self.make()` where
                     # the callee is a generator: the value is the coro frame,
@@ -1983,9 +2087,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     if frame_name is not None:
                         collapsed = (
                             typ is not None
-                            and typ.get("kind") == "class"
-                            and isinstance(typ.get("name"), str)
-                            and bool(self.classes.get(typ["name"], {}).get("iterator"))
+                            and not isinstance(typ, (str, int, bool, list))
+                            and (
+                                typ.get("kind") == "iter"
+                                or (
+                                    typ.get("kind") == "class"
+                                    and isinstance(typ.get("name"), str)
+                                    and bool(self.classes.get(typ["name"], {}).get("iterator"))
+                                )
+                            )
                         )
                         if typ is None or collapsed:
                             typ = {"kind": "class", "name": frame_name}
@@ -2003,6 +2113,404 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             seen.add(name)
             found.append({"name": name, "type": copy.deepcopy(typ)})
         return found
+
+    def _ctor_call_sites_consistent(
+        self,
+        class_name: str | None,
+        pindex: int,
+        pname: str,
+        inferred: dict[str, Any],
+        methods: list[tuple[ast.FunctionDef, str]] | None,
+    ) -> bool:
+        """Whether every constructor call the scan can see passes an
+        argument consistent with the narrowed parameter type.
+
+        The narrowing is only sound when no caller can smuggle a
+        wrongly-elemented container past it: the teardown walker reads
+        the static element kind, so a str list inside a list[int] field
+        would be released as integers (a leak) or worse. A call the scan
+        cannot type refuses the whole narrowing - the field keeps the
+        bare annotation and nothing changes, the leak-safe direction.
+        """
+        if class_name is None:
+            return False
+        elem_kind = tget(tget(inferred, "elem"), "kind") or tget(tget(inferred, "value"), "kind")
+        key_kind = tget(tget(inferred, "key"), "kind")
+
+        def _scalar_kind(node: ast.expr, ptypes: dict[str, str]) -> str | None:
+            if isinstance(node, ast.Constant):
+                ct = _CONST_FIELD_TYPES.get(type(node.value))
+                return tget(ct, "kind") if ct else None
+            if (
+                isinstance(node, ast.UnaryOp)
+                and isinstance(node.op, (ast.USub, ast.UAdd))
+                and isinstance(node.operand, ast.Constant)
+            ):
+                ct = _CONST_FIELD_TYPES.get(type(node.operand.value))
+                return tget(ct, "kind") if ct else None
+            if isinstance(node, ast.Name):
+                return ptypes.get(node.id)
+            if isinstance(node, ast.BinOp):
+                lk = _scalar_kind(node.left, ptypes)
+                rk = _scalar_kind(node.right, ptypes)
+                if lk == "int" and rk == "int":
+                    return "int"
+                if lk in ("int", "float") and rk in ("int", "float"):
+                    return "float"
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in ("int", "float", "str", "bool")
+            ):
+                return node.func.id
+            return None
+
+        def _fn_scalar_types(fnode: ast.FunctionDef) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for arg in list(fnode.args.posonlyargs) + list(fnode.args.args) + list(fnode.args.kwonlyargs):
+                if arg.annotation is None:
+                    continue
+                try:
+                    atype = self._annotation(arg.annotation)
+                except Fence:
+                    continue
+                akind = tget(atype, "kind")
+                if akind in _SCALAR_WRITE_KINDS:
+                    out[arg.arg] = akind
+            for node in ast.walk(fnode):
+                if (
+                    isinstance(node, (ast.For, ast.AsyncFor))
+                    and isinstance(node.target, ast.Name)
+                    and isinstance(node.iter, ast.Call)
+                    and isinstance(node.iter.func, ast.Name)
+                    and node.iter.func.id == "range"
+                ):
+                    out.setdefault(node.target.id, "int")
+            return out
+
+        def _arg_consistent(arg: ast.expr, ptypes: dict[str, str]) -> bool:
+            if _empty_container_value(arg):
+                return True
+            if isinstance(arg, (ast.List, ast.Set)):
+                if not tget(inferred, "kind") == "list":
+                    return False
+                for elt in arg.elts:
+                    if _scalar_kind(elt, ptypes) != elem_kind:
+                        return False
+                return True
+            if isinstance(arg, ast.Dict):
+                if tget(inferred, "kind") != "dict":
+                    return False
+                for k, v in zip(arg.keys, arg.values, strict=True):
+                    if k is None or v is None:
+                        return False
+                    if key_kind and _scalar_kind(k, ptypes) != key_kind:
+                        return False
+                    if _scalar_kind(v, ptypes) != elem_kind:
+                        return False
+                return True
+            return False
+
+        bodies: list[ast.FunctionDef] = []
+        if methods:
+            bodies.extend(method for method, _kind in methods)
+        module_stmts = getattr(self, "_module_stmts", None) or []
+        for item in module_stmts:
+            # Every function at any depth - methods of sibling classes and
+            # nested factories included - is a scope a constructor call can
+            # hide in. A call outside all of them (module top level) is
+            # checked with no local type knowledge, so only displays of
+            # constants pass there.
+            for node in ast.walk(item):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    bodies.append(node)
+        seen_bodies: set[int] = set()
+        uniq_bodies: list[ast.FunctionDef] = []
+        for body in bodies:
+            if id(body) not in seen_bodies:
+                seen_bodies.add(id(body))
+                uniq_bodies.append(body)
+        bodies = uniq_bodies
+
+        for stmt in module_stmts:
+            if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                for node in ast.walk(stmt):
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == class_name:
+                        arg_node = None
+                        call_pos = pindex - 1
+                        if 0 <= call_pos < len(node.args):
+                            arg_node = node.args[call_pos]
+                        else:
+                            for kw in node.keywords:
+                                if kw.arg == pname:
+                                    arg_node = kw.value
+                                    break
+                        if arg_node is not None and not _arg_consistent(arg_node, {}):
+                            return False
+
+        for body in bodies:
+            ptypes = _fn_scalar_types(body)
+            for node in ast.walk(body):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == class_name):
+                    continue
+                arg_node = None
+                call_pos = pindex - 1
+                # The constructor call's positional arguments exclude the
+                # `self` the signature's plain list carries first.
+                if 0 <= call_pos < len(node.args):
+                    arg_node = node.args[call_pos]
+                else:
+                    for kw in node.keywords:
+                        if kw.arg == pname:
+                            arg_node = kw.value
+                            break
+                if arg_node is None:
+                    continue
+                if not _arg_consistent(arg_node, ptypes):
+                    return False
+        return True
+
+    def _field_container_write_type(
+        self,
+        value: ast.expr,
+        field_name: str,
+        methods: list[tuple[ast.FunctionDef, str]] | None,
+        method_sigs: dict[str, Any] | None,
+        class_name: str | None = None,
+        kind_override: str | None = None,
+    ) -> dict[str, Any] | None:
+        """The container type a field's empty display accumulates in-class.
+
+        The field scan's own proof: `self.x = []` says nothing about the
+        element type, but `self.x.append(v)` in any method of the same
+        class does - `self` is self-evidently this class's instance, so the
+        scan needs no cross-function resolution. Every contributing write
+        must type self-evidently (a constant, or a parameter the method's
+        own signature annotates) and agree on one scalar kind; a write the
+        scan cannot type, a mutation shape that does not match the display
+        (`setdefault` on a list display), a non-scalar element, or mixed
+        kinds all refuse, and the field keeps the class-body fallback.
+        Writes through instances outside the class's own methods stay out
+        of the proof entirely.
+        """
+        kind = _container_value_kind(value)
+        if kind is None:
+            kind = kind_override
+        if kind is None or not methods:
+            return None
+        method_sigs = method_sigs or {}
+
+        def _param_types(method: ast.FunctionDef) -> dict[str, dict[str, Any]]:
+            sig = tget(method_sigs, method.name)
+            if not isinstance(sig, tuple) or not sig:
+                return {}
+            params = sig[0]
+            out: dict[str, dict[str, Any]] = {}
+            if isinstance(params, list):
+                for param in params:
+                    ptype = tacc(param, "type")
+                    if (ptype is not None and not isinstance(ptype, (str, int, bool, list))) and tget(ptype, "kind"):
+                        out[str(tacc(param, "name"))] = ptype
+            return out
+
+        def _write_type(node: ast.expr, ptypes: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+            if isinstance(node, ast.Constant):
+                return _CONST_FIELD_TYPES.get(type(node.value))
+            if (
+                isinstance(node, ast.UnaryOp)
+                and isinstance(node.op, (ast.USub, ast.UAdd))
+                and isinstance(node.operand, ast.Constant)
+            ):
+                return _CONST_FIELD_TYPES.get(type(node.operand.value))
+            if isinstance(node, ast.Name):
+                ptype = ptypes.get(node.id)
+                if ptype is not None:
+                    return ptype
+            if isinstance(node, ast.BinOp):
+                # `i * 2` and kin: arithmetic over integers is self-evidently
+                # an int, the same literal-rule proof the constant arm
+                # carries. Mixed int/float arithmetic floats.
+                ltype = _write_type(node.left, ptypes)
+                rtype = _write_type(node.right, ptypes)
+                lk = tget(ltype, "kind")
+                rk = tget(rtype, "kind")
+                if lk == "int" and rk == "int" and not isinstance(node.op, (ast.Div,)):
+                    return {"kind": "int"}
+                if lk in ("int", "float") and rk in ("int", "float"):
+                    return {"kind": "float"}
+            return None
+
+        def _self_field(node: ast.expr) -> bool:
+            return (
+                isinstance(node, ast.Attribute)
+                and node.attr == field_name
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "self"
+            )
+
+        elem_kinds: list[str] = []
+        key_kinds: list[str] = []
+        failed = False
+
+        def _scan_node(node: ast.AST, ptypes: dict[str, dict[str, Any]], is_field_ref: Any) -> None:
+            """One mutation-write candidate against the field. A mismatched
+            shape or an untypable value poisons the whole proof."""
+            nonlocal failed
+            if failed:
+                return
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and is_field_ref(node.func.value):
+                attr = node.func.attr
+                if attr == "append":
+                    if kind != "list" or len(node.args) != 1:
+                        failed = True
+                        return
+                    wtype = _write_type(node.args[0], ptypes)
+                    if wtype is None:
+                        failed = True
+                        return
+                    elem_kinds.append(str(tget(wtype, "kind")))
+                elif attr == "add":
+                    if kind != "set" or len(node.args) != 1:
+                        failed = True
+                        return
+                    wtype = _write_type(node.args[0], ptypes)
+                    if wtype is None:
+                        failed = True
+                        return
+                    elem_kinds.append(str(tget(wtype, "kind")))
+                elif attr == "setdefault":
+                    if kind != "dict" or len(node.args) != 2:
+                        failed = True
+                        return
+                    ktype = _write_type(node.args[0], ptypes)
+                    vtype = _write_type(node.args[1], ptypes)
+                    if ktype is None or vtype is None:
+                        failed = True
+                        return
+                    key_kinds.append(str(tget(ktype, "kind")))
+                    elem_kinds.append(str(tget(vtype, "kind")))
+            elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target0 = node.targets[0]
+                if isinstance(target0, ast.Subscript) and is_field_ref(target0.value) and kind in ("list", "dict"):
+                    vtype = _write_type(node.value, ptypes)
+                    if vtype is None:
+                        failed = True
+                        return
+                    elem_kinds.append(str(tget(vtype, "kind")))
+                    if kind == "dict":
+                        ktype = _write_type(target0.slice, ptypes)
+                        if ktype is None:
+                            failed = True
+                            return
+                        key_kinds.append(str(tget(ktype, "kind")))
+
+        for method, _kind in methods:
+            ptypes = _param_types(method)
+            for node in ast.walk(method):
+                _scan_node(node, ptypes, _self_field)
+            if failed:
+                return None
+
+        if class_name is not None:
+            # The module pass: writes through instances outside the class's
+            # own methods join the proof when the object is self-evidently
+            # this class - an annotated parameter (`def process(rec: Rec)`)
+            # or a local bound once by the constructor and never rebound.
+            # Anything looser (a rebind, a constructor behind a call the
+            # scan cannot read) simply contributes no evidence; the proof
+            # stands or falls on what it can prove.
+            stmts = getattr(self, "_module_stmts", None) or []
+
+            def _fn_ptypes(fn: ast.FunctionDef) -> dict[str, dict[str, Any]]:
+                out: dict[str, dict[str, Any]] = {}
+                for arg in list(fn.args.posonlyargs) + list(fn.args.args) + list(fn.args.kwonlyargs):
+                    if arg.annotation is None:
+                        continue
+                    try:
+                        atype = self._annotation(arg.annotation)
+                    except Fence:
+                        continue
+                    if (atype is not None and not isinstance(atype, (str, int, bool, list))) and tget(atype, "kind"):
+                        out[arg.arg] = atype
+                return out
+
+            def _is_class_type(typ: Any) -> bool:
+                return (
+                    typ is not None
+                    and not isinstance(typ, (str, int, bool, list))
+                    and tget(typ, "kind") == "class"
+                    and tget(typ, "name") == class_name
+                )
+
+            for item in stmts:
+                if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                fn_types = _fn_ptypes(item)
+                # A `for x in range(...)` induction variable is self-evidently
+                # an int - the same literal-rule proof the constant arm
+                # carries, since range() yields exactly ints in the subset.
+                for node in ast.walk(item):
+                    if (
+                        isinstance(node, (ast.For, ast.AsyncFor))
+                        and isinstance(node.target, ast.Name)
+                        and isinstance(node.iter, ast.Call)
+                        and isinstance(node.iter.func, ast.Name)
+                        and node.iter.func.id == "range"
+                        and node.target.id not in fn_types
+                    ):
+                        fn_types[node.target.id] = {"kind": "int"}
+                instance_names = {name for name, typ in fn_types.items() if _is_class_type(typ)}
+                ctor_names: set[str] = set()
+                rebound: set[str] = set()
+                for node in ast.walk(item):
+                    if (
+                        isinstance(node, ast.Assign)
+                        and len(node.targets) == 1
+                        and isinstance(node.targets[0], ast.Name)
+                    ):
+                        target_name = node.targets[0].id
+                        if (
+                            isinstance(node.value, ast.Call)
+                            and isinstance(node.value.func, ast.Name)
+                            and node.value.func.id == class_name
+                            and target_name not in ctor_names
+                        ):
+                            ctor_names.add(target_name)
+                        elif target_name in ctor_names or target_name in instance_names:
+                            rebound.add(target_name)
+                    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                        if node.target.id in ctor_names or node.target.id in instance_names:
+                            rebound.add(node.target.id)
+                instance_names -= rebound
+                instance_names |= ctor_names - rebound
+                if not instance_names:
+                    continue
+
+                def _inst_field(node: ast.expr, names: frozenset[str] = frozenset(instance_names)) -> bool:
+                    return (
+                        isinstance(node, ast.Attribute)
+                        and node.attr == field_name
+                        and isinstance(node.value, ast.Name)
+                        and node.value.id in names
+                    )
+
+                for node in ast.walk(item):
+                    _scan_node(node, fn_types, _inst_field)
+                if failed:
+                    return None
+
+        if not elem_kinds:
+            return None
+        if len(set(elem_kinds)) != 1 or elem_kinds[0] not in _SCALAR_WRITE_KINDS:
+            return None
+        elem = {"kind": elem_kinds[0]}
+        if kind == "list":
+            return {"kind": "list", "elem": elem}
+        if kind == "set":
+            return {"kind": "list", "elem": elem, "set": True}
+        if not key_kinds or len(set(key_kinds)) != 1 or key_kinds[0] not in _SCALAR_WRITE_KINDS:
+            return None
+        return {"kind": "dict", "key": {"kind": key_kinds[0]}, "value": elem}
 
     def _method_const_fields(
         self,
@@ -3333,6 +3841,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return _class_call(name, [], _class_type(name), span)
         params = [param for param in init[0] if tacc(param, "name") != "self"]
         args = self._fill_args(node, params, name)
+        if args is None:
+            # A generator frame crossed into an iterator-shaped constructor
+            # parameter: the frame-specialized copy machinery covers plain
+            # function and method calls (#441); the constructor shape fences
+            # instead of crashing on the unfilled argument list.
+            self.fail(node, "PS2002", f"a generator frame as {name} constructor argument is not lowered")
         return _class_call(name, args, _class_type(name), span)
 
     def _construct_generic(

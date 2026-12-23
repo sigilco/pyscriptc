@@ -19,6 +19,7 @@ overrides %m/%d, and a %a/%A/%w weekday is consumed but not validated.
 #define PS_TZ_NAIVE (-10000)
 
 typedef struct {
+    uint64_t rc;
     int64_t year;
     int64_t month;
     int64_t day;

@@ -48,6 +48,8 @@ def test_reserved_codes_are_disjoint_and_out_of_user_range() -> None:
 
 
 def test_runtime_names_reserved_codes() -> None:
-    text = (RUNTIME / "ps_rt.c").read_text()
+    # The name table lives in the zig exception unit since the runtime
+    # split; the zig switch-arm syntax differs from the C switch it ports.
+    text = (RUNTIME / "ps_exc.zig").read_text()
     for name, cname in C_NAMES.items():
-        assert f'case {cname}:\n        return "{name}";' in text
+        assert f'{cname} => return "{name}"' in text

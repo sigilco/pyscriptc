@@ -1,0 +1,355 @@
+// The sequence container core - the zig port of ps_rt.c's seq operations:
+// the membership index (#382), push/set/get and the containment scans.
+// Line-for-line faithful; the hash mixing uses zig's wrapping operators
+// exactly where the C relies on unsigned wraparound, and ps_index is
+// duplicated from the C file (a file-static there too) because both sides
+// of the extraction boundary need it.
+
+const ps = @import("ziginc.zig");
+
+// wasi has no getpid, and zig's default panic printing pulls it in through
+// std.debug's thread reporting: every safety check in every unit would make
+// the wasm object unresolvable. no_panic traps instead, which is the right
+// posture for corruption inside a runtime primitive on any target; native
+// targets keep the full diagnostic handler.
+pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
+
+fn indexError(what: [*:0]const u8) noreturn {
+    var msg: [64]u8 = undefined;
+    _ = ps.snprintf(&msg, 64, "%s index out of range", what);
+    ps.ps_raise_cstr(ps.PS_INDEX, @ptrCast(&msg));
+}
+
+fn psIndex(len: i64, i_in: i64, what: [*:0]const u8) i64 {
+    var i = i_in;
+    if (i < 0) {
+        i += len;
+    }
+    if (i < 0 or i >= len) {
+        indexError(what);
+    }
+    return i;
+}
+
+pub fn ps_seq_get(s: *ps.PsSeq, i_in: i64, out: ?*anyopaque) callconv(.c) void {
+    const i = psIndex(s.len, i_in, "list");
+    _ = ps.memcpy(out, @as([*]u8, @ptrCast(s.data.?)) + @as(usize, @intCast(i)) * @as(usize, @intCast(s.elem)), @intCast(s.elem));
+}
+
+// The membership index of a sequence used as a set (#382): a hash table
+// over the cells, built once the sequence is long enough for the linear
+// scan to dominate, dropped by any mutation that moves cells around.
+const IDX_MIN: i64 = 32;
+
+fn seqMix64(x_in: u64) u64 {
+    var x = x_in;
+    x +%= 0x9E3779B97F4A7C15;
+    x = (x ^ (x >> 30)) *% 0xBF58476D1CE4E5B9;
+    x = (x ^ (x >> 27)) *% 0x94D049BB133111EB;
+    return x ^ (x >> 31);
+}
+
+fn seqCellHash(s: *ps.PsSeq, kind: i32, cell: ?*const anyopaque) i64 {
+    _ = s;
+    if (kind == 1) {
+        var k: i64 = 0;
+        _ = ps.memcpy(&k, cell, 8);
+        return @bitCast(seqMix64(@bitCast(k)));
+    }
+    var b: ps.PsBuf = undefined;
+    _ = ps.memcpy(&b, cell, @sizeOf(ps.PsBuf));
+    var h: u64 = 0xCBF29CE484222325;
+    var i: i64 = 0;
+    while (i < b.len) : (i += 1) {
+        h ^= b.data.?[@intCast(i)];
+        h *%= 0x100000001B3;
+    }
+    return @bitCast(seqMix64(h));
+}
+
+fn seqCellEq(s: *ps.PsSeq, kind: i32, cell: ?*const anyopaque, key: ?*const anyopaque) bool {
+    _ = s;
+    if (kind == 1) {
+        return ps.memcmp(cell, key, 8) == 0;
+    }
+    var a: ps.PsBuf = undefined;
+    var b: ps.PsBuf = undefined;
+    _ = ps.memcpy(&a, cell, @sizeOf(ps.PsBuf));
+    _ = ps.memcpy(&b, key, @sizeOf(ps.PsBuf));
+    return a.len == b.len and (a.len == 0 or ps.memcmp(a.data, b.data, @intCast(a.len)) == 0);
+}
+
+fn seqIdxCountFor(len: i64) i64 {
+    const want = len * 2;
+    var n: i64 = 64;
+    while (n < want) {
+        n *= 2;
+    }
+    return n;
+}
+
+// Build a fresh probe table of `n` slots (a power of two) from the cells.
+fn seqIndexBuildN(s: *ps.PsSeq, n: i64) void {
+    const cells: i64 = if (s.cap > s.len) s.cap else if (s.len > 0) s.len else 1;
+    const slots_raw = ps.calloc(@intCast(n), @sizeOf(i32));
+    const hashes_raw = ps.malloc(@as(usize, @intCast(cells)) * @sizeOf(i64));
+    if (slots_raw == null or hashes_raw == null) {
+        ps.abort();
+    }
+    ps.free(@ptrCast(s.idx_slots));
+    ps.free(@ptrCast(s.idx_hashes));
+    s.idx_slots = @ptrCast(@alignCast(slots_raw));
+    s.idx_hashes = @ptrCast(@alignCast(hashes_raw));
+    s.idx_mask = @intCast(n - 1);
+    s.idx_count = n;
+    s.idx_kind = 0;
+    const stride: usize = @intCast(s.elem);
+    const mask: u64 = @bitCast(@as(i64, s.idx_mask));
+    var i: i64 = 0;
+    while (i < s.len) : (i += 1) {
+        const base: [*]u8 = @ptrCast(s.data.?);
+        const cell = base + @as(usize, @intCast(i)) * stride;
+        const kind: i32 = if (s.elem == 8) 1 else 2;
+        const h = seqCellHash(s, kind, cell);
+        s.idx_hashes.?[@intCast(i)] = h;
+        var at: usize = @intCast(@as(u64, @bitCast(h)) & mask);
+        while (s.idx_slots.?[at] != 0) {
+            at = (at + 1) & @as(usize, @intCast(s.idx_mask));
+        }
+        s.idx_slots.?[at] = @intCast(i + 1);
+        if (s.idx_kind == 0) {
+            s.idx_kind = kind;
+        }
+    }
+    if (s.idx_kind == 0) {
+        s.idx_kind = if (s.elem == 8) 1 else 2;
+    }
+}
+
+fn seqIndexBuild(s: *ps.PsSeq) void {
+    seqIndexBuildN(s, seqIdxCountFor(if (s.len > 0) s.len else 1));
+}
+
+// Build the index when the caller asks for the kind the cells carry and
+// the sequence is long enough to pay for it.
+fn seqIndexLoad(s: *ps.PsSeq, kind: i32) bool {
+    if (s.idx_slots != null) {
+        return s.idx_kind == kind;
+    }
+    if (s.len < IDX_MIN or (s.elem != 8 and s.elem != 16)) {
+        return false;
+    }
+    seqIndexBuild(s);
+    return s.idx_kind == kind;
+}
+
+// The cell holding key, or -1 when it is absent.
+fn seqIndexHit(s: *ps.PsSeq, key: ?*const anyopaque) i64 {
+    if (s.idx_slots == null or s.len == 0) {
+        return -1;
+    }
+    const h = seqCellHash(s, s.idx_kind, key);
+    const mask: u64 = @bitCast(@as(i64, s.idx_mask));
+    var at: usize = @intCast(@as(u64, @bitCast(h)) & mask);
+    const stride: usize = @intCast(s.elem);
+    const base: [*]u8 = @ptrCast(s.data.?);
+    while (s.idx_slots.?[at] != 0) {
+        const cell = s.idx_slots.?[at];
+        if (cell > 0 and cell <= s.len) {
+            const ui: usize = @intCast(cell - 1);
+            const p = base + ui * stride;
+            if (s.idx_hashes.?[ui] == h and seqCellEq(s, s.idx_kind, p, key)) {
+                return cell - 1;
+            }
+        }
+        at = (at + 1) & @as(usize, @intCast(s.idx_mask));
+    }
+    return -1;
+}
+
+fn seqIndexDrop(s: *ps.PsSeq) void {
+    ps.free(@ptrCast(s.idx_slots));
+    ps.free(@ptrCast(s.idx_hashes));
+    s.idx_slots = null;
+    s.idx_hashes = null;
+    s.idx_mask = 0;
+    s.idx_count = 0;
+    s.idx_kind = 0;
+}
+
+// Drop the membership index: a mutation that moves cells around
+// invalidates it.
+pub fn ps_seq_index_invalidate(s: *ps.PsSeq) callconv(.c) void {
+    seqIndexDrop(s);
+}
+
+// Grow the hash cache along with the data array, so a push into a live
+// index never writes past the cache.
+pub fn ps_seq_index_reserve(s: *ps.PsSeq, cap: i64) callconv(.c) void {
+    if (s.idx_slots == null or s.idx_hashes == null) {
+        return;
+    }
+    const hashes = ps.realloc(@ptrCast(s.idx_hashes), @as(usize, @intCast(cap)) * @sizeOf(i64));
+    if (hashes == null) {
+        ps.abort();
+    }
+    s.idx_hashes = @ptrCast(@alignCast(hashes));
+}
+
+// A push keeps a live index in sync when the table still has room.
+fn seqIndexAdd(s: *ps.PsSeq) void {
+    if (s.idx_slots == null or s.idx_hashes == null) {
+        return;
+    }
+    if ((s.len + 1) * 2 > s.idx_count) {
+        seqIndexBuildN(s, if (s.idx_count > 0) s.idx_count * 2 else 64);
+        return;
+    }
+    const stride: usize = @intCast(s.elem);
+    const base: [*]u8 = @ptrCast(s.data.?);
+    const cell = base + @as(usize, @intCast(s.len - 1)) * stride;
+    const h = seqCellHash(s, s.idx_kind, cell);
+    s.idx_hashes.?[@intCast(s.len - 1)] = h;
+    const mask: u64 = @bitCast(@as(i64, s.idx_mask));
+    var at: usize = @intCast(@as(u64, @bitCast(h)) & mask);
+    while (s.idx_slots.?[at] != 0) {
+        at = (at + 1) & @as(usize, @intCast(s.idx_mask));
+    }
+    s.idx_slots.?[at] = @intCast(s.len);
+}
+
+pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
+    if (s.len == s.cap) {
+        const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
+        if (cap < s.len + 1) {
+            ps.ps_raise_code(ps.PS_OVERFLOW);
+        }
+        if (@as(u64, @intCast(cap)) > ~@as(u64, 0) / @as(u64, @intCast(s.elem))) {
+            ps.ps_raise_code(ps.PS_OVERFLOW);
+        }
+        const data = ps.realloc(s.data, @as(usize, @intCast(cap)) * @as(usize, @intCast(s.elem)));
+        if (data == null) {
+            ps.abort();
+        }
+        s.data = data;
+        s.cap = cap;
+        ps_seq_index_reserve(s, cap);
+    }
+    const stride: usize = @intCast(s.elem);
+    const base: [*]u8 = @ptrCast(s.data.?);
+    _ = ps.memcpy(base + @as(usize, @intCast(s.len)) * stride, src, stride);
+    s.len += 1;
+    seqIndexAdd(s);
+}
+
+pub fn ps_seq_set(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
+    const i = psIndex(s.len, i_in, "list");
+    const stride: usize = @intCast(s.elem);
+    const base: [*]u8 = @ptrCast(s.data.?);
+    const cell = base + @as(usize, @intCast(i)) * stride;
+    _ = ps.memcpy(cell, src, stride);
+    ps_seq_index_invalidate(s);
+}
+
+// Emitted-code replacement of a str/bytes element. The caller has already
+// acquired the container-owned reference of the incoming value, so the
+// old cell's reference can end after the copy even when old and new are
+// the same object.
+pub fn ps_seq_set_str(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
+    const i = psIndex(s.len, i_in, "list");
+    const stride: usize = @intCast(s.elem);
+    const base: [*]u8 = @ptrCast(s.data.?);
+    const cell: *ps.PsBuf = @ptrCast(@alignCast(base + @as(usize, @intCast(i)) * stride));
+    const old = cell.data;
+    _ = ps.memcpy(cell, src, stride);
+    ps_seq_index_invalidate(s);
+    ps.ps_rt_str_release(old);
+}
+
+fn bufEq(a: ps.PsBuf, b: ps.PsBuf) bool {
+    if (a.len != b.len) {
+        return false;
+    }
+    if (a.len == 0) {
+        return true;
+    }
+    return ps.memcmp(a.data, b.data, @intCast(a.len)) == 0;
+}
+
+pub fn ps_seq_has_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i32 {
+    if (!seqIndexLoad(s, 1)) {
+        const stride: usize = @intCast(s.elem);
+        var i: i64 = 0;
+        while (i < s.len) : (i += 1) {
+            // The scan only dereferences data while entries exist, exactly
+            // as the C: an empty sequence carries a null data pointer.
+            const base: [*]u8 = @ptrCast(s.data.?);
+            var cur: i64 = 0;
+            _ = ps.memcpy(&cur, base + @as(usize, @intCast(i)) * stride, 8);
+            if (cur == needle) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return @intFromBool(seqIndexHit(s, &needle) >= 0);
+}
+
+pub fn ps_seq_has_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i32 {
+    const stride: usize = @intCast(s.elem);
+    var i: i64 = 0;
+    while (i < s.len) : (i += 1) {
+        const base: [*]u8 = @ptrCast(s.data.?);
+        var cur: f64 = 0;
+        _ = ps.memcpy(&cur, base + @as(usize, @intCast(i)) * stride, 8);
+        if (cur == needle) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+pub fn ps_seq_has_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i32 {
+    const needle = ps.PsBuf{ .len = n, .data = p };
+    if (!seqIndexLoad(s, 2)) {
+        const stride: usize = @intCast(s.elem);
+        var i: i64 = 0;
+        while (i < s.len) : (i += 1) {
+            const base: [*]u8 = @ptrCast(s.data.?);
+            var cur: ps.PsBuf = undefined;
+            _ = ps.memcpy(&cur, base + @as(usize, @intCast(i)) * stride, 16);
+            if (bufEq(cur, needle)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return @intFromBool(seqIndexHit(s, &needle) >= 0);
+}
+
+// The runtime never uses zig's start path and never installs the segfault
+// handler, so the per-thread alternative signal stack is dead weight:
+// 256KB of thread-local storage per thread per zig object file - with one
+// copy of std per build-obj unit this dominated the binary's static TLS
+// block at over a megabyte, all of it resident at startup. Nulling the
+// size drops the threadlocal entirely.
+pub const std_options: @import("std").Options = .{
+    .signal_stack_size = null,
+};
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
+    @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
+    @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
+    @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });
+    @export(&ps_seq_set, .{ .name = "ps_seq_set", .visibility = .hidden });
+    @export(&ps_seq_set_str, .{ .name = "ps_seq_set_str", .visibility = .hidden });
+    @export(&ps_seq_has_i64, .{ .name = "ps_seq_has_i64", .visibility = .hidden });
+    @export(&ps_seq_has_f64, .{ .name = "ps_seq_has_f64", .visibility = .hidden });
+    @export(&ps_seq_has_buf, .{ .name = "ps_seq_has_buf", .visibility = .hidden });
+}

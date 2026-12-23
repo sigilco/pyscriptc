@@ -1,5 +1,5 @@
 {
-  "target": "/tmp/wt-stage3-obj/examples/fence_method.py",
+  "target": "/tmp/wt-zigspike/examples/fence_method.py",
   "outcome": "fences",
   "planeMap": {
     "moduleTopLevel": "native",
@@ -18,7 +18,7 @@
       "unit": "f",
       "plane": "island",
       "span": {
-        "file": "/tmp/wt-stage3-obj/examples/fence_method.py",
+        "file": "/tmp/wt-zigspike/examples/fence_method.py",
         "line": 2,
         "col": 12,
         "endLine": 2,

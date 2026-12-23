@@ -961,6 +961,12 @@ class CallAttrMixin:
             return _name(v_t, val_t, span)
         if kind == "class":
             return self._method_call(node, span, receiver)
+        if kind == "iter":
+            # The iterator shell carries no user-visible methods: iteration
+            # goes through the `next()` builtin and `for`, so any attribute
+            # call fences by name exactly like the synthetic cursor class's
+            # method miss did before the retype.
+            self.fail(node, "PS2001", f"{_show(tacc(receiver, 'type'))}.{node.func.attr} is not a method")
         self.fail(node, "PS2001", f"call of attribute is not lowered ({_dotted(node.func)})")
         raise AssertionError("unreachable")
 
@@ -1975,9 +1981,20 @@ class CallAttrMixin:
         if attr == "clear":
             if node.args:
                 self.fail(node, "PS2003", "list.clear expects 0 argument(s)")
-            if tacc(receiver, "kind") != "name":
-                self.fail(node, "PS2002", "list.clear needs a name")
-            self.prelude.append(_assign(str(tacc(receiver, "id")), _list_node([], tacc(receiver, "type"), span), span))
+            # In place, exactly like CPython: aliases keep watching the same
+            # object drain. The element kind picks the release walk; kinds
+            # outside the ownership system (tuples, class instances) drain
+            # with the scalar len-only clear, matching every other mutation
+            # shim's ownership discipline today.
+            clear_sym = "ps_seq_clear_i64"
+            if suffix == "f64":
+                clear_sym = "ps_seq_clear_f64"
+            elif suffix == "buf":
+                clear_sym = "ps_seq_clear_buf"
+            elif suffix == "obj":
+                clear_sym = "ps_seq_clear_obj"
+            call = self._abi_call("builtins", "list.clear", [receiver], {"kind": "none"}, clear_sym, span)
+            self.prelude.append(_expr_node(call, span))
             return _const_none(span)
         if attr == "copy":
             if node.args:

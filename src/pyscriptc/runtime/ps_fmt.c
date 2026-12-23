@@ -1218,7 +1218,11 @@ static void repr_spec_cell(PsGrow *g, const char *cell, const char *sp, int64_t 
             }
             fp = sp + 2;
             rem = sn - 2;
-            off = 0;
+            /* The rc word heads every class record (slice (a) of the
+               step-3 layout program): fields pack from offset 8, and 8 is
+               aligned to every field alignment the spec kinds carry, so
+               the rest of the layout arithmetic is unchanged. */
+            off = 8;
             for (i = 0; i < nf; i++) {
                 int64_t flen;
                 int64_t size;

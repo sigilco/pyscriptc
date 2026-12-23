@@ -170,6 +170,11 @@ class ModuleDriverMixin:
         self._specialize_marked_spellings = specialize_marker_spellings(tree)
         self._specialize_marked_nodes = specialize_marked_nodes(tree)
         live = self._live_statements(list(tree.body), fences)
+        # The module-level accumulated-type scan reads this window: an
+        # unannotated `CACHE = {}` at module scope types from the item
+        # writes the module's functions make, the same scan a function-local
+        # empty display gets from its own body.
+        self._module_stmts = list(live)
         # The import pass may have installed slots imported from other
         # modules (a cross-module global read). The scan of the module's own
         # `global` declarations does not know them, so they are kept: the

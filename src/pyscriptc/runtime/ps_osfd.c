@@ -19,6 +19,7 @@ and truncate.
 #include <unistd.h>
 
 typedef struct {
+    uint64_t rc;
     int64_t mode;
     int64_t size;
     double mtime;

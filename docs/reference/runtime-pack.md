@@ -56,7 +56,7 @@ pyscriptc can compile itself into a binary that needs no Python, uv or pip on th
 
 ```sh
 pyscriptc compile src/pyscriptc --program --skip-check --island --emit bin \
-  --embed-python bundle --embed-headers --bundle-exclude mypy -o dist/selfbin
+  --embed-python bundle --embed-headers -o dist/selfbin
 ```
 
 The output is a relocatable directory, `dist/selfbin/`, laid out as:
@@ -75,7 +75,7 @@ What the binary needs at run time, and what it does not:
 - pyrefly for `check` and the preflight of a compile without `--skip-check`. The binary resolves it like the installed compiler: the `PYREFLY_BIN` override, then a `pyrefly` on PATH. When none is found the compile says so instead of half-running.
 - No network and no pack cache for `--embed-python bundle` compiles: the binary links user programs against the runtime it carries.
 
-`--bundle-exclude mypy` declares the optional mypy bridge an extern dependency: the import stays in the compiled compiler, and the host answers it exactly like CPython answers a dead import. Without the exclusion the bundle refuses the compile, because mypy ships a compiled extension and a bundle carries pure Python only (PS4302).
+The optional mypy bridge needs no exclusion flag: every import of it sits behind an `except ImportError` guard (or a function an availability probe gates), so the compile treats it as absence-tolerated and drops it with a note - the bundle answers the import exactly like CPython answers a dead import, which is what the guard already encodes. The rule is general: a guarded optional import can never refuse the compile, while an unguarded import of a native-backed distribution still refuses with PS4302, because a bundle that cannot start is never a favor. `--bundle-exclude` remains for roots the host should supply even when they are pure, or for imports whose guard semantics the program does not want.
 
 ## The onefile output
 

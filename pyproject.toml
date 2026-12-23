@@ -1,6 +1,6 @@
 [project]
 name = "pyscriptc"
-version = "0.12.0"
+version = "0.13.0"
 description = "Lower a typed subset of Python to LLVM, with CPython as the island."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,6 +25,14 @@ dependencies = [
     # naming an undefined variable raises a bare KeyError.
     "packaging>=26.3",
     "pyrefly>=1.4.0,<1.5",
+    # zig is a required toolchain, not an option: the runtime's object core,
+    # sequence/map cores, method surfaces and exception machinery are zig
+    # units (ps_*.zig), so no compile links without `zig build-obj`. The
+    # ziglang wheel ships the binary; pyscriptc installs a `zig` PATH shim
+    # over `python -m ziglang` (src/pyscriptc/zigshim.py). The range is the
+    # CI-verified one (packaging/TOOLCHAIN.md). The `zig` extra below keeps
+    # the documented `pyscriptc[zig]` spelling resolving.
+    "ziglang>=0.16,<0.18",
 ]
 
 [project.optional-dependencies]
@@ -32,11 +40,9 @@ dependencies = [
 # cross-checking (.agents/docs/spec/external-oracles.md). Not needed for a normal compile.
 oracle-mypy = ["mypy>=2.4,<2.5"]
 oracle-pyright = ["pyright>=1.1.400"]
-# The C toolchain, as a wheel: `uv tool install "pyscriptc[zig]"` gives a host
-# with no system zig a working driver in one command. The wheel ships the zig
-# binary but only the `python-zig` console script, so pyscriptc installs a
-# `zig` PATH shim over `python -m ziglang` (src/pyscriptc/zigshim.py). The
-# range is the CI-verified one (packaging/TOOLCHAIN.md).
+# Kept as a spelling alias: ziglang is a hard dependency (see dependencies
+# above) since the runtime carries zig units, so `pyscriptc[zig]` documents
+# the same install the plain spelling already gives.
 zig = ["ziglang>=0.16,<0.18"]
 
 [project.urls]
@@ -52,6 +58,9 @@ pyscriptc = "pyscriptc.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    # The contract-verification lane (pyscriptc prove): the verdict
+    # battery in tests/test_verifytool.py exercises real z3 solving in CI.
+    "z3-solver>=4.15",
     "pytest-xdist>=3.8",
     "pytest-split>=0.11",
     "ruff>=0.14",
@@ -83,6 +92,7 @@ where = ["src"]
 pyscriptc = [
     "runtime/*.c",
     "runtime/*.h",
+    "runtime/*.zig",
     "runtime/wasm/*.c",
     "native_packages.json",
     "runtime.lock.toml",
@@ -109,6 +119,10 @@ target-version = "py311"
 line-length = 120
 src = ["src", "tests", "benchmarks"]
 extend-exclude = [
+    # The experimental staging area (artifact 1 of the verification plan)
+    # spells compiler intrinsics like `requires` ahead of their shipping
+    # surface; it leaves the lint gate until the artifact promotes.
+    "experimental",
     "benchmarks/compat/top100",
     "benchmarks/compat/pyjwt/src/jwt",
     "benchmarks/compat2/corpus/src",

@@ -130,7 +130,9 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # _gen_copy.py (the first templated row) is one more payload module.
     # The scalar migration wave adds one generated binding module per rowed
     # module (posixpath through unicodedata plus the os batch): 157 entries.
-    assert metadata["entries"] < 160
+    # contracts.py joins the kernel with the verification artifact (#2451):
+    # 160 entries.
+    assert metadata["entries"] < 163
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")
