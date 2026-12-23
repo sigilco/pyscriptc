@@ -135,13 +135,13 @@
     {
       "definitions": 2,
       "fenced": 0,
-      "fences": 1,
+      "fences": 0,
       "file": "contracts.py",
       "island": 0,
       "module": "pyscriptc.contracts",
       "native": 2,
       "plane": "native-ready",
-      "status": "refused"
+      "status": "fully"
     },
     {
       "definitions": 154,
@@ -349,6 +349,17 @@
       "island": 0,
       "module": "pyscriptc.typinglevels",
       "native": 13,
+      "plane": "mixed",
+      "status": "partly"
+    },
+    {
+      "definitions": 18,
+      "fenced": 10,
+      "fences": 35,
+      "file": "verifytool.py",
+      "island": 1,
+      "module": "pyscriptc.verifytool",
+      "native": 7,
       "plane": "mixed",
       "status": "partly"
     },
@@ -1687,15 +1698,15 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 63,
-    "definitions": 2886,
+    "definitions": 2904,
     "emptyModules": 1,
-    "fencedDefinitions": 2015,
-    "fences": 4151,
-    "islandDefinitions": 9,
-    "mixedModules": 82,
-    "modules": 153,
-    "nativeDefinitionShare": 0.2987,
-    "nativeDefinitions": 862,
+    "fencedDefinitions": 2025,
+    "fences": 4185,
+    "islandDefinitions": 10,
+    "mixedModules": 83,
+    "modules": 154,
+    "nativeDefinitionShare": 0.2992,
+    "nativeDefinitions": 869,
     "nativeReadyModules": 7
   },
   "target": "src/pyscriptc"
