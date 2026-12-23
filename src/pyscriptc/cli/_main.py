@@ -322,10 +322,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compile_parser.add_argument(
         "--warn",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="print the human warning lines of a compile (default); --no-warn silences them - "
-        "the report stream is machine data, not warnings, and stays complete either way",
+        nargs="?",
+        const="all",
+        action="append",
+        default=None,
+        metavar="SPEC",
+        help="print the human warning lines of a compile (default). The optional SPEC is a "
+        "comma list selecting diagnostic families, repeatable and applied in order: `all` or "
+        "`none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it "
+        "(glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies "
+        "a none base, so --warn=PS2002 prints just that family (issue #2316). The report "
+        "stream is machine data, not warnings, and stays complete either way",
+    )
+    compile_parser.add_argument(
+        "--no-warn",
+        action="append_const",
+        const="none",
+        dest="warn",
+        help="silence every human warning line - shorthand for --warn=none",
     )
     compile_parser.add_argument(
         "--strict-modules",
@@ -923,10 +937,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_parser.add_argument(
         "--warn",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="print the human warning lines of a compile (default); --no-warn silences them - "
-        "the report stream is machine data, not warnings, and stays complete either way",
+        nargs="?",
+        const="all",
+        action="append",
+        default=None,
+        metavar="SPEC",
+        help="print the human warning lines of a compile (default). The optional SPEC is a "
+        "comma list selecting diagnostic families, repeatable and applied in order: `all` or "
+        "`none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it "
+        "(glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies "
+        "a none base, so --warn=PS2002 prints just that family (issue #2316). The report "
+        "stream is machine data, not warnings, and stays complete either way",
+    )
+    build_parser.add_argument(
+        "--no-warn",
+        action="append_const",
+        const="none",
+        dest="warn",
+        help="silence every human warning line - shorthand for --warn=none",
     )
     build_parser.add_argument(
         "--strict-modules",
@@ -3137,14 +3165,23 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # native compile prints nothing, exactly as before the flip. The
         # machine-readable stream stays the report's; this line is the
         # human pointer to it.
+        # Issue #2316: the human lines filter per diagnostic family. The
+        # selection never touches the report stream above - machine data
+        # stays complete - only which notes the summary line still speaks
+        # for. A unit whose every note is filtered out drops from the count,
+        # and a fully filtered selection prints nothing, which is what
+        # --no-warn always meant.
+        warn_selection = _warn_selection(getattr(args, "warn", None))
         island_units: list[str] = sorted(
             {
                 str(tget(note, "unit"))
                 for note in audit_note_list
-                if tget(note, "plane") == "island" and tget(note, "unit")
+                if tget(note, "plane") == "island"
+                and tget(note, "unit")
+                and _warn_note_enabled(warn_selection, str(tget(note, "code") or ""))
             }
         )
-        if island_units and not strict_mode and getattr(args, "warn", True):
+        if island_units and not strict_mode:
             shown = ", ".join(island_units[:3])
             more = f" and {len(island_units) - 3} more" if len(island_units) > 3 else ""
             print(
@@ -4004,6 +4041,38 @@ def _artifact_base(args: argparse.Namespace, source: Path) -> Path:
     if args.out_dir:
         return Path(args.out_dir) / source.stem
     return source.with_suffix("")
+
+
+
+def _warn_selection(warn_tokens: list[str] | None) -> tuple[bool, dict[str, bool]]:
+    """Resolve the --warn token list into (base, per-code overrides) - issue #2316.
+
+    Tokens apply in order: `all`/`none` reset the base and clear overrides,
+    a bare PS-code enables that family, `-PSxxxx` disables it. A selection
+    carrying only bare positive codes implies a none base, so `--warn=PS2002`
+    prints just that family while `--warn=-PS2007` keeps everything but one.
+    """
+    tokens = [item.strip() for token in (warn_tokens or []) for item in str(token).split(",") if item.strip()]
+    positive_only = bool(tokens) and all(not item.startswith("-") and item not in ("all", "none") for item in tokens)
+    base = not positive_only
+    overrides: dict[str, bool] = {}
+    for item in tokens:
+        if item == "all":
+            base = True
+            overrides.clear()
+        elif item == "none":
+            base = False
+            overrides.clear()
+        elif item.startswith("-"):
+            overrides[item[1:].upper()] = False
+        else:
+            overrides[item.upper()] = True
+    return base, overrides
+
+
+def _warn_note_enabled(selection: tuple[bool, dict[str, bool]], code: str) -> bool:
+    base, overrides = selection
+    return overrides.get(code.upper(), base) if code else base
 
 
 def _output_path(args: argparse.Namespace, source: Path, suffix: str) -> Path:

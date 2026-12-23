@@ -102,6 +102,11 @@ def compile_notes(fences: list[dict[str, Any]], plane_map: dict[str, Any] | None
             notes.append(
                 {
                     "kind": "plane",
+                    # The plane family carries one stable code (issue #2316):
+                    # per-code `--warn` selectivity needs a code on every
+                    # note, and the demotion chain is one family however it
+                    # islanded - the causal detail stays in the reason.
+                    "code": "PS2007",
                     "severity": "note",
                     "unit": name,
                     "plane": "island",

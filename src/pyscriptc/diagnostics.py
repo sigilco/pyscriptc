@@ -366,6 +366,19 @@ _ENTRIES = (
         ),
     ),
     Diagnostic(
+        "PS2007",
+        "unit compiles on the island plane",
+        (
+            "The unit has no lowering fence of its own, but it rides the embedded-CPython "
+            "island plane because the plane map demoted it - usually because a caller or the "
+            "module top level it hangs off already islanded. Correct either way; native is faster."
+        ),
+        (
+            "Read the fence notes above it in the compile report: compiling those units "
+            "natively lifts this one with them. `--warn=-PS2007` silences exactly this family."
+        ),
+    ),
+    Diagnostic(
         "PS2101",
         "queued stdlib module",
         "The module is planned but not compiled yet.",

@@ -53,6 +53,7 @@ A code is never reused or renumbered; the stability contract is in [Stability an
 | `PS2004` | The operator is not supported for these operand types. | Convert the operands to a supported pair of types. |
 | `PS2005` | Strings are byte sequences in the runtime, so only Latin-1 text compiles. | Use Latin-1 text, or move the literal to bytes. |
 | `PS2006` | A user decorator compiles as a direct call of a function value, so the decorator expression must be typed as a function that takes the decorated function and returns one. An expression such as `@click.command()` returns a class instance, an untyped value or an embedded-CPython value, which carries no parameter list to check the wrapped function against. | Use a decorator typed as a function returning a function, or apply the wrapper explicitly in the function body. Under `--fallback=cpython` the decorated definition runs through embedded CPython. |
+| `PS2007` | The unit has no lowering fence of its own, but it rides the embedded-CPython island plane because the plane map demoted it - usually because a caller or the module top level it hangs off already islanded. Correct either way; native is faster. | Read the fence notes above it in the compile report: compiling those units natively lifts this one with them. `--warn=-PS2007` silences exactly this family. |
 | `PS2101` | The module is planned but not compiled yet. | Avoid the module, or wait for the queue entry to land. |
 
 ### Environment and configuration
