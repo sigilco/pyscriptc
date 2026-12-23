@@ -264,6 +264,7 @@ static void ps_popen_exec(char **argv, char **envp) {
    streams inherit the parent's, the way CPython's Popen does when the
    caller passes None. */
 void *ps_popen_new(PsSeq *args, int64_t flags, int64_t cwd_len, const char *cwd, PsMap *env) {
+    ps_perm_check_exec();
     PsPopen *proc = calloc(1, sizeof(PsPopen));
     if (proc == NULL) {
         ps_raise_cstr(PS_RUNTIME, "out of memory");

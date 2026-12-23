@@ -284,6 +284,33 @@ def build_parser() -> argparse.ArgumentParser:
         "Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata",
     )
     compile_parser.add_argument(
+        "--allow-read",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a read permission for PATH into the artifact: opens outside every allowed root raise "
+        "PermissionError at run time (issue #1686; repeatable, enforcement is per-dimension opt-in)",
+    )
+    compile_parser.add_argument(
+        "--allow-write",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a write permission for PATH into the artifact; repeatable",
+    )
+    compile_parser.add_argument(
+        "--allow-net",
+        action="append",
+        metavar="HOST[:PORT]",
+        default=[],
+        help="bake a network egress permission for HOST (any port) or HOST:PORT into the artifact; repeatable",
+    )
+    compile_parser.add_argument(
+        "--deny-exec",
+        action="store_true",
+        help="bake a subprocess denial into the artifact: every spawn raises PermissionError at run time",
+    )
+    compile_parser.add_argument(
         "--delegate",
         metavar="NAME|DESCRIPTOR.toml",
         help="hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo)",
@@ -593,6 +620,32 @@ def build_parser() -> argparse.ArgumentParser:
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
     )
     run_parser.add_argument(
+        "--allow-read",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a read permission for PATH into the artifact (see compile --allow-read); repeatable",
+    )
+    run_parser.add_argument(
+        "--allow-write",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a write permission for PATH into the artifact; repeatable",
+    )
+    run_parser.add_argument(
+        "--allow-net",
+        action="append",
+        metavar="HOST[:PORT]",
+        default=[],
+        help="bake a network egress permission for HOST[:PORT] into the artifact; repeatable",
+    )
+    run_parser.add_argument(
+        "--deny-exec",
+        action="store_true",
+        help="bake a subprocess denial into the artifact",
+    )
+    run_parser.add_argument(
         "--delegate",
         metavar="NAME|DESCRIPTOR.toml",
         help="run through a foreign target descriptor instead of compiling with pyscriptc",
@@ -657,6 +710,32 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="MANIFEST",
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
+    )
+    verify_parser.add_argument(
+        "--allow-read",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a read permission for PATH into the artifact (see compile --allow-read); repeatable",
+    )
+    verify_parser.add_argument(
+        "--allow-write",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a write permission for PATH into the artifact; repeatable",
+    )
+    verify_parser.add_argument(
+        "--allow-net",
+        action="append",
+        metavar="HOST[:PORT]",
+        default=[],
+        help="bake a network egress permission for HOST[:PORT] into the artifact; repeatable",
+    )
+    verify_parser.add_argument(
+        "--deny-exec",
+        action="store_true",
+        help="bake a subprocess denial into the artifact",
     )
     verify_parser.set_defaults(sanitize=None, debug_info=False)
     prove_parser: argparse.ArgumentParser = sub.add_parser(
@@ -743,6 +822,32 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="MANIFEST",
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
+    )
+    assess_parser.add_argument(
+        "--allow-read",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a read permission for PATH into the artifact (see compile --allow-read); repeatable",
+    )
+    assess_parser.add_argument(
+        "--allow-write",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a write permission for PATH into the artifact; repeatable",
+    )
+    assess_parser.add_argument(
+        "--allow-net",
+        action="append",
+        metavar="HOST[:PORT]",
+        default=[],
+        help="bake a network egress permission for HOST[:PORT] into the artifact; repeatable",
+    )
+    assess_parser.add_argument(
+        "--deny-exec",
+        action="store_true",
+        help="bake a subprocess denial into the artifact",
     )
     assess_parser.set_defaults(sanitize=None, debug_info=False)
     audit_parser: argparse.ArgumentParser = sub.add_parser(
@@ -901,6 +1006,32 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="MANIFEST",
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable (see compile --ffi)",
+    )
+    build_parser.add_argument(
+        "--allow-read",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a read permission for PATH into the artifact (see compile --allow-read); repeatable",
+    )
+    build_parser.add_argument(
+        "--allow-write",
+        action="append",
+        metavar="PATH",
+        default=[],
+        help="bake a write permission for PATH into the artifact; repeatable",
+    )
+    build_parser.add_argument(
+        "--allow-net",
+        action="append",
+        metavar="HOST[:PORT]",
+        default=[],
+        help="bake a network egress permission for HOST[:PORT] into the artifact; repeatable",
+    )
+    build_parser.add_argument(
+        "--deny-exec",
+        action="store_true",
+        help="bake a subprocess denial into the artifact",
     )
     # boxed:begin
     build_parser.add_argument(
@@ -1650,6 +1781,10 @@ def _build_for_run(args: argparse.Namespace, output: Path) -> int:
         run_argv=[],
     )
     compile_args.ffi = [*getattr(args, "ffi", [])]
+    compile_args.allow_read = [*getattr(args, "allow_read", [])]
+    compile_args.allow_write = [*getattr(args, "allow_write", [])]
+    compile_args.allow_net = [*getattr(args, "allow_net", [])]
+    compile_args.deny_exec = getattr(args, "deny_exec", False)
     compile_args.ffi.extend(str(p) for p in load_config(Path(args.source)).ffi_manifests)
     # compile prints the binary path on success; keep stdout clean for the program
     real_stdout = sys.stdout
@@ -3490,6 +3625,32 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             return 0
         tset(state, "stage", "link")
         dbg.begin("link")
+        # The compile-time permission policy (issue #1686 layer 1): the flags
+        # serialize one rule per line into the manifest blob the generated
+        # link unit embeds. Newlines in a rule would smuggle extra lines, so
+        # they refuse the compile here.
+        perm_rules: list[str] = []
+        for flag, key in (("allow_read", "read"), ("allow_write", "write"), ("allow_net", "net")):
+            for value in getattr(args, flag, None) or []:
+                if "\n" in value or "\r" in value or not value:
+                    raise IRError(f"--{flag.replace('_', '-')} values must be non-empty single lines: {value!r}")
+                perm_rules.append(f"{key}={value}")
+        if getattr(args, "deny_exec", False):
+            perm_rules.append("exec=deny")
+        perm_manifest: str | None = "\n".join(perm_rules) + "\n" if perm_rules else None
+        if perm_manifest is not None and thas(llvm_text, "ps_island_"):
+            # The enforcement chokepoint covers the runtime intrinsics only:
+            # island-routed units execute inside embedded CPython, whose IO
+            # does not cross them. The flags still bake and still enforce
+            # over the native plane, but the audit stream must say the
+            # artifact is partially enforced - --strict closes the hole by
+            # refusing the island content outright (issue #1686 layer 1).
+            print(
+                "note: permission flags enforce over the native plane only; this artifact carries "
+                "island-plane units whose IO runs inside embedded CPython unmediated - compile with "
+                "--strict for a fully enforced artifact (compile-audit/permissions)",
+                file=sys.stderr,
+            )
         link_binary(
             ll_path,
             binary,
@@ -3515,6 +3676,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 island_engine.engine_pack_name(engine) if engine is not None and thas(llvm_text, "ps_island_") else None
             ),
             # boxed:end
+            perm_manifest=perm_manifest,
         )
         # boxed:begin
         # Issue #1247: an island link whose embed mode resolves to `host`

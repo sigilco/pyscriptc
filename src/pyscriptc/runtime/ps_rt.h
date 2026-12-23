@@ -396,6 +396,15 @@ PsIO *ps_temp_named(int64_t mode, int64_t keep);
 PsIO *ps_io_bytes(int64_t n, const char *s);
 PsIO *ps_io_open(int64_t n, const char *path, int64_t mode);
 PsIO *ps_io_open_enc(int64_t n, const char *path, int64_t mode, int64_t enc, int64_t err);
+
+/* ps_perm.c: the compile-time permission policy (issue #1686 layer 1). Each
+   check is a no-op when its dimension carries no rule, so a policy-free
+   artifact runs the checks at the cost of one parsed-flag read. */
+void ps_perm_check_read(int64_t n, const char *path);
+void ps_perm_check_write(int64_t n, const char *path);
+void ps_perm_check_net(int64_t n, const char *host, int64_t port);
+void ps_perm_check_exec(void);
+int64_t ps_perm_manifest_present(void);
 /* The std streams as handle values (sys.stdout/sys.stderr/sys.stdin): the
    wrapper is fresh per read, writes land on the one shared FILE. */
 PsIO *ps_io_stdout(void);

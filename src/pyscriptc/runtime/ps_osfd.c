@@ -34,6 +34,13 @@ int64_t ps_os_open(int64_t n, const char *s, int64_t flags, int64_t mode) {
     }
     memcpy(text, s, (size_t)n);
     text[n] = '\0';
+    /* The compile-time permission policy: O_WRONLY (1) and O_RDWR (2) in
+       the access-mode low bits write; anything else only reads. */
+    if (((int)flags & 3) == 1 || ((int)flags & 3) == 2) {
+        ps_perm_check_write(n, text);
+    } else {
+        ps_perm_check_read(n, text);
+    }
     int fd = open(text, (int)flags, (mode_t)mode);
     free(text);
     if (fd < 0) {
