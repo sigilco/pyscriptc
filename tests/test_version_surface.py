@@ -16,12 +16,13 @@ def test_report_is_stable_across_runs() -> None:
     # The ndarray demo (#496) is the 30th example and has no `__main__`
     # guard, so it counts as a module, not a script. The agent loop
     # receipt (#1837) is the 35th; its bare `main()` entry makes it the
-    # tenth script.
-    assert report["scan"]["examples"]["files"] == 35
-    assert report["scan"]["examples"]["scripts"] == 10
+    # tenth script. The log tally (#2420) is the 36th; its `__main__` guard
+    # makes it the eleventh script.
+    assert report["scan"]["examples"]["files"] == 36
+    assert report["scan"]["examples"]["scripts"] == 11
     assert report["scan"]["examples"]["modules"] == 25
     assert report["scan"]["corpus_scripts"]["files"] == 20
-    assert report["scan"]["total_files"] == 55
+    assert report["scan"]["total_files"] == 56
     assert report["versions"] == ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
 

@@ -109,9 +109,11 @@ def test_counts_match_spec_tables():
     # scripts, the seventh and eighth. The JSON-RPC calculator (#1836) is
     # the 34th example; its `__main__` guard makes it the ninth script. The
     # agent loop receipt (#1837) is the 35th example; its bare `main()`
-    # entry call makes it the tenth script.
-    assert len(examples) == 35
-    assert sum(1 for r in examples if r["is_script"]) == 10
+    # entry call makes it the tenth script. The log tally (#2420) is the
+    # 36th example; its `__main__` guard calls `main()`, so it is the
+    # eleventh script.
+    assert len(examples) == 36
+    assert sum(1 for r in examples if r["is_script"]) == 11
     assert len(scripts) == 20
     assert sum(1 for r in scripts if r["is_script"]) == 20
 
