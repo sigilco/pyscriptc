@@ -204,6 +204,7 @@ static void ps_http_deadline_start(PsHttpDeadline *dl, double timeout) {
 /* Connect to host:port. The timeout applies to the connect through the
    socket's own send and receive timeouts. */
 static int64_t ps_tcp_connect(const char *host, int port, double timeout) {
+    ps_perm_check_net((int64_t)strlen(host), host, (int64_t)port);
     char port_text[8];
     struct addrinfo hints;
     struct addrinfo *res = NULL;

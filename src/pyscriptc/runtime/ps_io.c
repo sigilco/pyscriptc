@@ -181,6 +181,13 @@ PsIO *ps_io_open(int64_t n, const char *path, int64_t mode) {
             crt_how = crt_mode;
         }
     }
+    /* The compile-time permission policy (issue #1686): modes 1 and 3 are
+       the read-only spellings, everything else writes. */
+    if (mode == 1 || mode == 3) {
+        ps_perm_check_read(n, text);
+    } else {
+        ps_perm_check_write(n, text);
+    }
     fp = fopen(text, crt_how);
     if (fp == NULL) {
         int err = errno;
