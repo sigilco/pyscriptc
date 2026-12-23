@@ -62,14 +62,42 @@ def lower_one(probe, src: Path, *, bridge: str | None = None) -> dict[str, Any]:
 
 
 def probe_hashes(probes: list, *, workers: int = 1, bridge: str | None = None) -> dict[str, str]:
-    """Lower every probe and map probe id to the typed canonical hash."""
+    """Lower every probe and map probe id to the typed canonical hash.
+
+    Progress goes to stderr every 250 probes (issue #2480): the scorer is
+    silent until completion, so a hung probe and slow compute are the same
+    shape in a CI log without it - the lane canceling at its 20-minute
+    timeout repo-wide was undiagnosable precisely because no line named
+    where the run had reached. The per-probe print below pins the worst
+    offenders when compute is merely slow.
+    """
+
+    import sys
+    import time
 
     from pyscriptc.tirhash import hash_module_node
 
     hashes: dict[str, str] = {}
+    t_start = time.time()
+    slowest: list[tuple[float, str]] = []
     with tempfile.TemporaryDirectory(prefix="compat2-tir-") as tmp:
         for index, probe in enumerate(probes):
+            t0 = time.time()
             hashes[probe.id] = hash_module_node(lower_one(probe, Path(tmp) / f"p{index}.py", bridge=bridge))
+            dt = time.time() - t0
+            slowest.append((dt, probe.id))
+            if (index + 1) % 250 == 0:
+                print(
+                    f"tirscore: {index + 1}/{len(probes)} probes in {time.time() - t_start:.0f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+    worst = sorted(slowest, reverse=True)[:5]
+    print(
+        "tirscore: slowest probes - " + ", ".join(f"{pid} {dt:.2f}s" for dt, pid in worst),
+        file=sys.stderr,
+        flush=True,
+    )
     return hashes
 
 
