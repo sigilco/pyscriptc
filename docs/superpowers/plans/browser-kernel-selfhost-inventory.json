@@ -69,7 +69,7 @@
     {
       "definitions": 29,
       "fenced": 25,
-      "fences": 58,
+      "fences": 59,
       "file": "boxed.py",
       "island": 0,
       "module": "pyscriptc.boxed",
@@ -112,12 +112,12 @@
     },
     {
       "definitions": 16,
-      "fenced": 2,
-      "fences": 2,
+      "fenced": 3,
+      "fences": 3,
       "file": "clifemit.py",
       "island": 0,
       "module": "pyscriptc.clifemit",
-      "native": 14,
+      "native": 13,
       "plane": "mixed",
       "status": "partly"
     },
@@ -133,9 +133,20 @@
       "status": "partly"
     },
     {
+      "definitions": 2,
+      "fenced": 0,
+      "fences": 1,
+      "file": "contracts.py",
+      "island": 0,
+      "module": "pyscriptc.contracts",
+      "native": 2,
+      "plane": "native-ready",
+      "status": "refused"
+    },
+    {
       "definitions": 154,
       "fenced": 113,
-      "fences": 356,
+      "fences": 357,
       "file": "coro.py",
       "island": 0,
       "module": "pyscriptc.coro",
@@ -322,7 +333,7 @@
     {
       "definitions": 42,
       "fenced": 39,
-      "fences": 163,
+      "fences": 165,
       "file": "tirserde.py",
       "island": 1,
       "module": "pyscriptc.tirserde",
@@ -375,9 +386,9 @@
       "status": "fully"
     },
     {
-      "definitions": 114,
-      "fenced": 110,
-      "fences": 167,
+      "definitions": 115,
+      "fenced": 111,
+      "fences": 170,
       "file": "emit/_ir.py",
       "island": 0,
       "module": "pyscriptc.emit._ir",
@@ -397,13 +408,13 @@
       "status": "refused"
     },
     {
-      "definitions": 54,
-      "fenced": 23,
-      "fences": 63,
+      "definitions": 58,
+      "fenced": 29,
+      "fences": 79,
       "file": "emit/llvm/_abi.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._abi",
-      "native": 31,
+      "native": 29,
       "plane": "mixed",
       "status": "partly"
     },
@@ -420,23 +431,23 @@
     },
     {
       "definitions": 10,
-      "fenced": 5,
-      "fences": 31,
+      "fenced": 6,
+      "fences": 50,
       "file": "emit/llvm/_calls.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._calls",
-      "native": 5,
+      "native": 4,
       "plane": "mixed",
       "status": "partly"
     },
     {
-      "definitions": 29,
+      "definitions": 32,
       "fenced": 2,
       "fences": 8,
       "file": "emit/llvm/_core.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._core",
-      "native": 27,
+      "native": 30,
       "plane": "mixed",
       "status": "partly"
     },
@@ -454,7 +465,7 @@
     {
       "definitions": 24,
       "fenced": 19,
-      "fences": 132,
+      "fences": 141,
       "file": "emit/llvm/_exprs.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._exprs",
@@ -463,9 +474,9 @@
       "status": "partly"
     },
     {
-      "definitions": 19,
-      "fenced": 14,
-      "fences": 51,
+      "definitions": 20,
+      "fenced": 15,
+      "fences": 57,
       "file": "emit/llvm/_funcs.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._funcs",
@@ -485,9 +496,9 @@
       "status": "partly"
     },
     {
-      "definitions": 12,
-      "fenced": 8,
-      "fences": 46,
+      "definitions": 13,
+      "fenced": 9,
+      "fences": 60,
       "file": "emit/llvm/_print.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._print",
@@ -520,7 +531,7 @@
     {
       "definitions": 23,
       "fenced": 18,
-      "fences": 119,
+      "fences": 124,
       "file": "emit/llvm/_stmts.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._stmts",
@@ -529,9 +540,9 @@
       "status": "partly"
     },
     {
-      "definitions": 12,
-      "fenced": 9,
-      "fences": 83,
+      "definitions": 13,
+      "fenced": 10,
+      "fences": 88,
       "file": "emit/llvm/_tupkey.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._tupkey",
@@ -628,13 +639,13 @@
       "status": "partly"
     },
     {
-      "definitions": 110,
-      "fenced": 81,
-      "fences": 100,
+      "definitions": 124,
+      "fenced": 85,
+      "fences": 104,
       "file": "lower/_classes.py",
       "island": 0,
       "module": "pyscriptc.lower._classes",
-      "native": 29,
+      "native": 39,
       "plane": "mixed",
       "status": "partly"
     },
@@ -663,7 +674,7 @@
     {
       "definitions": 75,
       "fenced": 60,
-      "fences": 126,
+      "fences": 127,
       "file": "lower/_core.py",
       "island": 0,
       "module": "pyscriptc.lower._core",
@@ -870,24 +881,24 @@
       "status": "partly"
     },
     {
-      "definitions": 51,
+      "definitions": 52,
       "fenced": 40,
       "fences": 48,
       "file": "lower/_stmt_a.py",
       "island": 0,
       "module": "pyscriptc.lower._stmt_a",
-      "native": 11,
+      "native": 12,
       "plane": "mixed",
       "status": "partly"
     },
     {
-      "definitions": 63,
-      "fenced": 48,
-      "fences": 50,
+      "definitions": 72,
+      "fenced": 51,
+      "fences": 53,
       "file": "lower/_stmt_b.py",
       "island": 0,
       "module": "pyscriptc.lower._stmt_b",
-      "native": 15,
+      "native": 21,
       "plane": "mixed",
       "status": "partly"
     },
@@ -1365,9 +1376,9 @@
       "status": "partly"
     },
     {
-      "definitions": 14,
-      "fenced": 14,
-      "fences": 15,
+      "definitions": 17,
+      "fenced": 17,
+      "fences": 19,
       "file": "restlower/_iterators.py",
       "island": 0,
       "module": "pyscriptc.restlower._iterators",
@@ -1676,16 +1687,16 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 63,
-    "definitions": 2846,
+    "definitions": 2886,
     "emptyModules": 1,
-    "fencedDefinitions": 1993,
-    "fences": 4056,
+    "fencedDefinitions": 2015,
+    "fences": 4151,
     "islandDefinitions": 9,
     "mixedModules": 82,
-    "modules": 152,
-    "nativeDefinitionShare": 0.2966,
-    "nativeDefinitions": 844,
-    "nativeReadyModules": 6
+    "modules": 153,
+    "nativeDefinitionShare": 0.2987,
+    "nativeDefinitions": 862,
+    "nativeReadyModules": 7
   },
   "target": "src/pyscriptc"
 }

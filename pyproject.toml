@@ -119,6 +119,10 @@ target-version = "py311"
 line-length = 120
 src = ["src", "tests", "benchmarks"]
 extend-exclude = [
+    # The experimental staging area (artifact 1 of the verification plan)
+    # spells compiler intrinsics like `requires` ahead of their shipping
+    # surface; it leaves the lint gate until the artifact promotes.
+    "experimental",
     "benchmarks/compat/top100",
     "benchmarks/compat/pyjwt/src/jwt",
     "benchmarks/compat2/corpus/src",
