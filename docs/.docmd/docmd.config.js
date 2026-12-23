@@ -155,6 +155,7 @@ export default {
         { title: "Runtime pack and licenses", path: "/reference/runtime-pack/" },
         { title: "Ecosystem verdicts", path: "/reference/ecosystem-verdicts/" },
         { title: "Stability and contracts", path: "/reference/stability/" },
+        { title: "Pipeline API (unstable)", path: "/reference/pipeline-api/" },
       ],
     },
     {

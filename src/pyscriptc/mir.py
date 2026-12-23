@@ -64,6 +64,17 @@ MIR_VOID = 3
 MIR_S = 4
 MIR_P = 5
 
+# The mir schema epoch (docs/reference/pipeline-api.md): the meaning of the
+# op ids, the type tags, the operand encoding and the canonical serializer
+# bytes, frozen as one contract. External producers and consumers of mir —
+# out-of-tree passes, backend descriptors, researcher tooling — pin against
+# this epoch. It bumps only with a recorded decision when any of the above
+# changes meaning; additions that do not move existing op ids or the
+# serializer byte order do not bump it. `mirverify` is the compliance gate:
+# externally produced mir that fails verification is not a valid input at
+# any epoch.
+MIR_SCHEMA_VERSION = 1
+
 # The `arg3` sentinel for instructions that do not read a third operand.
 # Kept as a name so self-host lowering sees a constant default, not a
 # unary-minus expression.
