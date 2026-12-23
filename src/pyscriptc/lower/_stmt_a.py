@@ -731,17 +731,37 @@ class StmtAMixin:
         dict). A mutation that does not match the annotated shape refuses.
         """
         bare: str | None = None
+        annotated: dict[str, Any] | None = None
         if isinstance(stmt, ast.AnnAssign):
-            if (
-                not isinstance(stmt.target, ast.Name)
-                or not isinstance(stmt.annotation, ast.Name)
-                or stmt.annotation.id not in _BARE_CONTAINER_NAMES
-            ):
+            if not isinstance(stmt.target, ast.Name):
                 return None
             if stmt.value is not None and not _empty_container_expr(stmt.value):
                 return None
             target = stmt.target.id
-            bare = stmt.annotation.id
+            if isinstance(stmt.annotation, ast.Name) and stmt.annotation.id in _BARE_CONTAINER_NAMES:
+                bare = stmt.annotation.id
+            elif isinstance(stmt.annotation, ast.Subscript):
+                # Issue #2467: a partially bare container annotation
+                # (`list[list]`, `dict[str, list]`) carries unresolved `any`
+                # slots the same scan pins: the writes prove the concrete
+                # nesting, and the pinned result must agree with the shape
+                # the annotation spells or the inference refuses.
+                try:
+                    resolved = self._annotation(stmt.annotation)
+                except Fence:
+                    return None
+                kind = _maybe_type_kind(resolved)
+                if kind == "list":
+                    bare = "set" if tget(resolved, "set") else "list"
+                elif kind == "dict":
+                    bare = "dict"
+                else:
+                    return None
+                if not _any_contains(resolved):
+                    return None
+                annotated = resolved
+            else:
+                return None
         else:
             nullary = (
                 isinstance(stmt.value, ast.Call)
@@ -837,6 +857,22 @@ class StmtAMixin:
                             continue
                         typ = self._infer_type_of(inner.value)
                         if typ is not None and _type_kind(typ) != "none":
+                            tset(self.locals, name, typ)
+                    if isinstance(inner, ast.AnnAssign) and isinstance(inner.target, ast.Name):
+                        # An annotated binding carries its type in the
+                        # annotation: the appended inner list of a nested
+                        # accumulator is usually spelled `b: list[int] = ...`
+                        # (issue #2467), and the scan resolves the write
+                        # through this binding exactly like the plain
+                        # assignment above.
+                        name = inner.target.id
+                        if name == target or name in self.locals:
+                            continue
+                        try:
+                            typ = self._annotation(inner.annotation)
+                        except Fence:
+                            continue
+                        if _type_kind(typ) != "none":
                             tset(self.locals, name, typ)
 
         def _bind_for_targets() -> None:
@@ -1018,21 +1054,54 @@ class StmtAMixin:
         finally:
             self.locals = saved_locals
             self.fn_body = saved_fn_body
+        scanned: dict[str, Any] | None = None
         if bare == "dict":
             if value is not None and key_t is not None:
-                return {"kind": "dict", "key": key_t, "value": value}
-            return None
-        if bare == "set":
-            return {"kind": "list", "elem": elem, "set": True} if elem is not None else None
-        if elem is not None:
-            return {"kind": "list", "elem": elem}
-        if bare is None and value is not None and key_t is not None:
+                scanned = {"kind": "dict", "key": key_t, "value": value}
+        elif bare == "set":
+            scanned = {"kind": "list", "elem": elem, "set": True} if elem is not None else None
+        elif elem is not None:
+            scanned = {"kind": "list", "elem": elem}
+        elif bare is None and value is not None and key_t is not None:
             # The unannotated empty display takes the key type its writes
             # prove: hardcoding str keys here sent every int-keyed
             # accumulator (`d = {}; d[1] = 2`) out of the mir lane on the
             # write's own key mismatch.
-            return {"kind": "dict", "key": key_t, "value": value}
-        return None
+            scanned = {"kind": "dict", "key": key_t, "value": value}
+        if scanned is None:
+            return None
+        if annotated is not None:
+            return self._pin_annotation_slots(annotated, scanned)
+        return scanned
+
+    def _pin_annotation_slots(self, ann: dict[str, Any], scan: dict[str, Any]) -> dict[str, Any] | None:
+        """The annotation's unresolved slots filled from the write-proven type.
+
+        Positional (issue #2467): an `any` slot in the annotation takes the
+        scanned subtree wholesale; a concrete position must agree with the
+        scan, recursing through container slots. A contradiction - the
+        writes prove a shape the annotation does not spell - refuses: the
+        name keeps its annotation fence rather than silently retyping.
+        """
+        akind = _maybe_type_kind(ann)
+        if akind == "any":
+            return scan
+        if akind != _maybe_type_kind(scan):
+            return None
+        if akind in {"list", "dict"}:
+            merged: dict[str, Any] = {"kind": akind}
+            if tget(scan, "set"):
+                merged["set"] = True
+            for field in ("elem", "key", "value"):
+                inner_a = tget(ann, field)
+                inner_s = tget(scan, field)
+                if inner_a is not None and inner_s is not None:
+                    pinned = self._pin_annotation_slots(inner_a, inner_s)
+                    if pinned is None:
+                        return None
+                    merged[field] = pinned
+            return merged
+        return scan if types_equal(ann, scan) else None
 
     def _aug_assign(self, stmt: ast.AugAssign, span: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(stmt.target, (ast.Attribute, ast.Subscript)):
