@@ -1658,7 +1658,7 @@ PsSeq *ps_re_findall(int64_t pn, char *pat, int64_t tn, char *text, int64_t flag
     return seq;
 }
 
-PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags) {
+PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags, int64_t csize, int64_t foff, int64_t rcword) {
     Comp comp;
     int g;
     comp_open(&comp, pn, pat, flags);
@@ -1679,15 +1679,22 @@ PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64
         if (!eng_search(&eng, pos, &a, &b)) {
             break;
         }
-        row = malloc(sizeof(PsBuf) * (size_t)comp.groups);
+        /* The rows are counted records of the synthetic tuple class now
+           (slice (d)): born with the class's rc word at offset zero, the
+           group bufs packed at the class layout the emitter passes - the
+           first field at foff, the rest contiguous PsBufs past it. */
+        row = malloc((size_t)csize);
         if (row == NULL) {
             abort();
         }
+        memset(row, 0, (size_t)csize);
+        *(uint64_t *)row = (uint64_t)rcword;
         for (g = 0; g < comp.groups; g++) {
+            PsBuf *field = (PsBuf *)((char *)row + foff + (int64_t)(g * (int)sizeof(PsBuf)));
             if (eng.cs[g + 1] < 0) {
-                ps_buf_copy(&row[g], "", 0);
+                ps_buf_copy(field, "", 0);
             } else {
-                row[g] = slice_of(text, eng.cs[g + 1], eng.ce[g + 1]);
+                *field = slice_of(text, eng.cs[g + 1], eng.ce[g + 1]);
             }
         }
         ps_seq_push(seq, &row);
