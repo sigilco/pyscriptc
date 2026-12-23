@@ -487,3 +487,128 @@ def test_shared_start_read_with_proven_type_byte_matches(tmp_path: Path) -> None
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+# Issue #2467: a partially bare nested annotation (`list[list]`, `dict[str,
+# list]`) pins its unresolved inner slots through the same accumulated-write
+# scan the bare container names get, instead of fencing the unit to the
+# island plane. A write that contradicts the annotated shape keeps the
+# refusal, and a container nothing proves keeps the PS1107 fence.
+
+
+def _nested_case(tmp_path: Path, name: str, body: list[str]) -> str:
+    source = "\n".join(["def main() -> int:", *[f"    {line}" for line in body], "    return 0", ""])
+    path = write_case(tmp_path, name, source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr
+    return got.stdout
+
+
+def test_nested_list_list_literal_append_compiles_native(tmp_path: Path) -> None:
+    out = _nested_case(
+        tmp_path,
+        "nested_lit_append.py",
+        [
+            "a: list[list] = []",
+            "a.append([1])",
+            "print(a)",
+        ],
+    )
+    assert out == "[[1]]\n0\n"
+
+
+def test_nested_list_list_named_inner_compiles_native(tmp_path: Path) -> None:
+    out = _nested_case(
+        tmp_path,
+        "nested_named_inner.py",
+        [
+            "a: list[list] = []",
+            "b = [1]",
+            "a.append(b)",
+            "print(a)",
+        ],
+    )
+    assert out == "[[1]]\n0\n"
+
+
+def test_nested_list_list_annotated_inner_compiles_native(tmp_path: Path) -> None:
+    out = _nested_case(
+        tmp_path,
+        "nested_ann_inner.py",
+        [
+            "a: list[list] = []",
+            "b: list[int] = [1]",
+            "a.append(b)",
+            "print(a)",
+        ],
+    )
+    assert out == "[[1]]\n0\n"
+
+
+def test_nested_dict_str_list_item_writes_compile_native(tmp_path: Path) -> None:
+    out = _nested_case(
+        tmp_path,
+        "nested_dict_values.py",
+        [
+            "d: dict[str, list] = {}",
+            "d['k'] = [1]",
+            "print(d)",
+        ],
+    )
+    assert out == "{'k': [1]}\n0\n"
+
+
+def test_nested_list_list_loop_reads_compile_native(tmp_path: Path) -> None:
+    out = _nested_case(
+        tmp_path,
+        "nested_loop_reads.py",
+        [
+            "a: list[list] = []",
+            "a.append([1, 2])",
+            "a.append([3])",
+            "total = 0",
+            "for inner in a:",
+            "    for x in inner:",
+            "        total = total + x",
+            "print(total)",
+        ],
+    )
+    assert out == "6\n0\n"
+
+
+def test_nested_list_list_contradicting_write_refuses(tmp_path: Path) -> None:
+    # Appending an int to a `list[list]` contradicts the annotated shape:
+    # the checker bridge refuses the program as the type error it is, and
+    # the scan's own positional merge keeps the same contradiction out of
+    # the mir lane rather than silently retyping the slot.
+    source = "\n".join(
+        [
+            "def main() -> int:",
+            "    a: list[list] = []",
+            "    a.append(1)",
+            "    print(a)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "nested_contradict.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+
+
+def test_nested_list_list_unproven_read_keeps_the_fence(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> int:",
+            "    a: list[list] = []",
+            "    print(a[0])",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "nested_unproven.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+    assert "PS" in got.stderr
