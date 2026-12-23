@@ -65,6 +65,12 @@ def main() -> int:
     print(repr(haystack.count(needle)))
     print(repr(haystack.count(a + b)))
     print(repr((haystack + needle).find(needle, n)))
+    print(repr(haystack.rfind(needle)))
+    print(repr((needle + haystack).rfind(needle)))
+    hb = haystack.encode()
+    nb = needle.encode()
+    print(repr(hb.find(nb)), repr(hb.rfind(nb)), repr(hb.count(nb)))
+    print(repr((nb + hb).rfind(nb)))
     return 0
 """,
     )
