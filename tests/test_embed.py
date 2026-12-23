@@ -55,6 +55,21 @@ def _fake_pack(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def test_bundle_target_gate_names_the_linux_runtime_floor() -> None:
+    from pyscriptc import bundletarget
+    from pyscriptc.emit.llvm._driver import LINUX_X86_64_BUNDLE_GLIBC_FLOOR, _bundle_target_matches_linux_x86_64
+
+    locked = bundletarget.target_from_lock(embed.read_lock(), "linux-x86_64")
+    assert locked.libc_floor == LINUX_X86_64_BUNDLE_GLIBC_FLOOR
+    assert _bundle_target_matches_linux_x86_64("x86_64-linux-gnu", "2.17", "linux-x86_64")
+    assert _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.17", "2.17", "linux-x86_64")
+    assert _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.35", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.4", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("x86_64-linux-musl", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("aarch64-linux-gnu.2.17", "2.17", "linux-x86_64")
+    assert not _bundle_target_matches_linux_x86_64("x86_64-linux-gnu.2.17", "2.17", "macos-arm64")
+
+
 def test_lock_pins_the_two_slice_platforms() -> None:
     data = embed.read_lock(LOCK)
     assert data["schema"] == 1

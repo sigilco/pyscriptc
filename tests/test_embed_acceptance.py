@@ -23,6 +23,8 @@ runs the same matrix on Linux x86_64 and macOS arm64.
 from __future__ import annotations
 
 import os
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -149,6 +151,27 @@ def test_acceptance_matrix_runs_in_an_empty_environment(tmp_path: Path) -> None:
 
     got = _run(fresh / "datafile" / "bin" / "prog")
     _assert_same_as_cpython(got, _reference(DATA_PROGRAM / "__main__.py", cwd=DATA_PROGRAM))
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"), reason="linux x86_64 bundle target"
+)
+def test_linux_bundle_target_reaches_the_locked_glibc_floor(tmp_path: Path) -> None:
+    """A same-platform zig target can compile the launcher for the lock's glibc floor."""
+    bundle = _compile(
+        STDLIB_PROGRAM,
+        tmp_path / "out" / "prog",
+        "--island",
+        "--driver",
+        "zig",
+        "--target",
+        "x86_64-linux-gnu.2.17",
+    )
+    binary = bundle / "bin" / "prog"
+    versions = {(int(major), int(minor)) for major, minor in re.findall(rb"GLIBC_(\d+)\.(\d+)", binary.read_bytes())}
+    assert versions
+    assert max(versions) <= (2, 17), sorted(versions)
+    _assert_same_as_cpython(_run(binary), _reference(STDLIB_PROGRAM))
 
 
 def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:
