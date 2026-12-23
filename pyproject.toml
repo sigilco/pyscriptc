@@ -58,6 +58,9 @@ pyscriptc = "pyscriptc.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    # The contract-verification lane (pyscriptc prove): the verdict
+    # battery in tests/test_verifytool.py exercises real z3 solving in CI.
+    "z3-solver>=4.15",
     "pytest-xdist>=3.8",
     "pytest-split>=0.11",
     "ruff>=0.14",
