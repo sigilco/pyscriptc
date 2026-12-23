@@ -2467,6 +2467,25 @@ class MirEmitter:
             left = self.operand(fn, a1)
             right = self.operand(fn, a2)
             reg = self.tmp_reg()
+            lt = self._operand_tag(fn, a1)
+            rt = self._operand_tag(fn, a2)
+            if lt == MIR_B or rt == MIR_B:
+                # Bool operands are i1 in the lane: a bool-equality compare
+                # needs the i1 width (the groupby key comparison), and a
+                # mixed bool/int compare first widens the bool exactly like
+                # CPython's bool-as-int arithmetic does.
+                if lt == MIR_B and rt == MIR_B:
+                    self.line(f"{reg} = icmp {_ICMP_W[op]} i1 {left}, {right}")
+                    tset(self.reg, dst, reg)
+                    return
+                if lt == MIR_B:
+                    zreg = self.tmp_reg()
+                    self.line(f"{zreg} = zext i1 {left} to i64")
+                    left = zreg
+                if rt == MIR_B:
+                    zreg = self.tmp_reg()
+                    self.line(f"{zreg} = zext i1 {right} to i64")
+                    right = zreg
             self.line(f"{reg} = icmp {_ICMP_W[op]} i64 {left}, {right}")
             tset(self.reg, dst, reg)
             return

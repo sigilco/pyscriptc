@@ -1,7 +1,7 @@
 %ps.str = type { i64, ptr, i64, i32 }
 %ps.buf = type { i64, ptr }
 
-%cls.Point = type { i64 }
+%cls.Point = type { i64, i64 }
 @ps.str.0 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80a\00", align 8
 
 declare ptr @ps_alloc(i64)
@@ -132,6 +132,7 @@ entry:
   %t32 = getelementptr %cls.Point, ptr null, i64 1
   %t33 = ptrtoint ptr %t32 to i64
   %t34 = call ptr @ps_alloc(i64 %t33)
+  store i64 68719476737, ptr %t34
   store ptr %t34, ptr %t8
   ret void
 }

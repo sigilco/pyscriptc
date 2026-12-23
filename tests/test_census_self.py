@@ -450,7 +450,9 @@ def test_self_census_ballpark() -> None:
     # The step-3 layout program (slices (a)-(d), #2330): the emission-side
     # gates, the tuple-element admissions and the items emission measure
     # 138,020; the ceiling moves to 139k.
-    assert 11_000 <= census["lines"] <= 139_000
+    # The width-aware bool compare and the borrow-proof scan measure
+    # 139,024; the ceiling moves to 140k.
+    assert 11_000 <= census["lines"] <= 140_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
