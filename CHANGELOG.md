@@ -1,5 +1,128 @@
 # Changelog
 
+## [0.13.0] - 2026-12-23
+
+0.13.0 is the memory release. pyscriptc-compiled programs now manage memory: every heap object carries a reference-count word, class instances, tuples, dict items, coroutine frames and caught exceptions release deterministically, and the compiler proves borrow positions across method boundaries instead of assuming escape. Application-shaped workloads that leaked linearly before now run flat across scale-ups, byte-identical throughout. The runtime core itself moved to zig under ReleaseSafe. And the compiler compiles itself: the 0.13.0 distribution receipt is a mixed native+island binary whose output is byte-identical to the CPython-run compiler, validated in both distribution shapes and reproduced nightly.
+
+### Highlights
+
+- Memory management: reference counting across the object core - class instances, tuples, items() rows, coroutine frames and exception records release deterministically; constructor container fields infer their element types from the mutation writes, so the common Python class shapes stay in the counted lane.
+- The borrow proof: object arguments to user functions and methods pass under an exact borrow contract verified on the IR - the dominant real-world leak hole closed, and a latent use-after-free in stashing constructors closed with it.
+- Measured: application-shaped workloads (constructor container fields, class churn, dict writes, exceptions) are memory-flat across scale-ups with byte-identical output throughout - the composite shape holds 16.8 MB peak whether the run is 2000 or 4000 rounds, and the method-call families sit flat at the ~2 MB zig plateau; pre-0.13 these shapes leaked linearly per round.
+- The runtime core is zig under ReleaseSafe: memory-critical object operations, exceptions and method surfaces ported with the sanitizer lanes green (ASan, UBSan, TSan, Valgrind memcheck).
+- The compiler compiles itself: byte-identical self-compile output in both distribution shapes, reproduced nightly in CI.
+
+### Measured receipt
+
+- Composite application shape (constructor-parameter container fields, mutation, dict writes, sorted keys; byte-exact vs the CPython oracle): peak RSS 16896 KB at 2000 rounds vs 16768 KB at 4000 rounds - flat across a 2x scale-up on the release commit, where the pre-0.13 compiler leaked linearly per round on these shapes.
+- Method-call and getter-chain loop shapes are byte-exact and flat at the ~2 MB zig plateau across scales (they previously grew without bound).
+- The dict items() / tuple-element family improved ~30x on the worst measured shape.
+- Self-compile receipt: the compiler compiles itself byte-identically in both distribution shapes (embed-python bundle and host-libpython), reproduced nightly in CI.
+
+### Features
+- the memory-critical object core + exceptions and method surfaces in zig under ReleaseSafe (#2416)
+- the memory-management wave series on the zig runtime core - #2330 (#2457)
+- contract verification end to end - pyscriptc prove, the contracts package, the verdict battery (experimental) (#2451)
+- the layout descriptor table - one dispatch, iter as the first descriptor-driven family - step 2 of the layout spike (#2441)
+- guard-aware optional imports drop from bundles instead of refusing - the dependency staging hygiene item of #2365 (#2439)
+- unannotated module-global containers type from the writes - cache and registry patterns join the slot path (#2437)
+- the nullary container constructors compile - list(), dict(), set() typed from the writes (#2434)
+- every dict admits to the map teardown - the scalar display shells count - #2330 (#2431)
+- read-only try captures count - the write-capture annotation - #2330 (#2427)
+- transfer-once per construction root - the aliasing gate retires - #2330 (#2426)
+- the bzip2 and xz tar modes read through libbz2 and liblzma (#2397)
+- typed scalar exports in the library archive (#2388)
+- the options consolidation — host implies acceptance, four spellings retire (#2386)
+- the node store and the expression parser, byte-exact with the ast oracle (#2400)
+- list.copy in the MIR lane - counting wave 3 - #2330 (#2405)
+- the native-parser tokenizer, byte-exact with the tokenize oracle (#2392)
+- shell element kinds in the sequence admission - list[dict] rows count - #2330 (#2399)
+- per-store-site ownership discrimination - borrowed members retain, constructions transfer - #2330 (#2396)
+- sequence membership in the MIR lane - the set shapes count - #2330 (#2391)
+- str-valued dict member teardown - the val_kind 1 walk - #2330 (#2390)
+- the discarded-result release + the str.split counting admission - #2330 (#2385)
+- the pass-through fixpoint - chains into qualifying positions stay local - #2330 (#2384)
+- pass-through widening of the interproc borrow kernel - value-position stores and shell returns - #2330 (#2383)
+- caller-side result counting, narrowed to the container shell types - #2330 (#2378)
+- the interprocedural borrow kernel - call arguments in borrow-only positions stay local - #2330 (#2376)
+- escaping-container counting + the ps.user.main splice fix - #2330 (#2375)
+- object-member insert and pop - the mutation family's first counted slice - #2330 (#2374)
+- shell-valued dict teardown - the map half of the object slice - #2330 (#2373)
+- the coherent object-member slice - nested containers count (#2372)
+- scalar-element container teardown - the first stage-3 slice of #2330 (#2371)
+- the counting discipline's first insertion slice — stage 2 of #2337 (#2362)
+- compile-time constants are immortal heap objects — stage 1 of #2337 (#2360)
+- the string backing object — stage 1 of #2337 (#2357)
+- the windowed size-class allocator core — stage 1 of #2337 (#2352)
+- the refcount word contract and the container headers — stage 1 of #2337 (#2354)
+- ps-clif-driver — the CLIF text → object shim of the dev-tier backend (#2342)
+- the fixed-lane migration wave — 76 members across 14 modules to generated rows (#2325)
+- the templated kind-dispatch row class, copy.copy first customer (#2319)
+- the consolidation big-bang - build polymorphism, audit envelope, doctor operations, strictness family (#2315)
+- the diagnostic and audit envelope schema (#2277) (#2282)
+- migrate shutil.rmtree to a lowering row (#2313)
+- check() - the compile verdict as a library call (#2314)
+- the WASI parity battery leg (#2304)
+- build/run/verify/audit as library functions (#2283)
+- the check command - diagnostics without artifact or execution (#2284)
+- the zipfile is_zipfile row (#2307)
+- the keyword-default vocabulary, os.makedirs first (#2232) (#2275)
+- the prebuilt runtime object tier - mechanism and builder (#2306)
+- the selfhost ratchet informational lane (#2305)
+- pathlib rows - Path.cwd and Path.home (#2285)
+- the scalar migration wave 2 - eight modules rowed (#2270)
+- the object vocabulary pilot - class-returning rows, datetime first (#2271)
+- --strict-modules, the per-module strictness granularity (#2268)
+- the fixed-lane migration wave - eleven modules rowed (#2266)
+- generate the compile-positive and negative probes from the rows (#2262)
+- the compile always compiles - island by default, strictness the opt-in (#2231) (#2255)
+- the lowering-rows schema and validator, piloted on secrets+binascii (#2253)
+- lower TarFile.getmembers as the materialized TarInfo list (#2247)
+- the machine-readable audit stream of compile notes (#2250)
+- lower choices with the host-spelled invalid-choice message (#2248)
+- the migration-tail estimator (distribution plan B2) (#2252)
+- lower os.environ.keys() and .values() over the snapshot (#2245)
+- lower sys.stdout, sys.stderr and sys.stdin as handle values (#2243)
+
+### Fixes
+- the windows-arm64 probe leg stays out of the release bundle - the checksums count gate (#2460)
+- the onefile distribution carries the zig runtime units - the rehearsal smoke link (#2458)
+- sanitizer executables link non-PIE on linux - the pre-main ASan segfault flake (#2454)
+- the email header scan stays inside its length - the rfc2047 over-read (#2453)
+- the return-handoff incref fires only where a release balances it - the direct-feed return leak - #2330 (#2446)
+- the unannotated dict accumulator pins its key type from the writes - int-keyed accumulators join the mir lane (#2432)
+- the list(xs) conversion copies in the MIR lane - 243 B/round leak closed - #2330 (#2423)
+- forward list iteration re-reads the length every step - CPython listiterator semantics (#2419)
+- for x in reversed(xs) desugars to live reverse-index iteration - no copy, no record - #2330 (#2418)
+- the print(container) repr callees borrow their container - the fail-closed borrow invariant (#2415)
+- drop the loop-target zero pre-bind nobody can observe - the callee iteration leak - #2330 (#2389)
+- invoke the console script attribute in the whole-program island + the #2365 receipt harness (#2380)
+- hoist the loop-target zero prebind to the function entry - the iteration leak and the stale-binding divergence - #2330 (#2377)
+- int(text) converts the Unicode Nd digits; divergence 127 retires (#2351)
+- emit_clif_module threads the HIR module through (#2348)
+- typed slot loads, hex-float constants; roundtrip widens to 6 fixtures (#2346)
+- module-scope container values keep one identity (#2318) (#2324)
+- detect the windows build arch from the runner, not the emulated shell (#2303)
+- _dependency_roots self-loads the compiler globals (#2308)
+- seed the random noise mix without clock(3) on WASI (#2302)
+- the split family returns tuples, and len of a fixed tuple folds (#2269)
+- the byte-exec comparison sees the oracle's world (#2265)
+- the empty program compiles - the no-op main answers a zero-function module (#2259) (#2260)
+- repair the prepare path the v0.12.0 cut exercised (#2246)
+
+### Internal
+- Internal changes: 22 areas (architecture, benchmarks, changelog, ci, emit, ffi, lower, lowering, memory, memory-model, nightly, oracle, packaging, plans, project, reference, release, runtime, selfcompile, selfhost, support-tiers, urllib.parse). Summarize before publishing.
+- fix(emit)+feat(runtime): the rebind retain takes the identity guard - the backedge residual closes - #2330 (#2442)
+- feat(lower)+feat(runtime): the iterator shell retype - iter state as a first-class runtime object, next-with-default in the mir lane (#2438)
+- fix(emit)+feat(lower): scalar container deletes count - the ps_map_del/ps_seq_del borrow classifications - #2330 (#2435)
+- fix(runtime)+feat(lower): the dict(d) copy constructor counts in the MIR lane - 848 B/round leak closed - #2330 (#2424)
+- fix(lower)+feat(runtime): list.clear empties the sequence in place - the alias semantics fix (#2422)
+- feat(lower)+feat(emit): the remaining str shape methods count - counting wave 4 - #2330 (#2407)
+- feat(lower)+feat(emit): scalar min/max, list.extend, and the transient-construction release - #2330 (#2401)
+- feat(lower)+feat(emit): dict.values iteration counts in the MIR lane - #2330 (#2394)
+- regenerate the TIR baseline for the rows-wave canonical IR (#2343)
+- spike(packaging): windows-arm64 onefile through the clang backend (#2294) (#2317)
+
 ## [0.12.0] - 2026-12-19
 
 v0.12.0 is the application-offload release.
@@ -1301,3 +1424,5 @@ Initial release.
 [0.11.0]: https://github.com/sigilco/pyscriptc/compare/v0.10.0...v0.11.0
 
 [0.12.0]: https://github.com/sigilco/pyscriptc/compare/v0.11.0...v0.12.0
+
+[0.13.0]: https://github.com/sigilco/pyscriptc/compare/v0.12.0...v0.13.0
