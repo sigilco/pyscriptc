@@ -32,9 +32,6 @@ def compile_zig_units(runtime: Path, out_dir: Path) -> list[str]:
                 "ReleaseSafe",
                 "-lc",
                 "-fno-stack-check",
-                # the driver strips debug info out of the units unless
-                # --debug-info asked for it (#2464)
-                "-fstrip",
                 str(zig_source),
                 f"-femit-bin={obj}",
             ],
