@@ -317,7 +317,9 @@ def _param_reg(name: str) -> str:
     return _safe("pv_" + name)
 
 
-def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None, seed: Dict[str, set[int]] | None = None) -> Dict[str, set[int]]:
+def _param_borrow_summary(
+    module: MirModule, shell_fns: set[str] | None = None, seed: Dict[str, set[int]] | None = None
+) -> Dict[str, set[int]]:
     """The callee parameter positions whose uses are borrow-or-retained.
 
     The interprocedural kernel of the escaping-container discipline: a
@@ -2824,16 +2826,16 @@ class MirEmitter:
                             ok = False
                             break
                     elif op_j == MIR_CALL:
-                        # A borrow-position call argument dies at the call
-                        # exactly like a read-op use: the callee never keeps
-                        # the container past the return, which is what the
-                        # borrow-position table certifies. The sorted(keys())
-                        # list feeding str.join is the shape - any position
-                        # the table does not name stays an ownership event.
+                        # Only user-function and user-method borrow-proven
+                        # positions qualify. rt: runtime calls do NOT: a
+                        # construction root feeding any runtime call already
+                        # dies exactly once through the transfer-once
+                        # machinery, so a transient release here double-fires
+                        # (the keys sequence feeding ps_iter_new was released
+                        # twice and the iterator walked freed memory).
                         callee = fn.callees.get(fn.arg1[j], "")
-                        borrow_positions = _RT_BORROW_POSITIONS.get(callee, ())
                         call0 = fn.call_args.get(j, [])
-                        borrow_vids = {call0[pos] for pos in borrow_positions if pos < len(call0)}
+                        borrow_vids: set[int] = set()
                         if (
                             vid not in borrow_vids
                             and vid in call0
@@ -3317,7 +3319,8 @@ class MirEmitter:
             self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64", "i64"])
             reg_items = self.tmp_reg()
             self.line(
-                f"{reg_items} = call ptr @ps_dict_items(ptr {values[0]}, i64 {voff}, i64 {size}, i64 {koff}, i64 {rcword})"
+                f"{reg_items} = call ptr @ps_dict_items("
+                f"ptr {values[0]}, i64 {voff}, i64 {size}, i64 {koff}, i64 {rcword})"
             )
             tset(self.reg, dst, reg_items)
             return

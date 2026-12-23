@@ -466,7 +466,9 @@ class CallsMixin(EmitterBase):
                 # seq owns them through its object cell kind.
                 rcword = self._class_rc_word(tname)
                 return self._call_ret(
-                    "ptr", "ps_dict_items", [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}", f"i64 {koff}", f"i64 {rcword}"]
+                    "ptr",
+                    "ps_dict_items",
+                    [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}", f"i64 {koff}", f"i64 {rcword}"],
                 )
             if symbol == "ps_email_items":
                 # The element is the synthetic (str, str) tuple class; the
