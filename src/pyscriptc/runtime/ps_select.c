@@ -69,6 +69,7 @@
    list of them, so the identity CPython's SelectorKey has (one key per
    registration) holds here too. */
 typedef struct PsSelKey {
+    uint64_t rc;
     int64_t fd;
     int64_t events; /* PS_EVENT_* bits */
     struct PsSelKey *next;
@@ -77,7 +78,7 @@ typedef struct PsSelKey {
 /* The class record the compiler emits: two i64 fields and nothing else.
    The key record above starts with the same two fields, so a key pointer
    is a SelectorKey. */
-_Static_assert(offsetof(PsSelKey, events) == sizeof(int64_t), "SelectorKey layout");
+_Static_assert(offsetof(PsSelKey, events) == 2 * sizeof(int64_t), "SelectorKey layout");
 
 typedef struct PsSel {
     PsSelKey *keys;

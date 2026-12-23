@@ -319,11 +319,13 @@ void ps_url_split(int64_t n, char *p, void *raw) {
         un = q;
     }
     ps_buf_copy(&path, url, un);
-    memcpy(raw, &scheme, 16);
-    memcpy((char *)raw + 16, &netloc, 16);
-    memcpy((char *)raw + 32, &path, 16);
-    memcpy((char *)raw + 48, &query, 16);
-    memcpy((char *)raw + 64, &fragment, 16);
+    /* The record is a class cell: the rc word heads it (slice (a) of the
+       step-3 layout program), the five str bufs pack behind it. */
+    memcpy((char *)raw + 8, &scheme, 16);
+    memcpy((char *)raw + 24, &netloc, 16);
+    memcpy((char *)raw + 40, &path, 16);
+    memcpy((char *)raw + 56, &query, 16);
+    memcpy((char *)raw + 72, &fragment, 16);
     free(text);
 }
 
@@ -334,18 +336,18 @@ segment carries a semicolon, the text from the first semicolon of the last
 segment on is the params field and the path keeps the rest. The five-field
 split runs first and the params arm rewrites the path buf in place. */
 void ps_url_parse(int64_t n, char *p, void *raw) {
-    char five[80];
+    char five[96];
     ps_url_split(n, p, five);
     PsBuf scheme;
     PsBuf netloc;
     PsBuf path;
     PsBuf query;
     PsBuf fragment;
-    memcpy(&scheme, five, 16);
-    memcpy(&netloc, five + 16, 16);
-    memcpy(&path, five + 32, 16);
-    memcpy(&query, five + 48, 16);
-    memcpy(&fragment, five + 64, 16);
+    memcpy(&scheme, five + 8, 16);
+    memcpy(&netloc, five + 24, 16);
+    memcpy(&path, five + 40, 16);
+    memcpy(&query, five + 56, 16);
+    memcpy(&fragment, five + 72, 16);
     static const char *uses[] = {"",     "ftp",  "hdl",   "prospero", "http", "imap", "https", "shttp",
                                  "rtsp", "rtsps", "rtspu", "sip",     "sips", "mms",  "sftp",  "tel"};
     int member = 0;
@@ -382,10 +384,10 @@ void ps_url_parse(int64_t n, char *p, void *raw) {
             path = trimmed;
         }
     }
-    memcpy(raw, &scheme, 16);
-    memcpy((char *)raw + 16, &netloc, 16);
-    memcpy((char *)raw + 32, &path, 16);
-    memcpy((char *)raw + 48, &params, 16);
-    memcpy((char *)raw + 64, &query, 16);
-    memcpy((char *)raw + 80, &fragment, 16);
+    memcpy((char *)raw + 8, &scheme, 16);
+    memcpy((char *)raw + 24, &netloc, 16);
+    memcpy((char *)raw + 40, &path, 16);
+    memcpy((char *)raw + 56, &params, 16);
+    memcpy((char *)raw + 72, &query, 16);
+    memcpy((char *)raw + 88, &fragment, 16);
 }

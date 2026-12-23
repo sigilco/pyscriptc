@@ -252,6 +252,7 @@ class FuncsMixin(EmitterBase):
             self._abi_decl("pyscriptc_init", "i32", [])
             self._call_void("pyscriptc_init", [])
             self._emit_exc_registrations()
+            self._emit_layout_registrations()
             # boxed:begin
             self._emit_island_seed_global()
             # boxed:end
@@ -295,6 +296,10 @@ class FuncsMixin(EmitterBase):
         self._abi_decl("ps_argv_init", "void", ["i32", "ptr"])
         self._call_void("ps_argv_init", ["i32 %argc", "ptr %argv"])
         self._emit_exc_registrations()
+        # The user-layout descriptor rows land before any global
+        # initializer can construct a counted class instance (slice (c)
+        # of the step-3 layout program).
+        self._emit_layout_registrations()
         # boxed:begin
         self._emit_island_seed_global()
         # boxed:end

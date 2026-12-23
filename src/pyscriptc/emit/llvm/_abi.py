@@ -13,14 +13,17 @@ from pyscriptc.emit._ir import (
     _callee_name,
     _class_fields,
     _const_text,
+    _counted_class_fields,
     _elem_of,
     _elem_size,
+    _field_type,
     _flag_of,
     _fn_symbol,
     _island_key,
     _island_mod_def,
     _island_text,
     _island_want,
+    _items,
     _key_of,
     _kind_or_none,
     _llvm_type,
@@ -36,6 +39,7 @@ from pyscriptc.emit._ir import (
     _node_thread,
     _opt_int,
     _opt_record,
+    _opt_str,
     _opt_str_or_none,
     _return_type,
     _spec_bound,
@@ -787,7 +791,87 @@ class AbiMixin(EmitterBase):
         size = self.tmp()
         self.line(f"{size_ptr} = getelementptr %cls.{name}, ptr null, i64 1")
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
-        return self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
+        mem = self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
+        # The construction store (slice (a) of the step-3 layout program):
+        # count 1 and the class's layout id, the ps_rc_new word. Nothing
+        # reads the word back yet - the release side arrives slice (b).
+        word = self._class_rc_word(name)
+        self.line(f"store i64 {word}, ptr {mem}")
+        return mem
+
+    def _layout_ids(self) -> dict[str, int]:
+        """The class-to-layout-id table: declaration order assigns from
+        PS_LAYOUT_USER_BASE (16), the one numbering every consumer shares."""
+        if not hasattr(self, "_class_layout_ids"):
+            ids: dict[str, int] = {}
+            next_id = 16
+            for cls in _items(self.module, "classes"):
+                cls_name = _opt_str(cls, "name")
+                if cls_name and cls_name not in ids:
+                    ids[cls_name] = next_id if next_id < 64 else 0
+                    next_id += 1
+            self._class_layout_ids = ids
+        ids: dict[str, int] = self._class_layout_ids
+        return ids
+
+    def _class_rc_word(self, name: str) -> int:
+        """The ps_rc_new word of one class: count 1, no bits, the layout id
+        the class declaration order assigns from PS_LAYOUT_USER_BASE (16).
+        Classes past the table's reach carry NONE - slice (b) sorts the
+        admission."""
+        layout = self._layout_ids().get(name, 0)
+        return 1 | (layout << 32)
+
+    def _emit_layout_registrations(self) -> None:
+        """The user-layout descriptor registrations of slice (c): one
+        `ps_layout_register` call per admitted class carrying str/bytes
+        fields, emitted at the entry head so the table rows land before
+        any instance exists. The offsets are the LLVM struct's own field
+        addresses, constant-folded through the null-gep spelling the size
+        computation already uses, so the descriptor can never disagree
+        with the layout the record type itself implies. Classes without
+        backing fields need no row: the scalar fallback is exact for
+        them."""
+        if getattr(self, "_layout_regs_done", False):
+            return
+        self._layout_regs_done = True
+        ids = self._layout_ids()
+        self._abi_decl("ps_layout_register", "void", ["i32", "i32", "ptr", "ptr"])
+        for cls in _items(self.module, "classes"):
+            name = _opt_str(cls, "name")
+            if not name:
+                continue
+            backing = _counted_class_fields(cls)
+            if not backing:
+                continue
+            layout = ids.get(name, 0)
+            if layout < 16:
+                continue
+            fields = _class_fields(cls)
+            positions: dict[int, int] = {}
+            for position in range(len(fields)):
+                positions[id(fields[position])] = position
+            offs: list[str] = []
+            kinds: list[str] = []
+            for field in backing:
+                position = positions.get(id(field), 0)
+                offs.append(f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {position + 1}) to i64)")
+                walk_kind = "1" if tacc(_field_type(field), "kind") in ("str", "bytes") else "2"
+                kinds.append(walk_kind)
+            count = len(offs)
+            safe = name.replace(".", "_")
+            offs_global = f"@ps.lobj.{safe}.offs"
+            kinds_global = f"@ps.lobj.{safe}.kinds"
+            self.globals.append(
+                f"{offs_global} = private unnamed_addr constant [{count} x i64] [i64 {', i64 '.join(offs)}], align 8"
+            )
+            joined_kinds = ", i32 ".join(kinds)
+            self.globals.append(
+                f"{kinds_global} = private unnamed_addr constant [{count} x i32] [i32 {joined_kinds}], align 4"
+            )
+            self.line(
+                f"call void @ps_layout_register(i32 {layout}, i32 {count}, ptr {offs_global}, ptr {kinds_global})"
+            )
 
     def _c_pieces(self, value: str, typ: dict[str, Any]) -> list[tuple[str, str]]:
         kind: str = self._t_kind(typ)
@@ -968,10 +1052,10 @@ class AbiMixin(EmitterBase):
                 self.line(f"{write_fd} = load i64, ptr {write_slot}")
                 mem = self._alloc_class(self._t_name(ret))
                 read_field = self.tmp()
-                self.line(f"{read_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 0")
+                self.line(f"{read_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 1")
                 self.line(f"store i64 {read_fd}, ptr {read_field}")
                 write_field = self.tmp()
-                self.line(f"{write_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 1")
+                self.line(f"{write_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 2")
                 self.line(f"store i64 {write_fd}, ptr {write_field}")
                 return finish(mem)
             if symbol == "ps_temp_mkstemp":
@@ -995,12 +1079,12 @@ class AbiMixin(EmitterBase):
                 self.line(f"{path_dat} = load ptr, ptr {raw_ptr}")
                 mem = self._alloc_class(self._t_name(ret))
                 fd_field = self.tmp()
-                self.line(f"{fd_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 0")
+                self.line(f"{fd_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 1")
                 self.line(f"store i64 {fd}, ptr {fd_field}")
                 buf_field = self.tmp()
                 len_field = self.tmp()
                 dat_field = self.tmp()
-                self.line(f"{buf_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 1")
+                self.line(f"{buf_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 2")
                 self.line(f"{len_field} = getelementptr %ps.buf, ptr {buf_field}, i32 0, i32 0")
                 self.line(f"{dat_field} = getelementptr %ps.buf, ptr {buf_field}, i32 0, i32 1")
                 self.line(f"store i64 {path_len}, ptr {len_field}")
@@ -1309,8 +1393,8 @@ class AbiMixin(EmitterBase):
         if name == "Path":
             left_ptr = self.tmp()
             right_ptr = self.tmp()
-            self.line(f"{left_ptr} = getelementptr %cls.Path, ptr {left}, i32 0, i32 0")
-            self.line(f"{right_ptr} = getelementptr %cls.Path, ptr {right}, i32 0, i32 0")
+            self.line(f"{left_ptr} = getelementptr %cls.Path, ptr {left}, i32 0, i32 1")
+            self.line(f"{right_ptr} = getelementptr %cls.Path, ptr {right}, i32 0, i32 1")
             cmp = self._buf_cmp_cells(self._load("%ps.buf", left_ptr), self._load("%ps.buf", right_ptr))
         elif name in COMPARE_CLASSES or name == "TimeZone":
             # TimeZone reaches here only for `==`/`!=` - the lowering fences

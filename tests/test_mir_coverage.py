@@ -112,9 +112,13 @@ def test_out_of_slice_reason_names_the_innermost_rejected_node(tmp_path: Path) -
     mod = _load()
     src = tmp_path / "reasons.py"
     src.write_text(
+        "class Node:\n    def __init__(self) -> None:\n        self.x: int = 0\n\n\n"
         "def leaf(a: int) -> int:\n    return a + 1\n\n\n"
         "def calls(a: int) -> int:\n    return leaf(a) + 1\n\n\n"
-        "def text(a: int, b: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    return b\n\n\n"
+        # list[tuple[int, int]] is in the slice since slice (d) of the
+        # layout program (tuple elements ride the object teardown); a
+        # user-class element stays out - the slice (c) surface.
+        "def text(a: int, b: list[Node]) -> list[Node]:\n    return b\n\n\n"
         "def bits(a: int) -> int:\n    if a > 0:\n        return abs(a)\n    return a\n",
         encoding="utf-8",
     )

@@ -40,6 +40,7 @@ are not searched. as_file of one of these paths is the path itself.
 #endif
 
 typedef struct PsPath {
+    uint64_t rc;
     PsBuf path;
 } PsPath;
 
@@ -864,7 +865,12 @@ void ps_global_set_path(int64_t n, const char *name, PsPath *path) {
     pthread_mutex_unlock(&ps_global_lock);
 }
 
-void ps_global_get_path(int64_t n, const char *name, PsPath *out) {
+/* The out cell is the bare buf, not a PsPath: the slot stores the path
+   text alone, and the compiler's side of this round trip allocs exactly a
+   `%ps.buf` and reconstructs the Path itself - writing through the
+   rc-first class struct would land the length and pointer eight bytes
+   past where the reader expects them. */
+void ps_global_get_path(int64_t n, const char *name, PsBuf *out) {
     PsGlobal *slot = ps_global_slot(n, name, 0);
     if (slot == NULL) {
         ps_raise_cstr(PS_RUNTIME, "global is unset");
@@ -874,7 +880,7 @@ void ps_global_get_path(int64_t n, const char *name, PsPath *out) {
         pthread_mutex_unlock(&ps_global_lock);
         ps_raise_cstr(PS_RUNTIME, "global is unset");
     }
-    ps_buf_copy(&out->path, slot->buf.data == NULL ? "" : slot->buf.data, slot->buf.len);
+    ps_buf_copy(out, slot->buf.data == NULL ? "" : slot->buf.data, slot->buf.len);
     pthread_mutex_unlock(&ps_global_lock);
 }
 
@@ -998,6 +1004,7 @@ PsIO *ps_temp_named(int64_t mode, int64_t keep) {
 /* The terminal size record: two i64 fields, columns then lines. The layout
    matches the TerminalSize class in stdmore.CLASS_FIELDS. */
 typedef struct {
+    uint64_t rc;
     int64_t columns;
     int64_t lines;
 } PsTerminalSize;

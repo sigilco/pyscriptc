@@ -597,6 +597,39 @@ def _handler_codes(handler: dict[str, Any]) -> list[int]:
     return codes
 
 
+def _counted_class_fields(cls: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The str/bytes fields of a class admitted to the teardown counting
+    discipline, or None when the class is not admitted.
+
+    The admission (slices (b) and (c) of the step-3 layout program): every
+    field is a scalar the counting never walks (int, float, bool), a
+    str/bytes backing the walker's kind-1 release ends, or an object
+    pointer (list, dict, class) the walker's kind-2 release ends, and no
+    field is a hidden `.ps` slot - the exclusion that keeps generator
+    frames and the coroutine synthetics out, since their slots carry
+    runtime-owned lifetimes. A fieldless class admits vacuously: its
+    record is the bare allocation, and the answer is the empty list.
+    exc, func and iter fields refuse: their lifetimes are runtime-owned
+    shapes the object walk cannot interpret. Cycles through object
+    fields leak - the discipline is counting, not tracing; that is the
+    documented residual of the admission, never corruption.
+    """
+
+    fields: list[dict[str, Any]] = _class_fields(cls)
+    backing: list[dict[str, Any]] = []
+    for field in fields:
+        if _field_name(field).startswith(".ps"):
+            return None
+        kind = tacc(_field_type(field), "kind")
+        if kind in ("int", "float", "bool"):
+            continue
+        if kind in ("str", "bytes", "list", "dict", "class"):
+            backing.append(field)
+            continue
+        return None
+    return backing
+
+
 def _field_name(field: dict[str, Any]) -> str:
     """The source name of one class field."""
     name: str = tacc(field, "name")

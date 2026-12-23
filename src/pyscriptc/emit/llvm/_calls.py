@@ -451,13 +451,57 @@ class CallsMixin(EmitterBase):
                 self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
                 voff_ptr = self.tmp()
                 voff = self.tmp()
-                self.line(f"{voff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
+                self.line(f"{voff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 2")
                 self.line(f"{voff} = ptrtoint ptr {voff_ptr} to i64")
-                self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64"])
+                koff_ptr = self.tmp()
+                koff = self.tmp()
+                self.line(f"{koff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
+                self.line(f"{koff} = ptrtoint ptr {koff_ptr} to i64")
+                self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64", "i64"])
                 # The elem type reads through the `T` record: `tname` is the
                 # class name, and the element record the `_elem_of` walk
                 # spells is the same one `dict_to_type` returns.
-                return self._call_ret("ptr", "ps_dict_items", [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}"])
+                # Slice (d): the rows are born counted - the rc word of the
+                # synthetic tuple class rides as the fifth argument, and the
+                # seq owns them through its object cell kind.
+                rcword = self._class_rc_word(tname)
+                return self._call_ret(
+                    "ptr",
+                    "ps_dict_items",
+                    [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}", f"i64 {koff}", f"i64 {rcword}"],
+                )
+            if symbol == "ps_re_findall_groups":
+                # The rows are synthetic tuple_N records, the same shape the
+                # dict items rows carry: the C side packs the group bufs at
+                # the class layout - the first field offset and the class
+                # size ride as arguments, the rc word makes the row counted.
+                tname_fg: str = dict_to_type(_elem_of(typ)).name
+                size_fg_ptr = self.tmp()
+                size_fg = self.tmp()
+                self.line(f"{size_fg_ptr} = getelementptr %cls.{tname_fg}, ptr null, i64 1")
+                self.line(f"{size_fg} = ptrtoint ptr {size_fg_ptr} to i64")
+                foff_fg_ptr = self.tmp()
+                foff_fg = self.tmp()
+                self.line(f"{foff_fg_ptr} = getelementptr %cls.{tname_fg}, ptr null, i32 0, i32 1")
+                self.line(f"{foff_fg} = ptrtoint ptr {foff_fg_ptr} to i64")
+                rcword_fg = self._class_rc_word(tname_fg)
+                pat_len, pat_ptr = self._buf_parts(values[0])
+                text_len, text_ptr = self._buf_parts(values[1])
+                self._abi_decl("ps_re_findall_groups", "ptr", ["i64", "ptr", "i64", "ptr", "i64", "i64", "i64", "i64"])
+                return self._call_ret(
+                    "ptr",
+                    "ps_re_findall_groups",
+                    [
+                        f"i64 {pat_len}",
+                        f"ptr {pat_ptr}",
+                        f"i64 {text_len}",
+                        f"ptr {text_ptr}",
+                        f"i64 {values[2]}",
+                        f"i64 {size_fg}",
+                        f"i64 {foff_fg}",
+                        f"i64 {rcword_fg}",
+                    ],
+                )
             if symbol == "ps_email_items":
                 # The element is the synthetic (str, str) tuple class; the
                 # C side packs the pair cells at the class layout, the shape
@@ -469,10 +513,16 @@ class CallsMixin(EmitterBase):
                 self.line(f"{size2} = ptrtoint ptr {size2_ptr} to i64")
                 voff2_ptr = self.tmp()
                 voff2 = self.tmp()
-                self.line(f"{voff2_ptr} = getelementptr %cls.{tname2}, ptr null, i32 0, i32 1")
+                self.line(f"{voff2_ptr} = getelementptr %cls.{tname2}, ptr null, i32 0, i32 2")
                 self.line(f"{voff2} = ptrtoint ptr {voff2_ptr} to i64")
-                self._abi_decl("ps_email_items", "ptr", ["ptr", "i64", "i64"])
-                return self._call_ret("ptr", "ps_email_items", [f"ptr {values[0]}", f"i64 {voff2}", f"i64 {size2}"])
+                koff2_ptr = self.tmp()
+                koff2 = self.tmp()
+                self.line(f"{koff2_ptr} = getelementptr %cls.{tname2}, ptr null, i32 0, i32 1")
+                self.line(f"{koff2} = ptrtoint ptr {koff2_ptr} to i64")
+                self._abi_decl("ps_email_items", "ptr", ["ptr", "i64", "i64", "i64"])
+                return self._call_ret(
+                    "ptr", "ps_email_items", [f"ptr {values[0]}", f"i64 {voff2}", f"i64 {size2}", f"i64 {koff2}"]
+                )
             if symbol == "ps_os_walk":
                 # The element is the synthetic (str, list[str], list[str]) tuple
                 # class; the C side builds one heap record per walk row at the
@@ -904,6 +954,7 @@ class CallsMixin(EmitterBase):
         self.line(f"{size_ptr} = getelementptr %cls.{name}, ptr null, i64 1")
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem = self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
+        self.line(f"store i64 {self._class_rc_word(name)}, ptr {mem}")
         init = f"cls.{name}.__init__"
         if init in self.functions:
             fn = self.functions[init]
