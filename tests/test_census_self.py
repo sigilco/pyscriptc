@@ -460,8 +460,10 @@ def test_self_census_ballpark() -> None:
     # 141,531, riding inside the same ceiling, as do the permission
     # policy flags at 141,190 over the bytearray tree.
     # The native driver cache (drivercache.py, #2365 distribution shape)
-    # rides the same ceiling over the merged tree.
-    assert 11_000 <= census["lines"] <= 142_000
+    # over the fully merged tree - bytearray, the permission policy, the
+    # concat ownership admission and the hash extraction all in -
+    # measures 142,032: the ceiling moves to 143k.
+    assert 11_000 <= census["lines"] <= 143_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
