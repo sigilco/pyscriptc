@@ -514,9 +514,7 @@ class CallAttrMixin:
             self._reject_keywords(node)
             if node.args:
                 self.fail(node, "PS2003", "bytearray.clear expects 0 argument(s)")
-            call = self._abi_call(
-                "builtins", "bytearray.clear", [receiver], {"kind": "none"}, "ps_ba_clear", span
-            )
+            call = self._abi_call("builtins", "bytearray.clear", [receiver], {"kind": "none"}, "ps_ba_clear", span)
             self.prelude.append(_expr_node(call, span))
             return _const_none(span)
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "pop":
