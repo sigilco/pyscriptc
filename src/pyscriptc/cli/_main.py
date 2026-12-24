@@ -1342,6 +1342,11 @@ def _surface_deprecations(raw: list[str]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The native driver re-exec: opt-in, fast no-op otherwise. Imported
+    # lazily so the interpreter driver never pays the module cost.
+    from pyscriptc.drivercache import maybe_reexec
+
+    maybe_reexec()
     parser = build_parser()
     try:
         raw = list(sys.argv[1:] if argv is None else argv)
