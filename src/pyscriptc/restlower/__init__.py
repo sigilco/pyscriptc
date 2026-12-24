@@ -55,7 +55,7 @@ from pyscriptc.restlower._collections import _counter, _defaultdict, _deque, _or
 from pyscriptc.restlower._copy import _copy_call
 from pyscriptc.restlower._csv import _csv_call
 from pyscriptc.restlower._ctypes import _sizeof
-from pyscriptc.restlower._dataclasses import _dataclass_field, _dataclass_fields, _dataclass_replace
+from pyscriptc.restlower._dataclasses import _dataclass_asdict, _dataclass_field, _dataclass_fields, _dataclass_replace
 from pyscriptc.restlower._datetime import _datetime_ctor, _fromtimestamp, _ints, _now, _timedelta, _timezone_ctor
 from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
@@ -395,6 +395,7 @@ _BEFORE_KEYWORDS: dict[tuple[str, str], Handler] = {
     # answers before the keyword rejection like field does.
     ("dataclasses", "replace"): _dataclass_replace,
     ("dataclasses", "fields"): _dataclass_fields,
+    ("dataclasses", "asdict"): _dataclass_asdict,
     ("subprocess", "run"): lambda lo, node, span, expect, attr: _sub_run(lo, node, span),
     ("subprocess", "call"): lambda lo, node, span, expect, attr: _sub_call(lo, node, span),
     ("subprocess", "check_call"): lambda lo, node, span, expect, attr: _sub_check_call(lo, node, span),

@@ -2,9 +2,10 @@
   "label": "`dataclasses`",
   "status": "🟡",
   "count": 1,
-  "missing": "asdict, order= and other options",
+  "missing": "asdict over union-typed fields, asdict keywords, order= and other options",
   "codes": [
     "PS1201",
-    "PS2001"
+    "PS2002",
+    "PS2003"
   ]
 }

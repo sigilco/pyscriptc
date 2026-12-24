@@ -2289,7 +2289,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "zipfile" and member in {"is_zipfile"}:
         return True
-    if module == "dataclasses" and member == "replace":
+    if module == "dataclasses" and member in {"replace", "asdict"}:
         return True
     if module == "os" and member in {"pipe", "dup", "dup2", "makedirs"}:
         return True

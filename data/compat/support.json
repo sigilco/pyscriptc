@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-24",
-  "commit": "acccc98f91689e059b25100ee41ac633cab3bcdd",
+  "commit": "c3db4c44e505f92169d5376a6fc0f0db698a1ee0",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -766,10 +766,11 @@
       "label": "`dataclasses`",
       "status": "🟡",
       "count": 1,
-      "missing": "asdict, order= and other options",
+      "missing": "asdict over union-typed fields, asdict keywords, order= and other options",
       "codes": [
         "PS1201",
-        "PS2001"
+        "PS2002",
+        "PS2003"
       ]
     },
     {

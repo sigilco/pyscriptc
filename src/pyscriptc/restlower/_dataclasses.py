@@ -34,7 +34,7 @@ from typing import Any
 from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.lower._core import _assign, _attr, _name
 from pyscriptc.lower._core import _show as _show_type
-from pyscriptc.lower._expr import _class_call, _list_node
+from pyscriptc.lower._expr import _class_call, _dict_node, _list_node
 from pyscriptc.restlower._shared import _const_text, _node_type, _set_field, _t_leaf, _t_list, _type_kind
 from pyscriptc.tacc import tacc, tget, tset
 
@@ -351,3 +351,76 @@ def _dataclass_replace(
             lo.fail(node, "PS2002", f"{name}.{pname} is not an init field")
         args.append(_attr(obj, pname, ftype, span))
     return _class_call(name, args, dict(otype), span)
+
+
+def _dataclass_asdict(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
+) -> dict[str, Any]:
+    """`dataclasses.asdict(obj)`: the statically unrolled field dict.
+
+    The class is statically known, so the recursion CPython runs at
+    runtime unrolls at compile time over the field list: the answer is
+    one dict display whose keys are the field names and whose values
+    box into the dynamic value sum, the same representation a
+    `dict[str, object]` display carries. A nested dataclass field
+    unrolls the same way and the inner dict boxes whole - the dynamic
+    map arm expects dynval cells, which the unrolled display already
+    holds, so the box is the zero-copy constructor. Everything else
+    boxes through `_dyn_box`, whose scalar containers copy-box element
+    by element, which is what CPython's deepcopy answers for the
+    values the sum can represent. A container of dataclass instances
+    or of nested concrete containers keeps `_dyn_box`'s honest fence:
+    the conversion CPython would walk inside them is not spelled yet.
+    A recursive dataclass shape (a class reachable from its own field
+    types) cannot unroll statically at all, so it fences by name.
+    """
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "dataclasses.asdict takes the instance alone")
+    if node.keywords:
+        lo.fail(node, "PS2003", "dataclasses.asdict takes no keywords")
+    obj = lo._expr(node.args[0])
+    otype = tacc(obj, "type")
+    if tacc(otype, "kind") != "class":
+        lo.fail(node, "PS2002", "dataclasses.asdict needs a dataclass instance")
+    name = str(tacc(otype, "name"))
+    info = lo.classes.get(name)
+    if info is None or tget(info, "generated_init") != "dataclass":
+        lo.fail(node, "PS2002", f"dataclasses.asdict needs a dataclass instance, not {_show_type(otype)}")
+    return _asdict_instance(lo, obj, name, info, span, node, ())
+
+
+def _asdict_instance(
+    lo: Any,
+    obj: dict[str, Any],
+    name: str,
+    info: dict[str, Any],
+    span: dict[str, Any],
+    node: ast.AST,
+    chain: tuple[str, ...],
+) -> dict[str, Any]:
+    """One unrolled instance: the field-name keyed display of boxed reads."""
+    if name in chain:
+        lo.fail(node, "PS2002", f"dataclasses.asdict cannot unroll the recursive dataclass {name}")
+    chain = chain + (name,)
+    pairs: list[dict[str, Any]] = []
+    for field in tget(info, "fields") or []:
+        fname = tacc(field, "name")
+        ftype = tacc(field, "type")
+        read = _attr(obj, fname, ftype, span)
+        pairs.append({"key": _const_text(fname, "str", span), "value": _asdict_field(lo, read, span, node, chain)})
+    return _dict_node(pairs, {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "dynval"}}, span)
+
+
+def _asdict_field(
+    lo: Any, read: dict[str, Any], span: dict[str, Any], node: ast.AST, chain: tuple[str, ...]
+) -> dict[str, Any]:
+    """The conversion of one field value: a nested dataclass unrolls and
+    boxes whole; anything else is `_dyn_box`'s own answer or fence."""
+    ftype = tacc(read, "type")
+    if tacc(ftype, "kind") == "class":
+        name = str(tacc(ftype, "name"))
+        info = lo.classes.get(name)
+        if info is not None and tget(info, "generated_init") == "dataclass":
+            inner = _asdict_instance(lo, read, name, info, span, node, chain)
+            return lo._dyn_box(inner, span, node)
+    return lo._dyn_box(read, span, node)

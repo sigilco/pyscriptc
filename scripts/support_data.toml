@@ -826,12 +826,28 @@ class D:
     def __post_init__(self) -> None:
         self.a = self.a + 1
 @@
-y: int = D(1).a''']
-no = [["asdict", '''@dataclasses.dataclass
+y: int = D(1).a''', '''@dataclasses.dataclass
 class D:
     a: int
 @@
-y: dict[str, int] = dataclasses.asdict(D(1))''', "PS2001"], ["order= and other options", '''@dataclasses.dataclass(order=True)
+y = dataclasses.asdict(D(1))''', '''@dataclasses.dataclass
+class E:
+    b: int
+@dataclasses.dataclass
+class D:
+    a: int
+    e: E
+@@
+y = dataclasses.asdict(D(1, E(2)))''']
+no = [["asdict over union-typed fields", '''@dataclasses.dataclass
+class D:
+    a: int | None
+@@
+y = dataclasses.asdict(D(1))''', "PS2002"], ["asdict keywords", '''@dataclasses.dataclass
+class D:
+    a: int
+@@
+y = dataclasses.asdict(D(1), dict_factory=dict)''', "PS2003"], ["order= and other options", '''@dataclasses.dataclass(order=True)
 class D:
     a: int
 @@

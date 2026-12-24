@@ -8,11 +8,12 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "asdict, order= and other options"
+    "asdict over union-typed fields, asdict keywords, order= and other options"
   ],
   "fences": [
     "PS1201",
-    "PS2001"
+    "PS2002",
+    "PS2003"
   ],
   "note": ""
 }
