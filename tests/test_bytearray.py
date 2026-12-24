@@ -1,0 +1,128 @@
+"""bytearray: the mutable packed byte sequence (issue #2477, slice 1).
+
+The constructor shapes (`bytearray()`, the int size, the int list, the
+bytes copy, the str with the utf-8 encoding, the bytearray copy), the len,
+and the indexing read compile native and byte-exact against the CPython
+oracle; the teardown counts the object, so the loop shapes hold memory
+flat at scale. The index read carries CPython's normalization and bounds
+discipline: negative indexes and the IndexError shape included.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from tests.test_gates import compile_run, write_case
+
+CONSTRUCT = "\n".join(
+    [
+        "def main() -> None:",
+        "    print(len(bytearray()))",
+        "    print(len(bytearray(5)))",
+        "    print(len(bytearray([1, 2, 3])))",
+        "    print(len(bytearray(b'hello')))",
+        "    print(len(bytearray('hi', 'utf-8')))",
+        "    ba = bytearray([1, 2])",
+        "    print(len(bytearray(ba)))",
+        "",
+    ]
+)
+
+INDEX = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([104, 105, 33])",
+        "    print(ba[0])",
+        "    print(ba[1])",
+        "    print(ba[-1])",
+        "    bb = bytearray(b'ABC')",
+        "    print(bb[0])",
+        "    print(bb[2])",
+        "",
+    ]
+)
+
+EDGE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2, 3])",
+        "    try:",
+        "        print(ba[5])",
+        "    except IndexError:",
+        "        print('caught')",
+        "    print(ba[-3])",
+        "",
+    ]
+)
+
+
+def _run(tmp_path: Path, name: str, source: str) -> str:
+    path = write_case(tmp_path, name, source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    return got.stdout
+
+
+def _oracle(source: str) -> str:
+    import subprocess
+
+    proc = subprocess.run(
+        [sys.executable, "-c", source + "\nmain()\n"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout
+
+
+def test_constructor_shapes_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_construct.py", CONSTRUCT) == _oracle(CONSTRUCT)
+
+
+def test_indexing_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_index.py", INDEX) == _oracle(INDEX)
+
+
+def test_index_error_shape(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_edge.py", EDGE) == _oracle(EDGE)
+
+
+def test_content_round_trip(tmp_path: Path) -> None:
+    # The copy forms carry content, not just length: a copy of a copy reads
+    # back the original bytes.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    ba = bytearray([65, 66, 67])",
+            "    bb = bytearray(ba)",
+            "    print(bb[0])",
+            "    print(bb[-1])",
+            "    bc = bytearray(b'xyz')",
+            "    print(bc[1])",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "ba_content.py", source) == _oracle(source)
+
+
+def test_memory_flat_at_scale(tmp_path: Path) -> None:
+    # 20k rounds of constructor plus read: a leak in the teardown would
+    # grow the peak linearly with the rounds; the counted object frees, so
+    # the shape completes byte-exact instead of exhausting memory. The RSS
+    # measurement itself rides the PR validation.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    total = 0",
+            "    for _ in range(20000):",
+            "        ba = bytearray([1, 2, 3, 4])",
+            "        total += ba[0]",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)

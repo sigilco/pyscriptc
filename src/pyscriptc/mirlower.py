@@ -501,6 +501,15 @@ def supported_expr(expr: Dict[str, Any]) -> bool:
             if not supported_type(tacc(expr, "type")):
                 return False
             return supported_expr(value) and supported_expr(index)
+        if vkind == "bytearray":
+            # `ba[i]` (issue #2477): the byte widens to the int lane, the
+            # runtime op carries the normalization and bounds discipline.
+            itype = tacc(index, "type")
+            if tacc(itype, "kind") != "int":
+                return False
+            if _type_kind(tacc(expr, "type")) != "int":
+                return False
+            return supported_expr(value) and supported_expr(index)
         if not _is_supported_list(tacc(value, "type")):
             return False
         itype = tacc(index, "type")
@@ -3240,6 +3249,14 @@ class _FnLowerer:
             dst: int = self.builder.emit_call(callee_vid, [seq, index], MIR_S)
             self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "strget"
             return dst
+        if vkind == "bytearray":
+            # ps_ba_get answers the widened byte directly (issue #2477) -
+            # the generic seqget machinery cannot serve the elem-1 shape,
+            # its fixed-width cell reload would read bytes past the cell.
+            seq = self.emit_expr(value_node)
+            index = self.emit_expr(tacc(expr, "index"))
+            callee_vid = self.builder.add_callee("rt:ps_ba_get")
+            return self.builder.emit_call(callee_vid, [seq, index], MIR_W)
         value = self.emit_expr(value_node)
         index = self.emit_expr(tacc(expr, "index"))
         result_type: Dict[str, Any] = tacc(expr, "type")

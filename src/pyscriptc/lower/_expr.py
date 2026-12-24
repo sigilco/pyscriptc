@@ -1247,6 +1247,10 @@ class ExprMixin(ExprCompareMixin):
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a bytes index is int")
             result = {"kind": "int"}
+        elif kind == "bytearray":
+            if tacc(tacc(index, "type"), "kind") != "int":
+                self.fail(node, "PS1003", "a bytearray index is int")
+            result = {"kind": "int"}
         elif kind == "class" and tget(tacc(value, "type"), "name") == "Deque":
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a deque index is int")
@@ -1254,7 +1258,7 @@ class ExprMixin(ExprCompareMixin):
                 self.fail(node, "PS2002", "this deque has no element type")
             result = tacc(tacc(value, "type"), "elem")
         else:
-            self.fail(node, "PS2002", "subscript is lowered for list, dict, str, and bytes")
+            self.fail(node, "PS2002", "subscript is lowered for list, dict, str, bytes, and bytearray")
         return _subscript_node(value, index, result, span)
 
     def _resolve_any_read(self, node: ast.expr, elem: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:

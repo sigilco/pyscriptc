@@ -31,6 +31,16 @@ fn psIndex(len: i64, i_in: i64, what: [*:0]const u8) i64 {
     return i;
 }
 
+pub fn ps_ba_get(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
+    // The bytearray indexing read (issue #2477): the same normalization
+    // and bounds discipline the sequence read carries, the error naming
+    // the bytearray like CPython's does. The byte widens into the i64
+    // the int lane expects.
+    const i = psIndex(s.len, i_in, "bytearray");
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    return base[@intCast(i)];
+}
+
 pub fn ps_seq_get(s: *ps.PsSeq, i_in: i64, out: ?*anyopaque) callconv(.c) void {
     const i = psIndex(s.len, i_in, "list");
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(s.data.?)) + @as(usize, @intCast(i)) * @as(usize, @intCast(s.elem)), @intCast(s.elem));
@@ -344,6 +354,7 @@ pub const std_options: @import("std").Options = .{
 // unaffected - the symbols stay cross-object visible inside the link.
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
+    @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
     @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
     @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });
