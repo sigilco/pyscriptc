@@ -728,6 +728,50 @@ static int64_t ps_sub_pass(const char *p, int64_t start, int64_t end, int64_t sn
     return out;
 }
 
+/* One linear pass collecting every non-overlapping occurrence start, in
+   scan order, at most cap entries: split/replace scan their separators
+   repeatedly, and the per-position memcmp loops they replaced went
+   quadratic on large repetitive inputs the same way (issue #2341). */
+static int64_t ps_scan_positions_c(const char *p, int64_t n, int64_t sn, const char *sp,
+                                   int64_t *positions, int64_t cap) {
+    int64_t count = 0;
+    int64_t *table;
+    int64_t i;
+    int64_t q = 0;
+    if (sn <= 0 || n < sn || cap <= 0) {
+        return 0;
+    }
+    table = (int64_t *)malloc((size_t)sn * sizeof(int64_t));
+    if (table == NULL) {
+        i = 0;
+        while (i + sn <= n && count < cap) {
+            if (memcmp(p + i, sp, (size_t)sn) == 0) {
+                positions[count++] = i;
+                i += sn;
+            } else {
+                i++;
+            }
+        }
+        return count;
+    }
+    ps_kmp_build(sn, sp, table);
+    for (i = 0; i < n && count < cap; i++) {
+        char c = p[i];
+        while (q > 0 && sp[q] != c) {
+            q = table[q - 1];
+        }
+        if (sp[q] == c) {
+            q += 1;
+        }
+        if (q == sn) {
+            positions[count++] = i + 1 - sn;
+            q = 0;
+        }
+    }
+    free(table);
+    return count;
+}
+
 int64_t ps_str_find(int64_t n, char *p, int64_t pn, char *pp) {
     return ps_str_find_from(n, p, pn, pp, 0);
 }
@@ -1256,35 +1300,43 @@ void ps_str_replace(int64_t n, char *p, int64_t on, char *op, int64_t nn, char *
         out->data = q;
         return;
     }
-    int64_t count = 0;
-    for (int64_t i = 0; i + on <= n;) {
-        if (memcmp(p + i, op, (size_t)on) == 0) {
-            count++;
-            i += on;
-        } else {
-            i++;
-        }
+    int64_t bound = n / on + 1;
+    int64_t *positions = (int64_t *)malloc((size_t)(bound + 1) * sizeof(int64_t));
+    int64_t count;
+    int64_t total;
+    char *q;
+    char *w;
+    int64_t prev = 0;
+    if (positions == NULL) {
+        abort();
     }
-    int64_t total = n + count * (nn - on);
+    count = ps_scan_positions_c(p, n, on, op, positions, bound);
+    total = n + count * (nn - on);
     if (total < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    char *q = ps_str_backing((int64_t)(total));
+    q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
-    char *w = q;
-    for (int64_t i = 0; i < n;) {
-        if (i + on <= n && memcmp(p + i, op, (size_t)on) == 0) {
-            if (nn > 0) {
-                memcpy(w, np, (size_t)nn);
-                w += nn;
-            }
-            i += on;
-        } else {
-            *w++ = p[i++];
+    w = q;
+    for (int64_t k = 0; k < count; k++) {
+        int64_t pos = positions[k];
+        if (pos > prev) {
+            memcpy(w, p + prev, (size_t)(pos - prev));
+            w += pos - prev;
         }
+        if (nn > 0) {
+            memcpy(w, np, (size_t)nn);
+            w += nn;
+        }
+        prev = pos + on;
     }
+    if (prev < n) {
+        memcpy(w, p + prev, (size_t)(n - prev));
+        w += n - prev;
+    }
+    free(positions);
     *w = '\0';
     out->len = total;
     out->data = q;
@@ -2466,27 +2518,22 @@ PsSeq *ps_str_split(int64_t n, const char *p, int64_t sn, const char *sp, int64_
         }
         return seq;
     }
-    int64_t i = 0;
-    while (i <= n) {
-        int64_t j = i;
-        int found = 0;
-        while (j + sn <= n) {
-            if (memcmp(p + j, sp, (size_t)sn) == 0) {
-                found = 1;
-                break;
-            }
-            j++;
+    {
+        int64_t bound = n / sn + 1;
+        int64_t *positions = (int64_t *)malloc((size_t)(bound + 1) * sizeof(int64_t));
+        int64_t count;
+        int64_t prev = 0;
+        if (positions == NULL) {
+            abort();
         }
-        if (!found) {
-            ps_push_view(seq, p + i, n - i);
-            break;
+        count = ps_scan_positions_c(p, n, sn, sp, positions, bound);
+        for (int64_t k = 0; k < count; k++) {
+            int64_t pos = positions[k];
+            ps_push_view(seq, p + prev, pos - prev);
+            prev = pos + sn;
         }
-        ps_push_view(seq, p + i, j - i);
-        i = j + sn;
-        if (i == n) {
-            ps_push_view(seq, p + n, 0);
-            break;
-        }
+        ps_push_view(seq, p + prev, n - prev);
+        free(positions);
     }
     return seq;
 }

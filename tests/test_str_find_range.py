@@ -71,6 +71,19 @@ def main() -> int:
     nb = needle.encode()
     print(repr(hb.find(nb)), repr(hb.rfind(nb)), repr(hb.count(nb)))
     print(repr((nb + hb).rfind(nb)))
+    print(len(haystack.split(needle)), len(haystack.rsplit(needle)))
+    print(len(haystack.replace(needle, "x")))
+    print(repr(haystack.partition(needle)[0][:0]))
+    dense = ",".join(["ab"] * 20000)
+    print(len(dense.split(",")), len(dense.rsplit(",", 100)))
+    print(len(dense.replace(",", ";", 5000)))
+    # rsplit scans non-overlapping from the RIGHT: a different match set
+    # than split on overlapping needles ("aaa" splits at 0 forward, at 1
+    # backward). The positions pass must collect overlaps and filter
+    # right-greedily, or these answers diverge.
+    print(repr("aaa".rsplit("aa")), repr("aaa".split("aa")))
+    print(repr("aaaa".rsplit("aa")), repr("abbb".rsplit("bb")))
+    print(repr("abbb".split("bb")), repr("aaabaaa".rsplit("aa", 1)))
     return 0
 """,
     )

@@ -1110,6 +1110,60 @@ fn ps_sub_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const
     return out;
 }
 
+// One linear pass collecting every non-overlapping occurrence's start
+// position in scan order, at most cap entries: split/rsplit/replace scan
+// their separators repeatedly, and the per-position memcmp loops they
+// replaced went quadratic on large repetitive inputs the same way the
+// find family did (issue #2341). The positions buffer is the caller's,
+// sized floor(n / sn) + 1 at most for a non-overlapping scan.
+fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positions: [*]i64, cap: i64, overlap: bool) i64 {
+    if (sn <= 0 or n < sn or cap <= 0) {
+        return 0;
+    }
+    const usn: usize = @intCast(sn);
+    const un: usize = @intCast(n);
+    var count: i64 = 0;
+    const mem = ps.malloc(usn * @sizeOf(i64));
+    if (mem == null) {
+        // Allocation failure keeps the answers at the old complexity.
+        var i: usize = 0;
+        while (i + usn <= un and count < cap) {
+            if (ps.memcmp(p.? + i, sp, usn) == 0) {
+                positions[@intCast(count)] = @intCast(i);
+                count += 1;
+                i += if (overlap) 1 else usn;
+            } else {
+                i += 1;
+            }
+        }
+        return count;
+    }
+    const table: [*]i64 = @ptrCast(@alignCast(mem.?));
+    ps_kmp_build(usn, sp.?, table);
+    var q: usize = 0;
+    var i: usize = 0;
+    while (i < un and count < cap) : (i += 1) {
+        const c = p.?[i];
+        while (q > 0 and sp.?[q] != c) {
+            q = @intCast(table[q - 1]);
+        }
+        if (sp.?[q] == c) {
+            q += 1;
+        }
+        if (q == usn) {
+            positions[@intCast(count)] = @intCast(i + 1 - usn);
+            count += 1;
+            // split/replace scan non-overlapping (reset); rsplit needs
+            // every occurrence first because its non-overlapping scan
+            // walks from the right, a different match set than the
+            // forward scan's on overlapping needles.
+            q = if (overlap) @intCast(table[q - 1]) else 0;
+        }
+    }
+    ps.free(mem);
+    return count;
+}
+
 pub fn ps_str_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     if (sn == 0) {
         return ps_str_nchars(n, p) + 1;
@@ -1332,21 +1386,10 @@ pub fn ps_str_replace_count(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, 
         out.data = q;
         return;
     }
-    var count: i64 = 0;
-    {
-        var i: i64 = 0;
-        while (i + on <= n) {
-            if (ps.memcmp(p.? + @as(usize, @intCast(i)), op, @intCast(on)) == 0) {
-                count += 1;
-                i += on;
-                if (maxcount >= 0 and count >= maxcount) {
-                    break;
-                }
-            } else {
-                i += 1;
-            }
-        }
-    }
+    const bound: i64 = @divTrunc(n, on) + 1;
+    const cap: i64 = if (maxcount < 0 or maxcount > bound) bound else maxcount;
+    const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
+    const count = ps_scan_positions(n, p, on, op, positions, cap, false);
     const total: i64 = n + count * (nn - on);
     if (total < 0) {
         ps.ps_raise_code(ps.PS_OVERFLOW);
@@ -1355,22 +1398,25 @@ pub fn ps_str_replace_count(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, 
         ps.abort();
     };
     var w: usize = 0;
-    var done: i64 = 0;
-    var i: i64 = 0;
-    while (i < n) {
-        if (done < count and i + on <= n and ps.memcmp(p.? + @as(usize, @intCast(i)), op, @intCast(on)) == 0) {
-            if (nn > 0) {
-                _ = ps.memcpy(q + w, np, @intCast(nn));
-                w += @intCast(nn);
-            }
-            done += 1;
-            i += on;
-        } else {
-            q[w] = p.?[@intCast(i)];
-            w += 1;
-            i += 1;
+    var prev: i64 = 0;
+    var k: i64 = 0;
+    while (k < count) : (k += 1) {
+        const pos = positions[@intCast(k)];
+        if (pos > prev) {
+            _ = ps.memcpy(q + w, p.? + @as(usize, @intCast(prev)), @intCast(pos - prev));
+            w += @intCast(pos - prev);
         }
+        if (nn > 0) {
+            _ = ps.memcpy(q + w, np, @intCast(nn));
+            w += @intCast(nn);
+        }
+        prev = pos + on;
     }
+    if (prev < n) {
+        _ = ps.memcpy(q + w, p.? + @as(usize, @intCast(prev)), @intCast(n - prev));
+        w += @intCast(n - prev);
+    }
+    ps.free(positions);
     q[w] = 0;
     out.len = total;
     out.data = q;
@@ -1652,71 +1698,62 @@ pub fn ps_str_split_m(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, mode: 
     const seq = ps.ps_seq_new_k(@sizeOf(ps.PsBuf), 0, 1).?;
     if (mode == 0) {
         if (right == 0) {
-            var i: i64 = 0;
-            var left: i64 = if (maxsplit < 0) std.math.maxInt(i64) else maxsplit;
-            while (i <= n) {
-                if (left == 0) {
-                    ps_push_view(seq, p.? + @as(usize, @intCast(i)), n - i);
-                    break;
-                }
-                var j: i64 = i;
-                var found = false;
-                while (j + sn <= n) {
-                    if (ps.memcmp(p.? + @as(usize, @intCast(j)), sp, @intCast(sn)) == 0) {
-                        found = true;
-                        break;
-                    }
-                    j += 1;
-                }
-                if (!found) {
-                    ps_push_view(seq, p.? + @as(usize, @intCast(i)), n - i);
-                    break;
-                }
-                ps_push_view(seq, p.? + @as(usize, @intCast(i)), j - i);
-                left -= 1;
-                i = j + sn;
-                if (i == n) {
-                    ps_push_view(seq, p.? + @as(usize, @intCast(n)), 0);
-                    break;
-                }
+            const bound: i64 = @divTrunc(n, sn) + 1;
+            const cap: i64 = if (maxsplit < 0 or maxsplit > bound) bound else maxsplit;
+            const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
+            const count = ps_scan_positions(n, p, sn, sp, positions, cap, false);
+            var prev: i64 = 0;
+            var k: i64 = 0;
+            while (k < count) : (k += 1) {
+                const pos = positions[@intCast(k)];
+                ps_push_view(seq, p.? + @as(usize, @intCast(prev)), pos - prev);
+                prev = pos + sn;
             }
+            ps_push_view(seq, p.? + @as(usize, @intCast(prev)), n - prev);
+            ps.free(positions);
             return seq;
         }
-        // rsplit: collect match starts right to left, descending order.
-        const cap: i64 = @divTrunc(n, if (sn > 0) sn else 1) + 2;
+        // rsplit scans non-overlapping from the RIGHT, which is a
+        // different match set than the forward scan on overlapping
+        // needles: "aaa".rsplit("aa") splits at position 1 where split
+        // takes 0. The one linear pass collects every overlapping
+        // occurrence, and the right-greedy filter below reproduces the
+        // backward scan exactly.
+        const cap: i64 = n + 2;
         const cuts: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+        const kept: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+        const raw = ps_scan_positions(n, p, sn, sp, cuts, cap, true);
+        // The right-greedy filter: walking the occurrences right to left,
+        // keep a position when it ends at or before the previously kept
+        // start. kept fills in descending order, exactly the backward
+        // scan's own discovery order.
         var count: i64 = 0;
-        var pos: i64 = n;
-        while (pos >= sn) {
-            var j: i64 = pos - sn;
-            var found: i64 = -1;
-            while (j >= 0) {
-                if (ps.memcmp(p.? + @as(usize, @intCast(j)), sp, @intCast(sn)) == 0) {
-                    found = j;
-                    break;
+        var next_start: i64 = std.math.maxInt(i64);
+        {
+            var jj: i64 = raw - 1;
+            while (jj >= 0) : (jj -= 1) {
+                const pos = cuts[@intCast(jj)];
+                if (pos + sn <= next_start) {
+                    kept[@intCast(count)] = pos;
+                    count += 1;
+                    next_start = pos;
                 }
-                j -= 1;
             }
-            if (found < 0) {
-                break;
-            }
-            cuts[@intCast(count)] = found;
-            count += 1;
-            pos = found;
         }
+        ps.free(cuts);
         const k: i64 = if (maxsplit < 0 or maxsplit > count) count else maxsplit;
         if (k > 0) {
-            ps_push_view(seq, p, cuts[@intCast(k - 1)]);
+            ps_push_view(seq, p, kept[@intCast(k - 1)]);
             var j: i64 = k - 1;
             while (j >= 0) : (j -= 1) {
-                const start = cuts[@intCast(j)] + sn;
-                const end: i64 = if (j > 0) cuts[@intCast(j - 1)] else n;
+                const start = kept[@intCast(j)] + sn;
+                const end: i64 = if (j > 0) kept[@intCast(j - 1)] else n;
                 ps_push_view(seq, p.? + @as(usize, @intCast(start)), end - start);
             }
         } else {
             ps_push_view(seq, p, n);
         }
-        ps.free(cuts);
+        ps.free(kept);
         return seq;
     }
     // whitespace modes
@@ -1946,23 +1983,7 @@ pub fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, righ
     if (sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
     }
-    if (right == 0) {
-        var i: i64 = 0;
-        while (i + sn <= n) : (i += 1) {
-            if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-                at = i;
-                break;
-            }
-        }
-    } else {
-        var i: i64 = n - sn;
-        while (i >= 0) : (i -= 1) {
-            if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-                at = i;
-                break;
-            }
-        }
-    }
+    at = ps_sub_pass(p.?, 0, @intCast(n), @intCast(sn), sp.?, false, right != 0);
     const outs = out.?;
     if (at < 0) {
         if (right == 0) {
@@ -1988,23 +2009,7 @@ pub fn ps_buf_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, righ
     if (sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
     }
-    if (right == 0) {
-        var i: i64 = 0;
-        while (i + sn <= n) : (i += 1) {
-            if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-                at = i;
-                break;
-            }
-        }
-    } else {
-        var i: i64 = n - sn;
-        while (i >= 0) : (i -= 1) {
-            if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
-                at = i;
-                break;
-            }
-        }
-    }
+    at = ps_sub_pass(p.?, 0, @intCast(n), @intCast(sn), sp.?, false, right != 0);
     const outs = out.?;
     if (at < 0) {
         if (right == 0) {
