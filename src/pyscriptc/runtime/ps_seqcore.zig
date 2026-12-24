@@ -265,6 +265,30 @@ pub fn ps_ba_extend_buf(dst: *ps.PsSeq, len: i64, data: ?[*]const u8) callconv(.
     }
 }
 
+pub fn ps_ba_pop(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
+    // `ba.pop(i)` (issue #2477): the byte at the normalized index leaves the
+    // sequence and answers widened. The tail shift is byte-wise because the
+    // cells are bytes; the membership index invalidates like every mutation.
+    const i = psIndex(s.len, i_in, "bytearray");
+    const base: [*]u8 = @ptrCast(s.data.?);
+    const v = base[@intCast(i)];
+    var j: usize = @intCast(i);
+    const len: usize = @intCast(s.len);
+    while (j + 1 < len) : (j += 1) {
+        base[j] = base[j + 1];
+    }
+    s.len -= 1;
+    ps_seq_index_invalidate(s);
+    return v;
+}
+
+pub fn ps_ba_clear(s: *ps.PsSeq) callconv(.c) void {
+    // `ba.clear()`: the byte cells are scalar storage, so emptying is the
+    // length write - no member memory is owed.
+    s.len = 0;
+    ps_seq_index_invalidate(s);
+}
+
 pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     if (s.len == s.cap) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
@@ -395,6 +419,8 @@ comptime {
     @export(&ps_ba_append, .{ .name = "ps_ba_append", .visibility = .hidden });
     @export(&ps_ba_set, .{ .name = "ps_ba_set", .visibility = .hidden });
     @export(&ps_ba_extend_buf, .{ .name = "ps_ba_extend_buf", .visibility = .hidden });
+    @export(&ps_ba_pop, .{ .name = "ps_ba_pop", .visibility = .hidden });
+    @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
     @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
     @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });

@@ -507,6 +507,41 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "clear":
+            # `ba.clear()` (issue #2477): empties in place - every alias
+            # observes the empty sequence, the aliasing discipline in-place
+            # mutation carries.
+            self._reject_keywords(node)
+            if node.args:
+                self.fail(node, "PS2003", "bytearray.clear expects 0 argument(s)")
+            call = self._abi_call(
+                "builtins", "bytearray.clear", [receiver], {"kind": "none"}, "ps_ba_clear", span
+            )
+            self.prelude.append(_expr_node(call, span))
+            return _const_none(span)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "pop":
+            # `ba.pop(i)` / `ba.pop()`: the byte leaves and answers widened,
+            # the default index being CPython's -1.
+            self._reject_keywords(node)
+            if len(node.args) > 1:
+                self.fail(node, "PS2003", "bytearray.pop expects 0 or 1 argument(s)")
+            pop_args = [dict_to_node(receiver)]
+            if node.args:
+                index = self._expr(node.args[0])
+                if tacc(tacc(index, "type"), "kind") != "int":
+                    self.fail(node, "PS1003", "a bytearray index is int")
+                pop_args.append(dict_to_node(index))
+            else:
+                pop_args.append(dict_to_node(_const_int(-1, span)))
+            return _ir.call(
+                _ir.module_callee("builtins", "bytearray.pop"),
+                pop_args,
+                _mk_type({"kind": "int"}),
+                _mk_span(span),
+                "ps_ba_pop",
+                "",
+                -1,
+            )
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "extend":
             # `ba.extend(src)` (issue #2477): the two buffer shapes compile -
             # a bytearray source extends through the sequence machinery
