@@ -1107,10 +1107,23 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         # both operands are pure reads the lane marshals like repeat's.
         if symbol != "ps_seq_concat" or len(args) != 2:
             return False
-        if not _is_supported_list(tacc(expr, "type")):
+        result_t: Dict[str, Any] = tacc(expr, "type")
+        result_is_list: bool = _is_supported_list(result_t)
+        result_is_ba: bool = _type_kind(result_t) == "bytearray"
+        if not result_is_list and not result_is_ba:
             return False
         lhs_arg: Dict[str, Any] = args[0]
         rhs_arg: Dict[str, Any] = args[1]
+        if result_is_ba:
+            # `ba + ba` rides the same runtime composite with the same
+            # ownership shape; the operands marshal as the sequence
+            # pointers the lane already carries for the mutation family.
+            return (
+                _type_kind(tacc(lhs_arg, "type")) == "bytearray"
+                and _type_kind(tacc(rhs_arg, "type")) == "bytearray"
+                and supported_expr(lhs_arg)
+                and supported_expr(rhs_arg)
+            )
         return (
             _is_supported_list(tacc(lhs_arg, "type"))
             and _is_supported_list(tacc(rhs_arg, "type"))
