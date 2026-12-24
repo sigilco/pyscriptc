@@ -411,6 +411,7 @@ int32_t ps_path_isdir(int64_t n, const char *s) {
 
 void ps_os_remove(int64_t n, const char *s) {
     char *text = ps_cstr(n, s);
+    ps_perm_check_write((int64_t)strlen(text), text);
     int rc = unlink(text);
     free(text);
     if (rc != 0) {
@@ -421,6 +422,8 @@ void ps_os_remove(int64_t n, const char *s) {
 void ps_os_rename(int64_t an, const char *a, int64_t bn, const char *b) {
     char *left = ps_cstr(an, a);
     char *right = ps_cstr(bn, b);
+    ps_perm_check_write((int64_t)strlen(left), left);
+    ps_perm_check_write((int64_t)strlen(right), right);
     int rc = rename(left, right);
     free(left);
     free(right);
@@ -448,6 +451,7 @@ static void ps_makedirs_impl(int64_t n, const char *s, int64_t exist_ok) {
         }
         save = text[i];
         text[i] = '\0';
+        ps_perm_check_write((int64_t)strlen(text), text);
         rc = ps_mkdir(text, 0755);
         if (rc != 0 && errno == EEXIST && i == n) {
             /* exist_ok suppresses exactly the existing-directory case: the
@@ -1201,6 +1205,7 @@ void ps_os_readlink(int64_t n, const char *s, PsBuf *out) {
 
 void ps_os_mkdir(int64_t n, const char *s) {
     char *text = ps_cstr(n, s);
+    ps_perm_check_write((int64_t)strlen(text), text);
     int rc = ps_mkdir(text, 0755);
     int err = errno;
     free(text);
@@ -1219,6 +1224,7 @@ void ps_os_mkdir(int64_t n, const char *s) {
 
 void ps_os_rmdir(int64_t n, const char *s) {
     char *text = ps_cstr(n, s);
+    ps_perm_check_write((int64_t)strlen(text), text);
     int rc = rmdir(text);
     free(text);
     if (rc != 0) {
@@ -1511,6 +1517,7 @@ void ps_path_relative_to(PsPath *path, PsPath *base, PsPath *out) {
 
 static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
     char *text = ps_cstr(n, path);
+    ps_perm_check_read((int64_t)strlen(text), text);
     FILE *fp = fopen(text, "rb");
     long size;
     char *buf;
@@ -1564,6 +1571,7 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
 
 static int64_t ps_write_file(int64_t n, const char *path, int64_t bn, const char *bytes) {
     char *text = ps_cstr(n, path);
+    ps_perm_check_write((int64_t)strlen(text), text);
     FILE *fp = fopen(text, "wb");
     if (fp == NULL) {
         int err = errno;
@@ -1894,6 +1902,7 @@ void ps_path_mkdir(PsPath *path, int64_t mode, int64_t parents, int64_t exist_ok
             }
             save = text[i];
             text[i] = '\0';
+            ps_perm_check_write((int64_t)strlen(text), text);
             rc = ps_mkdir(text, (mode_t)mode);
             if (rc != 0) {
                 if (errno == EEXIST && i == path->path.len) {
@@ -1918,6 +1927,7 @@ void ps_path_mkdir(PsPath *path, int64_t mode, int64_t parents, int64_t exist_ok
         }
         return;
     }
+    ps_perm_check_write((int64_t)strlen(text), text);
     rc = ps_mkdir(text, (mode_t)mode);
     int err = errno;
     free(text);

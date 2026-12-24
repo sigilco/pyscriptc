@@ -442,12 +442,14 @@ void ps_shutil_copyfile(int64_t sn, const char *src, int64_t dn, const char *dst
         free(dest);
         ps_os_fail("copyfile");
     }
+    ps_perm_check_read((int64_t)strlen(source), source);
     in = fopen(source, "rb");
     if (in == NULL) {
         free(source);
         free(dest);
         ps_os_fail("copyfile");
     }
+    ps_perm_check_write((int64_t)strlen(dest), dest);
     outf = fopen(dest, "wb");
     if (outf == NULL) {
         fclose(in);
@@ -513,6 +515,7 @@ static void ps_copy_tree(const char *src, const char *dst) {
     if (stat(src, &st) != 0) {
         ps_os_fail("copytree");
     }
+    ps_perm_check_write((int64_t)strlen(dst), dst);
     if (ps_mkdir(dst, st.st_mode & 07777) != 0 && errno != EEXIST) {
         ps_os_fail("copytree");
     }
@@ -544,12 +547,14 @@ static void ps_copy_tree(const char *src, const char *dst) {
             continue;
         }
         if (S_ISREG(cst.st_mode)) {
+            ps_perm_check_read((int64_t)strlen(child_src), child_src);
             FILE *in = fopen(child_src, "rb");
             FILE *outf;
             if (in == NULL) {
                 closedir(dir);
                 ps_os_fail("copytree");
             }
+            ps_perm_check_write((int64_t)strlen(child_dst), child_dst);
             outf = fopen(child_dst, "wb");
             if (outf == NULL) {
                 fclose(in);
@@ -591,7 +596,10 @@ void ps_shutil_move(int64_t sn, const char *src, int64_t dn, const char *dst, Ps
         ps_copy_tree(source, dest);
         ps_rm_tree(source, 0);
     } else {
+        ps_perm_check_write((int64_t)strlen(source), source);
+        ps_perm_check_write((int64_t)strlen(dest), dest);
         if (rename(source, dest) != 0) {
+            ps_perm_check_read((int64_t)strlen(source), source);
             FILE *in = fopen(source, "rb");
             FILE *outf;
             if (in == NULL) {
@@ -599,6 +607,7 @@ void ps_shutil_move(int64_t sn, const char *src, int64_t dn, const char *dst, Ps
                 free(dest);
                 ps_os_fail("move");
             }
+            ps_perm_check_write((int64_t)strlen(dest), dest);
             outf = fopen(dest, "wb");
             if (outf == NULL) {
                 fclose(in);
@@ -613,6 +622,7 @@ void ps_shutil_move(int64_t sn, const char *src, int64_t dn, const char *dst, Ps
                 free(dest);
                 ps_os_fail("move");
             }
+            ps_perm_check_write((int64_t)strlen(source), source);
             unlink(source);
         }
     }
@@ -637,6 +647,7 @@ static void ps_rm_tree(const char *path, int64_t ignore) {
         ps_raise_os_path(errno, (int64_t)strlen(path), path);
     }
     if (!S_ISDIR(st.st_mode)) {
+        ps_perm_check_write((int64_t)strlen(path), path);
         if (unlink(path) != 0 && !ignore) {
             ps_raise_os_path(errno, (int64_t)strlen(path), path);
         }
@@ -671,6 +682,7 @@ static void ps_rm_tree(const char *path, int64_t ignore) {
         ps_rm_tree(child, ignore);
     }
     closedir(dir);
+    ps_perm_check_write((int64_t)strlen(path), path);
     if (rmdir(path) != 0 && !ignore) {
         ps_raise_os_path(errno, (int64_t)strlen(path), path);
     }
@@ -1114,6 +1126,7 @@ void ps_platform_platform(PsBuf *out) {
 /* zipfile helpers */
 int32_t ps_zipfile_is_zipfile(int64_t n, const char *s) {
     char *path = ps_cstr(n, s);
+    ps_perm_check_read((int64_t)strlen(path), path);
     FILE *f = fopen(path, "rb");
     free(path);
     if (f == NULL) {
@@ -1135,6 +1148,7 @@ int32_t ps_zipfile_is_zipfile(int64_t n, const char *s) {
 /* tarfile helpers */
 int32_t ps_tarfile_is_tarfile(int64_t n, const char *s) {
     char *path = ps_cstr(n, s);
+    ps_perm_check_read((int64_t)strlen(path), path);
     FILE *f = fopen(path, "rb");
     free(path);
     if (f == NULL) {

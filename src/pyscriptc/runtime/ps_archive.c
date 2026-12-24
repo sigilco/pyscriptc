@@ -145,6 +145,7 @@ static void ps_archive_hold(PsArchive *archive, unsigned char *body, int64_t bod
 
 /* The whole file as bytes: the members are read out of it. */
 static unsigned char *ps_archive_slurp(const char *path, int64_t *size_out) {
+    ps_perm_check_read((int64_t)strlen(path), path);
     FILE *file = fopen(path, "rb");
     unsigned char *data = NULL;
     long size = 0;
@@ -935,6 +936,7 @@ void ps_archive_extractall(void *handle, int64_t dn, const char *dest) {
         }
         ps_archive_make_dirs(target);
         {
+            ps_perm_check_write((int64_t)strlen(target), target);
             FILE *out = fopen(target, "wb");
             if (out == NULL) {
                 free(target);
