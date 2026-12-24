@@ -514,6 +514,14 @@ jobs:
           version="$(python3 -c 'import re, sys, tomllib; v = sys.argv[1] or "v" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]; m = re.match(r"v?(\d.*)", v); sys.exit(1) if not m else None; print(m.group(1))' "$PYSC_RELEASE_VERSION")"
           printf 'VERSION = "%s"\n' "$version" > src/pyscriptc/_release.py
 
+      # The prebuilt runtime object tier: users' first compile links the
+      # shipped objects instead of rebuilding the runtime per host (#2291).
+      # The objects key on source+compiler+flags content, so a stale tier is
+      # a cache miss, never a wrong hit; the matrix covers every zig-cc
+      # target the wheel user can spell.
+      - name: Build the prebuilt runtime object tier
+        run: uv run python packaging/build_prebuilts.py
+
       - name: Build sdist and wheel
         run: uv build
 
@@ -525,6 +533,14 @@ jobs:
           n="$(unzip -Z1 dist/pyscriptc-*-any.whl | grep -cE '^pyscriptc/runtime/.+\.c$')"
           echo "runtime .c files in wheel: $n"
           [ "$n" -ge 15 ]
+
+      - name: Check the wheel ships the prebuilt object tier
+        run: |
+          set -euo pipefail
+          n="$(unzip -Z1 dist/pyscriptc-*-any.whl | grep -cE '^pyscriptc/prebuilt/.+\.o$')"
+          echo "prebuilt objects in wheel: $n"
+          [ "$n" -ge 400 ]
+          unzip -Z1 dist/pyscriptc-*-any.whl | grep -q '^pyscriptc/prebuilt/manifest.json$'
 
       - name: Wheel-install smoke test
         env:

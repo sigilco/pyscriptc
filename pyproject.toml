@@ -93,6 +93,8 @@ pyscriptc = [
     "runtime/*.c",
     "runtime/*.h",
     "runtime/*.zig",
+    "prebuilt/*.o",
+    "prebuilt/manifest.json",
     "runtime/wasm/*.c",
     "native_packages.json",
     "runtime.lock.toml",
