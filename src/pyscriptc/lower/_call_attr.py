@@ -507,6 +507,25 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "decode":
+            # `ba.decode(enc)` (issue #2477): the byte cells decode through
+            # the same validation discipline the bytes form carries, the
+            # encoding compile-time-fixed like the bytes form's.
+            self._reject_keywords(node)
+            args = [self._expr(arg) for arg in node.args]
+            sym = "ps_ba_decode"
+            if args:
+                enc = args[0]
+                value = str(tget(enc, "value", "")).lower().replace("-", "").replace("_", "")
+                if tacc(enc, "kind") != "const" or value not in {"utf8", "latin1", "iso88591", "ascii", "usascii"}:
+                    self.fail(
+                        node, "PS2003", "bytearray.decode lowers the 'utf-8', 'latin-1' and 'ascii' encodings only"
+                    )
+                if value in {"ascii", "usascii"}:
+                    sym = "ps_ba_decode_ascii"
+                if value in {"latin1", "iso88591"}:
+                    sym = "ps_ba_decode_latin1"
+            return self._abi_call("builtins", "bytearray.decode", [receiver], {"kind": "str"}, sym, span)
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {
             "find",
             "rfind",

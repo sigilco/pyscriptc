@@ -485,6 +485,27 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+extern fn ps_utf8_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+extern fn ps_latin1_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+extern fn ps_ascii_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+
+pub fn ps_ba_decode(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    // `ba.decode('utf-8')` (issue #2477): the byte cells decode exactly the
+    // way the bytes form's do - the validation discipline included.
+    const hay = baScanArgs(s);
+    ps_utf8_decode(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_decode_latin1(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    const hay = baScanArgs(s);
+    ps_latin1_decode(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_decode_ascii(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    const hay = baScanArgs(s);
+    ps_ascii_decode(hay.n, hay.p, out);
+}
+
 pub fn ps_ba_eq_bytes(a: *ps.PsSeq, bn: i64, bp: ?[*]const u8) callconv(.c) i32 {
     // `ba == b"..."` (issue #2477): CPython treats the bytearray and the
     // bytes as one binary sequence family for equality - the comparison is
@@ -530,6 +551,9 @@ comptime {
     @export(&ps_ba_pop, .{ .name = "ps_ba_pop", .visibility = .hidden });
     @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
     @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
+    @export(&ps_ba_decode, .{ .name = "ps_ba_decode", .visibility = .hidden });
+    @export(&ps_ba_decode_latin1, .{ .name = "ps_ba_decode_latin1", .visibility = .hidden });
+    @export(&ps_ba_decode_ascii, .{ .name = "ps_ba_decode_ascii", .visibility = .hidden });
     @export(&ps_ba_find_range, .{ .name = "ps_ba_find_range", .visibility = .hidden });
     @export(&ps_ba_find_range_ba, .{ .name = "ps_ba_find_range_ba", .visibility = .hidden });
     @export(&ps_ba_rfind_range, .{ .name = "ps_ba_rfind_range", .visibility = .hidden });

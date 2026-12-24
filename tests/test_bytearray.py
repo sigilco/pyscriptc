@@ -329,6 +329,26 @@ def test_scan_family_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_scan.py", SCAN) == _oracle(SCAN)
 
 
+DECODE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello')",
+        "    s = ba.decode('utf-8')",
+        "    print(s)",
+        "    print(len(s))",
+        "    print(bytearray(b'abc').decode())",
+        "    print(bytearray(b'abc').decode('ascii'))",
+        "    print(len(bytearray([104, 105]).decode('latin-1')))",
+        "    print(len(bytearray().decode('utf-8')))",
+        "",
+    ]
+)
+
+
+def test_decode_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_decode.py", DECODE) == _oracle(DECODE)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
