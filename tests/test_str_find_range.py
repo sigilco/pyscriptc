@@ -42,3 +42,38 @@ def main() -> int:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_adaptive_find_stays_linear(tmp_path: Path) -> None:
+    """Issue #2341: the repetitive-adversary shape CPython's own adaptive
+    scan exists for. The scan is KMP now, so the probe terminates in
+    milliseconds where the naive memcmp loop never answered; the answers
+    are byte-exact regardless of the algorithm."""
+    path = write_case(
+        tmp_path,
+        "adaptive.py",
+        """
+def main() -> int:
+    n = 50000
+    a = "a" * n
+    b = "b" * n
+    haystack = a + a + b + a + a
+    needle = a + b + b + a
+    print(repr(haystack.find(needle)))
+    print(repr((haystack + needle).find(needle)))
+    print(repr(haystack.count(needle)))
+    print(repr(haystack.count(a + b)))
+    print(repr((haystack + needle).find(needle, n)))
+    print(repr(haystack.rfind(needle)))
+    print(repr((needle + haystack).rfind(needle)))
+    hb = haystack.encode()
+    nb = needle.encode()
+    print(repr(hb.find(nb)), repr(hb.rfind(nb)), repr(hb.count(nb)))
+    print(repr((nb + hb).rfind(nb)))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
