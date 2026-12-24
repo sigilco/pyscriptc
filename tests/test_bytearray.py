@@ -512,6 +512,40 @@ def test_contains_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_contains.py", CONTAINS) == _oracle(CONTAINS)
 
 
+TRANSFORM = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'  Hello  ')",
+        "    u = ba.upper()",
+        "    print(u[0])",
+        "    print(len(u))",
+        "    l = ba.lower()",
+        "    print(l[2])",
+        "    c = ba.copy()",
+        "    ba[0] = 88",
+        "    print(c[0])",
+        "    print(ba.strip()[0])",
+        "    print(len(ba.strip()))",
+        "    print(len(bytearray(b'  x  ').lstrip()))",
+        "    print(len(bytearray(b'  x  ').rstrip()))",
+        "    print(bytearray(b'xyzzyx').strip(b'xy')[0])",
+        "    print(len(bytearray(b'xyzzyx').strip(b'xy')))",
+        "    print(len(bytearray(b'abxyab').lstrip(b'ab')))",
+        "    print(len(bytearray(b'abxyab').rstrip(b'ab')))",
+        "    h = bytearray([255, 0, 16]).hex()",
+        "    print(h)",
+        "    print(len(h))",
+        "",
+    ]
+)
+
+
+def test_transform_family_byte_exact(tmp_path: Path) -> None:
+    # upper/lower/strip answer fresh bytearrays - the copy never observes
+    # the source's writes; hex answers the str digest.
+    assert _run(tmp_path, "ba_transform.py", TRANSFORM) == _oracle(TRANSFORM)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

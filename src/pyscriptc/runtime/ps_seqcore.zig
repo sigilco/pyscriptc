@@ -485,6 +485,121 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+extern fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+
+pub fn ps_ba_hex(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    // `ba.hex()` (issue #2477): the hex digest is a str, the same shape the
+    // bytes form answers.
+    const hay = baScanArgs(s);
+    ps_buf_hex(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_copy(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    // `ba.copy()` (issue #2477): a fresh bytearray with the content - the
+    // copy never observes the source's later writes.
+    const out = ps_seq_new_k(1, s.len, 0).?;
+    if (s.len > 0) {
+        _ = ps.memcpy(out.data, s.data, @intCast(s.len));
+    }
+    return out;
+}
+
+fn baCaseMap(s: *ps.PsSeq, up: bool) ?*ps.PsSeq {
+    // The ASCII case map the bytes semantics carry: only a-z/A-Z move.
+    const out = ps_seq_new_k(1, s.len, 0).?;
+    if (s.len > 0) {
+        const srcb: [*]const u8 = @ptrCast(s.data.?);
+        const dstb: [*]u8 = @ptrCast(out.data.?);
+        var i: i64 = 0;
+        while (i < s.len) : (i += 1) {
+            const c = srcb[@intCast(i)];
+            var o = c;
+            if (up) {
+                if (c >= 'a' and c <= 'z') {
+                    o = c - 32;
+                }
+            } else {
+                if (c >= 'A' and c <= 'Z') {
+                    o = c + 32;
+                }
+            }
+            dstb[@intCast(i)] = o;
+        }
+    }
+    return out;
+}
+
+pub fn ps_ba_upper(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baCaseMap(s, true);
+}
+
+pub fn ps_ba_lower(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baCaseMap(s, false);
+}
+
+fn baWsByte(c: u8) bool {
+    // The bytes whitespace set: space plus the five controls.
+    return c == ' ' or (c >= 0x09 and c <= 0x0d);
+}
+
+fn baStripImpl(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8, which: i64) ?*ps.PsSeq {
+    // strip/lstrip/rstrip in one body: which 0 both, 1 left, 2 right. The
+    // chars argument present is the set form; absent the whitespace form.
+    var lo: i64 = 0;
+    var hi: i64 = s.len;
+    const base: [*]const u8 = if (s.len > 0) @ptrCast(s.data.?) else undefined;
+    const inSet = struct {
+        fn f(c: u8, n: i64, p: ?[*]const u8) bool {
+            if (p == null) {
+                return baWsByte(c);
+            }
+            var j: i64 = 0;
+            while (j < n) : (j += 1) {
+                if (p.?[@intCast(j)] == c) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }.f;
+    if (which != 2) {
+        while (lo < hi and inSet(base[@intCast(lo)], cn, cp)) : (lo += 1) {}
+    }
+    if (which != 1) {
+        while (hi > lo and inSet(base[@intCast(hi - 1)], cn, cp)) : (hi -= 1) {}
+    }
+    const n = hi - lo;
+    const out = ps_seq_new_k(1, n, 0).?;
+    if (n > 0) {
+        _ = ps.memcpy(out.data, base + @as(usize, @intCast(lo)), @intCast(n));
+    }
+    return out;
+}
+
+pub fn ps_ba_strip(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, 0, null, 0);
+}
+
+pub fn ps_ba_lstrip(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, 0, null, 1);
+}
+
+pub fn ps_ba_rstrip(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, 0, null, 2);
+}
+
+pub fn ps_ba_strip_chars(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, cn, cp, 0);
+}
+
+pub fn ps_ba_lstrip_chars(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, cn, cp, 1);
+}
+
+pub fn ps_ba_rstrip_chars(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, cn, cp, 2);
+}
+
 pub fn ps_ba_contains_bytes(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8) callconv(.c) i32 {
     // `b"..." in ba` (issue #2477): the substring membership is the scan's
     // hit-or-miss, the empty needle always contained.
@@ -705,6 +820,16 @@ comptime {
     @export(&ps_ba_startswith, .{ .name = "ps_ba_startswith", .visibility = .hidden });
     @export(&ps_ba_splice_bytes, .{ .name = "ps_ba_splice_bytes", .visibility = .hidden });
     @export(&ps_ba_contains_bytes, .{ .name = "ps_ba_contains_bytes", .visibility = .hidden });
+    @export(&ps_ba_hex, .{ .name = "ps_ba_hex", .visibility = .hidden });
+    @export(&ps_ba_copy, .{ .name = "ps_ba_copy", .visibility = .hidden });
+    @export(&ps_ba_upper, .{ .name = "ps_ba_upper", .visibility = .hidden });
+    @export(&ps_ba_lower, .{ .name = "ps_ba_lower", .visibility = .hidden });
+    @export(&ps_ba_strip, .{ .name = "ps_ba_strip", .visibility = .hidden });
+    @export(&ps_ba_lstrip, .{ .name = "ps_ba_lstrip", .visibility = .hidden });
+    @export(&ps_ba_rstrip, .{ .name = "ps_ba_rstrip", .visibility = .hidden });
+    @export(&ps_ba_strip_chars, .{ .name = "ps_ba_strip_chars", .visibility = .hidden });
+    @export(&ps_ba_lstrip_chars, .{ .name = "ps_ba_lstrip_chars", .visibility = .hidden });
+    @export(&ps_ba_rstrip_chars, .{ .name = "ps_ba_rstrip_chars", .visibility = .hidden });
     @export(&ps_ba_contains_ba, .{ .name = "ps_ba_contains_ba", .visibility = .hidden });
     @export(&ps_ba_contains_int, .{ .name = "ps_ba_contains_int", .visibility = .hidden });
     @export(&ps_ba_endswith, .{ .name = "ps_ba_endswith", .visibility = .hidden });

@@ -563,6 +563,16 @@ void ps_ba_splice_bytes(PsSeq *s, int64_t start, int64_t stop, int64_t has_start
 int32_t ps_ba_contains_bytes(PsSeq *s, int64_t sn, const char *sp);
 int32_t ps_ba_contains_ba(PsSeq *s, PsSeq *needle);
 int32_t ps_ba_contains_int(PsSeq *s, int64_t v);
+void ps_ba_hex(PsSeq *s, PsBuf *out);
+PsSeq *ps_ba_copy(PsSeq *s);
+PsSeq *ps_ba_upper(PsSeq *s);
+PsSeq *ps_ba_lower(PsSeq *s);
+PsSeq *ps_ba_strip(PsSeq *s);
+PsSeq *ps_ba_lstrip(PsSeq *s);
+PsSeq *ps_ba_rstrip(PsSeq *s);
+PsSeq *ps_ba_strip_chars(PsSeq *s, int64_t cn, const char *cp);
+PsSeq *ps_ba_lstrip_chars(PsSeq *s, int64_t cn, const char *cp);
+PsSeq *ps_ba_rstrip_chars(PsSeq *s, int64_t cn, const char *cp);
 int32_t ps_ba_startswith(PsSeq *s, int64_t pn, const char *pp);
 int32_t ps_ba_endswith(PsSeq *s, int64_t pn, const char *pp);
 int32_t ps_ba_startswith_ba(PsSeq *s, PsSeq *prefix);
