@@ -170,6 +170,10 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_iter_idx": (0,),
     "rt:ps_iter_set_idx": (0,),
     "rt:ps_seq_repeat": (0,),
+    # Concat borrows both operands the way repeat borrows its receiver:
+    # the runtime copies the cells into the fresh result and never keeps
+    # either source sequence past the call.
+    "rt:ps_seq_concat": (0, 1),
     "rt:ps_sum_i64": (0,),
     "rt:ps_sum_f64": (0,),
     "rt:ps_seq_has_i64": (0,),
@@ -1126,6 +1130,8 @@ class MirEmitter:
                     "rt:ps_dict_items",
                     "dict.items",
                     "rt:ps_seq_slice",
+                    "rt:ps_seq_concat",
+                    "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
                     "rt:ps_sorted_i64",
@@ -1613,6 +1619,8 @@ class MirEmitter:
                     "rt:ps_dict_items",
                     "dict.items",
                     "rt:ps_seq_slice",
+                    "rt:ps_seq_concat",
+                    "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
                     "rt:ps_sorted_i64",

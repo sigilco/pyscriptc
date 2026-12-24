@@ -1101,6 +1101,35 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "concat":
+        # `xs + ys` (issue #2488): the same fresh-list producer shape as
+        # repeat - the runtime hands the caller one owned reference, and
+        # both operands are pure reads the lane marshals like repeat's.
+        if symbol != "ps_seq_concat" or len(args) != 2:
+            return False
+        result_t: Dict[str, Any] = tacc(expr, "type")
+        result_is_list: bool = _is_supported_list(result_t)
+        result_is_ba: bool = _type_kind(result_t) == "bytearray"
+        if not result_is_list and not result_is_ba:
+            return False
+        lhs_arg: Dict[str, Any] = args[0]
+        rhs_arg: Dict[str, Any] = args[1]
+        if result_is_ba:
+            # `ba + ba` rides the same runtime composite with the same
+            # ownership shape; the operands marshal as the sequence
+            # pointers the lane already carries for the mutation family.
+            return (
+                _type_kind(tacc(lhs_arg, "type")) == "bytearray"
+                and _type_kind(tacc(rhs_arg, "type")) == "bytearray"
+                and supported_expr(lhs_arg)
+                and supported_expr(rhs_arg)
+            )
+        return (
+            _is_supported_list(tacc(lhs_arg, "type"))
+            and _is_supported_list(tacc(rhs_arg, "type"))
+            and supported_expr(lhs_arg)
+            and supported_expr(rhs_arg)
+        )
     if cmodule == "builtins" and mname == "bytearray":
         # The constructor forms (issue #2477): the int count and the int
         # list are scalar/pointer arguments the slice already marshals;
@@ -1461,6 +1490,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "sum":
         return symbol
     if cmodule == "builtins" and mname == "repeat":
+        return symbol
+    if cmodule == "builtins" and mname == "concat":
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
