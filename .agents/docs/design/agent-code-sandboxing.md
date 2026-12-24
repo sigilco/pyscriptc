@@ -104,9 +104,10 @@ for the native-target artifacts, where no host runtime enforces anything.
   that gap.
 - Snapshots and incremental sessions are architecturally unavailable, not merely
   unimplemented.
-- The residual unwired surface of the permission layer (shutil/archive/dotenv
-  direct opens, the curl URL layer) is documented on #1686; a strict artifact
-  can perform those operations outside policy until they are wired.
+- The residual unwired surface of the permission layer is down to metadata
+  operations that do not open file content (chmod/utime/symlink/truncate) after
+  the first wave wired the whole user-directed file surface, the curl URL
+  layer, and every spawn spelling; the remainder is tracked on #1686.
 - Cross-platform asymmetry stands: the wasm posture is uniform, but the native
   permission layer is the only portable piece, and kernel sandboxing differs per
   OS by nature.
