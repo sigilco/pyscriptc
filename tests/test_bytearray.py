@@ -443,6 +443,46 @@ def test_startswith_endswith_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_prefix.py", PREFIX) == _oracle(PREFIX)
 
 
+SPLICE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello world')",
+        "    alias = ba",
+        "    ba[0:5] = b'HELLO'",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    ba[6:] = b'WORLD!'",
+        "    print(len(alias))",
+        "    print(alias[10])",
+        "    ba[0:0] = b'>>'",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    print(alias[2])",
+        "    ba[0:2] = b''",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    src = bytearray(b'xy')",
+        "    ba[0:2] = src",
+        "    print(alias[0])",
+        "    print(alias[1])",
+        "    ba[-3:] = b'END'",
+        "    print(alias[len(alias) - 1])",
+        "    big = bytearray(b'abcdefgh')",
+        "    big[2:6] = b'123456789'",
+        "    print(len(big))",
+        "    print(big[0])",
+        "    print(big[10])",
+        "",
+    ]
+)
+
+
+def test_slice_write_splices_in_place(tmp_path: Path) -> None:
+    # `ba[a:b] = x` replaces the window in place - insertion, deletion,
+    # replacement and growth, both source types, the alias observing each.
+    assert _run(tmp_path, "ba_splice.py", SPLICE) == _oracle(SPLICE)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

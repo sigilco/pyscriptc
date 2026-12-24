@@ -559,6 +559,7 @@ int32_t ps_ba_eq(PsSeq *a, PsSeq *b);
 PsSeq *ps_ba_concat_bytes(PsSeq *s, int64_t bn, const char *bp);
 void ps_ba_insert(PsSeq *s, int64_t i, int64_t v);
 void ps_ba_remove(PsSeq *s, int64_t v);
+void ps_ba_splice_bytes(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t bn, const char *bp);
 int32_t ps_ba_startswith(PsSeq *s, int64_t pn, const char *pp);
 int32_t ps_ba_endswith(PsSeq *s, int64_t pn, const char *pp);
 int32_t ps_ba_startswith_ba(PsSeq *s, PsSeq *prefix);

@@ -485,6 +485,24 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+extern fn ps_seq_splice(s: *ps.PsSeq, start: i64, stop: i64, has_start: i64, has_stop: i64, items: *ps.PsSeq) callconv(.c) void;
+extern fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void;
+
+pub fn ps_ba_splice_bytes(s: *ps.PsSeq, start: i64, stop: i64, has_start: i64, has_stop: i64, bn: i64, bp: ?[*]const u8) callconv(.c) void {
+    // `ba[a:b] = b"..."` (issue #2477): the bytes source wraps in a scratch
+    // sequence so the generic splice's capacity and tail-shift discipline
+    // carries the write; the scratch releases right after, its content
+    // already copied in. A bytes source can never alias the destination -
+    // it is immutable and separate - so the generic op's self-overlap care
+    // is simply never needed here.
+    const tmp = ps_seq_new_k(1, bn, 0).?;
+    if (bn > 0) {
+        _ = ps.memcpy(tmp.data, bp, @intCast(bn));
+    }
+    ps_seq_splice(s, start, stop, has_start, has_stop, tmp);
+    ps_seq_release_scalars(tmp);
+}
+
 fn baPrefix(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) i32 {
     // The shared prefix test: length, the empty prefix always matching, the
     // byte compare otherwise. The empty haystack's null data never reaches
@@ -652,6 +670,7 @@ comptime {
     @export(&ps_ba_concat_bytes, .{ .name = "ps_ba_concat_bytes", .visibility = .hidden });
     @export(&ps_ba_insert, .{ .name = "ps_ba_insert", .visibility = .hidden });
     @export(&ps_ba_startswith, .{ .name = "ps_ba_startswith", .visibility = .hidden });
+    @export(&ps_ba_splice_bytes, .{ .name = "ps_ba_splice_bytes", .visibility = .hidden });
     @export(&ps_ba_endswith, .{ .name = "ps_ba_endswith", .visibility = .hidden });
     @export(&ps_ba_startswith_ba, .{ .name = "ps_ba_startswith_ba", .visibility = .hidden });
     @export(&ps_ba_endswith_ba, .{ .name = "ps_ba_endswith_ba", .visibility = .hidden });
