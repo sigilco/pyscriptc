@@ -84,7 +84,7 @@ def _load_compiler() -> None:
     global build_import_report, export_reach, render_import_text
     global validate_module, verify_module, LLVMVerifyError, verify_module_text
     global lower_file, render_fences
-    global ANDROID_PAGE_FLAGS, MobileRefusal, is_mobile_target, require_mobile_target
+    global ANDROID_PAGE_FLAGS, MobileRefusal, is_mobile_target, mobile_target, require_mobile_target
     global lower_directory
     # boxed:begin
     global island_policy
@@ -179,6 +179,9 @@ def _load_compiler() -> None:
         is_mobile_target as _is_mobile_target,
     )
     from pyscriptc.mobile import (
+        mobile_target as _mobile_target,
+    )
+    from pyscriptc.mobile import (
         require_mobile_target as _require_mobile_target,
     )
     from pyscriptc.package import lower_directory as _lower_directory
@@ -222,6 +225,7 @@ def _load_compiler() -> None:
     MobileRefusal = _MobileRefusal
     is_mobile_target = _is_mobile_target
     require_mobile_target = _require_mobile_target
+    mobile_target = _mobile_target
     lower_directory = _lower_directory
     # boxed:begin
     island_policy = _island_policy
@@ -2257,7 +2261,7 @@ def _compile_env_defaults(args: argparse.Namespace) -> None:
     """
     explicit_driver: bool = args.driver is not None
     _apply_env_defaults(args)
-    if args.emit == "lib" and not explicit_driver:
+    if args.emit == "lib" and not explicit_driver and is_mobile_target(args.target):
         args.driver = "clang"
         args.linker = "clang"
 
@@ -2324,13 +2328,10 @@ def _require_mobile_refusals(args: argparse.Namespace) -> None:
     An executable build on a mobile triple is the main one: a phone app links
     a static library, not a standalone binary, so `--emit bin` (and `--run`,
     which implies it) points at `--emit lib` with the stable PS4101 code.
-    The other direction refuses too: `--emit lib` on a desktop triple has no
-    consumer story yet (a desktop app links a binary or a shared object, and
-    the desktop cross matrix already has `--emit obj`), so the mode names the
-    three triples it works for.
+    `--emit lib` works on desktop triples too since the libpyscriptc lane
+    (issue #2368): the archive plus the generated header is the consumer
+    story there.
     """
-    if args.emit == "lib":
-        require_mobile_target(args.target, "--emit lib")
     if not is_mobile_target(args.target):
         return
     if args.emit == "bin" or args.run:
@@ -3295,7 +3296,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         if args.emit == "lib":
             tset(state, "stage", "archive")
             dbg.begin("archive")
-            mobile = require_mobile_target(args.target, "--emit lib")
+            mobile = mobile_target(args.target) if is_mobile_target(args.target) else None
+            uses_island = thas(ll_path.read_text(encoding="utf-8"), "ps_island_")
+            if uses_island and args.target is not None:
+                raise IRError(
+                    "island fallback embeds the host CPython; "
+                    "cross-compiling it needs a cross-built libpython (explain-only)"
+                )
             # The typed-export widening (#2368): the module's typed public
             # functions join the archive surface in the rung-B seam's own
             # shape - the same analysis, the same LLVM scalar-ABI wrappers,
@@ -3326,7 +3333,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 ll_path,
                 _library_dir(args, source_path),
                 target=mobile,
-                driver=args.driver or "clang",
+                driver=args.driver or ("clang" if mobile is not None else "zig"),
                 sanitize=sanitize,
                 record=dbg.commands,
                 timings=dbg.timings_map,
@@ -3334,14 +3341,22 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 extra_units=export_units,
                 export_block=export_block,
                 version=_resolve_version(),
+                desktop=mobile is None,
+                include_island=uses_island,
+                desktop_target=args.target if mobile is None else None,
             )
             dbg.end("archive")
+            if uses_island:
+                print(
+                    "note: the archive carries the island runtime; link the consumer "
+                    "with the host libpython (the same line the binary link uses)"
+                )
             tset(outputs, "lib", str(tacc(artifacts, "archive")))
             tset(outputs, "header", str(tacc(artifacts, "header")))
             tset(outputs, "modulemap", str(tacc(artifacts, "modulemap")))
             log.info("archive.library", output=str(tacc(artifacts, "archive")), target=args.target)
             print(str(tacc(artifacts, "archive")))
-            if mobile.family == "android":
+            if mobile is not None and mobile.family == "android":
                 # The archive has no program headers; the 16 KB alignment is
                 # the consumer's link-time decision, so say it where the
                 # build finishes.
@@ -4041,7 +4056,6 @@ def _artifact_base(args: argparse.Namespace, source: Path) -> Path:
     if args.out_dir:
         return Path(args.out_dir) / source.stem
     return source.with_suffix("")
-
 
 
 def _warn_selection(warn_tokens: list[str] | None) -> tuple[bool, dict[str, bool]]:

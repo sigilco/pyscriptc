@@ -28,6 +28,8 @@ from pyscriptc.emitlib import (
     MODULEMAP_NAME,
     MobileToolchain,
     build_library,
+    desktop_runtime_sources,
+    desktop_toolchain,
     render_header,
     render_modulemap,
     runtime_sources,
@@ -121,21 +123,35 @@ def test_run_refuses_mobile_triples(tmp_path: Path) -> None:
     assert "PS4101" in got.stderr
 
 
-def test_emit_lib_refuses_desktop_triple(tmp_path: Path) -> None:
-    path = write_case(tmp_path, "hello.py", HELLO)
-    got = compile_cli(tmp_path, path, "--emit", "lib", "--target", DESKTOP, "--skip-check")
-    assert got.returncode == 1, got.stderr
-    assert "PS4101" in got.stderr
+# --- the desktop lane (issue #2368): zig + host ar, no mobile policy ---
 
 
-def test_emit_lib_refuses_missing_target(tmp_path: Path) -> None:
-    path = write_case(tmp_path, "hello.py", HELLO)
-    got = compile_cli(tmp_path, path, "--emit", "lib", "--skip-check")
-    assert got.returncode == 1, got.stderr
-    assert "PS4101" in got.stderr
-    # the message names all three triples
-    for triple in TRIPLES:
-        assert triple in got.stderr
+def test_desktop_toolchain_pairs_zig_cc_with_zig_ar() -> None:
+    chain = desktop_toolchain(None, "zig")
+    assert chain.cc == ("zig", "cc")
+    assert chain.archive == ("zig", "ar", "rcs")
+    assert chain.target_flags == ()
+
+
+def test_desktop_toolchain_cross_target_threads_the_triple() -> None:
+    chain = desktop_toolchain(DESKTOP, "zig")
+    assert chain.target_flags == ("-target", DESKTOP)
+
+
+def test_desktop_toolchain_plain_driver_uses_system_ar() -> None:
+    chain = desktop_toolchain(None, "gcc")
+    assert chain.cc == ("gcc",)
+    assert chain.archive == ("ar", "rcs")
+
+
+def test_desktop_runtime_sources_drop_the_island_by_default() -> None:
+    names = [source.name for source in desktop_runtime_sources(False)]
+    assert "ps_island.c" not in names
+    names = [source.name for source in desktop_runtime_sources(True)]
+    assert "ps_island.c" in names
+    # unlike the mobile surface nothing else is excluded: the desktop
+    # archive carries the subprocess and server runtimes.
+    assert "ps_sub.c" in names
 
 
 def test_refusal_precedes_lowering(tmp_path: Path) -> None:
@@ -970,3 +986,119 @@ def test_island_exports_filter_splits_the_planes() -> None:
     kept, dropped = filter_island_exports(emitted, None)
     assert len(kept) == len(emitted)
     assert dropped == []
+
+
+# --- the desktop archive build (issue #2368) ---
+
+
+def test_desktop_fake_build_excludes_the_island_and_compiles_hidden(
+    tmp_path: Path, fake_cc: Path, isolated_rt_cache: Path
+) -> None:
+    """The desktop shape: no exclusions beyond the island, positional ar."""
+    chain = MobileToolchain(
+        cc=("fakecc",),
+        target_flags=(),
+        archive=("ar", "rcs"),
+        archive_output_style="positional",
+    )
+    path = write_case(tmp_path, "hello.py", HELLO)
+    got = compile_cli(tmp_path, path, "--emit", "llvm", "--skip-check")
+    assert got.returncode == 0, got.stderr
+    ll = tmp_path / "hello.ll"
+
+    out = tmp_path / "libout"
+    artifacts = build_library(ll, out, None, desktop=True, toolchain=chain, use_cache=False)
+    assert artifacts["archive"].is_file()
+    members = subprocess.run(["ar", "t", str(artifacts["archive"])], capture_output=True, text=True)
+    names = members.stdout.split()
+    assert "hello.o" in names
+    assert "ps_island.o" not in names
+    # the desktop archive carries the surfaces mobile excludes
+    assert "ps_sub.o" in names
+    compiles = [argv for argv in _log_calls(fake_cc) if "-c" in argv]
+    for argv in compiles:
+        assert "-fvisibility=hidden" in argv
+        # no cross target on a host build
+        assert "-target" not in argv
+
+
+def test_desktop_island_build_adds_the_python_include(tmp_path: Path, fake_cc: Path, isolated_rt_cache: Path) -> None:
+    """An island-carrying archive compiles ps_island.c against the host headers."""
+    import sysconfig
+
+    chain = MobileToolchain(
+        cc=("fakecc",),
+        target_flags=(),
+        archive=("ar", "rcs"),
+        archive_output_style="positional",
+    )
+    path = write_case(tmp_path, "hello.py", HELLO)
+    got = compile_cli(tmp_path, path, "--emit", "llvm", "--skip-check")
+    assert got.returncode == 0, got.stderr
+    ll = tmp_path / "hello.ll"
+
+    artifacts = build_library(
+        ll, tmp_path / "libout", None, desktop=True, include_island=True, toolchain=chain, use_cache=False
+    )
+    members = subprocess.run(["ar", "t", str(artifacts["archive"])], capture_output=True, text=True)
+    assert "ps_island.o" in members.stdout.split()
+    include = sysconfig.get_path("include")
+    island_compile = None
+    for argv in _log_calls(fake_cc):
+        if "-c" in argv and any("ps_island.c" in arg for arg in argv):
+            island_compile = argv
+    assert island_compile is not None
+    assert include in island_compile
+
+
+needs_zig_and_cc = pytest.mark.skipif(
+    shutil.which("zig") is None or shutil.which("cc") is None,
+    reason="needs zig and a host cc for the consumer link",
+)
+
+
+@needs_zig_and_cc
+def test_desktop_host_archive_links_and_runs_a_consumer(tmp_path: Path, isolated_rt_cache: Path) -> None:
+    """The end-to-end receipt: compile to the archive, link a C consumer, run it."""
+    path = write_case(tmp_path, "hello.py", HELLO)
+    out = tmp_path / "lib"
+    got = compile_cli(tmp_path, path, "--emit", "lib", "--skip-check", "-o", str(out))
+    assert got.returncode == 0, got.stderr
+    assert (out / LIB_NAME).is_file()
+    assert (out / HEADER_NAME).is_file()
+
+    consumer_c = tmp_path / "consumer.c"
+    consumer_c.write_text(
+        '#include "pyscriptc.h"\nint main(void) { return pyscriptc_main(); }\n',
+        encoding="utf-8",
+    )
+    consumer = tmp_path / "consumer"
+    linked = subprocess.run(
+        [
+            "cc",
+            str(consumer_c),
+            "-I",
+            str(out),
+            str(out / LIB_NAME),
+            "-lm",
+            "-lpthread",
+            "-o",
+            str(consumer),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert linked.returncode == 0, linked.stderr
+    ran = subprocess.run([str(consumer)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "2\n"
+
+
+@needs_zig_and_cc
+def test_desktop_cross_target_archive_builds(tmp_path: Path, isolated_rt_cache: Path) -> None:
+    """A desktop cross triple is a zig `-target` away, same as the binary lane."""
+    path = write_case(tmp_path, "hello.py", HELLO)
+    out = tmp_path / "lib"
+    got = compile_cli(tmp_path, path, "--emit", "lib", "--target", DESKTOP, "--skip-check", "-o", str(out))
+    assert got.returncode == 0, got.stderr
+    assert (out / LIB_NAME).is_file()

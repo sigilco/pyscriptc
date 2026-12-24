@@ -52,7 +52,7 @@ A function routed to the island plane cannot cross the boundary, so it drops out
 
 ## What a mobile target refuses
 
-- `--emit bin` and `--run` fail on every mobile triple with `PS4101` (see `pyscriptc explain PS4101`), and `--emit lib` fails on a desktop triple the same way.
+- `--emit bin` and `--run` fail on every mobile triple with `PS4101` (see `pyscriptc explain PS4101`). `--emit lib` works on desktop triples too; see [Desktop embedding](/guide/desktop-library/).
 - `--driver zig` is refused for a library build: zig bundles neither bionic nor the Apple SDKs, so the build compiles through clang with an explicit sysroot.
 - `subprocess`, `asyncio.create_subprocess_exec`, `os.open` and the other raw file-descriptor calls stop the compile with the mobile reason (`PS2001`), because the runtime files that implement them are left out of the mobile archive. A call that compiled anyway would only fail later, as an undefined symbol at link.
 - The loop's two hooks into the async subprocess records are no-ops on a mobile target, so `asyncio` itself (sleep, gather, tasks) still works there; only the child processes are missing.
