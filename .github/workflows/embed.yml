@@ -322,16 +322,45 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
     steps:
       - name: Record the acceptance outcome
         id: result
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
           # A matrix job aggregates: `result` is failure when any cell
           # failed (fail-fast is off, so every cell still ran).
           RESULT: ${{ needs.acceptance.result }}
         run: |
           set -euo pipefail
-          if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
+          # The aggregate result cannot distinguish a product failure from
+          # runner-infrastructure death: a cell the runner abandons (the
+          # macos pool's recurring mid-job death) concludes `cancelled`,
+          # which aggregates exactly like a real red cell. A cancelled cell
+          # carries zero product signal - it neither passed nor failed - so
+          # the nightly-failure channel only opens on a cell that actually
+          # FAILED. Cancellation-only runs are infrastructure noise (issue
+          # #2254, #2484): filing them trains the channel to be ignored.
+          conclusions="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=30" \
+            --jq '.jobs[] | select(.name | startswith("embed acceptance")) | .conclusion' 2>/dev/null || echo "")"
+          echo "cell conclusions: $(echo "$conclusions" | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+          if echo "$conclusions" | grep -qEx "failure|timed_out"; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            echo "### Embed acceptance: FAILED" >> "$GITHUB_STEP_SUMMARY"
+            echo "Result: $RESULT. See the failed matrix cells in this run." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$conclusions" ] && [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
+            # The API read itself failed: fall back to the aggregate so a
+            # real red still surfaces rather than passing silently.
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            echo "### Embed acceptance: FAILED" >> "$GITHUB_STEP_SUMMARY"
+            echo "Result: $RESULT (aggregate; per-cell read unavailable)." >> "$GITHUB_STEP_SUMMARY"
+          elif echo "$conclusions" | grep -qx "cancelled"; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+            echo "### Embed acceptance: infra-cancelled, no product failure" >> "$GITHUB_STEP_SUMMARY"
+            echo "One or more cells were cancelled by the runner infrastructure; no cell failed." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
             echo "failed=true" >> "$GITHUB_OUTPUT"
             echo "### Embed acceptance: FAILED" >> "$GITHUB_STEP_SUMMARY"
             echo "Result: $RESULT. See the failed matrix cells in this run." >> "$GITHUB_STEP_SUMMARY"

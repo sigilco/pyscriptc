@@ -641,6 +641,34 @@ pub fn ps_dict_first_key(m: *ps.PsMap, out: ?[*]u8) callconv(.c) void {
     ps.ps_map_key_at(m, 0, cells + 16);
 }
 
+// The str/bytes arm of getrefcount: the value crosses the boundary as the
+// (len, data) pair and the backing's rc word rides 8 bytes ahead of the
+// data pointer - the same address arithmetic the runtime's own release
+// path uses, so the invariant covers every releasable backing.
+pub fn ps_sys_getrefcount_str(len: i64, data: ?[*]const u8) callconv(.c) i64 {
+    _ = len;
+    if (data == null) {
+        return 0;
+    }
+    const word: *u64 = @ptrCast(@alignCast(@constCast(data.? - 8)));
+    return @as(i64, @intCast(ps.rcCount(word.*))) + 1;
+}
+
+// sys.getrefcount for the heap-object kinds (issue #2485): the count
+// bits of the object's first word, immortals reading all-ones the way
+// CPython 3.12+ answers for its immortals.
+pub fn ps_sys_getrefcount(obj: ?*anyopaque) callconv(.c) i64 {
+    if (obj == null) {
+        return 0;
+    }
+    const word: *u64 = @ptrCast(@alignCast(obj.?));
+    // CPython's count includes the reference the argument passing itself
+    // holds: a value one variable refers to reads 2 there. The object
+    // pointer crosses this boundary borrowed, so the +1 is the argument
+    // reference CPython counts and this runtime does not materialize.
+    return @as(i64, @intCast(ps.rcCount(word.*))) + 1;
+}
+
 pub fn ps_map_clear(m: *ps.PsMap) callconv(.c) void {
     ps_map_reset(m);
 }
@@ -2428,6 +2456,8 @@ comptime {
     @export(&ps_map_del, .{ .name = "ps_map_del", .visibility = .hidden });
     @export(&ps_dict_first_key, .{ .name = "ps_dict_first_key", .visibility = .hidden });
     @export(&ps_map_clear, .{ .name = "ps_map_clear", .visibility = .hidden });
+    @export(&ps_sys_getrefcount, .{ .name = "ps_sys_getrefcount", .visibility = .hidden });
+    @export(&ps_sys_getrefcount_str, .{ .name = "ps_sys_getrefcount_str", .visibility = .hidden });
     @export(&ps_map_update, .{ .name = "ps_map_update", .visibility = .hidden });
     @export(&ps_dict_values, .{ .name = "ps_dict_values", .visibility = .hidden });
     @export(&ps_dict_items, .{ .name = "ps_dict_items", .visibility = .hidden });

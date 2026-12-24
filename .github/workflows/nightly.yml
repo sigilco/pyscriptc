@@ -904,20 +904,43 @@ jobs:
           # The latest run of the embed workflow on master (the schedule
           # push runs it unconditionally).
           conclusion="$(gh api "repos/$REPO/actions/workflows/embed.yml/runs?branch=master&per_page=1" \
-            --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.html_url)"')"
+            --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.html_url) \(.id)"')"
           echo "latest=$conclusion" >> "$GITHUB_OUTPUT"
           echo "latest embed run: $conclusion"
 
       - name: Record outcome
         id: result
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           latest="${{ steps.run.outputs.latest }}"
           echo "### Embed acceptance (latest run): $latest" >> "$GITHUB_STEP_SUMMARY"
           case "$latest" in
             *" success "*) echo "failed=false" >> "$GITHUB_OUTPUT" ;;
-            *" failure "*|*" cancelled "*) echo "failed=true" >> "$GITHUB_OUTPUT" ;;
+            *" failure "*) echo "failed=true" >> "$GITHUB_OUTPUT" ;;
+            *" cancelled "*)
+              # A cancelled run carries no product signal of its own: the
+              # macos runner pool's recurring mid-job death cancels cells
+              # that neither passed nor failed. Read the per-cell
+              # conclusions - a cell that actually FAILED is product signal
+              # (the embed.yml report job classifies the same way, #2487);
+              # cancellation-only is infrastructure noise (#2254, #2484).
+              run_id="$(echo "$latest" | awk '{print $NF}')"
+              conclusions="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=30" \
+                --jq '.jobs[] | select(.name | startswith("embed acceptance")) | .conclusion' 2>/dev/null || echo "")"
+              if echo "$conclusions" | grep -qEx "failure|timed_out"; then
+                echo "failed=true" >> "$GITHUB_OUTPUT"
+              elif [ -z "$conclusions" ]; then
+                # The API read failed: keep the conservative classification.
+                echo "failed=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "cancelled run, per-cell conclusions: $(echo "$conclusions" | tr '\n' ' ')- infrastructure noise, not a product failure" >> "$GITHUB_STEP_SUMMARY"
+                echo "failed=false" >> "$GITHUB_OUTPUT"
+              fi
+              ;;
             *) echo "failed=false" >> "$GITHUB_OUTPUT" ;;
           esac
 
