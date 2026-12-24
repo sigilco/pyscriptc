@@ -273,12 +273,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.fail(node, "PS2002", f"{name} is a typing name and is not a value")
         if name in self.typevars:
             self.fail(node, "PS2002", f"{name} is a TypeVar and is not a value")
-        if name in {"int", "float", "len", "str", "id", "bytes"}:
+        if name in {"int", "float", "len", "str", "id", "bytes", "bytearray"}:
             if name == "float":
                 special = _float_special_arg(node)
                 if special is not None:
                     return _ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span))
-            if name not in {"int", "bytes"}:
+            if name not in {"int", "bytes", "bytearray"}:
                 self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
             if name in {"int", "float"} and len(args) >= 1:
@@ -365,6 +365,58 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                             self.fail(node, "PS2001", "bytes encoding is utf-8")
                     return self._abi_call("builtins", "bytes", args[:1], _t_leaf("bytes"), "ps_bytes_encode", span)
                 self.fail(node, "PS2003", "bytes takes a list of int, an int, or a str with the utf-8 encoding")
+            if name == "bytearray":
+                # The constructor mirrors the bytes shapes (issue #2477),
+                # the product being the mutable packed byte sequence: the
+                # int list narrows with CPython's range check, the int is
+                # that many zero bytes, the bytes and str contents copy
+                # always - mutating the result must never reach the
+                # immutable source.
+                if len(args) == 0 and not node.keywords:
+                    return self._abi_call(
+                        "builtins", "bytearray", [_const_int(0, span)], _t_leaf("bytearray"), "ps_ba_zero", span
+                    )
+                if len(args) == 1 and _node_type_kind(args[0]) == "int":
+                    return self._abi_call("builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_zero", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "list" and not tget(tacc(args[0], "type"), "set"):
+                    if _type_kind(tacc(tacc(args[0], "type"), "elem")) != "int":
+                        self.fail(node, "PS2003", "bytearray takes a list of int")
+                    return self._abi_call(
+                        "builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_from_ints", span
+                    )
+                if len(args) == 1 and _node_type_kind(args[0]) == "bytes":
+                    return self._abi_call("builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_copy_of", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "bytearray":
+                    return self._abi_call(
+                        "builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_copy_ba", span
+                    )
+                if len(args) in {1, 2} and _node_type_kind(args[0]) == "str":
+                    if len(args) == 2:
+                        if node.keywords:
+                            self.fail(node, "PS2003", "bytearray encoding given more than once")
+                        enc_node = node.args[1]
+                        if not isinstance(enc_node, ast.Constant) or enc_node.value not in {"utf-8", "utf8"}:
+                            self.fail(node, "PS2001", "bytearray encoding is utf-8")
+                    else:
+                        # CPython raises TypeError on the bare str: the
+                        # encoding is required. The shape is static, so the
+                        # fence answers at compile time instead.
+                        enc = next((kw for kw in node.keywords if kw.arg == "encoding"), None)
+                        others = [kw.arg for kw in node.keywords if kw.arg != "encoding"]
+                        if enc is None or others:
+                            self.fail(
+                                node, "PS2003", "bytearray of a str needs the encoding, like CPython's TypeError"
+                            )
+                        if not isinstance(enc.value, ast.Constant) or enc.value.value not in {"utf-8", "utf8"}:
+                            self.fail(node, "PS2001", "bytearray encoding is utf-8")
+                    return self._abi_call(
+                        "builtins", "bytearray", args[:1], _t_leaf("bytearray"), "ps_ba_copy_of", span
+                    )
+                self.fail(
+                    node,
+                    "PS2003",
+                    "bytearray takes a list of int, an int, a bytes or bytearray value, or a str with the utf-8 encoding",
+                )
             if len(args) == 1:
                 folded = _static_builtin_fold(name, args[0], span, fence=self)
                 if folded is not None:

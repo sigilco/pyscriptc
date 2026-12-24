@@ -244,6 +244,77 @@ pub fn ps_seq_len(s: *ps.PsSeq) callconv(.c) i64 {
     return s.len;
 }
 
+// The bytearray constructors (issue #2477). A bytearray is a sequence
+// whose element size is 1: the stable-header layout the aliasing
+// discipline demands (a reallocating append stays visible through every
+// alias because the aliases share this one header), with the byte content
+// packed. The constructors are ps_seq_new_k with the bytearray layout id
+// in the rc word so teardown and introspection can tell the mutable byte
+// sequence from a list; every other sequence primitive (len, push, set,
+// slice) reads s.elem at runtime and works on the elem-1 shape verbatim.
+fn baNew(n: i64) ?*ps.PsSeq {
+    const s = ps_seq_new_k(1, n, 0) orelse return null;
+    // A fresh object's word is exactly count 1 plus the layout id - no
+    // flags exist yet, so the rewrite is the whole word, not a bit merge.
+    s.rc = ps.rcNew(ps.PS_LAYOUT_BYTEARRAY);
+    return s;
+}
+
+pub fn ps_ba_zero(n: i64) callconv(.c) ?*ps.PsSeq {
+    // calloc zeroes the data, which is exactly `bytearray(n)`.
+    if (n < 0) {
+        ps.ps_raise_code(ps.PS_VALUE);
+    }
+    return baNew(n);
+}
+
+pub fn ps_ba_copy_of(len: i64, data: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    // `bytearray(b)` / the str form's utf-8 content: a copy always, since
+    // mutating the result must never reach the immutable source.
+    const s = baNew(len) orelse return null;
+    if (len > 0) {
+        if (data == null) {
+            ps.abort();
+        }
+        const base: [*]u8 = @ptrCast(s.data.?);
+        _ = ps.memcpy(@ptrCast(base), @ptrCast(data.?), @intCast(len));
+    }
+    return s;
+}
+
+pub fn ps_ba_copy_ba(src: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    // `bytearray(ba)`: a copy always in CPython - mutating either must
+    // never reach the other.
+    const s = baNew(src.len) orelse return null;
+    if (src.len > 0) {
+        const dst: [*]u8 = @ptrCast(s.data.?);
+        const bytes: [*]const u8 = @ptrCast(src.data.?);
+        _ = ps.memcpy(@ptrCast(dst), @ptrCast(bytes), @intCast(src.len));
+    }
+    return s;
+}
+
+pub fn ps_ba_from_ints(src: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    // `bytearray(iterable-of-int)`: the narrowing copy. The integer cells
+    // arrive eight bytes wide (the list-of-int shape); every value must
+    // fit a byte, CPython's ValueError otherwise.
+    const s = baNew(src.len) orelse return null;
+    if (src.len == 0) {
+        return s;
+    }
+    const out: [*]u8 = @ptrCast(s.data.?);
+    const cells: [*]const i64 = @ptrCast(@alignCast(src.data.?));
+    var i: usize = 0;
+    while (i < @as(usize, @intCast(src.len))) : (i += 1) {
+        const v = cells[i];
+        if (v < 0 or v > 255) {
+            ps.ps_raise_code(ps.PS_VALUE);
+        }
+        out[i] = @intCast(v);
+    }
+    return s;
+}
+
 // Retain the backing of one str/bytes cell copied into a second owning
 // container.
 pub fn ps_seq_cell_retain(s: *ps.PsSeq, cell: ?*anyopaque) callconv(.c) void {
@@ -479,6 +550,10 @@ const PS_LAYOUT_TABLE_SIZE = 64;
 var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
     var table: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = @splat(.{ .custom = null, .desc = null });
     table[ps.PS_LAYOUT_LIST] = .{ .custom = seqWalk, .desc = null };
+    // The bytearray (issue #2477) is the same variable-length sequence
+    // shape - scalar byte cells, the packed data buffer - so the sequence
+    // walker is its teardown verbatim.
+    table[ps.PS_LAYOUT_BYTEARRAY] = .{ .custom = seqWalk, .desc = null };
     table[ps.PS_LAYOUT_DICT] = .{ .custom = mapWalk, .desc = null };
     table[ps.PS_LAYOUT_ITER] = .{ .custom = null, .desc = &ps_iter_desc };
     break :blk table;
@@ -682,6 +757,10 @@ comptime {
     @export(&ps_seq_new_k, .{ .name = "ps_seq_new_k", .visibility = .hidden });
     @export(&ps_seq_new, .{ .name = "ps_seq_new", .visibility = .hidden });
     @export(&ps_seq_len, .{ .name = "ps_seq_len", .visibility = .hidden });
+    @export(&ps_ba_zero, .{ .name = "ps_ba_zero", .visibility = .hidden });
+    @export(&ps_ba_copy_of, .{ .name = "ps_ba_copy_of", .visibility = .hidden });
+    @export(&ps_ba_from_ints, .{ .name = "ps_ba_from_ints", .visibility = .hidden });
+    @export(&ps_ba_copy_ba, .{ .name = "ps_ba_copy_ba", .visibility = .hidden });
     @export(&ps_seq_cell_retain, .{ .name = "ps_seq_cell_retain", .visibility = .hidden });
     @export(&ps_obj_retain, .{ .name = "ps_obj_retain", .visibility = .hidden });
     @export(&ps_seq_retain, .{ .name = "ps_seq_retain", .visibility = .hidden });

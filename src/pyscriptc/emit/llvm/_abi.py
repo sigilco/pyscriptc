@@ -888,7 +888,7 @@ class AbiMixin(EmitterBase):
         if kind in {"str", "bytes"}:
             length, ptr = self._buf_parts(value)
             return [(f"i64 {length}", "i64"), (f"ptr {ptr}", "ptr")]
-        if kind in {"list", "dict", "class", "exc", "func", "dynval", "iter"}:
+        if kind in {"list", "dict", "class", "exc", "func", "dynval", "iter", "bytearray"}:
             return [(f"ptr {value}", "ptr")]
         raise IRError(f"cannot pass {kind} to a runtime call")
 
@@ -953,7 +953,7 @@ class AbiMixin(EmitterBase):
             self._abi_decl(symbol, "void", types)
             self._call_void(symbol, rendered)
             return finish("")
-        if kind in {"list", "dict", "func", "exc", "dynval", "iter"} or (
+        if kind in {"list", "dict", "func", "exc", "dynval", "iter", "bytearray"} or (
             kind == "class"
             and (
                 _opt_str_or_none(ret, "name")

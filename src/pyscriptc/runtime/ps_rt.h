@@ -537,6 +537,15 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n);
 int64_t ps_seq_len(PsSeq *s);
 void ps_seq_cell_retain(PsSeq *s, void *cell);
 PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind);
+/* The bytearray constructors (issue #2477): an elem-1 sequence carrying
+   PS_LAYOUT_BYTEARRAY - the stable header the mutation aliasing discipline
+   requires, the byte content packed. ps_ba_copy_of copies always (the
+   immutable source must never observe the mutation); ps_ba_from_ints
+   narrows int64 cells with CPython's range check. */
+PsSeq *ps_ba_zero(int64_t n);
+PsSeq *ps_ba_copy_of(int64_t len, const void *data);
+PsSeq *ps_ba_from_ints(PsSeq *src);
+PsSeq *ps_ba_copy_ba(PsSeq *src);
 void ps_obj_release(void *obj);
 void ps_obj_release_rebind(void *obj, void *next);
 void ps_layout_register(int32_t layout, int32_t count, const int64_t *offsets, const int32_t *kinds);

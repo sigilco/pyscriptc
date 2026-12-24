@@ -363,6 +363,11 @@ def supported_type(typ: Dict[str, Any]) -> bool:
         # wraps: the cursor state is the runtime record's business, mir
         # sees only the pointer shape.
         return _supported_seq_elem(tacc(typ, "elem"))
+    if kind == "bytearray":
+        # The mutable byte sequence (issue #2477) is the same pointer
+        # shape as every sequence - one rc-first header the mir lane
+        # never looks inside; the byte packing is the runtime's business.
+        return True
     if kind != "list":
         return False
     return _supported_seq_elem(tacc(typ, "elem"))
@@ -666,7 +671,11 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
             arg: Dict[str, Any] = args[0]
             atype: Dict[str, Any] = tacc(arg, "type")
             ak: str = _type_kind(atype)
-            if _is_supported_list(atype) or (ak == "dict" and supported_type(atype)):
+            if (
+                _is_supported_list(atype)
+                or (ak == "dict" and supported_type(atype))
+                or ak == "bytearray"
+            ):
                 return supported_expr(arg)
             return False
         return False
@@ -1087,6 +1096,28 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "bytearray":
+        # The constructor forms (issue #2477): the int count and the int
+        # list are scalar/pointer arguments the slice already marshals;
+        # the result is the owning construction, counted like every
+        # sequence constructor. The str/bytes-pair forms stay out until
+        # the pair marshalling is proven for the family.
+        if symbol == "ps_ba_zero" and len(args) == 1:
+            if _type_kind(tacc(expr, "type")) != "bytearray":
+                return False
+            count_arg: Dict[str, Any] = args[0]
+            return _type_kind(tacc(count_arg, "type")) == "int" and supported_expr(count_arg)
+        if symbol == "ps_ba_from_ints" and len(args) == 1:
+            if _type_kind(tacc(expr, "type")) != "bytearray":
+                return False
+            ints_arg: Dict[str, Any] = args[0]
+            return _is_supported_list(tacc(ints_arg, "type")) and supported_expr(ints_arg)
+        if symbol == "ps_ba_copy_ba" and len(args) == 1:
+            if _type_kind(tacc(expr, "type")) != "bytearray":
+                return False
+            ba_arg: Dict[str, Any] = args[0]
+            return _type_kind(tacc(ba_arg, "type")) == "bytearray" and supported_expr(ba_arg)
+        return False
     if cmodule == "builtins" and mname == "iter":
         # The iterator shell construction: ps_iter_new retains the source
         # sequence itself, so the argument is a borrow and the result an
@@ -1397,6 +1428,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "repeat":
         return symbol
     if cmodule == "builtins" and mname == "int":
+        return symbol
+    if cmodule == "builtins" and mname == "bytearray":
         return symbol
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol
@@ -2028,7 +2061,7 @@ def _param_tag(kind: str) -> int:
         return MIR_B
     if kind == "str":
         return MIR_S
-    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer" or kind == "iter":
+    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer" or kind == "iter" or kind == "bytearray":
         return MIR_P
     return MIR_W
 
@@ -2963,6 +2996,11 @@ class _FnLowerer:
                 arg0: Dict[str, Any] = args[0]
                 arg0_type: Dict[str, Any] = tacc(arg0, "type")
                 if _is_supported_list(arg0_type):
+                    seq = self.emit_expr(arg0)
+                    return self.builder.emit_val(MIR_SEQLEN, seq, -1, MIR_W)
+                if _type_kind(arg0_type) == "bytearray":
+                    # Same header shape as every sequence: the length
+                    # field rides where ps_seq_len reads it.
                     seq = self.emit_expr(arg0)
                     return self.builder.emit_val(MIR_SEQLEN, seq, -1, MIR_W)
                 if _type_kind(arg0_type) == "dict":
