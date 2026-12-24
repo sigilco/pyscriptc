@@ -3,18 +3,18 @@
   "label": "builtins",
   "probes": 403,
   "outcomes": {
+    "build-error": 1,
     "excluded": 2,
-    "fence": 233,
-    "pass": 168
+    "fence": 183,
+    "pass": 217
   },
-  "weighted_pass": 165.3,
+  "weighted_pass": 214.3,
   "fence_codes": {
-    "PS1106": 108,
-    "PS2001": 56,
-    "PS2002": 33,
-    "PS2003": 23,
+    "PS2001": 71,
+    "PS1106": 58,
+    "PS2002": 25,
+    "PS2003": 15,
     "PS1103": 9,
-    "PS1003": 3,
-    "PS1104": 1
+    "PS1003": 5
   }
 }
