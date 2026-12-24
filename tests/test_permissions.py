@@ -93,6 +93,26 @@ elif mode == "net":
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.connect(("127.0.0.1", 1))
     print("CONNECT LEAKED")
+elif mode == "copy-denied-src":
+    import shutil
+    shutil.copyfile("/etc/hostname", "ALLOWED/copy.txt")
+    print("COPY LEAKED")
+elif mode == "copy-denied-dst":
+    import shutil
+    shutil.copyfile("ALLOWED/data.txt", "DENIED/copy.txt")
+    print("COPY LEAKED")
+elif mode == "copy-ok":
+    import shutil
+    shutil.copyfile("ALLOWED/data.txt", "ALLOWED/copy.txt")
+    print("COPY OK")
+elif mode == "mkdir-denied":
+    import os
+    os.mkdir("DENIED/newdir")
+    print("MKDIR LEAKED")
+elif mode == "pathwrite-denied":
+    from pathlib import Path
+    Path("DENIED/p.txt").write_text("x")
+    print("PATHWRITE LEAKED")
 print("done", mode)
 """
 
@@ -193,6 +213,31 @@ def test_net_outside_the_allowlist_raises(tmp_path, probe_setup) -> None:
     # which must not be a PermissionError)
     run = _run(free, "net", setup_tmp)
     assert "PermissionError" not in run.stderr
+
+
+def test_shutil_copy_enforced_on_both_ends(tmp_path, probe_setup) -> None:
+    setup_tmp, enforced, _free = probe_setup
+    run = _run(enforced, "copy-ok", setup_tmp)
+    assert "COPY OK" in run.stdout, run.stderr
+    run = _run(enforced, "copy-denied-src", setup_tmp)
+    assert "COPY LEAKED" not in run.stdout
+    assert "PermissionError" in run.stderr
+    run = _run(enforced, "copy-denied-dst", setup_tmp)
+    assert "COPY LEAKED" not in run.stdout
+    assert "PermissionError" in run.stderr
+    assert not (setup_tmp / "denied" / "copy.txt").exists()
+
+
+def test_mkdir_and_pathlib_write_enforced(tmp_path, probe_setup) -> None:
+    setup_tmp, enforced, _free = probe_setup
+    run = _run(enforced, "mkdir-denied", setup_tmp)
+    assert "MKDIR LEAKED" not in run.stdout
+    assert "PermissionError" in run.stderr
+    assert not (setup_tmp / "denied" / "newdir").exists()
+    run = _run(enforced, "pathwrite-denied", setup_tmp)
+    assert "PATHWRITE LEAKED" not in run.stdout
+    assert "PermissionError" in run.stderr
+    assert not (setup_tmp / "denied" / "p.txt").exists()
 
 
 def test_the_manifest_is_inspectable_in_the_artifact(tmp_path, probe_setup) -> None:

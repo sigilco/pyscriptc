@@ -356,6 +356,7 @@ static void d_read(int64_t pn, const char *path, PsBuf *out) {
         memcpy(text, path, (size_t)pn);
     }
     text[pn] = '\0';
+    ps_perm_check_read((int64_t)strlen(text), text);
     FILE *fp = fopen(text, "rb");
     free(text);
     long size;

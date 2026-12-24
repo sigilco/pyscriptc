@@ -22,6 +22,10 @@ pyscriptc compile SOURCE [options]
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
+| `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact: opens outside every allowed root raise PermissionError at run time (issue #1686; repeatable, enforcement is per-dimension opt-in) |
+| `--allow-write PATH` | `PATH` | bake a write permission for PATH into the artifact; repeatable |
+| `--allow-net HOST[:PORT]` | `HOST[:PORT]` | bake a network egress permission for HOST (any port) or HOST:PORT into the artifact; repeatable |
+| `--deny-exec` |  | bake a subprocess denial into the artifact: every spawn raises PermissionError at run time |
 | `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo) |
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
@@ -66,6 +70,10 @@ pyscriptc check SOURCE [options]
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
+| `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact: opens outside every allowed root raise PermissionError at run time (issue #1686; repeatable, enforcement is per-dimension opt-in) |
+| `--allow-write PATH` | `PATH` | bake a write permission for PATH into the artifact; repeatable |
+| `--allow-net HOST[:PORT]` | `HOST[:PORT]` | bake a network egress permission for HOST (any port) or HOST:PORT into the artifact; repeatable |
+| `--deny-exec` |  | bake a subprocess denial into the artifact: every spawn raises PermissionError at run time |
 | `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo) |
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
@@ -123,6 +131,10 @@ pyscriptc run SOURCE [options]
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `--no-cache` |  | always recompile (env PYSC_NO_RUN_CACHE=1) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable |
+| `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact (see compile --allow-read); repeatable |
+| `--allow-write PATH` | `PATH` | bake a write permission for PATH into the artifact; repeatable |
+| `--allow-net HOST[:PORT]` | `HOST[:PORT]` | bake a network egress permission for HOST[:PORT] into the artifact; repeatable |
+| `--deny-exec` |  | bake a subprocess denial into the artifact |
 | `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | run through a foreign target descriptor instead of compiling with pyscriptc |
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 
@@ -147,6 +159,10 @@ pyscriptc verify SOURCE [options]
 | `--no-cache` |  | always recompile (env PYSC_NO_RUN_CACHE=1) |
 | `--oracle-version X.Y` | `X.Y` | use an oracle of that CPython minor instead of the pinned 3.14 (3.11 through 3.13; parity is then meaningful only for the subset both share) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable |
+| `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact (see compile --allow-read); repeatable |
+| `--allow-write PATH` | `PATH` | bake a write permission for PATH into the artifact; repeatable |
+| `--allow-net HOST[:PORT]` | `HOST[:PORT]` | bake a network egress permission for HOST[:PORT] into the artifact; repeatable |
+| `--deny-exec` |  | bake a subprocess denial into the artifact |
 
 ### `prove`
 
@@ -182,6 +198,10 @@ pyscriptc assess SOURCE [options]
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `--no-cache` |  | always recompile (env PYSC_NO_RUN_CACHE=1) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable |
+| `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact (see compile --allow-read); repeatable |
+| `--allow-write PATH` | `PATH` | bake a write permission for PATH into the artifact; repeatable |
+| `--allow-net HOST[:PORT]` | `HOST[:PORT]` | bake a network egress permission for HOST[:PORT] into the artifact; repeatable |
+| `--deny-exec` |  | bake a subprocess denial into the artifact |
 
 ### `audit`
 
@@ -284,6 +304,10 @@ pyscriptc build FILE|DIR [options]
 | `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc` (see compile) |
 | `--linker DRIVER` | `clang\|zig` | link driver (see compile) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable (see compile --ffi) |
+| `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact (see compile --allow-read); repeatable |
+| `--allow-write PATH` | `PATH` | bake a write permission for PATH into the artifact; repeatable |
+| `--allow-net HOST[:PORT]` | `HOST[:PORT]` | bake a network egress permission for HOST[:PORT] into the artifact; repeatable |
+| `--deny-exec` |  | bake a subprocess denial into the artifact |
 | `--fallback TIER` | `cpython` | route unlowered code to embedded CPython (see compile --fallback) |
 | `--island` |  | alias of --fallback=cpython (see compile --island) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote compile notes to errors (see compile --strict) |
