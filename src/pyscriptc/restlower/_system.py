@@ -57,6 +57,32 @@ def _getenv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     raise AssertionError("unreachable")
 
 
+def _getrefcount(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`sys.getrefcount(obj)` for the heap-object kinds (issue #2485).
+
+    The count bits of the object's first word, the caller's own live
+    reference included - CPython's +1 shape without any adjustment, and
+    immortals reading all-ones the way CPython 3.12+ answers for its
+    immortals. The heap-object kinds are the ones the call boundary passes
+    as the object pointer: list, dict, set, tuple and class instances. The
+    scalar and str/bytes kinds marshal by value, so their backing count is
+    not visible at the boundary - those fence until the per-kind slice.
+    """
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "sys.getrefcount expects 1 argument(s)")
+    arg = lo._expr(node.args[0])
+    kind = _node_type_kind(arg)
+    if kind not in {"list", "dict", "tuple", "class"}:
+        lo.fail(
+            node,
+            "PS2002",
+            "sys.getrefcount is lowered for the heap-object kinds (list, dict, set, tuple, class instances); "
+            "the scalar and str/bytes kinds marshal by value and their count is not visible at the boundary",
+        )
+    return lo._abi_call("sys", "getrefcount", [arg], _t_leaf("int"), "ps_sys_getrefcount", span)
+
+
 def _exit(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`sys.exit(status)`.
 
