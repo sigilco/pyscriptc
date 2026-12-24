@@ -546,6 +546,121 @@ def test_transform_family_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_transform.py", TRANSFORM) == _oracle(TRANSFORM)
 
 
+SPLIT = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'a,b,,c')",
+        "    parts = ba.split(b',')",
+        "    print(len(parts))",
+        "    for piece in parts:",
+        "        print(len(piece))",
+        "    print(len(bytearray(b'').split(b',')))",
+        "    print(len(bytearray(b'aaa').split(b'aa')))",
+        "    print(len(bytearray(b'a,b,c,d').split(b',', 2)))",
+        "    print(len(bytearray(b'a,b,c,d').split(b',', 0)))",
+        "    print(len(bytearray(b'abc').split(b'x')))",
+        "    nb = bytearray(b'x-y-z')",
+        "    for piece in nb.split(bytearray(b'-')):",
+        "        print(len(piece))",
+        "",
+    ]
+)
+
+RSPLIT = "\n".join(
+    [
+        "def main() -> None:",
+        "    print(len(bytearray(b'aaa').rsplit(b'aa')))",
+        "    ba = bytearray(b'a,b,,c')",
+        "    parts = ba.rsplit(b',')",
+        "    print(len(parts))",
+        "    for piece in parts:",
+        "        print(len(piece))",
+        "    print(len(bytearray(b'a,b,c,d').rsplit(b',', 2)))",
+        "    print(len(bytearray(b'a,b,c,d').rsplit(b',', 0)))",
+        "    for piece in bytearray(b'x-y-z').rsplit(bytearray(b'-'), 1):",
+        "        print(len(piece))",
+        "",
+    ]
+)
+
+SPLIT_CONTENT = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'ab,cd,ef')",
+        "    parts = ba.split(b',')",
+        "    print(parts[0][0])",
+        "    print(parts[1][1])",
+        "    print(parts[2][0])",
+        "    parts[0][0] = 90",
+        "    print(ba[0])",
+        "    print(parts[0][0])",
+        "    ba[1] = 90",
+        "    print(parts[0][1])",
+        "",
+    ]
+)
+
+SPLIT_EDGE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    try:",
+        "        ba.split(bytearray(b''))",
+        "        print('no raise')",
+        "    except ValueError:",
+        "        print('caught')",
+        "    print(len(bytearray(b'a,b').split(b',', -1)))",
+        "    print(len(bytearray(b'ab').rsplit(b'ab')))",
+        "    print(len(bytearray(b'ab').split(b'ab')))",
+        "",
+    ]
+)
+
+
+def test_split_byte_exact(tmp_path: Path) -> None:
+    # split answers fresh bytearray pieces in a list; iterating the result
+    # compiles native too (the for gate admits the bytearray element).
+    assert _run(tmp_path, "ba_split.py", SPLIT) == _oracle(SPLIT)
+
+
+def test_rsplit_byte_exact(tmp_path: Path) -> None:
+    # rsplit scans non-overlapping from the right - the right-greedy match
+    # set differs from the forward scan on overlapping needles.
+    assert _run(tmp_path, "ba_rsplit.py", RSPLIT) == _oracle(RSPLIT)
+
+
+def test_split_pieces_are_independent_copies(tmp_path: Path) -> None:
+    # Mutating a piece never reaches the source or a sibling, and the
+    # source's later writes never reach the pieces - CPython's copy semantics.
+    assert _run(tmp_path, "ba_split_content.py", SPLIT_CONTENT) == _oracle(SPLIT_CONTENT)
+
+
+def test_split_edges_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_split_edge.py", SPLIT_EDGE) == _oracle(SPLIT_EDGE)
+
+
+def test_split_memory_flat_at_scale(tmp_path: Path) -> None:
+    # 20k rounds of split plus piece reads: the pieces and the result list
+    # count in the teardown, so the hot loop holds memory flat.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    total = 0",
+            "    for _ in range(20000):",
+            "        ba = bytearray(b'a,b,c,d,e')",
+            "        parts = ba.split(b',')",
+            "        for piece in parts:",
+            "            total += len(piece)",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_split_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

@@ -1144,7 +1144,7 @@ fn ps_sub_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const
 // replaced went quadratic on large repetitive inputs the same way the
 // find family did (issue #2341). The positions buffer is the caller's,
 // sized floor(n / sn) + 1 at most for a non-overlapping scan.
-fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positions: [*]i64, cap: i64, overlap: bool) i64 {
+pub fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positions: [*]i64, cap: i64, overlap: bool) callconv(.c) i64 {
     if (sn <= 0 or n < sn or cap <= 0) {
         return 0;
     }
@@ -2435,6 +2435,7 @@ pub const std_options: @import("std").Options = .{
 // unaffected - the symbols stay cross-object visible inside the link.
 comptime {
     @export(&ps_seq_concat, .{ .name = "ps_seq_concat", .visibility = .hidden });
+    @export(&ps_scan_positions, .{ .name = "ps_scan_positions", .visibility = .hidden });
     @export(&ps_seq_repeat, .{ .name = "ps_seq_repeat", .visibility = .hidden });
     @export(&ps_seq_extend, .{ .name = "ps_seq_extend", .visibility = .hidden });
     @export(&ps_seq_insert, .{ .name = "ps_seq_insert", .visibility = .hidden });

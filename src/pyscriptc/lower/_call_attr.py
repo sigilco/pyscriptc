@@ -543,6 +543,32 @@ class CallAttrMixin:
             return self._abi_call(
                 "builtins", f"bytearray.{attr}", [receiver, chars], {"kind": "bytearray"}, f"ps_ba_{attr}_chars", span
             )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"split", "rsplit"}:
+            # split/rsplit (issue #2477): the pieces are fresh bytearrays in
+            # a list, the same scan disciplines the str/bytes driver proves.
+            # The whitespace form (sep=None) and the keyword spellings fence.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            if len(node.args) not in {1, 2}:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 1 or 2 argument(s)")
+            needle = self._expr(node.args[0])
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} separator is a bytes or bytearray")
+            if len(node.args) == 2:
+                maxsplit = self._expr(node.args[1])
+                self._expect(node, tacc(maxsplit, "type"), {"kind": "int"}, f"bytearray.{attr} maxsplit")
+            else:
+                maxsplit = _const_int(-1, span)
+            sym = f"ps_ba_{attr}" if nk == "bytes" else f"ps_ba_{attr}_ba"
+            return self._abi_call(
+                "builtins",
+                f"bytearray.{attr}",
+                [receiver, needle, maxsplit],
+                {"kind": "list", "elem": {"kind": "bytearray"}},
+                sym,
+                span,
+            )
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"startswith", "endswith"}:
             # The prefix/suffix tests (issue #2477): byte comparisons over
             # the contiguous cells. The tuple form and the start/end bounds

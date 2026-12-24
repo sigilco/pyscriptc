@@ -589,6 +589,10 @@ int64_t ps_ba_index_range_ba(PsSeq *s, PsSeq *needle, int64_t start, int64_t end
 int64_t ps_ba_rindex_range(PsSeq *s, int64_t sn, const char *sp, int64_t start, int64_t end);
 int64_t ps_ba_rindex_range_ba(PsSeq *s, PsSeq *needle, int64_t start, int64_t end);
 int64_t ps_ba_count_range(PsSeq *s, int64_t sn, const char *sp, int64_t start, int64_t end);
+PsSeq *ps_ba_split(PsSeq *s, int64_t sn, const char *sp, int64_t maxsplit);
+PsSeq *ps_ba_split_ba(PsSeq *s, PsSeq *needle, int64_t maxsplit);
+PsSeq *ps_ba_rsplit(PsSeq *s, int64_t sn, const char *sp, int64_t maxsplit);
+PsSeq *ps_ba_rsplit_ba(PsSeq *s, PsSeq *needle, int64_t maxsplit);
 int64_t ps_ba_count_range_ba(PsSeq *s, PsSeq *needle, int64_t start, int64_t end);
 void ps_obj_release(void *obj);
 void ps_obj_release_rebind(void *obj, void *next);
