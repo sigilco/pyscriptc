@@ -455,7 +455,8 @@ def test_self_census_ballpark() -> None:
     # extraction measures 140,037, so the ceiling moves to 141k.
     # The bytearray slice 1 (#2477) - the leaf kind, the constructor
     # dispatch, the mir-lane admission chain and the indexing read -
-    # measures 141,088, so the ceiling moves to 142k.    # The dataclasses.asdict unroll over the bytearray tree measures
+    # measures 141,088, so the ceiling moves to 142k.
+    # The dataclasses.asdict unroll over the bytearray tree measures
     # 141,531, riding inside the same ceiling.
     assert 11_000 <= census["lines"] <= 142_000
     # Relocated program data files (#665): the staged-data plumbing in
