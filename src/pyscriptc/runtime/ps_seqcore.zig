@@ -485,6 +485,24 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+extern fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq;
+extern fn ps_seq_concat(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) ?*ps.PsSeq;
+
+pub fn ps_ba_concat_bytes(s: *ps.PsSeq, bn: i64, bp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    // `ba + b"..."` (issue #2477): a fresh bytearray - the concatenation
+    // never mutates either operand, CPython's `+` contract. The bytes half
+    // appends through the same per-byte push discipline extend carries.
+    const out = ps_seq_new_k(1, s.len + bn, 0).?;
+    if (s.len > 0) {
+        _ = ps.memcpy(out.data, s.data, @intCast(s.len));
+    }
+    if (bn > 0) {
+        const base: [*]u8 = @ptrCast(out.data.?);
+        _ = ps.memcpy(base + @as(usize, @intCast(s.len)), bp, @intCast(bn));
+    }
+    return out;
+}
+
 extern fn ps_utf8_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
 extern fn ps_latin1_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
 extern fn ps_ascii_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
@@ -552,6 +570,7 @@ comptime {
     @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
     @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
     @export(&ps_ba_decode, .{ .name = "ps_ba_decode", .visibility = .hidden });
+    @export(&ps_ba_concat_bytes, .{ .name = "ps_ba_concat_bytes", .visibility = .hidden });
     @export(&ps_ba_decode_latin1, .{ .name = "ps_ba_decode_latin1", .visibility = .hidden });
     @export(&ps_ba_decode_ascii, .{ .name = "ps_ba_decode_ascii", .visibility = .hidden });
     @export(&ps_ba_find_range, .{ .name = "ps_ba_find_range", .visibility = .hidden });

@@ -1139,6 +1139,18 @@ class StmtAMixin:
             return self._stmt_core(assign)
         if target not in self.locals:
             self.fail(stmt, "PS1001", f"{target} needs an annotation before use")
+        if tacc(self.locals.get(target), "kind") == "bytearray" and isinstance(stmt.op, ast.Add):
+            # `ba += x` extends in place (issue #2477): CPython's bytearray
+            # iadd mutates the receiver, so every alias observes the new
+            # bytes - the rebind desugar would hide the mutation.
+            value = self._expr(stmt.value)
+            vkind = tacc(tacc(value, "type"), "kind")
+            if vkind not in {"bytes", "bytearray"}:
+                self.fail(stmt, "PS1003", "bytearray += takes a bytes or bytearray")
+            recv = _name(target, self.locals[target], span)
+            sym = "ps_seq_extend" if vkind == "bytearray" else "ps_ba_extend_buf"
+            call = self._abi_call("builtins", "bytearray.iadd", [recv, value], {"kind": "none"}, sym, span)
+            return [_expr_wrap(call, span)]
         iassigned = self._user_dunder_aug(stmt, target, span)
         if iassigned is not None:
             return iassigned

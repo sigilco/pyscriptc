@@ -865,6 +865,12 @@ class ExprMixin(ExprCompareMixin):
                 return _binary_node(_FLOAT_BIN[op_type], left, right, float_t, span)
         if left_kind == right_kind and left_kind in {"str", "bytes"} and isinstance(node.op, ast.Add):
             return _binary_node("+", left, right, {"kind": left_kind}, span)
+        if isinstance(node.op, ast.Add) and left_kind == "bytearray" and right_kind in {"bytearray", "bytes"}:
+            # `ba + x` builds a fresh bytearray (issue #2477) - a copy of
+            # both operands, never a mutation. The reversed `bytes + ba` is
+            # CPython's TypeError, so the fence below keeps it.
+            sym = "ps_seq_concat" if right_kind == "bytearray" else "ps_ba_concat_bytes"
+            return self._abi_call("builtins", "concat", [left, right], {"kind": "bytearray"}, sym, span)
         if left_kind == "class" or right_kind == "class":
             if _nd_is_ndarray(tacc(left, "type")) or _nd_is_ndarray(tacc(right, "type")):
                 return _ndarray_binary(self, node, left, right, span)

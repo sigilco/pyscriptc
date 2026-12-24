@@ -556,6 +556,7 @@ void ps_ba_clear(PsSeq *s);
 int32_t ps_ba_eq_bytes(PsSeq *a, int64_t bn, char *bp);
 int32_t ps_bytes_eq_ba(int64_t bn, char *bp, PsSeq *a);
 int32_t ps_ba_eq(PsSeq *a, PsSeq *b);
+PsSeq *ps_ba_concat_bytes(PsSeq *s, int64_t bn, const char *bp);
 void ps_ba_decode(PsSeq *s, PsBuf *out);
 void ps_ba_decode_latin1(PsSeq *s, PsBuf *out);
 void ps_ba_decode_ascii(PsSeq *s, PsBuf *out);

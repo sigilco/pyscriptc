@@ -349,6 +349,38 @@ def test_decode_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_decode.py", DECODE) == _oracle(DECODE)
 
 
+IADD = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'ab')",
+        "    alias = ba",
+        "    ba += b'cd'",
+        "    print(len(alias))",
+        "    print(alias[3])",
+        "    ba += bytearray(b'ef')",
+        "    print(alias[5])",
+        "    print(len(ba))",
+        "    fresh = ba + b'gh'",
+        "    print(len(fresh))",
+        "    print(fresh[6])",
+        "    print(len(ba))",
+        "    mixed = ba + bytearray(b'ij')",
+        "    print(len(mixed))",
+        "    print(mixed[7])",
+        "    fresh[0] = 88",
+        "    print(ba[0])",
+        "    print(fresh[0])",
+        "",
+    ]
+)
+
+
+def test_iadd_extends_in_place_concat_copies(tmp_path: Path) -> None:
+    # `ba += x` mutates the receiver - the alias observes the new bytes.
+    # `ba + x` copies - mutating the result never reaches the operands.
+    assert _run(tmp_path, "ba_iadd.py", IADD) == _oracle(IADD)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
