@@ -1101,6 +1101,22 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "concat":
+        # `xs + ys` (issue #2488): the same fresh-list producer shape as
+        # repeat - the runtime hands the caller one owned reference, and
+        # both operands are pure reads the lane marshals like repeat's.
+        if symbol != "ps_seq_concat" or len(args) != 2:
+            return False
+        if not _is_supported_list(tacc(expr, "type")):
+            return False
+        lhs_arg: Dict[str, Any] = args[0]
+        rhs_arg: Dict[str, Any] = args[1]
+        return (
+            _is_supported_list(tacc(lhs_arg, "type"))
+            and _is_supported_list(tacc(rhs_arg, "type"))
+            and supported_expr(lhs_arg)
+            and supported_expr(rhs_arg)
+        )
     if cmodule == "builtins" and mname == "bytearray":
         # The constructor forms (issue #2477): the int count and the int
         # list are scalar/pointer arguments the slice already marshals;
@@ -1461,6 +1477,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "sum":
         return symbol
     if cmodule == "builtins" and mname == "repeat":
+        return symbol
+    if cmodule == "builtins" and mname == "concat":
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
