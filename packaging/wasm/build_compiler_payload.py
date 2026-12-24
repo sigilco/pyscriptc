@@ -47,6 +47,7 @@ HOST_ONLY_FILES = {
     "delegate.py",
     "depircache.py",
     "deps.py",
+    "drivercache.py",
     "depsource.py",
     "diagnostics.py",
     "doctor.py",
