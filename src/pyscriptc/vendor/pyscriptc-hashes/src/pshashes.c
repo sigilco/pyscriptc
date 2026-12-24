@@ -821,6 +821,10 @@ static void psh_impl_fold(PshHash *h, const uint8_t *p, int64_t n) {
     }
 }
 
+/* The one-shot interface pyscriptc consumes never streams, so the update
+helper goes unused in the riding translation unit; the runtime is only ever
+compiled through zig cc (clang), which honors the unused attribute. */
+static void psh_impl_update_ctx(PshHash *h, int64_t n, const char *p) __attribute__((unused));
 static void psh_impl_update_ctx(PshHash *h, int64_t n, const char *p) {
     if (h->done || n <= 0) {
         return;

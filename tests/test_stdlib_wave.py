@@ -66,10 +66,10 @@ def test_codec_fences_stay_closed(tmp_path: Path) -> None:
             "base64.encodebytes",
         ),
         (
-            "sha3.py",
-            "import hashlib\n\ndef f(b: bytes) -> str:\n    return hashlib.sha3_256(b).hexdigest()\n",
+            "sha224.py",
+            "import hashlib\n\ndef f(b: bytes) -> str:\n    return hashlib.sha224(b).hexdigest()\n",
             "PS2001",
-            "hashlib.sha3_256",
+            "hashlib.sha224",
         ),
         (
             "calcsize.py",
