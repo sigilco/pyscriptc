@@ -2195,8 +2195,8 @@ class ExprMixin(ExprCompareMixin):
                 self._island_check_arg(node, arg)
             slice_obj = self._island_module_invoke(node, "builtins", "slice", [start_arg, stop_arg, step_arg], span)
             return self._island_operator_invoke(node, "getitem", [value, slice_obj], span, expect)
-        if kind not in {"str", "bytes", "list"}:
-            self.fail(node, "PS2002", "slices are lowered for str, bytes, and list")
+        if kind not in {"str", "bytes", "list", "bytearray"}:
+            self.fail(node, "PS2002", "slices are lowered for str, bytes, list, and bytearray")
         start, has_start = self._slice_bound(slc.lower, span)
         stop, has_stop = self._slice_bound(slc.upper, span)
         step = self._slice_step(slc.step, span)
@@ -2206,12 +2206,18 @@ class ExprMixin(ExprCompareMixin):
         # A bytes slice counts bytes; str counts code points (#1416). The
         # symbols are otherwise shape-identical, so the emit paths key on
         # the symbol, not on the value's type.
-        symbol = "ps_seq_slice" if kind == "list" else ("ps_buf_slice" if kind == "bytes" else "ps_str_slice")
-        result = tacc(value, "type") if kind != "list" else tacc(value, "type")
+        # A bytearray slice copies through the same elem-generic seq op as
+        # the list's - the result is a fresh bytearray, never a view (#2477).
+        symbol = (
+            "ps_seq_slice" if kind in {"list", "bytearray"} else ("ps_buf_slice" if kind == "bytes" else "ps_str_slice")
+        )
+        result = tacc(value, "type")
         if kind == "str":
             result = {"kind": "str"}
         elif kind == "bytes":
             result = {"kind": "bytes"}
+        elif kind == "bytearray":
+            result = {"kind": "bytearray"}
         return self._abi_call(
             "builtins",
             "slice",

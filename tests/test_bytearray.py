@@ -228,6 +228,37 @@ def test_pop_and_clear_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_popclear.py", POPCLEAR) == _oracle(POPCLEAR)
 
 
+SLICE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2, 3, 4, 5])",
+        "    sl = ba[1:4]",
+        "    print(len(sl))",
+        "    print(sl[0])",
+        "    print(sl[2])",
+        "    print(len(ba[:2]))",
+        "    print(ba[3:][0])",
+        "    rev = ba[::-1]",
+        "    print(rev[0])",
+        "    print(rev[4])",
+        "    st = ba[0:5:2]",
+        "    print(len(st))",
+        "    print(st[1])",
+        "    print(len(ba[2:2]))",
+        "    print(ba[-2:][0])",
+        "    ba[1] = 99",
+        "    print(sl[0])",
+        "",
+    ]
+)
+
+
+def test_slice_reads_copy_byte_exact(tmp_path: Path) -> None:
+    # `ba[a:b]` is a fresh bytearray copy in CPython - mutating the source
+    # after the slice must never reach it (the last two prints).
+    assert _run(tmp_path, "ba_slice.py", SLICE) == _oracle(SLICE)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
