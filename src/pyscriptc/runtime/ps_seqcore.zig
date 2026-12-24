@@ -5,6 +5,7 @@
 // duplicated from the C file (a file-static there too) because both sides
 // of the extraction boundary need it.
 
+const std = @import("std");
 const ps = @import("ziginc.zig");
 
 // wasi has no getpid, and zig's default panic printing pulls it in through
@@ -805,6 +806,338 @@ pub fn ps_ba_eq(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) i32 {
 }
 
 // unaffected - the symbols stay cross-object visible inside the link.
+extern fn ps_scan_positions(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, positions: [*]i64, cap: i64, overlap: bool) i64;
+
+// bytearray.split/rsplit (issue #2477): the pieces are fresh bytearrays -
+// mutating one never reaches the source or a sibling - inside an object
+// cell-kind sequence, the same scan shapes the str/bytes driver proves.
+fn baPushPiece(seq: *ps.PsSeq, base: ?[*]const u8, start: i64, end: i64) void {
+    const n = end - start;
+    const piece = ps_seq_new_k(1, n, 0).?;
+    if (n > 0) {
+        _ = ps.memcpy(piece.data, base.? + @as(usize, @intCast(start)), @intCast(n));
+    }
+    // The object seq owns the piece's birth reference exactly like the
+    // dict-items rows: pushed by pointer copy, released by the seq teardown.
+    const cell: ?*anyopaque = @ptrCast(piece);
+    ps_seq_push(seq, @ptrCast(&cell));
+}
+
+fn baSplitFwd(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, maxsplit: i64) ?*ps.PsSeq {
+    const hay = baScanArgs(s);
+    const seq = ps_seq_new_k(@sizeOf(?*anyopaque), 0, 2).?;
+    const bound: i64 = @divTrunc(hay.n, sn) + 1;
+    const cap: i64 = if (maxsplit < 0 or maxsplit > bound) bound else maxsplit;
+    const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
+    const count = ps_scan_positions(hay.n, hay.p, sn, sp, positions, cap, false);
+    var prev: i64 = 0;
+    var k: i64 = 0;
+    while (k < count) : (k += 1) {
+        const pos = positions[@intCast(k)];
+        baPushPiece(seq, hay.p, prev, pos);
+        prev = pos + sn;
+    }
+    baPushPiece(seq, hay.p, prev, hay.n);
+    ps.free(positions);
+    return seq;
+}
+
+fn baSplitRev(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, maxsplit: i64) ?*ps.PsSeq {
+    // rsplit scans non-overlapping from the right; the one overlapping
+    // forward pass plus the right-greedy filter reproduces the backward
+    // scan exactly, the discipline the str/bytes driver carries.
+    const hay = baScanArgs(s);
+    const seq = ps_seq_new_k(@sizeOf(?*anyopaque), 0, 2).?;
+    const cap: i64 = hay.n + 2;
+    const cuts: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+    const kept: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+    const raw = ps_scan_positions(hay.n, hay.p, sn, sp, cuts, cap, true);
+    var count: i64 = 0;
+    var next_start: i64 = std.math.maxInt(i64);
+    {
+        var jj: i64 = raw - 1;
+        while (jj >= 0) : (jj -= 1) {
+            const pos = cuts[@intCast(jj)];
+            if (pos + sn <= next_start) {
+                kept[@intCast(count)] = pos;
+                count += 1;
+                next_start = pos;
+            }
+        }
+    }
+    ps.free(cuts);
+    const k: i64 = if (maxsplit < 0 or maxsplit > count) count else maxsplit;
+    if (k > 0) {
+        baPushPiece(seq, hay.p, 0, kept[@intCast(k - 1)]);
+        var j: i64 = k - 1;
+        while (j >= 0) : (j -= 1) {
+            const start = kept[@intCast(j)] + sn;
+            const end: i64 = if (j > 0) kept[@intCast(j - 1)] else hay.n;
+            baPushPiece(seq, hay.p, start, end);
+        }
+    } else {
+        baPushPiece(seq, hay.p, 0, hay.n);
+    }
+    ps.free(kept);
+    return seq;
+}
+
+fn baSplitM(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, maxsplit: i64, right: i64) ?*ps.PsSeq {
+    if (sn == 0) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
+    }
+    if (right == 0) {
+        return baSplitFwd(s, sn, sp, maxsplit);
+    }
+    return baSplitRev(s, sn, sp, maxsplit);
+}
+
+pub fn ps_ba_split(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    return baSplitM(s, sn, sp, maxsplit, 0);
+}
+
+pub fn ps_ba_split_ba(s: *ps.PsSeq, needle: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    const ndl = baScanArgs(needle);
+    return baSplitM(s, ndl.n, ndl.p, maxsplit, 0);
+}
+
+pub fn ps_ba_rsplit(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    return baSplitM(s, sn, sp, maxsplit, 1);
+}
+
+pub fn ps_ba_rsplit_ba(s: *ps.PsSeq, needle: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    const ndl = baScanArgs(needle);
+    return baSplitM(s, ndl.n, ndl.p, maxsplit, 1);
+}
+
+// bytearray.replace (issue #2477): a fresh bytearray, never in place -
+// the same scan-position core the str/bytes replace rides, the empty-needle
+// interleave included.
+fn baReplaceImpl(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64) ?*ps.PsSeq {
+    if (maxcount == 0) {
+        const out0 = ps_seq_new_k(1, n, 0).?;
+        if (n > 0) {
+            _ = ps.memcpy(out0.data, p, @intCast(n));
+        }
+        return out0;
+    }
+    if (on == 0) {
+        const slots: i64 = n + 1;
+        const reps: i64 = if (maxcount < 0 or maxcount > slots) slots else maxcount;
+        const total: i64 = reps * nn + n;
+        const out1 = ps_seq_new_k(1, total, 0).?;
+        if (total == 0) {
+            return out1;
+        }
+        const q: [*]u8 = @ptrCast(out1.data.?);
+        var w: usize = 0;
+        var done: i64 = 0;
+        var i: i64 = 0;
+        while (i < n) : (i += 1) {
+            if (done < reps) {
+                if (nn > 0) {
+                    _ = ps.memcpy(q + w, np, @intCast(nn));
+                    w += @intCast(nn);
+                }
+                done += 1;
+            }
+            q[w] = p.?[@intCast(i)];
+            w += 1;
+        }
+        if (done < reps) {
+            if (nn > 0) {
+                _ = ps.memcpy(q + w, np, @intCast(nn));
+                w += @intCast(nn);
+            }
+        }
+        return out1;
+    }
+    const bound: i64 = @divTrunc(n, on) + 1;
+    const cap: i64 = if (maxcount < 0 or maxcount > bound) bound else maxcount;
+    const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
+    const count = ps_scan_positions(n, p, on, op, positions, cap, false);
+    const total: i64 = n + count * (nn - on);
+    if (total < 0) {
+        ps.ps_raise_code(ps.PS_OVERFLOW);
+    }
+    const out = ps_seq_new_k(1, total, 0).?;
+    if (total > 0) {
+        const q: [*]u8 = @ptrCast(out.data.?);
+        var w: usize = 0;
+        var prev: i64 = 0;
+        var k: i64 = 0;
+        while (k < count) : (k += 1) {
+            const pos = positions[@intCast(k)];
+            if (pos > prev) {
+                _ = ps.memcpy(q + w, p.? + @as(usize, @intCast(prev)), @intCast(pos - prev));
+                w += @intCast(pos - prev);
+            }
+            if (nn > 0) {
+                _ = ps.memcpy(q + w, np, @intCast(nn));
+                w += @intCast(nn);
+            }
+            prev = pos + on;
+        }
+        if (prev < n) {
+            _ = ps.memcpy(q + w, p.? + @as(usize, @intCast(prev)), @intCast(n - prev));
+            w += @intCast(n - prev);
+        }
+    }
+    ps.free(positions);
+    return out;
+}
+
+fn baReplaceArgs(s: *ps.PsSeq, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64) ?*ps.PsSeq {
+    const hay = baScanArgs(s);
+    return baReplaceImpl(hay.n, hay.p, on, op, nn, np, maxcount);
+}
+
+pub fn ps_ba_replace(s: *ps.PsSeq, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    return baReplaceArgs(s, on, op, nn, np, maxcount);
+}
+
+pub fn ps_ba_replace_oldba(s: *ps.PsSeq, old: *ps.PsSeq, nn: i64, np: ?[*]const u8, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    const o = baScanArgs(old);
+    return baReplaceArgs(s, o.n, o.p, nn, np, maxcount);
+}
+
+pub fn ps_ba_replace_newba(s: *ps.PsSeq, on: i64, op: ?[*]const u8, repl: *ps.PsSeq, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    const r = baScanArgs(repl);
+    return baReplaceArgs(s, on, op, r.n, r.p, maxcount);
+}
+
+pub fn ps_ba_replace_ba_ba(s: *ps.PsSeq, old: *ps.PsSeq, repl: *ps.PsSeq, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    const o = baScanArgs(old);
+    const r = baScanArgs(repl);
+    return baReplaceArgs(s, o.n, o.p, r.n, r.p, maxcount);
+}
+
+// The int-needle scan forms (issue #2477): a byte value IS a one-byte
+// needle - the range check is CPython's ValueError, the scan itself the
+// same KMP core the pair forms ride.
+fn baByteNeedle(v: i64) u8 {
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    return @intCast(v);
+}
+
+
+pub fn ps_ba_find_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_find_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_rfind_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_rfind_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_index_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_index_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_rindex_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_rindex_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_count_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_count_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+// bytearray.split()/rsplit() with no separator (issue #2477): the ASCII
+// whitespace word scan, the same disciplines the str/bytes driver carries -
+// the maxsplit-zero forms strip one side only.
+extern fn ps_scan_words(n: i64, p: ?[*]const u8, lo: [*]i64, hi: [*]i64, ascii: bool) callconv(.c) i64;
+
+fn baSplitWs(s: *ps.PsSeq, maxsplit: i64, right: i64) ?*ps.PsSeq {
+    const hay = baScanArgs(s);
+    const n = hay.n;
+    const seq = ps_seq_new_k(@sizeOf(?*anyopaque), 0, 2).?;
+    const cap: i64 = @divTrunc(n, 2) + 2;
+    const lo: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+    const hi: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+    const count = ps_scan_words(n, hay.p, lo, hi, true);
+    if (maxsplit < 0 or count <= maxsplit or maxsplit == 0) {
+        if (maxsplit == 0 and right == 0 and n > 0) {
+            // split(None, 0): only leading whitespace is stripped
+            var st: i64 = 0;
+            while (st < n and baWsByte(hay.p.?[@intCast(st)])) {
+                st += 1;
+            }
+            // The all-whitespace input splits to the empty list, not one
+            // empty piece - CPython's edge, oracle-measured.
+            if (st < n) {
+                baPushPiece(seq, hay.p, st, n);
+            }
+        } else if (maxsplit == 0 and right != 0) {
+            // rsplit(None, 0): only trailing whitespace is stripped
+            var e: i64 = n;
+            while (e > 0 and baWsByte(hay.p.?[@intCast(e - 1)])) {
+                e -= 1;
+            }
+            if (e > 0) {
+                baPushPiece(seq, hay.p, 0, e);
+            }
+        } else {
+            var w: i64 = 0;
+            while (w < count) : (w += 1) {
+                baPushPiece(seq, hay.p, lo[@intCast(w)], hi[@intCast(w)]);
+            }
+        }
+    } else if (right == 0) {
+        // split: first maxsplit words, then the rest verbatim minus the
+        // surrounding whitespace.
+        var w: i64 = 0;
+        while (w < maxsplit) : (w += 1) {
+            baPushPiece(seq, hay.p, lo[@intCast(w)], hi[@intCast(w)]);
+        }
+        var st: i64 = hi[@intCast(maxsplit - 1)];
+        var e: i64 = n;
+        while (st < e and baWsByte(hay.p.?[@intCast(st)])) {
+            st += 1;
+        }
+        while (e > st and baWsByte(hay.p.?[@intCast(e - 1)])) {
+            e -= 1;
+        }
+        baPushPiece(seq, hay.p, st, e);
+    } else {
+        // rsplit: head verbatim minus surrounding whitespace + last maxsplit words
+        var e: i64 = lo[@intCast(count - maxsplit)];
+        var st: i64 = 0;
+        while (e > st and baWsByte(hay.p.?[@intCast(e - 1)])) {
+            e -= 1;
+        }
+        while (st < e and baWsByte(hay.p.?[@intCast(st)])) {
+            st += 1;
+        }
+        baPushPiece(seq, hay.p, st, e);
+        var w: i64 = count - maxsplit;
+        while (w < count) : (w += 1) {
+            baPushPiece(seq, hay.p, lo[@intCast(w)], hi[@intCast(w)]);
+        }
+    }
+    ps.free(lo);
+    ps.free(hi);
+    return seq;
+}
+
+pub fn ps_ba_split_ws(s: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    return baSplitWs(s, maxsplit, 0);
+}
+
+pub fn ps_ba_rsplit_ws(s: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    return baSplitWs(s, maxsplit, 1);
+}
+
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
@@ -848,6 +1181,21 @@ comptime {
     @export(&ps_ba_rindex_range_ba, .{ .name = "ps_ba_rindex_range_ba", .visibility = .hidden });
     @export(&ps_ba_count_range, .{ .name = "ps_ba_count_range", .visibility = .hidden });
     @export(&ps_ba_count_range_ba, .{ .name = "ps_ba_count_range_ba", .visibility = .hidden });
+    @export(&ps_ba_split, .{ .name = "ps_ba_split", .visibility = .hidden });
+    @export(&ps_ba_split_ba, .{ .name = "ps_ba_split_ba", .visibility = .hidden });
+    @export(&ps_ba_rsplit, .{ .name = "ps_ba_rsplit", .visibility = .hidden });
+    @export(&ps_ba_rsplit_ba, .{ .name = "ps_ba_rsplit_ba", .visibility = .hidden });
+    @export(&ps_ba_replace, .{ .name = "ps_ba_replace", .visibility = .hidden });
+    @export(&ps_ba_replace_oldba, .{ .name = "ps_ba_replace_oldba", .visibility = .hidden });
+    @export(&ps_ba_replace_newba, .{ .name = "ps_ba_replace_newba", .visibility = .hidden });
+    @export(&ps_ba_replace_ba_ba, .{ .name = "ps_ba_replace_ba_ba", .visibility = .hidden });
+    @export(&ps_ba_find_int, .{ .name = "ps_ba_find_int", .visibility = .hidden });
+    @export(&ps_ba_rfind_int, .{ .name = "ps_ba_rfind_int", .visibility = .hidden });
+    @export(&ps_ba_index_int, .{ .name = "ps_ba_index_int", .visibility = .hidden });
+    @export(&ps_ba_rindex_int, .{ .name = "ps_ba_rindex_int", .visibility = .hidden });
+    @export(&ps_ba_count_int, .{ .name = "ps_ba_count_int", .visibility = .hidden });
+    @export(&ps_ba_split_ws, .{ .name = "ps_ba_split_ws", .visibility = .hidden });
+    @export(&ps_ba_rsplit_ws, .{ .name = "ps_ba_rsplit_ws", .visibility = .hidden });
     @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
     @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });

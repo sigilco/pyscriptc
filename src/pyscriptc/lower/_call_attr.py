@@ -543,6 +543,81 @@ class CallAttrMixin:
             return self._abi_call(
                 "builtins", f"bytearray.{attr}", [receiver, chars], {"kind": "bytearray"}, f"ps_ba_{attr}_chars", span
             )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"split", "rsplit"}:
+            # split/rsplit (issue #2477): the pieces are fresh bytearrays in
+            # a list, the same scan disciplines the str/bytes driver proves.
+            # The whitespace form (sep=None) and the keyword spellings fence.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            if len(node.args) > 2:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 0 to 2 argument(s)")
+            # The no-separator form is the ASCII whitespace scan; a literal
+            # None first argument spells the same shape.
+            if not node.args or (isinstance(node.args[0], ast.Constant) and node.args[0].value is None):
+                if len(node.args) == 2:
+                    maxsplit = self._expr(node.args[1])
+                    self._expect(node, tacc(maxsplit, "type"), {"kind": "int"}, f"bytearray.{attr} maxsplit")
+                else:
+                    maxsplit = _const_int(-1, span)
+                return self._abi_call(
+                    "builtins",
+                    f"bytearray.{attr}",
+                    [receiver, maxsplit],
+                    {"kind": "list", "elem": {"kind": "bytearray"}},
+                    f"ps_ba_{attr}_ws",
+                    span,
+                )
+            needle = self._expr(node.args[0])
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} separator is a bytes or bytearray")
+            if len(node.args) == 2:
+                maxsplit = self._expr(node.args[1])
+                self._expect(node, tacc(maxsplit, "type"), {"kind": "int"}, f"bytearray.{attr} maxsplit")
+            else:
+                maxsplit = _const_int(-1, span)
+            sym = f"ps_ba_{attr}" if nk == "bytes" else f"ps_ba_{attr}_ba"
+            return self._abi_call(
+                "builtins",
+                f"bytearray.{attr}",
+                [receiver, needle, maxsplit],
+                {"kind": "list", "elem": {"kind": "bytearray"}},
+                sym,
+                span,
+            )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "replace":
+            # replace (issue #2477): a fresh bytearray, never in place. Both
+            # needles are a bytes or bytearray in any mix; the count caps.
+            self._reject_keywords(node)
+            if len(node.args) not in {2, 3}:
+                self.fail(node, "PS2003", "bytearray.replace expects 2 or 3 argument(s)")
+            old = self._expr(node.args[0])
+            new = self._expr(node.args[1])
+            ok = tacc(tacc(old, "type"), "kind")
+            nk = tacc(tacc(new, "type"), "kind")
+            if ok not in {"bytes", "bytearray"} or nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", "bytearray.replace needles are a bytes or bytearray")
+            if len(node.args) == 3:
+                maxcount = self._expr(node.args[2])
+                self._expect(node, tacc(maxcount, "type"), {"kind": "int"}, "bytearray.replace count")
+            else:
+                maxcount = _const_int(-1, span)
+            if ok == "bytearray" and nk == "bytearray":
+                sym = "ps_ba_replace_ba_ba"
+            elif ok == "bytearray":
+                sym = "ps_ba_replace_oldba"
+            elif nk == "bytearray":
+                sym = "ps_ba_replace_newba"
+            else:
+                sym = "ps_ba_replace"
+            return self._abi_call(
+                "builtins",
+                "bytearray.replace",
+                [receiver, old, new, maxcount],
+                {"kind": "bytearray"},
+                sym,
+                span,
+            )
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"startswith", "endswith"}:
             # The prefix/suffix tests (issue #2477): byte comparisons over
             # the contiguous cells. The tuple form and the start/end bounds
@@ -602,8 +677,8 @@ class CallAttrMixin:
         }:
             # The scan family (issue #2477): the contiguous byte cells are
             # the buffer the KMP bytes scans already walk. The needle is a
-            # bytes pair or a bytearray sequence; the bounds clamp like the
-            # bytes forms'. The int needle form fences for now.
+            # bytes pair, a bytearray sequence or the byte-value int; the
+            # bounds clamp like the bytes forms'.
             self._reject_keywords(node)
             attr = node.func.attr
             if not 1 <= len(node.args) <= 3:
@@ -611,13 +686,18 @@ class CallAttrMixin:
             args = [self._expr(arg) for arg in node.args]
             needle = args[0]
             nk = tacc(tacc(needle, "type"), "kind")
-            if nk not in {"bytes", "bytearray"}:
-                self.fail(node, "PS1003", f"a bytearray.{attr} needle is a bytes or bytearray")
+            if nk not in {"bytes", "bytearray", "int"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} needle is a bytes, bytearray or int")
             for extra in args[1:]:
                 self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"bytearray.{attr} bound")
             start = args[1] if len(args) >= 2 else _const_int(0, span)
             end = args[2] if len(args) == 3 else _const_int(9223372036854775807, span)
-            sym = f"ps_ba_{attr}_range" if nk == "bytes" else f"ps_ba_{attr}_range_ba"
+            if nk == "int":
+                # The byte-value needle: a one-byte scan with CPython's
+                # range ValueError, the same bounds discipline.
+                sym = f"ps_ba_{attr}_int"
+            else:
+                sym = f"ps_ba_{attr}_range" if nk == "bytes" else f"ps_ba_{attr}_range_ba"
             return self._abi_call(
                 "builtins", f"bytearray.{attr}", [receiver, needle, start, end], {"kind": "int"}, sym, span
             )

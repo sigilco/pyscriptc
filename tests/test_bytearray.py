@@ -546,6 +546,234 @@ def test_transform_family_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_transform.py", TRANSFORM) == _oracle(TRANSFORM)
 
 
+SPLIT = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'a,b,,c')",
+        "    parts = ba.split(b',')",
+        "    print(len(parts))",
+        "    for piece in parts:",
+        "        print(len(piece))",
+        "    print(len(bytearray(b'').split(b',')))",
+        "    print(len(bytearray(b'aaa').split(b'aa')))",
+        "    print(len(bytearray(b'a,b,c,d').split(b',', 2)))",
+        "    print(len(bytearray(b'a,b,c,d').split(b',', 0)))",
+        "    print(len(bytearray(b'abc').split(b'x')))",
+        "    nb = bytearray(b'x-y-z')",
+        "    for piece in nb.split(bytearray(b'-')):",
+        "        print(len(piece))",
+        "",
+    ]
+)
+
+RSPLIT = "\n".join(
+    [
+        "def main() -> None:",
+        "    print(len(bytearray(b'aaa').rsplit(b'aa')))",
+        "    ba = bytearray(b'a,b,,c')",
+        "    parts = ba.rsplit(b',')",
+        "    print(len(parts))",
+        "    for piece in parts:",
+        "        print(len(piece))",
+        "    print(len(bytearray(b'a,b,c,d').rsplit(b',', 2)))",
+        "    print(len(bytearray(b'a,b,c,d').rsplit(b',', 0)))",
+        "    for piece in bytearray(b'x-y-z').rsplit(bytearray(b'-'), 1):",
+        "        print(len(piece))",
+        "",
+    ]
+)
+
+SPLIT_CONTENT = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'ab,cd,ef')",
+        "    parts = ba.split(b',')",
+        "    print(parts[0][0])",
+        "    print(parts[1][1])",
+        "    print(parts[2][0])",
+        "    parts[0][0] = 90",
+        "    print(ba[0])",
+        "    print(parts[0][0])",
+        "    ba[1] = 90",
+        "    print(parts[0][1])",
+        "",
+    ]
+)
+
+SPLIT_EDGE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    try:",
+        "        ba.split(bytearray(b''))",
+        "        print('no raise')",
+        "    except ValueError:",
+        "        print('caught')",
+        "    print(len(bytearray(b'a,b').split(b',', -1)))",
+        "    print(len(bytearray(b'ab').rsplit(b'ab')))",
+        "    print(len(bytearray(b'ab').split(b'ab')))",
+        "",
+    ]
+)
+
+
+def test_split_byte_exact(tmp_path: Path) -> None:
+    # split answers fresh bytearray pieces in a list; iterating the result
+    # compiles native too (the for gate admits the bytearray element).
+    assert _run(tmp_path, "ba_split.py", SPLIT) == _oracle(SPLIT)
+
+
+def test_rsplit_byte_exact(tmp_path: Path) -> None:
+    # rsplit scans non-overlapping from the right - the right-greedy match
+    # set differs from the forward scan on overlapping needles.
+    assert _run(tmp_path, "ba_rsplit.py", RSPLIT) == _oracle(RSPLIT)
+
+
+def test_split_pieces_are_independent_copies(tmp_path: Path) -> None:
+    # Mutating a piece never reaches the source or a sibling, and the
+    # source's later writes never reach the pieces - CPython's copy semantics.
+    assert _run(tmp_path, "ba_split_content.py", SPLIT_CONTENT) == _oracle(SPLIT_CONTENT)
+
+
+def test_split_edges_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_split_edge.py", SPLIT_EDGE) == _oracle(SPLIT_EDGE)
+
+
+def test_split_memory_flat_at_scale(tmp_path: Path) -> None:
+    # 20k rounds of split plus piece reads: the pieces and the result list
+    # count in the teardown, so the hot loop holds memory flat.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    total = 0",
+            "    for _ in range(20000):",
+            "        ba = bytearray(b'a,b,c,d,e')",
+            "        parts = ba.split(b',')",
+            "        for piece in parts:",
+            "            total += len(piece)",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_split_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
+REPLACE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'a-b-a-b')",
+        "    out = ba.replace(b'a', b'xy')",
+        "    print(len(out))",
+        "    print(out[0], out[1], out[2])",
+        "    print(ba[0])",
+        "    print(len(bytearray(b'aaa').replace(b'aa', b'b')))",
+        "    print(len(bytearray(b'abc').replace(b'x', b'yy')))",
+        "    print(len(bytearray(b'ab').replace(b'', b'zz')))",
+        "    print(len(bytearray(b'aaaa').replace(b'a', b'bb', 2)))",
+        "    print(len(bytearray(b'aaaa').replace(b'a', b'b', 0)))",
+        "    mixed = bytearray(b'1,2,3')",
+        "    print(len(mixed.replace(bytearray(b','), b';')))",
+        "    print(len(mixed.replace(b',', bytearray(b'<>'))))",
+        "    print(len(mixed.replace(bytearray(b','), bytearray(b';'))))",
+        "    out[0] = 65",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+
+def test_replace_byte_exact(tmp_path: Path) -> None:
+    # replace answers a fresh bytearray - never in place - across the empty
+    # needle interleave, the count cap and the four needle marshalling mixes.
+    assert _run(tmp_path, "ba_replace.py", REPLACE) == _oracle(REPLACE)
+
+
+def test_replace_memory_flat_at_scale(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    total = 0",
+            "    for _ in range(20000):",
+            "        ba = bytearray(b'a,b,c')",
+            "        out = ba.replace(b',', b'..')",
+            "        total += len(out)",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_replace_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
+INT_NEEDLE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello world')",
+        "    print(ba.find(119))",
+        "    print(ba.rfind(111))",
+        "    print(ba.count(108))",
+        "    print(ba.index(104))",
+        "    print(bytearray(b'abc').find(120))",
+        "    print(bytearray(b'aaxaa').count(97, 1, 4))",
+        "    print(bytearray(b'abab').rindex(98))",
+        "    try:",
+        "        bytearray(b'ab').find(300)",
+        "        print('no raise')",
+        "    except ValueError:",
+        "        print('caught')",
+        "    try:",
+        "        bytearray(b'ab').index(122)",
+        "        print('no raise')",
+        "    except ValueError:",
+        "        print('caught')",
+        "",
+    ]
+)
+
+
+def test_int_needle_scans_byte_exact(tmp_path: Path) -> None:
+    # find/rfind/index/rindex/count with the byte-value int needle: the
+    # one-byte scan with CPython's range ValueError, the index family
+    # raising on the miss.
+    assert _run(tmp_path, "ba_intscan.py", INT_NEEDLE) == _oracle(INT_NEEDLE)
+
+
+WS_SPLIT = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'  a b  c ')",
+        "    parts = ba.split()",
+        "    print(len(parts))",
+        "    for piece in parts:",
+        "        print(len(piece))",
+        "    print(len(bytearray(b'   ').split()))",
+        "    print(len(bytearray(b'').split()))",
+        "    print(len(bytearray(b'   ').split(None, 0)))",
+        "    print(len(bytearray(b'  a  ').split(None, 0)))",
+        "    print(len(bytearray(b'   ').rsplit(None, 0)))",
+        "    print(len(bytearray(b'  a  ').rsplit(None, 0)))",
+        "    print(len(bytearray(b'  a b  c ').split(None, 1)))",
+        "    print(len(bytearray(b'  a b  c ').rsplit(None, 1)))",
+        "    print(len(bytearray(b'x').split()))",
+        "    ws = bytearray(b'a\\tb\\nc')",
+        "    print(len(ws.split()))",
+        "",
+    ]
+)
+
+
+def test_whitespace_split_byte_exact(tmp_path: Path) -> None:
+    # The no-separator form scans ASCII whitespace words; the maxsplit-zero
+    # edges strip one side only, and the all-whitespace input answers the
+    # empty list, not one empty piece.
+    assert _run(tmp_path, "ba_wssplit.py", WS_SPLIT) == _oracle(WS_SPLIT)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
