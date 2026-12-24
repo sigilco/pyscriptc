@@ -73,7 +73,7 @@
       "module": "builtins",
       "construct": "subscript",
       "code": "PS2002",
-      "diagnostic": "subscript is lowered for list, dict, str, and bytes"
+      "diagnostic": "subscript is lowered for list, dict, str, bytes, and bytearray"
     },
     {
       "module": "builtins",
