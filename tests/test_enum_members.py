@@ -388,6 +388,43 @@ def test_enum_member_method_that_does_not_exist_fences(tmp_path: Path) -> None:
     assert "Color.missing is not a method" in got.stderr
 
 
+def test_enum_member_value_through_a_variable(tmp_path: Path) -> None:
+    """The erased member carries its value in the slot, so `.value` through
+    a variable or a parameter reads the receiver back unchanged."""
+    _oracle(
+        tmp_path,
+        "var_value.py",
+        "\n".join(
+            [
+                "from enum import IntEnum, StrEnum",
+                "",
+                "class State(IntEnum):",
+                "    OFF = 1",
+                "    ON = 2",
+                "",
+                "class Kind(StrEnum):",
+                '    SPAN = "span"',
+                '    EVAL = "eval"',
+                "",
+                "def show(s: State, k: Kind) -> None:",
+                "    print(s.value, k.value)",
+                "",
+                "def run() -> int:",
+                "    s: State = State.ON",
+                "    print(s.value)",
+                "    k: Kind = Kind.SPAN",
+                "    print(k.value)",
+                "    s2: State = State.OFF",
+                "    if s2.value == 1:",
+                '        print("off")',
+                "    show(State.ON, Kind.EVAL)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
 def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
     """The differential probe: the compiled program prints what CPython
     prints (probes/differential/enum_members.py, the AGENTS.md rule)."""

@@ -4450,6 +4450,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             hexed = uuid_hex_attr(self, obj, name, span)
             if hexed is not None:
                 return hexed
+            if name == "value" and _type_kind(tacc(obj, "type")) in ("int", "str"):
+                # An enum member read through a variable: IntEnum and
+                # StrEnum erase their members to the plain value types, so
+                # the slot already holds what CPython's `.value` answers
+                # and the read is the receiver unchanged. The erasure
+                # cannot tell a genuine int from an IntEnum member
+                # statically, but in valid CPython `.value` is only ever
+                # written on a member, so the identity answer is exact for
+                # every program the oracle accepts. `.name` stays fenced:
+                # the erased slot carries no reverse mapping.
+                return obj
             note = annotation_note(name)
             if note is not None:
                 self.fail(node, "PS2001", note)

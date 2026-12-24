@@ -93,3 +93,18 @@ print(Perm.READ | Perm.WRITE)
 print(Perm.EXEC & Perm.READ)
 print(Perm.READ & Perm.READ)
 print(Perm.READ | Perm.WRITE | Perm.EXEC)
+
+
+def through_variable(s: State, n: Name) -> None:
+    print(s.value, n.value)
+
+
+state_var: State = State.ON
+name_var: Name = Name.FIRST
+perm_var: Perm = Perm.WRITE
+print(state_var.value, name_var.value, perm_var.value)
+through_variable(State.OFF, Name.SECOND)
+if state_var.value == 2:
+    print("on")
+level_var: Level = Level.WARN
+print(level_var.value + 1)
