@@ -251,6 +251,20 @@ pub fn ps_ba_set(s: *ps.PsSeq, i_in: i64, v: i64) callconv(.c) void {
     base[@intCast(i)] = @intCast(v);
 }
 
+pub fn ps_ba_extend_buf(dst: *ps.PsSeq, len: i64, data: ?[*]const u8) callconv(.c) void {
+    // `ba.extend(b"...")` (issue #2477): bulk-append the buffer's bytes, one
+    // cell at a time through the sequence push, so the capacity growth and
+    // the aliasing discipline stay the sequence's own. A negative length is
+    // the marshalling's own bug, not a user shape.
+    if (len < 0) {
+        ps.abort();
+    }
+    var i: i64 = 0;
+    while (i < len) : (i += 1) {
+        ps_seq_push(dst, @ptrCast(data.? + @as(usize, @intCast(i))));
+    }
+}
+
 pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     if (s.len == s.cap) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
@@ -380,6 +394,7 @@ comptime {
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
     @export(&ps_ba_append, .{ .name = "ps_ba_append", .visibility = .hidden });
     @export(&ps_ba_set, .{ .name = "ps_ba_set", .visibility = .hidden });
+    @export(&ps_ba_extend_buf, .{ .name = "ps_ba_extend_buf", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
     @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
     @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });

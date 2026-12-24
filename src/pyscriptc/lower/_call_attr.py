@@ -507,6 +507,30 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "extend":
+            # `ba.extend(src)` (issue #2477): the two buffer shapes compile -
+            # a bytearray source extends through the sequence machinery
+            # verbatim (same elem-1 cells), a bytes source bulk-appends
+            # through the pair marshalling. The int-list form and the
+            # arbitrary iterable fall through to the island.
+            self._reject_keywords(node)
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "bytearray.extend expects 1 argument(s)")
+            src_arg = self._expr(node.args[0])
+            src_kind = tacc(tacc(src_arg, "type"), "kind")
+            if src_kind == "bytearray":
+                call = self._abi_call(
+                    "builtins", "bytearray.extend", [receiver, src_arg], {"kind": "none"}, "ps_seq_extend", span
+                )
+                self.prelude.append(_expr_node(call, span))
+                return _const_none(span)
+            if src_kind == "bytes":
+                call = self._abi_call(
+                    "builtins", "bytearray.extend", [receiver, src_arg], {"kind": "none"}, "ps_ba_extend_buf", span
+                )
+                self.prelude.append(_expr_node(call, span))
+                return _const_none(span)
+            self.fail(node, "PS2002", "bytearray.extend is lowered for a bytes or bytearray source")
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "append":
             # `ba.append(x)` (issue #2477): the byte push. The receiver reads
             # once and the mutation lands on the same sequence the container
