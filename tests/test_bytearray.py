@@ -418,6 +418,31 @@ def test_insert_remove_reverse_in_place(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_mutate2.py", MUTATE2) == _oracle(MUTATE2)
 
 
+PREFIX = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'HTTP/1.1 200 OK')",
+        "    print(ba.startswith(b'HTTP'))",
+        "    print(ba.startswith(b'GET'))",
+        "    print(ba.endswith(b'OK'))",
+        "    print(ba.endswith(b'x'))",
+        "    print(ba.startswith(b''))",
+        "    print(ba.endswith(b''))",
+        "    print(bytearray().startswith(b'x'))",
+        "    print(bytearray().startswith(b''))",
+        "    print(ba.startswith(bytearray(b'HTTP')))",
+        "    print(ba.endswith(bytearray(b'OK')))",
+        "    print(ba.startswith(b'HTTP/1.1 200 OK'))",
+        "    print(ba.startswith(b'HTTP/1.1 200 OK '))",
+        "",
+    ]
+)
+
+
+def test_startswith_endswith_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_prefix.py", PREFIX) == _oracle(PREFIX)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

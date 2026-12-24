@@ -485,6 +485,50 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+fn baPrefix(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) i32 {
+    // The shared prefix test: length, the empty prefix always matching, the
+    // byte compare otherwise. The empty haystack's null data never reaches
+    // the memcmp - a nonempty prefix fails the length first, an empty one
+    // answers before it.
+    if (pn > s.len) {
+        return 0;
+    }
+    if (pn == 0) {
+        return 1;
+    }
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    return if (ps.memcmp(base, pp.?, @intCast(pn)) == 0) 1 else 0;
+}
+
+fn baSuffix(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) i32 {
+    if (pn > s.len) {
+        return 0;
+    }
+    if (pn == 0) {
+        return 1;
+    }
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    return if (ps.memcmp(base + @as(usize, @intCast(s.len - pn)), pp.?, @intCast(pn)) == 0) 1 else 0;
+}
+
+pub fn ps_ba_startswith(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) callconv(.c) i32 {
+    return baPrefix(s, pn, pp);
+}
+
+pub fn ps_ba_endswith(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) callconv(.c) i32 {
+    return baSuffix(s, pn, pp);
+}
+
+pub fn ps_ba_startswith_ba(s: *ps.PsSeq, prefix: *ps.PsSeq) callconv(.c) i32 {
+    const ndl = baScanArgs(prefix);
+    return baPrefix(s, ndl.n, ndl.p);
+}
+
+pub fn ps_ba_endswith_ba(s: *ps.PsSeq, suffix: *ps.PsSeq) callconv(.c) i32 {
+    const ndl = baScanArgs(suffix);
+    return baSuffix(s, ndl.n, ndl.p);
+}
+
 extern fn ps_seq_insert(s: *ps.PsSeq, i: i64, src: ?*const anyopaque) callconv(.c) void;
 extern fn memmove(dst: ?*anyopaque, src: ?*const anyopaque, n: usize) callconv(.c) ?*anyopaque;
 
@@ -607,6 +651,10 @@ comptime {
     @export(&ps_ba_decode, .{ .name = "ps_ba_decode", .visibility = .hidden });
     @export(&ps_ba_concat_bytes, .{ .name = "ps_ba_concat_bytes", .visibility = .hidden });
     @export(&ps_ba_insert, .{ .name = "ps_ba_insert", .visibility = .hidden });
+    @export(&ps_ba_startswith, .{ .name = "ps_ba_startswith", .visibility = .hidden });
+    @export(&ps_ba_endswith, .{ .name = "ps_ba_endswith", .visibility = .hidden });
+    @export(&ps_ba_startswith_ba, .{ .name = "ps_ba_startswith_ba", .visibility = .hidden });
+    @export(&ps_ba_endswith_ba, .{ .name = "ps_ba_endswith_ba", .visibility = .hidden });
     @export(&ps_ba_remove, .{ .name = "ps_ba_remove", .visibility = .hidden });
     @export(&ps_ba_decode_latin1, .{ .name = "ps_ba_decode_latin1", .visibility = .hidden });
     @export(&ps_ba_decode_ascii, .{ .name = "ps_ba_decode_ascii", .visibility = .hidden });

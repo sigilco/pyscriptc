@@ -507,6 +507,20 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"startswith", "endswith"}:
+            # The prefix/suffix tests (issue #2477): byte comparisons over
+            # the contiguous cells. The tuple form and the start/end bounds
+            # fence for now.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 1 argument(s)")
+            needle = self._expr(node.args[0])
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} argument is a bytes or bytearray")
+            sym = f"ps_ba_{attr}" if nk == "bytes" else f"ps_ba_{attr}_ba"
+            return self._abi_call("builtins", f"bytearray.{attr}", [receiver, needle], {"kind": "bool"}, sym, span)
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"insert", "remove", "reverse"}:
             # insert/remove/reverse (issue #2477): the in-place mutation
             # shapes. The byte argument range-checks in the runtime op;
