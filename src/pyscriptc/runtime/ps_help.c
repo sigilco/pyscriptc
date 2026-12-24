@@ -897,3 +897,16 @@ void ps_bytes_zero(int64_t n, PsBuf *out) {
 void ps_bytes_encode(int64_t n, const char *s, PsBuf *out) {
     ps_buf_copy(out, s, n);
 }
+
+/* bytes(ba) (issue #2477): the freeze conversion. A copy always - mutating
+   the mutable source must never reach the immutable bytes, and the backing
+   shape is the one every bytes constructor escapes in. */
+void ps_bytes_of_ba(PsSeq *seq, PsBuf *out) {
+    char *buf = ps_str_backing(seq->len > 0 ? seq->len : 1);
+    if (buf == NULL) {
+        abort();
+    }
+    memcpy(buf, seq->data, (size_t)seq->len);
+    out->len = seq->len;
+    out->data = buf;
+}

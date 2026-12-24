@@ -364,6 +364,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         if not isinstance(enc.value, ast.Constant) or enc.value.value not in {"utf-8", "utf8"}:
                             self.fail(node, "PS2001", "bytes encoding is utf-8")
                     return self._abi_call("builtins", "bytes", args[:1], _t_leaf("bytes"), "ps_bytes_encode", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "bytearray":
+                    # `bytes(ba)` (issue #2477): the freeze conversion, a
+                    # copy always - the immutable result must never observe
+                    # the mutable source's later writes.
+                    return self._abi_call("builtins", "bytes", args, _t_leaf("bytes"), "ps_bytes_of_ba", span)
                 self.fail(node, "PS2003", "bytes takes a list of int, an int, or a str with the utf-8 encoding")
             if name == "bytearray":
                 # The constructor mirrors the bytes shapes (issue #2477),
