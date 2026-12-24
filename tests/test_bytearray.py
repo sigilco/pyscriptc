@@ -170,6 +170,64 @@ def test_range_errors_match_cpython(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_range.py", RANGE) == _oracle(RANGE)
 
 
+EXTEND = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1])",
+        "    bb = bytearray([2, 3])",
+        "    ba.extend(bb)",
+        "    print(len(ba))",
+        "    print(ba[2])",
+        "    ba.extend(b'ab')",
+        "    print(len(ba))",
+        "    print(ba[4])",
+        "",
+    ]
+)
+
+FREEZE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([104, 105])",
+        "    b = bytes(ba)",
+        "    print(len(b))",
+        "    print(b[0])",
+        "    ba[0] = 88",
+        "    print(b[0])",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+POPCLEAR = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2, 3])",
+        "    print(ba.pop())",
+        "    print(len(ba))",
+        "    print(ba.pop(0))",
+        "    print(ba[0])",
+        "    ba.clear()",
+        "    print(len(ba))",
+        "",
+    ]
+)
+
+
+def test_extend_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_extend.py", EXTEND) == _oracle(EXTEND)
+
+
+def test_freeze_is_an_independent_copy(tmp_path: Path) -> None:
+    # bytes(ba) freezes the content: mutating the source after the freeze
+    # must never reach the immutable bytes.
+    assert _run(tmp_path, "ba_freeze.py", FREEZE) == _oracle(FREEZE)
+
+
+def test_pop_and_clear_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_popclear.py", POPCLEAR) == _oracle(POPCLEAR)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
