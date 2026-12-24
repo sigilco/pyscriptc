@@ -381,15 +381,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if len(args) == 1 and _node_type_kind(args[0]) == "list" and not tget(tacc(args[0], "type"), "set"):
                     if _type_kind(tacc(tacc(args[0], "type"), "elem")) != "int":
                         self.fail(node, "PS2003", "bytearray takes a list of int")
-                    return self._abi_call(
-                        "builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_from_ints", span
-                    )
+                    return self._abi_call("builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_from_ints", span)
                 if len(args) == 1 and _node_type_kind(args[0]) == "bytes":
                     return self._abi_call("builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_copy_of", span)
                 if len(args) == 1 and _node_type_kind(args[0]) == "bytearray":
-                    return self._abi_call(
-                        "builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_copy_ba", span
-                    )
+                    return self._abi_call("builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_copy_ba", span)
                 if len(args) in {1, 2} and _node_type_kind(args[0]) == "str":
                     if len(args) == 2:
                         if node.keywords:
@@ -404,9 +400,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         enc = next((kw for kw in node.keywords if kw.arg == "encoding"), None)
                         others = [kw.arg for kw in node.keywords if kw.arg != "encoding"]
                         if enc is None or others:
-                            self.fail(
-                                node, "PS2003", "bytearray of a str needs the encoding, like CPython's TypeError"
-                            )
+                            self.fail(node, "PS2003", "bytearray of a str needs the encoding, like CPython's TypeError")
                         if not isinstance(enc.value, ast.Constant) or enc.value.value not in {"utf-8", "utf8"}:
                             self.fail(node, "PS2001", "bytearray encoding is utf-8")
                     return self._abi_call(

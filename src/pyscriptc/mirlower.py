@@ -671,11 +671,7 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
             arg: Dict[str, Any] = args[0]
             atype: Dict[str, Any] = tacc(arg, "type")
             ak: str = _type_kind(atype)
-            if (
-                _is_supported_list(atype)
-                or (ak == "dict" and supported_type(atype))
-                or ak == "bytearray"
-            ):
+            if _is_supported_list(atype) or (ak == "dict" and supported_type(atype)) or ak == "bytearray":
                 return supported_expr(arg)
             return False
         return False
