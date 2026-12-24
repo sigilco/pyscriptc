@@ -661,8 +661,8 @@ class CallAttrMixin:
         }:
             # The scan family (issue #2477): the contiguous byte cells are
             # the buffer the KMP bytes scans already walk. The needle is a
-            # bytes pair or a bytearray sequence; the bounds clamp like the
-            # bytes forms'. The int needle form fences for now.
+            # bytes pair, a bytearray sequence or the byte-value int; the
+            # bounds clamp like the bytes forms'.
             self._reject_keywords(node)
             attr = node.func.attr
             if not 1 <= len(node.args) <= 3:
@@ -670,13 +670,18 @@ class CallAttrMixin:
             args = [self._expr(arg) for arg in node.args]
             needle = args[0]
             nk = tacc(tacc(needle, "type"), "kind")
-            if nk not in {"bytes", "bytearray"}:
-                self.fail(node, "PS1003", f"a bytearray.{attr} needle is a bytes or bytearray")
+            if nk not in {"bytes", "bytearray", "int"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} needle is a bytes, bytearray or int")
             for extra in args[1:]:
                 self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"bytearray.{attr} bound")
             start = args[1] if len(args) >= 2 else _const_int(0, span)
             end = args[2] if len(args) == 3 else _const_int(9223372036854775807, span)
-            sym = f"ps_ba_{attr}_range" if nk == "bytes" else f"ps_ba_{attr}_range_ba"
+            if nk == "int":
+                # The byte-value needle: a one-byte scan with CPython's
+                # range ValueError, the same bounds discipline.
+                sym = f"ps_ba_{attr}_int"
+            else:
+                sym = f"ps_ba_{attr}_range" if nk == "bytes" else f"ps_ba_{attr}_range_ba"
             return self._abi_call(
                 "builtins", f"bytearray.{attr}", [receiver, needle, start, end], {"kind": "int"}, sym, span
             )

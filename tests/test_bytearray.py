@@ -710,6 +710,39 @@ def test_replace_memory_flat_at_scale(tmp_path: Path) -> None:
     assert got.stdout == _oracle(source)
 
 
+INT_NEEDLE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello world')",
+        "    print(ba.find(119))",
+        "    print(ba.rfind(111))",
+        "    print(ba.count(108))",
+        "    print(ba.index(104))",
+        "    print(bytearray(b'abc').find(120))",
+        "    print(bytearray(b'aaxaa').count(97, 1, 4))",
+        "    print(bytearray(b'abab').rindex(98))",
+        "    try:",
+        "        bytearray(b'ab').find(300)",
+        "        print('no raise')",
+        "    except ValueError:",
+        "        print('caught')",
+        "    try:",
+        "        bytearray(b'ab').index(122)",
+        "        print('no raise')",
+        "    except ValueError:",
+        "        print('caught')",
+        "",
+    ]
+)
+
+
+def test_int_needle_scans_byte_exact(tmp_path: Path) -> None:
+    # find/rfind/index/rindex/count with the byte-value int needle: the
+    # one-byte scan with CPython's range ValueError, the index family
+    # raising on the miss.
+    assert _run(tmp_path, "ba_intscan.py", INT_NEEDLE) == _oracle(INT_NEEDLE)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

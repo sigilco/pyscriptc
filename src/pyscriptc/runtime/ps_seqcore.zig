@@ -1012,6 +1012,47 @@ pub fn ps_ba_replace_ba_ba(s: *ps.PsSeq, old: *ps.PsSeq, repl: *ps.PsSeq, maxcou
     return baReplaceArgs(s, o.n, o.p, r.n, r.p, maxcount);
 }
 
+// The int-needle scan forms (issue #2477): a byte value IS a one-byte
+// needle - the range check is CPython's ValueError, the scan itself the
+// same KMP core the pair forms ride.
+fn baByteNeedle(v: i64) u8 {
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    return @intCast(v);
+}
+
+
+pub fn ps_ba_find_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_find_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_rfind_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_rfind_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_index_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_index_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_rindex_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_rindex_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
+pub fn ps_ba_count_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) i64 {
+    const byte = baByteNeedle(v);
+    const hay = baScanArgs(s);
+    return ps_buf_count_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
+}
+
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
@@ -1063,6 +1104,11 @@ comptime {
     @export(&ps_ba_replace_oldba, .{ .name = "ps_ba_replace_oldba", .visibility = .hidden });
     @export(&ps_ba_replace_newba, .{ .name = "ps_ba_replace_newba", .visibility = .hidden });
     @export(&ps_ba_replace_ba_ba, .{ .name = "ps_ba_replace_ba_ba", .visibility = .hidden });
+    @export(&ps_ba_find_int, .{ .name = "ps_ba_find_int", .visibility = .hidden });
+    @export(&ps_ba_rfind_int, .{ .name = "ps_ba_rfind_int", .visibility = .hidden });
+    @export(&ps_ba_index_int, .{ .name = "ps_ba_index_int", .visibility = .hidden });
+    @export(&ps_ba_rindex_int, .{ .name = "ps_ba_rindex_int", .visibility = .hidden });
+    @export(&ps_ba_count_int, .{ .name = "ps_ba_count_int", .visibility = .hidden });
     @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
     @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
