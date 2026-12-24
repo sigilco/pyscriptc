@@ -248,18 +248,68 @@ static _Thread_local int64_t ps_scan_memo_lastna[PS_MEMO_SLOTS] = {-1, -1, -1, -
    program's backing economy (transient grow buffers, parser intermediates)
    must use the raw entries: the memo pins its keys, and pinning memory the
    program does not count corrupts the economy it was never part of. */
+/* The scan hot loop is word-at-a-time: the byte loop's conditional
+   increment and lastna store defeat vectorization, and this pass runs
+   once per str slot reload, so it dominates concat-heavy loops. SSE2 is
+   baseline on every x86_64 target; elsewhere a SWAR-64 step does the
+   same reductions eight bytes at a time. lastna - the memo machinery's
+   contained-suffix bound - only matters when the string is non-ascii,
+   so it is answered by one backward walk in that case alone instead of
+   a tracked store per byte. */
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
+
 static void ps_str_scan_core(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out, int64_t *lastna_out) {
     int64_t chars = 0;
-    int32_t ascii = 1;
-    int64_t lastna = -1;
-    for (int64_t i = 0; i < n; i++) {
+    int64_t i = 0;
+    int anyhigh = 0;
+#if defined(__SSE2__)
+    const __m128i c80 = _mm_set1_epi8((char)0x80);
+    const __m128i cC0 = _mm_set1_epi8((char)0xC0);
+    int64_t ncont = 0;
+    for (; i + 16 <= n; i += 16) {
+        __m128i v = _mm_loadu_si128((const __m128i *)(p + i));
+        __m128i top2 = _mm_and_si128(v, cC0);
+        __m128i iscont = _mm_cmpeq_epi8(top2, c80);
+        ncont += __builtin_popcount((unsigned)_mm_movemask_epi8(iscont));
+        if (_mm_movemask_epi8(v) != 0) {
+            anyhigh = 1;
+        }
+    }
+    chars = i - ncont;
+#else
+    const uint64_t hbit7 = UINT64_C(0x8080808080808080);
+    for (; i + 8 <= n; i += 8) {
+        uint64_t w;
+        memcpy(&w, p + i, 8);
+        uint64_t m7 = w & hbit7;
+        uint64_t m6at7 = (w << 1) & hbit7;
+        uint64_t cont = m7 & ~m6at7;
+        chars += 8 - (int64_t)__builtin_popcountll(cont);
+        if ((w & hbit7) != 0) {
+            anyhigh = 1;
+        }
+    }
+#endif
+    for (; i < n; i++) {
         unsigned char c = (unsigned char)p[i];
         if ((c & 0xC0) != 0x80) {
             chars++;
         }
         if (c >= 0x80) {
-            ascii = 0;
-            lastna = i;
+            anyhigh = 1;
+        }
+    }
+    int32_t ascii = 1;
+    int64_t lastna = -1;
+    if (anyhigh) {
+        ascii = 0;
+        for (int64_t j = n - 1; j >= 0; j--) {
+            if ((unsigned char)p[j] >= 0x80) {
+                lastna = j;
+                break;
+            }
         }
     }
     *nchars = chars;
