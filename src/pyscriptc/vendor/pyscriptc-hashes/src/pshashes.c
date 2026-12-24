@@ -744,7 +744,7 @@ void psh_init(PshHash *h, int alg) {
 /* One full block through the algorithm's own compression rule. The sha3
 rows absorb into the sponge; the blake2 rows bump the byte counter. */
 
-static void ps_hash_compress_full(PshHash *h, const uint8_t *block) {
+static void psh_impl_compress_full(PshHash *h, const uint8_t *block) {
     if (h->alg == 1) {
         ps_md5_block(h->st32, block);
     } else if (h->alg == 2) {
@@ -778,7 +778,7 @@ static void ps_hash_compress_full(PshHash *h, const uint8_t *block) {
 blake2 rows must never compress a block that could be the message's last,
 so the tail loop leaves a full buffer untouched when the input ends. */
 
-static void ps_hash_fold(PshHash *h, const uint8_t *p, int64_t n) {
+static void psh_impl_fold(PshHash *h, const uint8_t *p, int64_t n) {
     int64_t bs = h->bs;
     int blake = h->alg == 6 || h->alg == 7;
     if (h->filled == 0 && n >= bs) {
@@ -790,7 +790,7 @@ static void ps_hash_fold(PshHash *h, const uint8_t *p, int64_t n) {
             ps_sha256_blocks_active(h->st32, p, (size_t)blocks);
         } else {
             for (int64_t i = 0; i < blocks; i++) {
-                ps_hash_compress_full(h, p + i * bs);
+                psh_impl_compress_full(h, p + i * bs);
             }
         }
         int64_t ate = blocks * bs;
@@ -802,7 +802,7 @@ static void ps_hash_fold(PshHash *h, const uint8_t *p, int64_t n) {
         if (h->filled == bs) {
             /* A full buffer the last fold held back (blake2's final-block
             rule): more input existing proves it is not the last block. */
-            ps_hash_compress_full(h, h->block);
+            psh_impl_compress_full(h, h->block);
             h->filled = 0;
         }
         int64_t take = bs - h->filled;
@@ -815,22 +815,22 @@ static void ps_hash_fold(PshHash *h, const uint8_t *p, int64_t n) {
         n -= take;
         h->total += (uint64_t)take;
         if (h->filled == bs && (!blake || n > 0)) {
-            ps_hash_compress_full(h, h->block);
+            psh_impl_compress_full(h, h->block);
             h->filled = 0;
         }
     }
 }
 
-static void ps_hash_update_ctx(PshHash *h, int64_t n, const char *p) {
+static void psh_impl_update_ctx(PshHash *h, int64_t n, const char *p) {
     if (h->done || n <= 0) {
         return;
     }
-    ps_hash_fold(h, (const uint8_t *)p, n);
+    psh_impl_fold(h, (const uint8_t *)p, n);
 }
 
 /* The one-shot pad-and-length tail, reading the remainder from the context. */
 
-static void ps_hash_finish32(PshHash *h, int md5) {
+static void psh_impl_finish32(PshHash *h, int md5) {
     int64_t rem = h->filled;
     uint8_t block[64];
     memset(block, 0, 64);
@@ -866,7 +866,7 @@ static void ps_hash_finish32(PshHash *h, int md5) {
     }
 }
 
-static void ps_hash_finish64(PshHash *h) {
+static void psh_impl_finish64(PshHash *h) {
     int64_t rem = h->filled;
     uint8_t block[128];
     memset(block, 0, 128);
@@ -888,7 +888,7 @@ static void ps_hash_finish64(PshHash *h) {
 never compresses a possibly-final block), the counter grows by exactly the
 bytes present, and the padded block compresses with the last flag. */
 
-static void ps_hash_finish_blake(PshHash *h) {
+static void psh_impl_finish_blake(PshHash *h) {
     int64_t rem = h->filled;
     uint8_t block[128];
     memset(block, 0, sizeof(block));
@@ -910,7 +910,7 @@ static void ps_hash_finish_blake(PshHash *h) {
 permute once. Every sha3 digest is shorter than its rate, so the squeeze
 is one read of the lanes. */
 
-static void ps_hash_finish_sha3(PshHash *h) {
+static void psh_impl_finish_sha3(PshHash *h) {
     int64_t rem = h->filled;
     uint8_t block[PS_HASH_MAX_BLOCK];
     memset(block, 0, sizeof(block));
@@ -929,15 +929,15 @@ static void ps_hash_finish_sha3(PshHash *h) {
 void psh_final(PshHash *h, uint8_t *out) {
     if (!h->done) {
         if (h->alg == 1) {
-            ps_hash_finish32(h, 1);
+            psh_impl_finish32(h, 1);
         } else if (h->alg == 2 || h->alg == 3) {
-            ps_hash_finish32(h, 0);
+            psh_impl_finish32(h, 0);
         } else if (h->alg == 4 || h->alg == 5) {
-            ps_hash_finish64(h);
+            psh_impl_finish64(h);
         } else if (h->alg == 6 || h->alg == 7) {
-            ps_hash_finish_blake(h);
+            psh_impl_finish_blake(h);
         } else {
-            ps_hash_finish_sha3(h);
+            psh_impl_finish_sha3(h);
         }
         h->done = 1;
     }
@@ -982,7 +982,7 @@ void psh_update(PshHash *h, const void *data, size_t n) {
     if (h->done || n == 0) {
         return;
     }
-    ps_hash_fold(h, (const uint8_t *)data, (int64_t)n);
+    psh_impl_fold(h, (const uint8_t *)data, (int64_t)n);
 }
 
 int psh_digest_len(int alg) {

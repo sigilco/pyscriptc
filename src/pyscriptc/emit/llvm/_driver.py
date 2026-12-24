@@ -386,10 +386,6 @@ def link_binary(
     # replaces the C unit it carries.
     zig_sources: list[str] = sorted([str(path) for path in runtime.glob("ps_*.zig")])
     sources.extend(zig_sources)
-    # The vendored hash library compiles with the runtime units; it is pure
-    # ISO C and target-portable by construction.
-    vendor_hashes = runtime.parent / "vendor" / "pyscriptc-hashes" / "src"
-    sources.extend(sorted(str(path) for path in vendor_hashes.glob("*.c")))
     is_wasm = target is not None and target.startswith("wasm32")
     # wasm32-wasi-p2: the same p1 core module, wrapped into a WASI 0.2
     # component by wasm-tools after the link. The core build is identical

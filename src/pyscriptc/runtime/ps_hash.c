@@ -7,6 +7,12 @@ core live in src/pyscriptc/vendor/pyscriptc-hashes/. */
 #include "ps_rc.h"
 #include "../vendor/pyscriptc-hashes/include/pshashes.h"
 
+/* The implementation rides this translation unit: every runtime consumer
+(the driver, the library builds, the runtime packs, the wasm and mobile
+smokes) compiles ps_hash.c already, so the vendored primitives link with no
+new link-surface shape. */
+#include "../vendor/pyscriptc-hashes/src/pshashes.c"
+
 #include <stdlib.h>
 #include <string.h>
 
