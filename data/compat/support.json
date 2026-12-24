@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-24",
-  "commit": "77a59778f495597b6898dcafdfc628caae06f910",
+  "commit": "c3db4c44e505f92169d5376a6fc0f0db698a1ee0",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -180,6 +180,7 @@
       "count": 21,
       "missing": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)",
       "codes": [
+        "PS1003",
         "PS2002"
       ]
     }
@@ -1001,8 +1002,8 @@
       "name": "h11",
       "version": "0.16.0",
       "status": "🔴",
-      "ratio": "70/133",
-      "blocking": "reflection (17), unlowered-type-name (16), generic-alias (14)",
+      "ratio": "75/133",
+      "blocking": "reflection (17), generic-alias (14), unlowered-type-name (12)",
       "codes": "PS2002, PS1106, PS1203"
     },
     {
@@ -1114,7 +1115,7 @@
       "version": "2.8.0",
       "status": "🟡",
       "ratio": "207/617",
-      "blocking": "construct-other (66), unlowered-type-name (62), dynamic-annotation (22)",
+      "blocking": "construct-other (66), unlowered-type-name (60), dynamic-annotation (22)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
