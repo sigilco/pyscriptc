@@ -597,6 +597,16 @@ class ExprCompareMixin:
                 if scanned is not None:
                     return scanned
                 self.fail(node, "PS2002", f"in on {tget(tacc(hay, 'type'), 'name')} needs __contains__ or __iter__")
+        if hay_kind == "bytearray":
+            # `x in ba` (issue #2477): the substring test for a bytes or
+            # bytearray needle, the byte membership for an int needle -
+            # CPython's exact two-shape contract.
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray", "int"}:
+                self.fail(node, "PS1003", "in on bytearray takes a bytes, bytearray, or int")
+            sym = {"bytes": "ps_ba_contains_bytes", "bytearray": "ps_ba_contains_ba", "int": "ps_ba_contains_int"}[nk]
+            call = self._abi_call("builtins", "bytearray.contains", [hay, needle], {"kind": "bool"}, sym, span)
+            return _unary_node("not", call, {"kind": "bool"}, span) if negated else call
         if hay_kind in {"str", "bytes"}:
             if tacc(tacc(needle, "type"), "kind") != hay_kind:
                 self.fail(node, "PS1003", f"in on {hay_kind} takes {hay_kind}")

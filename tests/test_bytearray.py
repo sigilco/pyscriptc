@@ -483,6 +483,35 @@ def test_slice_write_splices_in_place(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_splice.py", SPLICE) == _oracle(SPLICE)
 
 
+CONTAINS = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    print(97 in ba)",
+        "    print(120 in ba)",
+        "    print(b'ab' in ba)",
+        "    print(b'x' in ba)",
+        "    print(b'' in ba)",
+        "    print(bytearray(b'bc') in ba)",
+        "    print(120 not in ba)",
+        "    print(b'x' not in ba)",
+        "    print(b'' in bytearray())",
+        "    print(97 in bytearray())",
+        "    try:",
+        "        print(300 in ba)",
+        "    except ValueError:",
+        "        print('ve-caught')",
+        "",
+    ]
+)
+
+
+def test_contains_byte_exact(tmp_path: Path) -> None:
+    # `x in ba` is the substring test for the bytes-like needles and the
+    # byte membership for the int needle - the range ValueError included.
+    assert _run(tmp_path, "ba_contains.py", CONTAINS) == _oracle(CONTAINS)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

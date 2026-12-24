@@ -485,6 +485,39 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+pub fn ps_ba_contains_bytes(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8) callconv(.c) i32 {
+    // `b"..." in ba` (issue #2477): the substring membership is the scan's
+    // hit-or-miss, the empty needle always contained.
+    const hay = baScanArgs(s);
+    return if (ps_buf_find_range(hay.n, hay.p, sn, sp, 0, 9223372036854775807) != -1) 1 else 0;
+}
+
+pub fn ps_ba_contains_ba(s: *ps.PsSeq, needle: *ps.PsSeq) callconv(.c) i32 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return if (ps_buf_find_range(hay.n, hay.p, ndl.n, ndl.p, 0, 9223372036854775807) != -1) 1 else 0;
+}
+
+pub fn ps_ba_contains_int(s: *ps.PsSeq, v: i64) callconv(.c) i32 {
+    // `x in ba` with the int needle: the byte membership. Out of range is
+    // CPython's ValueError, not a False.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    if (s.len == 0) {
+        return 0;
+    }
+    const byte: u8 = @intCast(v);
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    var i: i64 = 0;
+    while (i < s.len) : (i += 1) {
+        if (base[@intCast(i)] == byte) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 extern fn ps_seq_splice(s: *ps.PsSeq, start: i64, stop: i64, has_start: i64, has_stop: i64, items: *ps.PsSeq) callconv(.c) void;
 extern fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void;
 
@@ -671,6 +704,9 @@ comptime {
     @export(&ps_ba_insert, .{ .name = "ps_ba_insert", .visibility = .hidden });
     @export(&ps_ba_startswith, .{ .name = "ps_ba_startswith", .visibility = .hidden });
     @export(&ps_ba_splice_bytes, .{ .name = "ps_ba_splice_bytes", .visibility = .hidden });
+    @export(&ps_ba_contains_bytes, .{ .name = "ps_ba_contains_bytes", .visibility = .hidden });
+    @export(&ps_ba_contains_ba, .{ .name = "ps_ba_contains_ba", .visibility = .hidden });
+    @export(&ps_ba_contains_int, .{ .name = "ps_ba_contains_int", .visibility = .hidden });
     @export(&ps_ba_endswith, .{ .name = "ps_ba_endswith", .visibility = .hidden });
     @export(&ps_ba_startswith_ba, .{ .name = "ps_ba_startswith_ba", .visibility = .hidden });
     @export(&ps_ba_endswith_ba, .{ .name = "ps_ba_endswith_ba", .visibility = .hidden });
