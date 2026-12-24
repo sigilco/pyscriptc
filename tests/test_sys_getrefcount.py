@@ -133,8 +133,17 @@ def test_scalar_shapes_refuse_under_strict_and_name_the_boundary(tmp_path: Path)
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
     built = subprocess.run(
         [
-            sys.executable, "-m", "pyscriptc", "build", str(path),
-            "--emit", "bin", "-o", str(out), "--embed-python", "host",
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "build",
+            str(path),
+            "--emit",
+            "bin",
+            "-o",
+            str(out),
+            "--embed-python",
+            "host",
         ],
         capture_output=True,
         text=True,
@@ -168,8 +177,17 @@ def test_scalar_shapes_answer_through_the_island_outside_strict(tmp_path: Path) 
     env.pop("PYSC_STRICT", None)
     built = subprocess.run(
         [
-            sys.executable, "-m", "pyscriptc", "build", str(path),
-            "--emit", "bin", "-o", str(out), "--embed-python", "host",
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "build",
+            str(path),
+            "--emit",
+            "bin",
+            "-o",
+            str(out),
+            "--embed-python",
+            "host",
         ],
         capture_output=True,
         text=True,
