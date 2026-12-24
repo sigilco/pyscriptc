@@ -938,11 +938,13 @@ def test_exported_scalar_receipt_links_and_runs(tmp_path: Path) -> None:
         "    pyscriptc_init();\n"
         '    printf("%lld\\n", (long long)ps_export_add(20, 22));\n'
         "    return 0;\n"
-        "}\n",        encoding="utf-8",
+        "}\n",
+        encoding="utf-8",
     )
     consumer = tmp_path / "consumer"
     linked = subprocess.run(
-        ["cc", str(consumer_c), "-I", str(out), str(out / LIB_NAME), "-lm", "-lpthread", "-o", str(consumer)],        capture_output=True,
+        ["cc", str(consumer_c), "-I", str(out), str(out / LIB_NAME), "-lm", "-lpthread", "-o", str(consumer)],
+        capture_output=True,
         text=True,
     )
     assert linked.returncode == 0, linked.stderr

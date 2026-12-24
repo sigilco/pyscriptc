@@ -238,6 +238,7 @@ def build_library(
     version: str = "",
     desktop: bool = False,
     include_island: bool = False,
+    desktop_target: str | None = None,
 ) -> dict[str, Path]:
     """Compile `.ll` plus the runtime into `output` (a directory) of artifacts.
 
@@ -259,7 +260,7 @@ def build_library(
     if toolchain is not None:
         chain = toolchain
     elif desktop:
-        chain = desktop_toolchain(None, driver)
+        chain = desktop_toolchain(desktop_target, driver)
     else:
         chain = toolchain_for(target)
     flags = [*chain.target_flags, *library_flags(sanitize)]
@@ -339,10 +340,15 @@ def build_library(
                 "the pyscriptc runtime carries zig units (ps_*.zig), so a zig toolchain is "
                 "required for --emit lib: `pip install ziglang` or a system zig (packaging/TOOLCHAIN.md)."
             )
-        ztriple = "aarch64-linux-android"
-        if target.family == "ios":
-            ztriple = "aarch64-ios-simulator" if target.cc_target.endswith("-simulator") else "aarch64-ios"
-        zflags = ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", "-target", ztriple]
+        if desktop:
+            # A desktop triple is a zig triple already (the same strings the
+            # binary lane's `-target` takes); the host build drops the flag.
+            ztriple = desktop_target or ""
+        else:
+            ztriple = "aarch64-linux-android"
+            if target.family == "ios":
+                ztriple = "aarch64-ios-simulator" if target.cc_target.endswith("-simulator") else "aarch64-ios"
+        zflags = ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", *(["-target", ztriple] if ztriple else [])]
         zig_cc = [zig_bin, "build-obj"]
         for source in zig_sources:
             if use_cache:

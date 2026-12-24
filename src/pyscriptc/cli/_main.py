@@ -3343,6 +3343,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 version=_resolve_version(),
                 desktop=mobile is None,
                 include_island=uses_island,
+                desktop_target=args.target if mobile is None else None,
             )
             dbg.end("archive")
             if uses_island:
@@ -4055,7 +4056,6 @@ def _artifact_base(args: argparse.Namespace, source: Path) -> Path:
     if args.out_dir:
         return Path(args.out_dir) / source.stem
     return source.with_suffix("")
-
 
 
 def _warn_selection(warn_tokens: list[str] | None) -> tuple[bool, dict[str, bool]]:
