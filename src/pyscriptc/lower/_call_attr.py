@@ -507,6 +507,23 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"insert", "remove", "reverse"}:
+            # insert/remove/reverse (issue #2477): the in-place mutation
+            # shapes. The byte argument range-checks in the runtime op;
+            # reverse needs no argument at all.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            want = 2 if attr == "insert" else (1 if attr == "remove" else 0)
+            if len(node.args) != want:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects {want} argument(s)")
+            args = [self._expr(arg) for arg in node.args]
+            for arg in args:
+                if tacc(tacc(arg, "type"), "kind") != "int":
+                    self.fail(node, "PS1003", f"a bytearray.{attr} argument is an int")
+            sym = {"insert": "ps_ba_insert", "remove": "ps_ba_remove", "reverse": "ps_seq_reverse"}[attr]
+            call = self._abi_call("builtins", f"bytearray.{attr}", [receiver, *args], {"kind": "none"}, sym, span)
+            self.prelude.append(_expr_node(call, span))
+            return _const_none(span)
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "decode":
             # `ba.decode(enc)` (issue #2477): the byte cells decode through
             # the same validation discipline the bytes form carries, the

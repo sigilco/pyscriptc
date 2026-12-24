@@ -485,6 +485,41 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
     return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
 }
 
+extern fn ps_seq_insert(s: *ps.PsSeq, i: i64, src: ?*const anyopaque) callconv(.c) void;
+extern fn memmove(dst: ?*anyopaque, src: ?*const anyopaque, n: usize) callconv(.c) ?*anyopaque;
+
+pub fn ps_ba_insert(s: *ps.PsSeq, i: i64, v: i64) callconv(.c) void {
+    // `ba.insert(i, x)` (issue #2477): the byte range-checks first, the
+    // index clamping is the generic insert's own - CPython's exact shape.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    var byte: u8 = @intCast(v);
+    ps_seq_insert(s, i, @ptrCast(&byte));
+}
+
+pub fn ps_ba_remove(s: *ps.PsSeq, v: i64) callconv(.c) void {
+    // `ba.remove(x)` (issue #2477): the first occurrence leaves, the tail
+    // shifting down over it byte-wise. Absent is CPython's ValueError.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    const byte: u8 = @intCast(v);
+    const base: [*]u8 = @ptrCast(s.data orelse {
+        ps.ps_raise_cstr(ps.PS_VALUE, "value not found in bytearray");
+    });
+    var i: i64 = 0;
+    while (i < s.len) : (i += 1) {
+        if (base[@intCast(i)] == byte) {
+            _ = memmove(base + @as(usize, @intCast(i)), base + @as(usize, @intCast(i)) + 1, @intCast(s.len - i - 1));
+            s.len -= 1;
+            ps_seq_index_invalidate(s);
+            return;
+        }
+    }
+    ps.ps_raise_cstr(ps.PS_VALUE, "value not found in bytearray");
+}
+
 extern fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq;
 extern fn ps_seq_concat(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) ?*ps.PsSeq;
 
@@ -571,6 +606,8 @@ comptime {
     @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
     @export(&ps_ba_decode, .{ .name = "ps_ba_decode", .visibility = .hidden });
     @export(&ps_ba_concat_bytes, .{ .name = "ps_ba_concat_bytes", .visibility = .hidden });
+    @export(&ps_ba_insert, .{ .name = "ps_ba_insert", .visibility = .hidden });
+    @export(&ps_ba_remove, .{ .name = "ps_ba_remove", .visibility = .hidden });
     @export(&ps_ba_decode_latin1, .{ .name = "ps_ba_decode_latin1", .visibility = .hidden });
     @export(&ps_ba_decode_ascii, .{ .name = "ps_ba_decode_ascii", .visibility = .hidden });
     @export(&ps_ba_find_range, .{ .name = "ps_ba_find_range", .visibility = .hidden });

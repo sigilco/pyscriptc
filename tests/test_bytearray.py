@@ -381,6 +381,43 @@ def test_iadd_extends_in_place_concat_copies(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_iadd.py", IADD) == _oracle(IADD)
 
 
+MUTATE2 = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    alias = ba",
+        "    ba.insert(0, 88)",
+        "    print(alias[0])",
+        "    print(len(alias))",
+        "    ba.insert(-1, 89)",
+        "    print(alias[2])",
+        "    ba.insert(100, 90)",
+        "    print(alias[len(alias) - 1])",
+        "    ba.remove(88)",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    ba.reverse()",
+        "    print(alias[0])",
+        "    print(alias[len(alias) - 1])",
+        "    try:",
+        "        ba.remove(200)",
+        "    except ValueError:",
+        "        print('remove-caught')",
+        "    try:",
+        "        ba.insert(0, 300)",
+        "    except ValueError:",
+        "        print('insert-caught')",
+        "",
+    ]
+)
+
+
+def test_insert_remove_reverse_in_place(tmp_path: Path) -> None:
+    # The clamping insert, the first-occurrence remove, and the reverse all
+    # mutate in place - the alias observes every one.
+    assert _run(tmp_path, "ba_mutate2.py", MUTATE2) == _oracle(MUTATE2)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
