@@ -131,6 +131,7 @@ from pyscriptc.restlower._system import (
     _atexit_register,
     _exit,
     _getenv,
+    _getrefcount,
     _resource_files,
     _shutil_which,
     _unicode_name,
@@ -220,6 +221,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # per container. deepcopy stays handwritten in the module fallback.
     ("copy", "copy"): lambda lo, node, span, expect, attr: _gen_copy_call(lo, node, span, attr),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
+    ("sys", "getrefcount"): lambda lo, node, span, expect, attr: _getrefcount(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
     # 0-arg is the naive local datetime it always was; the tz form reads
     # the fixed offset into the datetime tzoff field (issue #1819).
