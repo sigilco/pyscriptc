@@ -549,8 +549,24 @@ class CallAttrMixin:
             # The whitespace form (sep=None) and the keyword spellings fence.
             self._reject_keywords(node)
             attr = node.func.attr
-            if len(node.args) not in {1, 2}:
-                self.fail(node, "PS2003", f"bytearray.{attr} expects 1 or 2 argument(s)")
+            if len(node.args) > 2:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 0 to 2 argument(s)")
+            # The no-separator form is the ASCII whitespace scan; a literal
+            # None first argument spells the same shape.
+            if not node.args or (isinstance(node.args[0], ast.Constant) and node.args[0].value is None):
+                if len(node.args) == 2:
+                    maxsplit = self._expr(node.args[1])
+                    self._expect(node, tacc(maxsplit, "type"), {"kind": "int"}, f"bytearray.{attr} maxsplit")
+                else:
+                    maxsplit = _const_int(-1, span)
+                return self._abi_call(
+                    "builtins",
+                    f"bytearray.{attr}",
+                    [receiver, maxsplit],
+                    {"kind": "list", "elem": {"kind": "bytearray"}},
+                    f"ps_ba_{attr}_ws",
+                    span,
+                )
             needle = self._expr(node.args[0])
             nk = tacc(tacc(needle, "type"), "kind")
             if nk not in {"bytes", "bytearray"}:

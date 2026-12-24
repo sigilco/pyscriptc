@@ -593,6 +593,8 @@ PsSeq *ps_ba_split(PsSeq *s, int64_t sn, const char *sp, int64_t maxsplit);
 PsSeq *ps_ba_split_ba(PsSeq *s, PsSeq *needle, int64_t maxsplit);
 PsSeq *ps_ba_rsplit(PsSeq *s, int64_t sn, const char *sp, int64_t maxsplit);
 PsSeq *ps_ba_rsplit_ba(PsSeq *s, PsSeq *needle, int64_t maxsplit);
+PsSeq *ps_ba_split_ws(PsSeq *s, int64_t maxsplit);
+PsSeq *ps_ba_rsplit_ws(PsSeq *s, int64_t maxsplit);
 PsSeq *ps_ba_replace(PsSeq *s, int64_t on, const char *op, int64_t nn, const char *np, int64_t maxcount);
 PsSeq *ps_ba_replace_oldba(PsSeq *s, PsSeq *old, int64_t nn, const char *np, int64_t maxcount);
 PsSeq *ps_ba_replace_newba(PsSeq *s, int64_t on, const char *op, PsSeq *repl, int64_t maxcount);

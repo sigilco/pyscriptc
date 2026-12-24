@@ -1053,6 +1053,91 @@ pub fn ps_ba_count_int(s: *ps.PsSeq, v: i64, start: i64, end: i64) callconv(.c) 
     return ps_buf_count_range(hay.n, hay.p, 1, @ptrCast(&byte), start, end);
 }
 
+// bytearray.split()/rsplit() with no separator (issue #2477): the ASCII
+// whitespace word scan, the same disciplines the str/bytes driver carries -
+// the maxsplit-zero forms strip one side only.
+extern fn ps_scan_words(n: i64, p: ?[*]const u8, lo: [*]i64, hi: [*]i64, ascii: bool) callconv(.c) i64;
+
+fn baSplitWs(s: *ps.PsSeq, maxsplit: i64, right: i64) ?*ps.PsSeq {
+    const hay = baScanArgs(s);
+    const n = hay.n;
+    const seq = ps_seq_new_k(@sizeOf(?*anyopaque), 0, 2).?;
+    const cap: i64 = @divTrunc(n, 2) + 2;
+    const lo: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+    const hi: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap)) * @sizeOf(i64)).?));
+    const count = ps_scan_words(n, hay.p, lo, hi, true);
+    if (maxsplit < 0 or count <= maxsplit or maxsplit == 0) {
+        if (maxsplit == 0 and right == 0 and n > 0) {
+            // split(None, 0): only leading whitespace is stripped
+            var st: i64 = 0;
+            while (st < n and baWsByte(hay.p.?[@intCast(st)])) {
+                st += 1;
+            }
+            // The all-whitespace input splits to the empty list, not one
+            // empty piece - CPython's edge, oracle-measured.
+            if (st < n) {
+                baPushPiece(seq, hay.p, st, n);
+            }
+        } else if (maxsplit == 0 and right != 0) {
+            // rsplit(None, 0): only trailing whitespace is stripped
+            var e: i64 = n;
+            while (e > 0 and baWsByte(hay.p.?[@intCast(e - 1)])) {
+                e -= 1;
+            }
+            if (e > 0) {
+                baPushPiece(seq, hay.p, 0, e);
+            }
+        } else {
+            var w: i64 = 0;
+            while (w < count) : (w += 1) {
+                baPushPiece(seq, hay.p, lo[@intCast(w)], hi[@intCast(w)]);
+            }
+        }
+    } else if (right == 0) {
+        // split: first maxsplit words, then the rest verbatim minus the
+        // surrounding whitespace.
+        var w: i64 = 0;
+        while (w < maxsplit) : (w += 1) {
+            baPushPiece(seq, hay.p, lo[@intCast(w)], hi[@intCast(w)]);
+        }
+        var st: i64 = hi[@intCast(maxsplit - 1)];
+        var e: i64 = n;
+        while (st < e and baWsByte(hay.p.?[@intCast(st)])) {
+            st += 1;
+        }
+        while (e > st and baWsByte(hay.p.?[@intCast(e - 1)])) {
+            e -= 1;
+        }
+        baPushPiece(seq, hay.p, st, e);
+    } else {
+        // rsplit: head verbatim minus surrounding whitespace + last maxsplit words
+        var e: i64 = lo[@intCast(count - maxsplit)];
+        var st: i64 = 0;
+        while (e > st and baWsByte(hay.p.?[@intCast(e - 1)])) {
+            e -= 1;
+        }
+        while (st < e and baWsByte(hay.p.?[@intCast(st)])) {
+            st += 1;
+        }
+        baPushPiece(seq, hay.p, st, e);
+        var w: i64 = count - maxsplit;
+        while (w < count) : (w += 1) {
+            baPushPiece(seq, hay.p, lo[@intCast(w)], hi[@intCast(w)]);
+        }
+    }
+    ps.free(lo);
+    ps.free(hi);
+    return seq;
+}
+
+pub fn ps_ba_split_ws(s: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    return baSplitWs(s, maxsplit, 0);
+}
+
+pub fn ps_ba_rsplit_ws(s: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
+    return baSplitWs(s, maxsplit, 1);
+}
+
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
@@ -1109,6 +1194,8 @@ comptime {
     @export(&ps_ba_index_int, .{ .name = "ps_ba_index_int", .visibility = .hidden });
     @export(&ps_ba_rindex_int, .{ .name = "ps_ba_rindex_int", .visibility = .hidden });
     @export(&ps_ba_count_int, .{ .name = "ps_ba_count_int", .visibility = .hidden });
+    @export(&ps_ba_split_ws, .{ .name = "ps_ba_split_ws", .visibility = .hidden });
+    @export(&ps_ba_rsplit_ws, .{ .name = "ps_ba_rsplit_ws", .visibility = .hidden });
     @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
     @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });

@@ -1699,7 +1699,7 @@ pub fn ps_buf_lower(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
 
 // word scanner: fills lo/hi with word bounds. ascii restricts whitespace
 // to the six ASCII bytes (bytes.split).
-fn ps_scan_words(n: i64, p: ?[*]const u8, lo: [*]i64, hi: [*]i64, ascii: bool) i64 {
+pub fn ps_scan_words(n: i64, p: ?[*]const u8, lo: [*]i64, hi: [*]i64, ascii: bool) callconv(.c) i64 {
     var i: i64 = 0;
     var count: i64 = 0;
     while (i < n) {
@@ -2436,6 +2436,7 @@ pub const std_options: @import("std").Options = .{
 comptime {
     @export(&ps_seq_concat, .{ .name = "ps_seq_concat", .visibility = .hidden });
     @export(&ps_scan_positions, .{ .name = "ps_scan_positions", .visibility = .hidden });
+    @export(&ps_scan_words, .{ .name = "ps_scan_words", .visibility = .hidden });
     @export(&ps_seq_repeat, .{ .name = "ps_seq_repeat", .visibility = .hidden });
     @export(&ps_seq_extend, .{ .name = "ps_seq_extend", .visibility = .hidden });
     @export(&ps_seq_insert, .{ .name = "ps_seq_insert", .visibility = .hidden });

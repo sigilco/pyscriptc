@@ -743,6 +743,37 @@ def test_int_needle_scans_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_intscan.py", INT_NEEDLE) == _oracle(INT_NEEDLE)
 
 
+WS_SPLIT = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'  a b  c ')",
+        "    parts = ba.split()",
+        "    print(len(parts))",
+        "    for piece in parts:",
+        "        print(len(piece))",
+        "    print(len(bytearray(b'   ').split()))",
+        "    print(len(bytearray(b'').split()))",
+        "    print(len(bytearray(b'   ').split(None, 0)))",
+        "    print(len(bytearray(b'  a  ').split(None, 0)))",
+        "    print(len(bytearray(b'   ').rsplit(None, 0)))",
+        "    print(len(bytearray(b'  a  ').rsplit(None, 0)))",
+        "    print(len(bytearray(b'  a b  c ').split(None, 1)))",
+        "    print(len(bytearray(b'  a b  c ').rsplit(None, 1)))",
+        "    print(len(bytearray(b'x').split()))",
+        "    ws = bytearray(b'a\\tb\\nc')",
+        "    print(len(ws.split()))",
+        "",
+    ]
+)
+
+
+def test_whitespace_split_byte_exact(tmp_path: Path) -> None:
+    # The no-separator form scans ASCII whitespace words; the maxsplit-zero
+    # edges strip one side only, and the all-whitespace input answers the
+    # empty list, not one empty piece.
+    assert _run(tmp_path, "ba_wssplit.py", WS_SPLIT) == _oracle(WS_SPLIT)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
