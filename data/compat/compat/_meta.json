@@ -7,7 +7,7 @@
     "score": "nightly/visible-score.json"
   },
   "channel": {
-    "released": "0.13.0",
+    "released": "0.13.1",
     "install_released": "uv tool install pyscriptc",
     "install_master": "uv pip install git+https://github.com/sigilco/pyscriptc"
   },

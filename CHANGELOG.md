@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.13.1] - 2026-12-24
+
+0.13.1 is the distribution-weight and correctness patch on the memory release. Compiled binaries drop 80-90% of their size as the DWARF strips by default. Two zero-friction crashes close: int timestamps at the datetime rows no longer read register garbage, and a use-after-free family in dynamic string reads closes with it. Partially bare nested annotations - `list[list]`, `dict[str, list]` - compile native at function and module scope instead of fencing to the island plane. And the research surface opens: the compiler pipeline is importable as a blessed-unstable API with the MIR frozen at schema epoch 1.
+
+### Highlights
+
+- Binary sizes drop 80-90%: native hello-world 22.4 MB to 2.8 MB, wasip1 hello under 100 KB, wasip2 component 127 KB - `--debug-info` keeps the DWARF for debugging builds.
+- `list[list]` and `dict[str, list]` pin their inner slots from the writes the program provably makes - function-locally and at module scope - instead of fencing every read to the island plane. Contradicting writes stay type errors; unproven shapes keep their fence.
+- Two crash families closed: int arguments at float-typed stdlib rows (the `datetime.fromtimestamp(0)` segfault) and the dynval narrowed-string use-after-free.
+- The pipeline opens for researchers: `pyscriptc.pipeline` is importable as a blessed-unstable API, the MIR freezes at schema epoch 1, and draft-contract inference suggests migration-path contracts as data.
+
+### Fixes and features
+
+- fix(emit): strip the DWARF out of compiled outputs - 80-90% binary size reduction (#2465)
+- fix(lower): int arguments widen at the float sig rows - the fromtimestamp segfault (#2471)
+- fix(lower)+feat(runtime): partially bare nested annotations pin from the writes, function and module scope (#2469)
+- fix(emit): own narrowed dynamic string reads (#2406)
+- fix(embed): honor the linux bundle glibc floor (#2404)
+- bench(os-files): deterministic workload state (#2463)
+- feat(embed): byte-compile the dependency payload (#2410)
+- feat(lower): the single-file sibling closure - import closure hygiene (#2393)
+- feat(pipeline): researcher extensibility stage 1 - the importable API, MIR schema epoch 1, contract inference (#2468)
+- docs(readme): the five-minute trial (#2421)
+
 ## [0.13.0] - 2026-12-23
 
 0.13.0 is the memory release. pyscriptc-compiled programs now manage memory: every heap object carries a reference-count word, class instances, tuples, dict items, coroutine frames and caught exceptions release deterministically, and the compiler proves borrow positions across method boundaries instead of assuming escape. Application-shaped workloads that leaked linearly before now run flat across scale-ups, byte-identical throughout. The runtime core itself moved to zig under ReleaseSafe. And the compiler compiles itself: the 0.13.0 distribution receipt is a mixed native+island binary whose output is byte-identical to the CPython-run compiler, validated in both distribution shapes and reproduced nightly.
@@ -1426,3 +1450,5 @@ Initial release.
 [0.12.0]: https://github.com/sigilco/pyscriptc/compare/v0.11.0...v0.12.0
 
 [0.13.0]: https://github.com/sigilco/pyscriptc/compare/v0.12.0...v0.13.0
+
+[0.13.1]: https://github.com/sigilco/pyscriptc/compare/v0.13.0...v0.13.1
