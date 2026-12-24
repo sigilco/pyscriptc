@@ -6,9 +6,11 @@ the argument passing itself holds in CPython. The direct one-reference
 shapes read exactly what the CPython oracle reads; aliased shapes diverge
 by design, because the compiler's borrow proof elides counting the runtime
 does not need - the count is the runtime's own accounting, which is what an
-introspection API is for. The scalar and str/bytes kinds marshal by value,
-so their count is not visible at the boundary: those shapes degrade to the
-island plane and still answer correctly.
+introspection API is for. The str/bytes kinds lower through the backing count
+the release path already maintains (the rc word rides 8 bytes ahead of
+the data pointer). The scalar kinds marshal by value, so they have no
+backing count at the boundary: under strict the fence refuses, outside
+strict the island answers.
 """
 
 from __future__ import annotations
@@ -62,6 +64,27 @@ def test_one_reference_shapes_match_cpython(tmp_path: Path) -> None:
     assert _run(tmp_path, "refcount_basic.py", source) == expected + "\n0\n"
 
 
+def test_str_and_bytes_shapes_lower_native(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "import sys",
+            "",
+            "def run() -> int:",
+            "    s = 'dynamic' + 'string'",
+            "    print(sys.getrefcount(s) >= 2)",
+            "    b = s.encode()",
+            "    print(sys.getrefcount(b) >= 2)",
+            "    sl = s[1:4]",
+            "    print(sys.getrefcount(sl) >= 1)",
+            "    return 0",
+            "",
+        ]
+    )
+    # Properties, not literals: a constant str is immortal-backed here and
+    # interning-dependent in CPython, so neither side pins an exact number.
+    assert _run(tmp_path, "refcount_str.py", source) == "True\nTrue\nTrue\n0\n"
+
+
 def test_aliased_reference_reads_at_least_the_direct_count(tmp_path: Path) -> None:
     source = "\n".join(
         [
@@ -97,7 +120,7 @@ def test_scalar_shapes_refuse_under_strict_and_name_the_boundary(tmp_path: Path)
             "import sys",
             "",
             "def run() -> int:",
-            "    n = sys.getrefcount('hello')",
+            "    n = sys.getrefcount(42)",
             "    print(n > 0)",
             "    return 0",
             "",
@@ -119,7 +142,7 @@ def test_scalar_shapes_refuse_under_strict_and_name_the_boundary(tmp_path: Path)
     )
     assert built.returncode != 0
     assert "PS2002" in built.stderr
-    assert "heap-object kinds" in built.stderr
+    assert "marshal by value" in built.stderr
 
 
 def test_scalar_shapes_answer_through_the_island_outside_strict(tmp_path: Path) -> None:
@@ -131,7 +154,7 @@ def test_scalar_shapes_answer_through_the_island_outside_strict(tmp_path: Path) 
             "import sys",
             "",
             "def run() -> int:",
-            "    n = sys.getrefcount('hello')",
+            "    n = sys.getrefcount(42)",
             "    print(n > 0)",
             "    return 0",
             "",

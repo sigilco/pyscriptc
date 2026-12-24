@@ -73,12 +73,17 @@ def _getrefcount(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
         lo.fail(node, "PS2003", "sys.getrefcount expects 1 argument(s)")
     arg = lo._expr(node.args[0])
     kind = _node_type_kind(arg)
+    if kind in {"str", "bytes"}:
+        # The str/bytes arm: the value crosses the boundary as the (len,
+        # data) pair and the backing's rc word rides 8 bytes ahead of the
+        # data pointer, the same arithmetic the release path uses.
+        return lo._abi_call("sys", "getrefcount", [arg], _t_leaf("int"), "ps_sys_getrefcount_str", span)
     if kind not in {"list", "dict", "tuple", "class"}:
         lo.fail(
             node,
             "PS2002",
-            "sys.getrefcount is lowered for the heap-object kinds (list, dict, set, tuple, class instances); "
-            "the scalar and str/bytes kinds marshal by value and their count is not visible at the boundary",
+            "sys.getrefcount is lowered for str, bytes and the heap-object kinds (list, dict, set, tuple, "
+            "class instances); the scalar kinds marshal by value and have no backing count at the boundary",
         )
     return lo._abi_call("sys", "getrefcount", [arg], _t_leaf("int"), "ps_sys_getrefcount", span)
 
