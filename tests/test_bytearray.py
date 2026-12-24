@@ -289,6 +289,46 @@ def test_mixed_equality_compares_content(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_eq.py", EQ) == _oracle(EQ)
 
 
+SCAN = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello world hello')",
+        "    print(ba.find(b'hello'))",
+        "    print(ba.find(b'hello', 1))",
+        "    print(ba.find(b'hello', 1, 5))",
+        "    print(ba.rfind(b'hello'))",
+        "    print(ba.count(b'hello'))",
+        "    print(ba.count(b'l'))",
+        "    print(ba.index(b'world'))",
+        "    print(ba.rindex(b'hello'))",
+        "    print(ba.find(b'xyz'))",
+        "    print(ba.find(bytearray(b'world')))",
+        "    print(ba.count(bytearray(b'hello')))",
+        "    print(ba.find(b''))",
+        "    print(bytearray().find(b'x'))",
+        "    print(ba.find(b'llo', 0, 5))",
+        "    print(ba.count(b'l', 5))",
+        "    print(ba.count(b'l', 5, 8))",
+        "    try:",
+        "        ba.index(b'xyz')",
+        "    except ValueError:",
+        "        print('index-caught')",
+        "    try:",
+        "        ba.rindex(b'xyz')",
+        "    except ValueError:",
+        "        print('rindex-caught')",
+        "",
+    ]
+)
+
+
+def test_scan_family_byte_exact(tmp_path: Path) -> None:
+    # find/rfind/index/rindex/count over the contiguous byte cells, both
+    # needle marshalling forms, the bounds clamps, the empty shapes, and
+    # the ValueError discipline of the raising pair.
+    assert _run(tmp_path, "ba_scan.py", SCAN) == _oracle(SCAN)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

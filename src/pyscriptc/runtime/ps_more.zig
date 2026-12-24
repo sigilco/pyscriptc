@@ -1347,6 +1347,12 @@ pub fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, sta
     if (sn == 0) {
         return start;
     }
+    if (end - start < sn) {
+        // A window smaller than the needle never matches - the same guard
+        // rfind carries, and the only path a null data pointer (an empty
+        // bytearray's) can reach this unwrap through.
+        return -1;
+    }
     return ps_sub_pass(p.?, @intCast(start), @intCast(end), @intCast(sn), sp.?, false, false);
 }
 pub fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
@@ -1371,6 +1377,9 @@ pub fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, st
     }
     if (sn == 0) {
         return end - start + 1;
+    }
+    if (end - start < sn) {
+        return 0;
     }
     return ps_sub_pass(p.?, @intCast(start), @intCast(end), @intCast(sn), sp.?, true, false);
 }

@@ -507,6 +507,34 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {
+            "find",
+            "rfind",
+            "index",
+            "rindex",
+            "count",
+        }:
+            # The scan family (issue #2477): the contiguous byte cells are
+            # the buffer the KMP bytes scans already walk. The needle is a
+            # bytes pair or a bytearray sequence; the bounds clamp like the
+            # bytes forms'. The int needle form fences for now.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            if not 1 <= len(node.args) <= 3:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 1 to 3 argument(s)")
+            args = [self._expr(arg) for arg in node.args]
+            needle = args[0]
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} needle is a bytes or bytearray")
+            for extra in args[1:]:
+                self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"bytearray.{attr} bound")
+            start = args[1] if len(args) >= 2 else _const_int(0, span)
+            end = args[2] if len(args) == 3 else _const_int(9223372036854775807, span)
+            sym = f"ps_ba_{attr}_range" if nk == "bytes" else f"ps_ba_{attr}_range_ba"
+            return self._abi_call(
+                "builtins", f"bytearray.{attr}", [receiver, needle, start, end], {"kind": "int"}, sym, span
+            )
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "clear":
             # `ba.clear()` (issue #2477): empties in place - every alias
             # observes the empty sequence, the aliasing discipline in-place

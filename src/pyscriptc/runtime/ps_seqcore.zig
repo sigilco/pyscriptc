@@ -412,6 +412,79 @@ pub const std_options: @import("std").Options = .{
 // consumer's dynamic table: Mach-O private extern is the object-level form
 // of the C units' -fvisibility=hidden, and zig grants it only through
 // @export's visibility option, not `pub export`. Static linking is
+extern fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_rindex_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+
+// The scan family on a bytearray haystack (issue #2477): the sequence's
+// contiguous byte cells ARE the buffer the bytes scans already walk, so
+// each method forwards into the KMP core with the bounds discipline the
+// bytes forms carry. The needle form splits on the marshalling - a bytes
+// needle arrives as the pair, a bytearray needle as the sequence pointer.
+fn baScanArgs(s: *ps.PsSeq) struct { n: i64, p: ?[*]const u8 } {
+    if (s.len == 0) {
+        return .{ .n = 0, .p = null };
+    }
+    return .{ .n = s.len, .p = @ptrCast(s.data.?) };
+}
+
+pub fn ps_ba_find_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_find_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_find_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_find_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_rfind_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_rfind_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_rfind_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_rfind_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_index_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_index_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_index_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_index_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_rindex_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_rindex_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_rindex_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_rindex_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_count_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_count_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
 pub fn ps_ba_eq_bytes(a: *ps.PsSeq, bn: i64, bp: ?[*]const u8) callconv(.c) i32 {
     // `ba == b"..."` (issue #2477): CPython treats the bytearray and the
     // bytes as one binary sequence family for equality - the comparison is
@@ -457,6 +530,16 @@ comptime {
     @export(&ps_ba_pop, .{ .name = "ps_ba_pop", .visibility = .hidden });
     @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
     @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
+    @export(&ps_ba_find_range, .{ .name = "ps_ba_find_range", .visibility = .hidden });
+    @export(&ps_ba_find_range_ba, .{ .name = "ps_ba_find_range_ba", .visibility = .hidden });
+    @export(&ps_ba_rfind_range, .{ .name = "ps_ba_rfind_range", .visibility = .hidden });
+    @export(&ps_ba_rfind_range_ba, .{ .name = "ps_ba_rfind_range_ba", .visibility = .hidden });
+    @export(&ps_ba_index_range, .{ .name = "ps_ba_index_range", .visibility = .hidden });
+    @export(&ps_ba_index_range_ba, .{ .name = "ps_ba_index_range_ba", .visibility = .hidden });
+    @export(&ps_ba_rindex_range, .{ .name = "ps_ba_rindex_range", .visibility = .hidden });
+    @export(&ps_ba_rindex_range_ba, .{ .name = "ps_ba_rindex_range_ba", .visibility = .hidden });
+    @export(&ps_ba_count_range, .{ .name = "ps_ba_count_range", .visibility = .hidden });
+    @export(&ps_ba_count_range_ba, .{ .name = "ps_ba_count_range_ba", .visibility = .hidden });
     @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
     @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
