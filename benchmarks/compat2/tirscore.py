@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -61,6 +62,24 @@ def lower_one(probe, src: Path, *, bridge: str | None = None) -> dict[str, Any]:
     return module
 
 
+def _lower_hash_one(job: tuple[int, Any, str, str | None]) -> tuple[str, str, float]:
+    """One probe's (id, hash, seconds) - the pool worker.
+
+    Module-level so multiprocessing pickles it. Every probe writes its own
+    indexed source file inside the shared temporary directory, so workers
+    never collide; the lowering itself is pure compute.
+    """
+
+    import time
+
+    from pyscriptc.tirhash import hash_module_node
+
+    index, probe, tmp, bridge = job
+    t0 = time.time()
+    digest = hash_module_node(lower_one(probe, Path(tmp) / f"p{index}.py", bridge=bridge))
+    return probe.id, digest, time.time() - t0
+
+
 def probe_hashes(probes: list, *, workers: int = 1, bridge: str | None = None) -> dict[str, str]:
     """Lower every probe and map probe id to the typed canonical hash.
 
@@ -70,28 +89,51 @@ def probe_hashes(probes: list, *, workers: int = 1, bridge: str | None = None) -
     timeout repo-wide was undiagnosable precisely because no line named
     where the run had reached. The per-probe print below pins the worst
     offenders when compute is merely slow.
+
+    The probes are independent lowerings, so the scorer parallelizes across
+    processes (issue #2480): the corpus is minutes of uniform compute
+    single-threaded, which put the lane within noise of its CI timeout on a
+    throttled runner. The hashes key on probe id, so completion order never
+    reaches the output.
     """
 
     import sys
     import time
 
-    from pyscriptc.tirhash import hash_module_node
+    if workers > 1:
+        import multiprocessing
 
     hashes: dict[str, str] = {}
     t_start = time.time()
     slowest: list[tuple[float, str]] = []
+    done = 0
     with tempfile.TemporaryDirectory(prefix="compat2-tir-") as tmp:
-        for index, probe in enumerate(probes):
-            t0 = time.time()
-            hashes[probe.id] = hash_module_node(lower_one(probe, Path(tmp) / f"p{index}.py", bridge=bridge))
-            dt = time.time() - t0
-            slowest.append((dt, probe.id))
-            if (index + 1) % 250 == 0:
-                print(
-                    f"tirscore: {index + 1}/{len(probes)} probes in {time.time() - t_start:.0f}s",
-                    file=sys.stderr,
-                    flush=True,
-                )
+        jobs = [(index, probe, tmp, bridge) for index, probe in enumerate(probes)]
+        if workers > 1:
+            with multiprocessing.Pool(workers) as pool:
+                results = pool.imap_unordered(_lower_hash_one, jobs, chunksize=16)
+                for pid, digest, dt in results:
+                    hashes[pid] = digest
+                    slowest.append((dt, pid))
+                    done += 1
+                    if done % 250 == 0:
+                        print(
+                            f"tirscore: {done}/{len(probes)} probes in {time.time() - t_start:.0f}s",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+        else:
+            for job in jobs:
+                pid, digest, dt = _lower_hash_one(job)
+                hashes[pid] = digest
+                slowest.append((dt, pid))
+                done += 1
+                if done % 250 == 0:
+                    print(
+                        f"tirscore: {done}/{len(probes)} probes in {time.time() - t_start:.0f}s",
+                        file=sys.stderr,
+                        flush=True,
+                    )
     worst = sorted(slowest, reverse=True)[:5]
     print(
         "tirscore: slowest probes - " + ", ".join(f"{pid} {dt:.2f}s" for dt, pid in worst),
@@ -215,6 +257,12 @@ def main(argv: list[str] | None = None) -> int:
         "--bridge",
         help="lower through a checker bridge (e.g. mypy) and record the checker version in the baseline",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=0,
+        help="parallel lowering processes (default: one per cpu, 1 for serial)",
+    )
     try:
         args = parser.parse_args(argv)
         if not args.out and not args.baseline:
@@ -225,7 +273,8 @@ def main(argv: list[str] | None = None) -> int:
         probes = list(load_probes(args.probes))
         if args.limit is not None:
             probes = probes[: args.limit]
-        new_probes = probe_hashes(probes, bridge=args.bridge)
+        workers = args.workers if args.workers > 0 else min(os.cpu_count() or 1, 8)
+        new_probes = probe_hashes(probes, workers=workers, bridge=args.bridge)
 
         if args.out:
             write_baseline(Path(args.out), build_doc(new_probes, bridge=args.bridge))
