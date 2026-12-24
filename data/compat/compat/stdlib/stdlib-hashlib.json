@@ -8,7 +8,7 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "blake2, sha3, sha224, new, pbkdf2_hmac"
+    "sha224, new, pbkdf2_hmac, shake"
   ],
   "fences": [
     "PS2001"

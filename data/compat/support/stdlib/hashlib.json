@@ -2,7 +2,7 @@
   "label": "`hashlib`",
   "status": "🟡",
   "count": 1,
-  "missing": "blake2, sha3, sha224, new, pbkdf2_hmac",
+  "missing": "sha224, new, pbkdf2_hmac, shake",
   "codes": [
     "PS2001"
   ]
