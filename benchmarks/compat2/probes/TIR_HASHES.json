@@ -3158,7 +3158,7 @@
   "stdlib.dataclasses.InitVar.type": "002ea20bc6d975a7eaeba616d46443eeee989ec69d547af764f2ffa625356c24",
   "stdlib.dataclasses.KW_ONLY": "bc58312751c5d6b92dc6ed7c7413bf241d73d4367e9f2d2858cb905391deffde",
   "stdlib.dataclasses.MISSING": "ab15441d49dcfb543d02f4294cf2978c2f96b38d049703430614e13420ff444a",
-  "stdlib.dataclasses.asdict": "b42600a03e9c72f4683b9d69fef58a54c9edc0bbfe4f076d8fa9080ee20ce220",
+  "stdlib.dataclasses.asdict": "766ec42681955c2988fb82c072670cbf5c34c0c19853ec93dad8d875160027b7",
   "stdlib.dataclasses.astuple": "dd54ba79340c0f56b8c9c1727b91129e25423649b66e3c064525c09bc068ac2e",
   "stdlib.dataclasses.dataclass": "db98bae2a15fe6606d46cd5ee439129b29aca0c70353ac9c9b1ef9119a8c00a0",
   "stdlib.dataclasses.field": "473c02b99b2298191e1f18172943e220c308b63c81ccf253e734346d2446b31e",
