@@ -155,6 +155,74 @@ def test_no_warn_silences_the_island_summary(tmp_path: Path) -> None:
     assert report.exists()
 
 
+def test_warn_spec_resolution_matrix() -> None:
+    """The resolver itself: order, resets, and the positive-only implication
+    (issue #2316) - cheap because compiles are not."""
+    from pyscriptc.cli._main import _warn_note_enabled, _warn_selection
+
+    def enabled(tokens, code):
+        return _warn_note_enabled(_warn_selection(tokens), code)
+
+    assert enabled(None, "PS2007")
+    assert enabled(["all"], "PS2007")
+    assert not enabled(["none"], "PS2007")
+    assert not enabled(["-PS2007"], "PS2007")
+    assert enabled(["-PS2002"], "PS2007")
+    assert enabled(["PS2007"], "PS2007")
+    assert not enabled(["PS2002"], "PS2007")
+    assert enabled(["none", "PS2007"], "PS2007")
+    assert not enabled(["all", "-PS2007"], "PS2007")
+    assert enabled(["-PS2007", "all"], "PS2007")
+    assert enabled(["PS2002,PS2007"], "PS2007")
+    assert not enabled(["PS2002,PS2007"], "PS2001")
+    # empty code notes ride the base, never the overrides
+    assert enabled(["-PS2007"], "")
+    assert not enabled(["none"], "")
+
+
+def test_warn_selectivity_filters_the_island_summary(tmp_path: Path) -> None:
+    """End to end through the real CLI (issue #2316): the family negative
+    silences, the family positive keeps, the report stream never shrinks."""
+    source = tmp_path / "island.py"
+    source.write_text(ISLAND_PROBE)
+    out = tmp_path / "island-out"
+
+    def compile_once(*extra: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pyscriptc",
+                "compile",
+                str(source),
+                "--emit",
+                "bin",
+                "-o",
+                str(out),
+                "--allow-host-libpython",
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=240,
+            env={**os.environ, "PYSC_STRICT": "0"},
+        )
+
+    negative = compile_once("--warn=-PS2007")
+    assert negative.returncode == 0
+    assert "island plane: main" not in negative.stderr
+    report = tmp_path / "island-out.report.json"
+    assert "PS2007" in report.read_text()
+    out.unlink()
+    positive = compile_once("--warn=PS2007")
+    assert positive.returncode == 0
+    assert "island plane: main" in positive.stderr
+    out.unlink()
+    unrelated = compile_once("--warn=PS2002")
+    assert unrelated.returncode == 0
+    assert "island plane: main" not in unrelated.stderr
+
+
 def test_doctor_logs_operation(capsys) -> None:
     assert main(["doctor", "--logs"]) == 0
 
