@@ -415,7 +415,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self.fail(
                     node,
                     "PS2003",
-                    "bytearray takes a list of int, an int, a bytes or bytearray value, or a str with the utf-8 encoding",
+                    "bytearray takes a list of int, an int, a bytes or bytearray value, or a str with the utf-8"
+                    " encoding",
                 )
             if len(args) == 1:
                 folded = _static_builtin_fold(name, args[0], span, fence=self)
