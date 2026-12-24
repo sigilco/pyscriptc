@@ -507,6 +507,30 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "append":
+            # `ba.append(x)` (issue #2477): the byte push. The receiver reads
+            # once and the mutation lands on the same sequence the container
+            # holds, the aliasing discipline the stable header carries. The
+            # range check rides the runtime op. Every other bytearray method
+            # falls through to the generic dispatch - the island answers it
+            # correctly until its slice lands.
+            self._reject_keywords(node)
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "bytearray.append expects 1 argument(s)")
+            value = self._expr(node.args[0])
+            if tacc(tacc(value, "type"), "kind") != "int":
+                self.fail(node, "PS1003", "bytearray.append takes an int")
+            push = _ir.call(
+                _ir.module_callee("builtins", "bytearray.append"),
+                [dict_to_node(receiver), dict_to_node(value)],
+                _mk_type({"kind": "none"}),
+                _mk_span(span),
+                "ps_ba_append",
+                "",
+                -1,
+            )
+            self.prelude.append(_expr_node(push, span))
+            return _const_none(span)
         if tacc(tacc(receiver, "type"), "kind") == "list" and tget(tacc(receiver, "type"), "set"):
             return self._set_method(node, span, receiver)
         if tacc(tacc(receiver, "type"), "kind") == "list":

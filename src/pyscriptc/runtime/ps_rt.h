@@ -547,6 +547,8 @@ PsSeq *ps_ba_copy_of(int64_t len, const void *data);
 PsSeq *ps_ba_from_ints(PsSeq *src);
 PsSeq *ps_ba_copy_ba(PsSeq *src);
 int64_t ps_ba_get(PsSeq *s, int64_t i);
+void ps_ba_append(PsSeq *s, int64_t v);
+void ps_ba_set(PsSeq *s, int64_t i, int64_t v);
 void ps_obj_release(void *obj);
 void ps_obj_release_rebind(void *obj, void *next);
 void ps_layout_register(int32_t layout, int32_t count, const int64_t *offsets, const int32_t *kinds);

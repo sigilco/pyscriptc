@@ -106,6 +106,70 @@ def test_content_round_trip(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_content.py", source) == _oracle(source)
 
 
+MUTATE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2])",
+        "    ba.append(3)",
+        "    ba.append(255)",
+        "    print(len(ba))",
+        "    print(ba[2])",
+        "    print(ba[-1])",
+        "    ba[0] = 65",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+ALIAS = "\n".join(
+    [
+        "def main() -> None:",
+        "    x = bytearray([1, 2])",
+        "    y = x",
+        "    x.append(3)",
+        "    print(len(y))",
+        "    print(y[2])",
+        "    x[0] = 9",
+        "    print(y[0])",
+        "    for _ in range(200):",
+        "        x.append(0)",
+        "    print(len(y))",
+        "",
+    ]
+)
+
+RANGE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1])",
+        "    try:",
+        "        ba.append(256)",
+        "    except ValueError:",
+        "        print('append-caught')",
+        "    try:",
+        "        ba[0] = -1",
+        "    except ValueError:",
+        "        print('set-caught')",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+
+def test_mutation_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_mutate.py", MUTATE) == _oracle(MUTATE)
+
+
+def test_aliasing_visible_through_every_reference(tmp_path: Path) -> None:
+    # The representation bet: append reallocs, and the mutation must be
+    # visible through every alias - the stable header makes it so.
+    assert _run(tmp_path, "ba_alias.py", ALIAS) == _oracle(ALIAS)
+
+
+def test_range_errors_match_cpython(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_range.py", RANGE) == _oracle(RANGE)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

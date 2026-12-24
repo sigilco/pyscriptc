@@ -1123,6 +1123,36 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             ba_arg: Dict[str, Any] = args[0]
             return _type_kind(tacc(ba_arg, "type")) == "bytearray" and supported_expr(ba_arg)
         return False
+    if cmodule == "builtins" and mname == "bytearray.append":
+        # `ba.append(x)` (issue #2477): the receiver pointer and the int
+        # value are the slice's own marshalling; the mutation lands in
+        # place, so the call produces nothing and borrows both arguments.
+        if symbol != "ps_ba_append" or len(args) != 2:
+            return False
+        recv_arg: Dict[str, Any] = args[0]
+        val_arg: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(recv_arg, "type")) == "bytearray"
+            and _type_kind(tacc(val_arg, "type")) == "int"
+            and supported_expr(recv_arg)
+            and supported_expr(val_arg)
+        )
+    if cmodule == "builtins" and mname == "bytearray.setitem":
+        # `ba[i] = x`: the same marshalling as the append, one more scalar
+        # for the index. The store lands in place; every argument borrows.
+        if symbol != "ps_ba_set" or len(args) != 3:
+            return False
+        seq_a: Dict[str, Any] = args[0]
+        idx_a: Dict[str, Any] = args[1]
+        val_a: Dict[str, Any] = args[2]
+        return (
+            _type_kind(tacc(seq_a, "type")) == "bytearray"
+            and _type_kind(tacc(idx_a, "type")) == "int"
+            and _type_kind(tacc(val_a, "type")) == "int"
+            and supported_expr(seq_a)
+            and supported_expr(idx_a)
+            and supported_expr(val_a)
+        )
     if cmodule == "builtins" and mname == "iter":
         # The iterator shell construction: ps_iter_new retains the source
         # sequence itself, so the argument is a borrow and the result an
@@ -1435,6 +1465,10 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "int":
         return symbol
     if cmodule == "builtins" and mname == "bytearray":
+        return symbol
+    if cmodule == "builtins" and mname == "bytearray.append":
+        return symbol
+    if cmodule == "builtins" and mname == "bytearray.setitem":
         return symbol
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol

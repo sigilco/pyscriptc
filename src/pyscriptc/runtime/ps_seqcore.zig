@@ -228,6 +228,29 @@ fn seqIndexAdd(s: *ps.PsSeq) void {
     s.idx_slots.?[at] = @intCast(s.len);
 }
 
+pub fn ps_ba_append(s: *ps.PsSeq, v: i64) callconv(.c) void {
+    // `ba.append(x)` (issue #2477): CPython range-checks the byte before the
+    // push, which the generic sequence push does not know the cell is a byte
+    // for. The validated byte pushes through the same machinery, so the
+    // realloc aliasing discipline is the sequence's own.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    const byte: u8 = @intCast(v);
+    ps_seq_push(s, @ptrCast(&byte));
+}
+
+pub fn ps_ba_set(s: *ps.PsSeq, i_in: i64, v: i64) callconv(.c) void {
+    // `ba[i] = x`: the same normalization, bounds and range discipline as
+    // the read and the append, one byte written in place.
+    const i = psIndex(s.len, i_in, "bytearray");
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    const base: [*]u8 = @ptrCast(s.data.?);
+    base[@intCast(i)] = @intCast(v);
+}
+
 pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     if (s.len == s.cap) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
@@ -355,6 +378,8 @@ pub const std_options: @import("std").Options = .{
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
+    @export(&ps_ba_append, .{ .name = "ps_ba_append", .visibility = .hidden });
+    @export(&ps_ba_set, .{ .name = "ps_ba_set", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
     @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
     @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });
