@@ -910,6 +910,108 @@ pub fn ps_ba_rsplit_ba(s: *ps.PsSeq, needle: *ps.PsSeq, maxsplit: i64) callconv(
     return baSplitM(s, ndl.n, ndl.p, maxsplit, 1);
 }
 
+// bytearray.replace (issue #2477): a fresh bytearray, never in place -
+// the same scan-position core the str/bytes replace rides, the empty-needle
+// interleave included.
+fn baReplaceImpl(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64) ?*ps.PsSeq {
+    if (maxcount == 0) {
+        const out0 = ps_seq_new_k(1, n, 0).?;
+        if (n > 0) {
+            _ = ps.memcpy(out0.data, p, @intCast(n));
+        }
+        return out0;
+    }
+    if (on == 0) {
+        const slots: i64 = n + 1;
+        const reps: i64 = if (maxcount < 0 or maxcount > slots) slots else maxcount;
+        const total: i64 = reps * nn + n;
+        const out1 = ps_seq_new_k(1, total, 0).?;
+        if (total == 0) {
+            return out1;
+        }
+        const q: [*]u8 = @ptrCast(out1.data.?);
+        var w: usize = 0;
+        var done: i64 = 0;
+        var i: i64 = 0;
+        while (i < n) : (i += 1) {
+            if (done < reps) {
+                if (nn > 0) {
+                    _ = ps.memcpy(q + w, np, @intCast(nn));
+                    w += @intCast(nn);
+                }
+                done += 1;
+            }
+            q[w] = p.?[@intCast(i)];
+            w += 1;
+        }
+        if (done < reps) {
+            if (nn > 0) {
+                _ = ps.memcpy(q + w, np, @intCast(nn));
+                w += @intCast(nn);
+            }
+        }
+        return out1;
+    }
+    const bound: i64 = @divTrunc(n, on) + 1;
+    const cap: i64 = if (maxcount < 0 or maxcount > bound) bound else maxcount;
+    const positions: [*]i64 = @ptrCast(@alignCast(ps.malloc(@as(usize, @intCast(cap + 1)) * @sizeOf(i64)).?));
+    const count = ps_scan_positions(n, p, on, op, positions, cap, false);
+    const total: i64 = n + count * (nn - on);
+    if (total < 0) {
+        ps.ps_raise_code(ps.PS_OVERFLOW);
+    }
+    const out = ps_seq_new_k(1, total, 0).?;
+    if (total > 0) {
+        const q: [*]u8 = @ptrCast(out.data.?);
+        var w: usize = 0;
+        var prev: i64 = 0;
+        var k: i64 = 0;
+        while (k < count) : (k += 1) {
+            const pos = positions[@intCast(k)];
+            if (pos > prev) {
+                _ = ps.memcpy(q + w, p.? + @as(usize, @intCast(prev)), @intCast(pos - prev));
+                w += @intCast(pos - prev);
+            }
+            if (nn > 0) {
+                _ = ps.memcpy(q + w, np, @intCast(nn));
+                w += @intCast(nn);
+            }
+            prev = pos + on;
+        }
+        if (prev < n) {
+            _ = ps.memcpy(q + w, p.? + @as(usize, @intCast(prev)), @intCast(n - prev));
+            w += @intCast(n - prev);
+        }
+    }
+    ps.free(positions);
+    return out;
+}
+
+fn baReplaceArgs(s: *ps.PsSeq, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64) ?*ps.PsSeq {
+    const hay = baScanArgs(s);
+    return baReplaceImpl(hay.n, hay.p, on, op, nn, np, maxcount);
+}
+
+pub fn ps_ba_replace(s: *ps.PsSeq, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    return baReplaceArgs(s, on, op, nn, np, maxcount);
+}
+
+pub fn ps_ba_replace_oldba(s: *ps.PsSeq, old: *ps.PsSeq, nn: i64, np: ?[*]const u8, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    const o = baScanArgs(old);
+    return baReplaceArgs(s, o.n, o.p, nn, np, maxcount);
+}
+
+pub fn ps_ba_replace_newba(s: *ps.PsSeq, on: i64, op: ?[*]const u8, repl: *ps.PsSeq, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    const r = baScanArgs(repl);
+    return baReplaceArgs(s, on, op, r.n, r.p, maxcount);
+}
+
+pub fn ps_ba_replace_ba_ba(s: *ps.PsSeq, old: *ps.PsSeq, repl: *ps.PsSeq, maxcount: i64) callconv(.c) ?*ps.PsSeq {
+    const o = baScanArgs(old);
+    const r = baScanArgs(repl);
+    return baReplaceArgs(s, o.n, o.p, r.n, r.p, maxcount);
+}
+
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
@@ -957,6 +1059,10 @@ comptime {
     @export(&ps_ba_split_ba, .{ .name = "ps_ba_split_ba", .visibility = .hidden });
     @export(&ps_ba_rsplit, .{ .name = "ps_ba_rsplit", .visibility = .hidden });
     @export(&ps_ba_rsplit_ba, .{ .name = "ps_ba_rsplit_ba", .visibility = .hidden });
+    @export(&ps_ba_replace, .{ .name = "ps_ba_replace", .visibility = .hidden });
+    @export(&ps_ba_replace_oldba, .{ .name = "ps_ba_replace_oldba", .visibility = .hidden });
+    @export(&ps_ba_replace_newba, .{ .name = "ps_ba_replace_newba", .visibility = .hidden });
+    @export(&ps_ba_replace_ba_ba, .{ .name = "ps_ba_replace_ba_ba", .visibility = .hidden });
     @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
     @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });

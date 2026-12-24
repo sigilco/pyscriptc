@@ -569,6 +569,39 @@ class CallAttrMixin:
                 sym,
                 span,
             )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "replace":
+            # replace (issue #2477): a fresh bytearray, never in place. Both
+            # needles are a bytes or bytearray in any mix; the count caps.
+            self._reject_keywords(node)
+            if len(node.args) not in {2, 3}:
+                self.fail(node, "PS2003", "bytearray.replace expects 2 or 3 argument(s)")
+            old = self._expr(node.args[0])
+            new = self._expr(node.args[1])
+            ok = tacc(tacc(old, "type"), "kind")
+            nk = tacc(tacc(new, "type"), "kind")
+            if ok not in {"bytes", "bytearray"} or nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", "bytearray.replace needles are a bytes or bytearray")
+            if len(node.args) == 3:
+                maxcount = self._expr(node.args[2])
+                self._expect(node, tacc(maxcount, "type"), {"kind": "int"}, "bytearray.replace count")
+            else:
+                maxcount = _const_int(-1, span)
+            if ok == "bytearray" and nk == "bytearray":
+                sym = "ps_ba_replace_ba_ba"
+            elif ok == "bytearray":
+                sym = "ps_ba_replace_oldba"
+            elif nk == "bytearray":
+                sym = "ps_ba_replace_newba"
+            else:
+                sym = "ps_ba_replace"
+            return self._abi_call(
+                "builtins",
+                "bytearray.replace",
+                [receiver, old, new, maxcount],
+                {"kind": "bytearray"},
+                sym,
+                span,
+            )
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"startswith", "endswith"}:
             # The prefix/suffix tests (issue #2477): byte comparisons over
             # the contiguous cells. The tuple form and the start/end bounds

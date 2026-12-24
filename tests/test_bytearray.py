@@ -661,6 +661,55 @@ def test_split_memory_flat_at_scale(tmp_path: Path) -> None:
     assert got.stdout == _oracle(source)
 
 
+REPLACE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'a-b-a-b')",
+        "    out = ba.replace(b'a', b'xy')",
+        "    print(len(out))",
+        "    print(out[0], out[1], out[2])",
+        "    print(ba[0])",
+        "    print(len(bytearray(b'aaa').replace(b'aa', b'b')))",
+        "    print(len(bytearray(b'abc').replace(b'x', b'yy')))",
+        "    print(len(bytearray(b'ab').replace(b'', b'zz')))",
+        "    print(len(bytearray(b'aaaa').replace(b'a', b'bb', 2)))",
+        "    print(len(bytearray(b'aaaa').replace(b'a', b'b', 0)))",
+        "    mixed = bytearray(b'1,2,3')",
+        "    print(len(mixed.replace(bytearray(b','), b';')))",
+        "    print(len(mixed.replace(b',', bytearray(b'<>'))))",
+        "    print(len(mixed.replace(bytearray(b','), bytearray(b';'))))",
+        "    out[0] = 65",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+
+def test_replace_byte_exact(tmp_path: Path) -> None:
+    # replace answers a fresh bytearray - never in place - across the empty
+    # needle interleave, the count cap and the four needle marshalling mixes.
+    assert _run(tmp_path, "ba_replace.py", REPLACE) == _oracle(REPLACE)
+
+
+def test_replace_memory_flat_at_scale(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    total = 0",
+            "    for _ in range(20000):",
+            "        ba = bytearray(b'a,b,c')",
+            "        out = ba.replace(b',', b'..')",
+            "        total += len(out)",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_replace_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so
