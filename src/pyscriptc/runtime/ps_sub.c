@@ -134,6 +134,7 @@ static void ps_sub_readhandle(HANDLE h, PsBuf *out) {
 }
 
 static int ps_sub_spawn(PsSeq *args, const char *cwd, int64_t timeout_ms, PsBuf *out_stdout, PsBuf *out_stderr) {
+    ps_perm_check_exec();
     char *cmdline = ps_build_cmdline(args);
     SECURITY_ATTRIBUTES sa;
     HANDLE out_read = NULL, out_write = NULL;
@@ -270,6 +271,7 @@ static char **ps_sub_argv(PsSeq *args) {
    Returns the waitpid status, or -1 when the deadline expired (the child
    was killed with SIGKILL like CPython's Popen.kill path). */
 static int ps_sub_spawn(PsSeq *args, const char *cwd, int64_t timeout_ms, PsBuf *out_stdout, PsBuf *out_stderr) {
+    ps_perm_check_exec();
     char **argv = ps_sub_argv(args);
     int out_pipe[2] = {-1, -1};
     int err_pipe[2] = {-1, -1};
@@ -399,6 +401,7 @@ int64_t ps_sub_check_call(PsSeq *args) {
    as it comes; the Windows CRT returns the child's exit code directly, the
    same value CPython's Windows build reports. */
 int64_t ps_os_system(int64_t n, const char *s) {
+    ps_perm_check_exec();
     char *text = ps_cstr_dup(n, s);
     int status = system(text);
     free(text);

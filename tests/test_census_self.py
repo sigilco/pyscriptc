@@ -457,7 +457,8 @@ def test_self_census_ballpark() -> None:
     # dispatch, the mir-lane admission chain and the indexing read -
     # measures 141,088, so the ceiling moves to 142k.
     # The dataclasses.asdict unroll over the bytearray tree measures
-    # 141,531, riding inside the same ceiling.
+    # 141,531, riding inside the same ceiling, as do the permission
+    # policy flags at 141,190 over the bytearray tree.
     assert 11_000 <= census["lines"] <= 142_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add

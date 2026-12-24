@@ -144,6 +144,88 @@ static size_t ps_curl_header(char *ptr, size_t size, size_t nmemb, void *userdat
    linked (the caller raises the documented URLError). Wire failures raise
    OSError here; a 4xx/5xx status comes back as the status and the HTTP
    layer raises the HTTPError it always raises. */
+/* The permission check for the curl transport (issue #1686 open question 2):
+   libcurl connects internally, so enforcement cannot ride the connect - it
+   happens here, at the URL layer, with host:port granularity. The extraction
+   is the conservative spelling: scheme, then authority up to the first slash,
+   userinfo stripped, an optional bracketed v6 host, an optional port. A URL
+   the extraction cannot read conservatively answers host-empty, which the
+   checker denies whenever a net policy exists - fail closed, never open. */
+static void ps_curl_url_hostport(const char *url, char *host, size_t host_size, int *port) {
+    const char *at = url;
+    const char *authority;
+    const char *end;
+    size_t n;
+    *port = 0;
+    host[0] = '\0';
+    if (strncmp(at, "http://", 7) == 0) {
+        *port = 80;
+        at += 7;
+    } else if (strncmp(at, "https://", 8) == 0) {
+        *port = 443;
+        at += 8;
+    } else {
+        return;
+    }
+    authority = at;
+    end = authority;
+    while (*end != '\0' && *end != '/' && *end != '?' && *end != '#') {
+        end++;
+    }
+    /* userinfo: everything before the last '@' inside the authority */
+    {
+        const char *scan;
+        const char *sign = NULL;
+        for (scan = authority; scan < end; scan++) {
+            if (*scan == '@') {
+                sign = scan;
+            }
+        }
+        if (sign != NULL) {
+            authority = sign + 1;
+        }
+    }
+    if (authority < end && *authority == '[') {
+        /* bracketed v6: the host is inside the brackets, the port after ]: */
+        const char *close = authority;
+        while (close < end && *close != ']') {
+            close++;
+        }
+        n = (size_t)(close - authority - 1);
+        if (n >= host_size) {
+            host[0] = '\0';
+            return;
+        }
+        memcpy(host, authority + 1, n);
+        host[n] = '\0';
+        if (close + 1 < end && close[1] == ':') {
+            *port = atoi(close + 2);
+        }
+        return;
+    }
+    {
+        const char *colon = NULL;
+        const char *scan;
+        for (scan = authority; scan < end; scan++) {
+            if (*scan == ':') {
+                colon = scan;
+            }
+        }
+        if (colon != NULL) {
+            n = (size_t)(colon - authority);
+            *port = atoi(colon + 1);
+        } else {
+            n = (size_t)(end - authority);
+        }
+        if (n >= host_size || n == 0) {
+            host[0] = '\0';
+            return;
+        }
+        memcpy(host, authority, n);
+        host[n] = '\0';
+    }
+}
+
 int ps_http_curl_request(
     const char *url,
     const char *method,
@@ -155,6 +237,12 @@ int ps_http_curl_request(
     PsGrow *headers,
     PsGrow *out_body
 ) {
+    {
+        char perm_host[512];
+        int perm_port;
+        ps_curl_url_hostport(url, perm_host, sizeof perm_host, &perm_port);
+        ps_perm_check_net((int64_t)strlen(perm_host), perm_host, (int64_t)perm_port);
+    }
     CURL *easy = curl_easy_init();
     if (easy == NULL) {
         ps_curl_fail("HTTP request failed: curl_easy_init returned NULL");

@@ -123,6 +123,7 @@ static void ps_aproc_argv_free(char **argv) {
    stderr (issue #1266). The other streams inherit the parent's, the way
    CPython's create_subprocess_exec does when the caller passes None. */
 void *ps_aproc_new(PsSeq *args, int64_t pipe_mask) {
+    ps_perm_check_exec();
     PsAProc *proc = calloc(1, sizeof(PsAProc));
     if (proc == NULL) {
         ps_raise_cstr(PS_RUNTIME, "out of memory");

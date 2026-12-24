@@ -203,6 +203,7 @@ int64_t ps_sock_peer_port(void *box) {
 }
 
 void ps_sock_connect(void *box, int64_t n, const char *host, int64_t port) {
+    ps_perm_check_net(n, host, port);
     PsSock *sock = ps_sock_of(box);
     struct sockaddr_in addr;
     ps_sock_fill_addr(host, port, &addr);
