@@ -1001,7 +1001,13 @@ class CallAttrMixin:
             return _lock_method(self, node, span, receiver)
         if kind == "class" and tacc(tacc(receiver, "type"), "name") in {"Thread", "Event", "Condition", "Semaphore"}:
             return _thread_method(self, node, span, receiver)
-        if kind == "class" and tacc(tacc(receiver, "type"), "name") == "Task":
+        if kind == "class" and tacc(tacc(receiver, "type"), "name") == "Task" and thas(tacc(receiver, "type"), "elem"):
+            # The asyncio task handle carries the element type of its frame
+            # in the type record - the synthesis at the annotation and the
+            # server paths always writes it. A user class that merely shares
+            # the name carries no elem: without the discrimination its
+            # done/result/cancel calls miscompiled onto the asyncio symbols,
+            # and _task_method crashed indexing the absent key (issue #2505).
             return _task_method(self, node, span, receiver)
         if kind == "class" and tacc(tacc(receiver, "type"), "name") in {
             "AsyncLock",
