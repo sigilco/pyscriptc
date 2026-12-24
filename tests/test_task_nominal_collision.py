@@ -59,8 +59,16 @@ def test_a_user_class_named_task_compiles_its_own_methods(tmp_path: Path) -> Non
     oracle = subprocess.run([sys.executable, str(path)], capture_output=True, text=True)
     built = subprocess.run(
         [
-            sys.executable, "-m", "pyscriptc", "build", str(path), "--skip-check",
-            "--emit", "bin", "-o", str(tmp_path / "user_task"),
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "build",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "user_task"),
         ],
         capture_output=True,
         text=True,
