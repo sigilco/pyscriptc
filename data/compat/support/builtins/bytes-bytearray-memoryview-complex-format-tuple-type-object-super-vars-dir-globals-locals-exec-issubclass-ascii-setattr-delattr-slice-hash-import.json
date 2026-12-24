@@ -4,6 +4,7 @@
   "count": 21,
   "missing": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)",
   "codes": [
+    "PS1003",
     "PS2002"
   ]
 }

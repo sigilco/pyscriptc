@@ -902,7 +902,7 @@ def _llvm_type(typ: dict[str, Any]) -> str:
         return "double"
     if kind in {"str", "bytes"}:
         return "%ps.str"
-    if kind in {"list", "dict", "class", "exc", "func", "iter"}:
+    if kind in {"list", "dict", "class", "exc", "func", "iter", "bytearray"}:
         return "ptr"
     if kind == "any":
         # The unresolved slot of an Any container (issue #781): at the ABI a

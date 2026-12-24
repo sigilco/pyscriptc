@@ -31,6 +31,7 @@
     "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
   ],
   "fences": [
+    "PS1003",
     "PS2002"
   ],
   "note": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"

@@ -151,6 +151,12 @@ class CallsMixin(EmitterBase):
             needed: set[str] = self.needed
             needed.add("seq")
             return self._call_ret("i64", "ps_seq_len", [f"ptr {values[0]}"])
+        if name == "len" and arg_kind == "bytearray":
+            # The mutable byte sequence is the same header shape (issue #2477):
+            # the length field rides where every sequence carries it.
+            needed = self.needed
+            needed.add("seq")
+            return self._call_ret("i64", "ps_seq_len", [f"ptr {values[0]}"])
         if name == "len" and arg_kind == "dict":
             needed = self.needed
             needed.add("map")

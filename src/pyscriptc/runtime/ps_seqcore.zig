@@ -31,6 +31,16 @@ fn psIndex(len: i64, i_in: i64, what: [*:0]const u8) i64 {
     return i;
 }
 
+pub fn ps_ba_get(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
+    // The bytearray indexing read (issue #2477): the same normalization
+    // and bounds discipline the sequence read carries, the error naming
+    // the bytearray like CPython's does. The byte widens into the i64
+    // the int lane expects.
+    const i = psIndex(s.len, i_in, "bytearray");
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    return base[@intCast(i)];
+}
+
 pub fn ps_seq_get(s: *ps.PsSeq, i_in: i64, out: ?*anyopaque) callconv(.c) void {
     const i = psIndex(s.len, i_in, "list");
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(s.data.?)) + @as(usize, @intCast(i)) * @as(usize, @intCast(s.elem)), @intCast(s.elem));
@@ -218,6 +228,67 @@ fn seqIndexAdd(s: *ps.PsSeq) void {
     s.idx_slots.?[at] = @intCast(s.len);
 }
 
+pub fn ps_ba_append(s: *ps.PsSeq, v: i64) callconv(.c) void {
+    // `ba.append(x)` (issue #2477): CPython range-checks the byte before the
+    // push, which the generic sequence push does not know the cell is a byte
+    // for. The validated byte pushes through the same machinery, so the
+    // realloc aliasing discipline is the sequence's own.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    const byte: u8 = @intCast(v);
+    ps_seq_push(s, @ptrCast(&byte));
+}
+
+pub fn ps_ba_set(s: *ps.PsSeq, i_in: i64, v: i64) callconv(.c) void {
+    // `ba[i] = x`: the same normalization, bounds and range discipline as
+    // the read and the append, one byte written in place.
+    const i = psIndex(s.len, i_in, "bytearray");
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    const base: [*]u8 = @ptrCast(s.data.?);
+    base[@intCast(i)] = @intCast(v);
+}
+
+pub fn ps_ba_extend_buf(dst: *ps.PsSeq, len: i64, data: ?[*]const u8) callconv(.c) void {
+    // `ba.extend(b"...")` (issue #2477): bulk-append the buffer's bytes, one
+    // cell at a time through the sequence push, so the capacity growth and
+    // the aliasing discipline stay the sequence's own. A negative length is
+    // the marshalling's own bug, not a user shape.
+    if (len < 0) {
+        ps.abort();
+    }
+    var i: i64 = 0;
+    while (i < len) : (i += 1) {
+        ps_seq_push(dst, @ptrCast(data.? + @as(usize, @intCast(i))));
+    }
+}
+
+pub fn ps_ba_pop(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
+    // `ba.pop(i)` (issue #2477): the byte at the normalized index leaves the
+    // sequence and answers widened. The tail shift is byte-wise because the
+    // cells are bytes; the membership index invalidates like every mutation.
+    const i = psIndex(s.len, i_in, "bytearray");
+    const base: [*]u8 = @ptrCast(s.data.?);
+    const v = base[@intCast(i)];
+    var j: usize = @intCast(i);
+    const len: usize = @intCast(s.len);
+    while (j + 1 < len) : (j += 1) {
+        base[j] = base[j + 1];
+    }
+    s.len -= 1;
+    ps_seq_index_invalidate(s);
+    return v;
+}
+
+pub fn ps_ba_clear(s: *ps.PsSeq) callconv(.c) void {
+    // `ba.clear()`: the byte cells are scalar storage, so emptying is the
+    // length write - no member memory is owed.
+    s.len = 0;
+    ps_seq_index_invalidate(s);
+}
+
 pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     if (s.len == s.cap) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
@@ -341,9 +412,444 @@ pub const std_options: @import("std").Options = .{
 // consumer's dynamic table: Mach-O private extern is the object-level form
 // of the C units' -fvisibility=hidden, and zig grants it only through
 // @export's visibility option, not `pub export`. Static linking is
+extern fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_rindex_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+extern fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64;
+
+// The scan family on a bytearray haystack (issue #2477): the sequence's
+// contiguous byte cells ARE the buffer the bytes scans already walk, so
+// each method forwards into the KMP core with the bounds discipline the
+// bytes forms carry. The needle form splits on the marshalling - a bytes
+// needle arrives as the pair, a bytearray needle as the sequence pointer.
+fn baScanArgs(s: *ps.PsSeq) struct { n: i64, p: ?[*]const u8 } {
+    if (s.len == 0) {
+        return .{ .n = 0, .p = null };
+    }
+    return .{ .n = s.len, .p = @ptrCast(s.data.?) };
+}
+
+pub fn ps_ba_find_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_find_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_find_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_find_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_rfind_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_rfind_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_rfind_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_rfind_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_index_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_index_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_index_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_index_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_rindex_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_rindex_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_rindex_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_rindex_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+pub fn ps_ba_count_range(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    return ps_buf_count_range(hay.n, hay.p, sn, sp, start, end);
+}
+
+pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i64) callconv(.c) i64 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return ps_buf_count_range(hay.n, hay.p, ndl.n, ndl.p, start, end);
+}
+
+extern fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+
+pub fn ps_ba_hex(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    // `ba.hex()` (issue #2477): the hex digest is a str, the same shape the
+    // bytes form answers.
+    const hay = baScanArgs(s);
+    ps_buf_hex(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_copy(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    // `ba.copy()` (issue #2477): a fresh bytearray with the content - the
+    // copy never observes the source's later writes.
+    const out = ps_seq_new_k(1, s.len, 0).?;
+    if (s.len > 0) {
+        _ = ps.memcpy(out.data, s.data, @intCast(s.len));
+    }
+    return out;
+}
+
+fn baCaseMap(s: *ps.PsSeq, up: bool) ?*ps.PsSeq {
+    // The ASCII case map the bytes semantics carry: only a-z/A-Z move.
+    const out = ps_seq_new_k(1, s.len, 0).?;
+    if (s.len > 0) {
+        const srcb: [*]const u8 = @ptrCast(s.data.?);
+        const dstb: [*]u8 = @ptrCast(out.data.?);
+        var i: i64 = 0;
+        while (i < s.len) : (i += 1) {
+            const c = srcb[@intCast(i)];
+            var o = c;
+            if (up) {
+                if (c >= 'a' and c <= 'z') {
+                    o = c - 32;
+                }
+            } else {
+                if (c >= 'A' and c <= 'Z') {
+                    o = c + 32;
+                }
+            }
+            dstb[@intCast(i)] = o;
+        }
+    }
+    return out;
+}
+
+pub fn ps_ba_upper(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baCaseMap(s, true);
+}
+
+pub fn ps_ba_lower(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baCaseMap(s, false);
+}
+
+fn baWsByte(c: u8) bool {
+    // The bytes whitespace set: space plus the five controls.
+    return c == ' ' or (c >= 0x09 and c <= 0x0d);
+}
+
+fn baStripImpl(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8, which: i64) ?*ps.PsSeq {
+    // strip/lstrip/rstrip in one body: which 0 both, 1 left, 2 right. The
+    // chars argument present is the set form; absent the whitespace form.
+    var lo: i64 = 0;
+    var hi: i64 = s.len;
+    const base: [*]const u8 = if (s.len > 0) @ptrCast(s.data.?) else undefined;
+    const inSet = struct {
+        fn f(c: u8, n: i64, p: ?[*]const u8) bool {
+            if (p == null) {
+                return baWsByte(c);
+            }
+            var j: i64 = 0;
+            while (j < n) : (j += 1) {
+                if (p.?[@intCast(j)] == c) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }.f;
+    if (which != 2) {
+        while (lo < hi and inSet(base[@intCast(lo)], cn, cp)) : (lo += 1) {}
+    }
+    if (which != 1) {
+        while (hi > lo and inSet(base[@intCast(hi - 1)], cn, cp)) : (hi -= 1) {}
+    }
+    const n = hi - lo;
+    const out = ps_seq_new_k(1, n, 0).?;
+    if (n > 0) {
+        _ = ps.memcpy(out.data, base + @as(usize, @intCast(lo)), @intCast(n));
+    }
+    return out;
+}
+
+pub fn ps_ba_strip(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, 0, null, 0);
+}
+
+pub fn ps_ba_lstrip(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, 0, null, 1);
+}
+
+pub fn ps_ba_rstrip(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, 0, null, 2);
+}
+
+pub fn ps_ba_strip_chars(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, cn, cp, 0);
+}
+
+pub fn ps_ba_lstrip_chars(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, cn, cp, 1);
+}
+
+pub fn ps_ba_rstrip_chars(s: *ps.PsSeq, cn: i64, cp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    return baStripImpl(s, cn, cp, 2);
+}
+
+pub fn ps_ba_contains_bytes(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8) callconv(.c) i32 {
+    // `b"..." in ba` (issue #2477): the substring membership is the scan's
+    // hit-or-miss, the empty needle always contained.
+    const hay = baScanArgs(s);
+    return if (ps_buf_find_range(hay.n, hay.p, sn, sp, 0, 9223372036854775807) != -1) 1 else 0;
+}
+
+pub fn ps_ba_contains_ba(s: *ps.PsSeq, needle: *ps.PsSeq) callconv(.c) i32 {
+    const hay = baScanArgs(s);
+    const ndl = baScanArgs(needle);
+    return if (ps_buf_find_range(hay.n, hay.p, ndl.n, ndl.p, 0, 9223372036854775807) != -1) 1 else 0;
+}
+
+pub fn ps_ba_contains_int(s: *ps.PsSeq, v: i64) callconv(.c) i32 {
+    // `x in ba` with the int needle: the byte membership. Out of range is
+    // CPython's ValueError, not a False.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    if (s.len == 0) {
+        return 0;
+    }
+    const byte: u8 = @intCast(v);
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    var i: i64 = 0;
+    while (i < s.len) : (i += 1) {
+        if (base[@intCast(i)] == byte) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+extern fn ps_seq_splice(s: *ps.PsSeq, start: i64, stop: i64, has_start: i64, has_stop: i64, items: *ps.PsSeq) callconv(.c) void;
+extern fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void;
+
+pub fn ps_ba_splice_bytes(s: *ps.PsSeq, start: i64, stop: i64, has_start: i64, has_stop: i64, bn: i64, bp: ?[*]const u8) callconv(.c) void {
+    // `ba[a:b] = b"..."` (issue #2477): the bytes source wraps in a scratch
+    // sequence so the generic splice's capacity and tail-shift discipline
+    // carries the write; the scratch releases right after, its content
+    // already copied in. A bytes source can never alias the destination -
+    // it is immutable and separate - so the generic op's self-overlap care
+    // is simply never needed here.
+    const tmp = ps_seq_new_k(1, bn, 0).?;
+    if (bn > 0) {
+        _ = ps.memcpy(tmp.data, bp, @intCast(bn));
+    }
+    ps_seq_splice(s, start, stop, has_start, has_stop, tmp);
+    ps_seq_release_scalars(tmp);
+}
+
+fn baPrefix(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) i32 {
+    // The shared prefix test: length, the empty prefix always matching, the
+    // byte compare otherwise. The empty haystack's null data never reaches
+    // the memcmp - a nonempty prefix fails the length first, an empty one
+    // answers before it.
+    if (pn > s.len) {
+        return 0;
+    }
+    if (pn == 0) {
+        return 1;
+    }
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    return if (ps.memcmp(base, pp.?, @intCast(pn)) == 0) 1 else 0;
+}
+
+fn baSuffix(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) i32 {
+    if (pn > s.len) {
+        return 0;
+    }
+    if (pn == 0) {
+        return 1;
+    }
+    const base: [*]const u8 = @ptrCast(s.data.?);
+    return if (ps.memcmp(base + @as(usize, @intCast(s.len - pn)), pp.?, @intCast(pn)) == 0) 1 else 0;
+}
+
+pub fn ps_ba_startswith(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) callconv(.c) i32 {
+    return baPrefix(s, pn, pp);
+}
+
+pub fn ps_ba_endswith(s: *ps.PsSeq, pn: i64, pp: ?[*]const u8) callconv(.c) i32 {
+    return baSuffix(s, pn, pp);
+}
+
+pub fn ps_ba_startswith_ba(s: *ps.PsSeq, prefix: *ps.PsSeq) callconv(.c) i32 {
+    const ndl = baScanArgs(prefix);
+    return baPrefix(s, ndl.n, ndl.p);
+}
+
+pub fn ps_ba_endswith_ba(s: *ps.PsSeq, suffix: *ps.PsSeq) callconv(.c) i32 {
+    const ndl = baScanArgs(suffix);
+    return baSuffix(s, ndl.n, ndl.p);
+}
+
+extern fn ps_seq_insert(s: *ps.PsSeq, i: i64, src: ?*const anyopaque) callconv(.c) void;
+extern fn memmove(dst: ?*anyopaque, src: ?*const anyopaque, n: usize) callconv(.c) ?*anyopaque;
+
+pub fn ps_ba_insert(s: *ps.PsSeq, i: i64, v: i64) callconv(.c) void {
+    // `ba.insert(i, x)` (issue #2477): the byte range-checks first, the
+    // index clamping is the generic insert's own - CPython's exact shape.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    var byte: u8 = @intCast(v);
+    ps_seq_insert(s, i, @ptrCast(&byte));
+}
+
+pub fn ps_ba_remove(s: *ps.PsSeq, v: i64) callconv(.c) void {
+    // `ba.remove(x)` (issue #2477): the first occurrence leaves, the tail
+    // shifting down over it byte-wise. Absent is CPython's ValueError.
+    if (v < 0 or v > 255) {
+        ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
+    }
+    const byte: u8 = @intCast(v);
+    const base: [*]u8 = @ptrCast(s.data orelse {
+        ps.ps_raise_cstr(ps.PS_VALUE, "value not found in bytearray");
+    });
+    var i: i64 = 0;
+    while (i < s.len) : (i += 1) {
+        if (base[@intCast(i)] == byte) {
+            _ = memmove(base + @as(usize, @intCast(i)), base + @as(usize, @intCast(i)) + 1, @intCast(s.len - i - 1));
+            s.len -= 1;
+            ps_seq_index_invalidate(s);
+            return;
+        }
+    }
+    ps.ps_raise_cstr(ps.PS_VALUE, "value not found in bytearray");
+}
+
+extern fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq;
+extern fn ps_seq_concat(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) ?*ps.PsSeq;
+
+pub fn ps_ba_concat_bytes(s: *ps.PsSeq, bn: i64, bp: ?[*]const u8) callconv(.c) ?*ps.PsSeq {
+    // `ba + b"..."` (issue #2477): a fresh bytearray - the concatenation
+    // never mutates either operand, CPython's `+` contract. The bytes half
+    // appends through the same per-byte push discipline extend carries.
+    const out = ps_seq_new_k(1, s.len + bn, 0).?;
+    if (s.len > 0) {
+        _ = ps.memcpy(out.data, s.data, @intCast(s.len));
+    }
+    if (bn > 0) {
+        const base: [*]u8 = @ptrCast(out.data.?);
+        _ = ps.memcpy(base + @as(usize, @intCast(s.len)), bp, @intCast(bn));
+    }
+    return out;
+}
+
+extern fn ps_utf8_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+extern fn ps_latin1_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+extern fn ps_ascii_decode(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+
+pub fn ps_ba_decode(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    // `ba.decode('utf-8')` (issue #2477): the byte cells decode exactly the
+    // way the bytes form's do - the validation discipline included.
+    const hay = baScanArgs(s);
+    ps_utf8_decode(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_decode_latin1(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    const hay = baScanArgs(s);
+    ps_latin1_decode(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_decode_ascii(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    const hay = baScanArgs(s);
+    ps_ascii_decode(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_eq_bytes(a: *ps.PsSeq, bn: i64, bp: ?[*]const u8) callconv(.c) i32 {
+    // `ba == b"..."` (issue #2477): CPython treats the bytearray and the
+    // bytes as one binary sequence family for equality - the comparison is
+    // length plus byte content, never identity, in either operand order.
+    if (a.len != bn) {
+        return 0;
+    }
+    if (bn == 0) {
+        return 1;
+    }
+    const base: [*]const u8 = @ptrCast(a.data.?);
+    return if (ps.memcmp(base, bp.?, @intCast(bn)) == 0) 1 else 0;
+}
+
+pub fn ps_bytes_eq_ba(bn: i64, bp: ?[*]const u8, a: *ps.PsSeq) callconv(.c) i32 {
+    // The reversed operand order, so the lowering never has to reorder the
+    // user's own evaluation order - equality is symmetric, the forward is
+    // exact.
+    return ps_ba_eq_bytes(a, bn, bp);
+}
+
+pub fn ps_ba_eq(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) i32 {
+    // `ba == bb` on two bytearrays: the same content comparison. The empty
+    // case never touches the (possibly null) data pointer.
+    if (a.len != b.len) {
+        return 0;
+    }
+    if (a.len == 0) {
+        return 1;
+    }
+    const ab: [*]const u8 = @ptrCast(a.data.?);
+    const bb: [*]const u8 = @ptrCast(b.data.?);
+    return if (ps.memcmp(ab, bb, @intCast(a.len)) == 0) 1 else 0;
+}
+
 // unaffected - the symbols stay cross-object visible inside the link.
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
+    @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
+    @export(&ps_ba_append, .{ .name = "ps_ba_append", .visibility = .hidden });
+    @export(&ps_ba_set, .{ .name = "ps_ba_set", .visibility = .hidden });
+    @export(&ps_ba_extend_buf, .{ .name = "ps_ba_extend_buf", .visibility = .hidden });
+    @export(&ps_ba_pop, .{ .name = "ps_ba_pop", .visibility = .hidden });
+    @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
+    @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
+    @export(&ps_ba_decode, .{ .name = "ps_ba_decode", .visibility = .hidden });
+    @export(&ps_ba_concat_bytes, .{ .name = "ps_ba_concat_bytes", .visibility = .hidden });
+    @export(&ps_ba_insert, .{ .name = "ps_ba_insert", .visibility = .hidden });
+    @export(&ps_ba_startswith, .{ .name = "ps_ba_startswith", .visibility = .hidden });
+    @export(&ps_ba_splice_bytes, .{ .name = "ps_ba_splice_bytes", .visibility = .hidden });
+    @export(&ps_ba_contains_bytes, .{ .name = "ps_ba_contains_bytes", .visibility = .hidden });
+    @export(&ps_ba_hex, .{ .name = "ps_ba_hex", .visibility = .hidden });
+    @export(&ps_ba_copy, .{ .name = "ps_ba_copy", .visibility = .hidden });
+    @export(&ps_ba_upper, .{ .name = "ps_ba_upper", .visibility = .hidden });
+    @export(&ps_ba_lower, .{ .name = "ps_ba_lower", .visibility = .hidden });
+    @export(&ps_ba_strip, .{ .name = "ps_ba_strip", .visibility = .hidden });
+    @export(&ps_ba_lstrip, .{ .name = "ps_ba_lstrip", .visibility = .hidden });
+    @export(&ps_ba_rstrip, .{ .name = "ps_ba_rstrip", .visibility = .hidden });
+    @export(&ps_ba_strip_chars, .{ .name = "ps_ba_strip_chars", .visibility = .hidden });
+    @export(&ps_ba_lstrip_chars, .{ .name = "ps_ba_lstrip_chars", .visibility = .hidden });
+    @export(&ps_ba_rstrip_chars, .{ .name = "ps_ba_rstrip_chars", .visibility = .hidden });
+    @export(&ps_ba_contains_ba, .{ .name = "ps_ba_contains_ba", .visibility = .hidden });
+    @export(&ps_ba_contains_int, .{ .name = "ps_ba_contains_int", .visibility = .hidden });
+    @export(&ps_ba_endswith, .{ .name = "ps_ba_endswith", .visibility = .hidden });
+    @export(&ps_ba_startswith_ba, .{ .name = "ps_ba_startswith_ba", .visibility = .hidden });
+    @export(&ps_ba_endswith_ba, .{ .name = "ps_ba_endswith_ba", .visibility = .hidden });
+    @export(&ps_ba_remove, .{ .name = "ps_ba_remove", .visibility = .hidden });
+    @export(&ps_ba_decode_latin1, .{ .name = "ps_ba_decode_latin1", .visibility = .hidden });
+    @export(&ps_ba_decode_ascii, .{ .name = "ps_ba_decode_ascii", .visibility = .hidden });
+    @export(&ps_ba_find_range, .{ .name = "ps_ba_find_range", .visibility = .hidden });
+    @export(&ps_ba_find_range_ba, .{ .name = "ps_ba_find_range_ba", .visibility = .hidden });
+    @export(&ps_ba_rfind_range, .{ .name = "ps_ba_rfind_range", .visibility = .hidden });
+    @export(&ps_ba_rfind_range_ba, .{ .name = "ps_ba_rfind_range_ba", .visibility = .hidden });
+    @export(&ps_ba_index_range, .{ .name = "ps_ba_index_range", .visibility = .hidden });
+    @export(&ps_ba_index_range_ba, .{ .name = "ps_ba_index_range_ba", .visibility = .hidden });
+    @export(&ps_ba_rindex_range, .{ .name = "ps_ba_rindex_range", .visibility = .hidden });
+    @export(&ps_ba_rindex_range_ba, .{ .name = "ps_ba_rindex_range_ba", .visibility = .hidden });
+    @export(&ps_ba_count_range, .{ .name = "ps_ba_count_range", .visibility = .hidden });
+    @export(&ps_ba_count_range_ba, .{ .name = "ps_ba_count_range_ba", .visibility = .hidden });
+    @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
+    @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
     @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
     @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });

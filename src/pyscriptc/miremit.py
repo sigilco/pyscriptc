@@ -1117,6 +1117,9 @@ class MirEmitter:
                 if callee in (
                     "rt:ps_map_new",
                     "rt:ps_map_new_k",
+                    "rt:ps_ba_zero",
+                    "rt:ps_ba_from_ints",
+                    "rt:ps_ba_copy_ba",
                     "rt:ps_seq_pop_obj",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
@@ -1455,6 +1458,13 @@ class MirEmitter:
             # slots. json model instances stay out regardless: the json
             # surface keeps the whole function out of the mir lane.
             return "class_objects"
+        if tacc(typ, "kind") == "bytearray":
+            # The mutable byte sequence (issue #2477): packed byte cells are
+            # scalar storage, so the teardown is the scalar-sequence walk -
+            # the data buffer frees with the shell and no member memory is
+            # owed. The object IS a sequence header, so the same release
+            # entry points apply verbatim.
+            return "scalars"
         if tacc(typ, "kind") == "iter":
             # The iterator shell: ps_iter_release_objects ends the retain
             # the constructor took on the source sequence and frees the
@@ -2664,6 +2674,9 @@ class MirEmitter:
         counted = callee in (
             "rt:ps_map_new",
             "rt:ps_map_new_k",
+            "rt:ps_ba_zero",
+            "rt:ps_ba_from_ints",
+            "rt:ps_ba_copy_ba",
             "rt:ps_seq_pop_obj",
             "str.split",
             "str.rsplit",

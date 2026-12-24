@@ -865,6 +865,12 @@ class ExprMixin(ExprCompareMixin):
                 return _binary_node(_FLOAT_BIN[op_type], left, right, float_t, span)
         if left_kind == right_kind and left_kind in {"str", "bytes"} and isinstance(node.op, ast.Add):
             return _binary_node("+", left, right, {"kind": left_kind}, span)
+        if isinstance(node.op, ast.Add) and left_kind == "bytearray" and right_kind in {"bytearray", "bytes"}:
+            # `ba + x` builds a fresh bytearray (issue #2477) - a copy of
+            # both operands, never a mutation. The reversed `bytes + ba` is
+            # CPython's TypeError, so the fence below keeps it.
+            sym = "ps_seq_concat" if right_kind == "bytearray" else "ps_ba_concat_bytes"
+            return self._abi_call("builtins", "concat", [left, right], {"kind": "bytearray"}, sym, span)
         if left_kind == "class" or right_kind == "class":
             if _nd_is_ndarray(tacc(left, "type")) or _nd_is_ndarray(tacc(right, "type")):
                 return _ndarray_binary(self, node, left, right, span)
@@ -1247,6 +1253,10 @@ class ExprMixin(ExprCompareMixin):
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a bytes index is int")
             result = {"kind": "int"}
+        elif kind == "bytearray":
+            if tacc(tacc(index, "type"), "kind") != "int":
+                self.fail(node, "PS1003", "a bytearray index is int")
+            result = {"kind": "int"}
         elif kind == "class" and tget(tacc(value, "type"), "name") == "Deque":
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a deque index is int")
@@ -1254,7 +1264,7 @@ class ExprMixin(ExprCompareMixin):
                 self.fail(node, "PS2002", "this deque has no element type")
             result = tacc(tacc(value, "type"), "elem")
         else:
-            self.fail(node, "PS2002", "subscript is lowered for list, dict, str, and bytes")
+            self.fail(node, "PS2002", "subscript is lowered for list, dict, str, bytes, and bytearray")
         return _subscript_node(value, index, result, span)
 
     def _resolve_any_read(self, node: ast.expr, elem: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -2191,8 +2201,8 @@ class ExprMixin(ExprCompareMixin):
                 self._island_check_arg(node, arg)
             slice_obj = self._island_module_invoke(node, "builtins", "slice", [start_arg, stop_arg, step_arg], span)
             return self._island_operator_invoke(node, "getitem", [value, slice_obj], span, expect)
-        if kind not in {"str", "bytes", "list"}:
-            self.fail(node, "PS2002", "slices are lowered for str, bytes, and list")
+        if kind not in {"str", "bytes", "list", "bytearray"}:
+            self.fail(node, "PS2002", "slices are lowered for str, bytes, list, and bytearray")
         start, has_start = self._slice_bound(slc.lower, span)
         stop, has_stop = self._slice_bound(slc.upper, span)
         step = self._slice_step(slc.step, span)
@@ -2202,12 +2212,18 @@ class ExprMixin(ExprCompareMixin):
         # A bytes slice counts bytes; str counts code points (#1416). The
         # symbols are otherwise shape-identical, so the emit paths key on
         # the symbol, not on the value's type.
-        symbol = "ps_seq_slice" if kind == "list" else ("ps_buf_slice" if kind == "bytes" else "ps_str_slice")
-        result = tacc(value, "type") if kind != "list" else tacc(value, "type")
+        # A bytearray slice copies through the same elem-generic seq op as
+        # the list's - the result is a fresh bytearray, never a view (#2477).
+        symbol = (
+            "ps_seq_slice" if kind in {"list", "bytearray"} else ("ps_buf_slice" if kind == "bytes" else "ps_str_slice")
+        )
+        result = tacc(value, "type")
         if kind == "str":
             result = {"kind": "str"}
         elif kind == "bytes":
             result = {"kind": "bytes"}
+        elif kind == "bytearray":
+            result = {"kind": "bytearray"}
         return self._abi_call(
             "builtins",
             "slice",

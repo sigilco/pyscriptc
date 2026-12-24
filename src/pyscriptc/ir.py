@@ -37,6 +37,7 @@ TYPE_KINDS = {
     "func",
     "any",
     "buffer",
+    "bytearray",
     "dynval",
     "iter",
 }

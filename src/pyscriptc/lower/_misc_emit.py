@@ -299,6 +299,34 @@ class MiscEmitMixin:
                 return _expr_node(call, span)
             if kind == "list" and tget(tacc(container, "type"), "set"):
                 self.fail(target, "PS2002", "a set has no item assignment")
+            if kind == "bytearray":
+                # `ba[a:b] = x` (issue #2477): the splice replaces the window
+                # in place, growing or shrinking - every alias observes it.
+                # The bytes source wraps in a scratch sequence runtime-side;
+                # the bytearray source splices directly. A stepped slice
+                # keeps the exact-length discipline unlowered for now.
+                if slc.step is not None:
+                    self.fail(target, "PS2002", "slices are not lowered")
+                value = self._expr(stmt.value)
+                vkind = _node_type_kind(value)
+                if vkind not in {"bytes", "bytearray"}:
+                    self.fail(stmt, "PS1003", "a bytearray slice assignment takes a bytes or bytearray")
+                start, has_start = self._slice_bound(slc.lower, span)
+                stop, has_stop = self._slice_bound(slc.upper, span)
+                flags = [
+                    _const_flag_node(has_start, span),
+                    _const_flag_node(has_stop, span),
+                ]
+                sym = "ps_seq_splice" if vkind == "bytearray" else "ps_ba_splice_bytes"
+                call = self._abi_call(
+                    "builtins",
+                    "bytearray.setslice",
+                    [container, start, stop, *flags, value],
+                    {"kind": "none"},
+                    sym,
+                    span,
+                )
+                return _expr_node(call, span)
             if kind != "list":
                 self.fail(target, "PS2002", "slice assignment targets a list")
             if slc.step is not None:
@@ -384,6 +412,19 @@ class MiscEmitMixin:
                 self.fail(stmt, "PS1003", "an ndarray element is a number")
             call = self._abi_call(
                 "pyscriptc_ndarray", "setitem", [container, index, value], {"kind": "none"}, "ps_nd_setitem", span
+            )
+            return _expr_node(call, span)
+        if kind == "bytearray":
+            # `ba[i] = x` (issue #2477): the write validates the byte range
+            # in the runtime op - the structural seqset cannot know the cell
+            # is a byte, so the store is an abi call the way the ndarray's is.
+            if _node_type_kind(index) != "int":
+                self.fail(target, "PS1003", "a bytearray index is int")
+            value = self._expr(stmt.value)
+            if _node_type_kind(value) != "int":
+                self.fail(stmt, "PS1003", "a bytearray item is an int")
+            call = self._abi_call(
+                "builtins", "bytearray.setitem", [container, index, value], {"kind": "none"}, "ps_ba_set", span
             )
             return _expr_node(call, span)
         if kind == "list" and tget(tacc(container, "type"), "set"):

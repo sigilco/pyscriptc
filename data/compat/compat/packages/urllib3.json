@@ -11,7 +11,7 @@
     "blocked": 222
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 524,
+  "fences": 523,
   "definitions": 617,
   "fenced_definitions": 207,
   "top_families": [
@@ -21,7 +21,7 @@
     },
     {
       "family": "unlowered-type-name",
-      "count": 62
+      "count": 60
     },
     {
       "family": "dynamic-annotation",
@@ -35,7 +35,7 @@
     },
     {
       "code": "PS1106",
-      "count": 62
+      "count": 60
     },
     {
       "code": "PS2001",

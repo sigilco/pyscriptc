@@ -1,0 +1,568 @@
+"""bytearray: the mutable packed byte sequence (issue #2477, slice 1).
+
+The constructor shapes (`bytearray()`, the int size, the int list, the
+bytes copy, the str with the utf-8 encoding, the bytearray copy), the len,
+and the indexing read compile native and byte-exact against the CPython
+oracle; the teardown counts the object, so the loop shapes hold memory
+flat at scale. The index read carries CPython's normalization and bounds
+discipline: negative indexes and the IndexError shape included.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from tests.test_gates import compile_run, write_case
+
+CONSTRUCT = "\n".join(
+    [
+        "def main() -> None:",
+        "    print(len(bytearray()))",
+        "    print(len(bytearray(5)))",
+        "    print(len(bytearray([1, 2, 3])))",
+        "    print(len(bytearray(b'hello')))",
+        "    print(len(bytearray('hi', 'utf-8')))",
+        "    ba = bytearray([1, 2])",
+        "    print(len(bytearray(ba)))",
+        "",
+    ]
+)
+
+INDEX = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([104, 105, 33])",
+        "    print(ba[0])",
+        "    print(ba[1])",
+        "    print(ba[-1])",
+        "    bb = bytearray(b'ABC')",
+        "    print(bb[0])",
+        "    print(bb[2])",
+        "",
+    ]
+)
+
+EDGE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2, 3])",
+        "    try:",
+        "        print(ba[5])",
+        "    except IndexError:",
+        "        print('caught')",
+        "    print(ba[-3])",
+        "",
+    ]
+)
+
+
+def _run(tmp_path: Path, name: str, source: str) -> str:
+    path = write_case(tmp_path, name, source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    return got.stdout
+
+
+def _oracle(source: str) -> str:
+    import subprocess
+
+    proc = subprocess.run(
+        [sys.executable, "-c", source + "\nmain()\n"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout
+
+
+def test_constructor_shapes_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_construct.py", CONSTRUCT) == _oracle(CONSTRUCT)
+
+
+def test_indexing_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_index.py", INDEX) == _oracle(INDEX)
+
+
+def test_index_error_shape(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_edge.py", EDGE) == _oracle(EDGE)
+
+
+def test_content_round_trip(tmp_path: Path) -> None:
+    # The copy forms carry content, not just length: a copy of a copy reads
+    # back the original bytes.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    ba = bytearray([65, 66, 67])",
+            "    bb = bytearray(ba)",
+            "    print(bb[0])",
+            "    print(bb[-1])",
+            "    bc = bytearray(b'xyz')",
+            "    print(bc[1])",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "ba_content.py", source) == _oracle(source)
+
+
+MUTATE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2])",
+        "    ba.append(3)",
+        "    ba.append(255)",
+        "    print(len(ba))",
+        "    print(ba[2])",
+        "    print(ba[-1])",
+        "    ba[0] = 65",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+ALIAS = "\n".join(
+    [
+        "def main() -> None:",
+        "    x = bytearray([1, 2])",
+        "    y = x",
+        "    x.append(3)",
+        "    print(len(y))",
+        "    print(y[2])",
+        "    x[0] = 9",
+        "    print(y[0])",
+        "    for _ in range(200):",
+        "        x.append(0)",
+        "    print(len(y))",
+        "",
+    ]
+)
+
+RANGE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1])",
+        "    try:",
+        "        ba.append(256)",
+        "    except ValueError:",
+        "        print('append-caught')",
+        "    try:",
+        "        ba[0] = -1",
+        "    except ValueError:",
+        "        print('set-caught')",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+
+def test_mutation_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_mutate.py", MUTATE) == _oracle(MUTATE)
+
+
+def test_aliasing_visible_through_every_reference(tmp_path: Path) -> None:
+    # The representation bet: append reallocs, and the mutation must be
+    # visible through every alias - the stable header makes it so.
+    assert _run(tmp_path, "ba_alias.py", ALIAS) == _oracle(ALIAS)
+
+
+def test_range_errors_match_cpython(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_range.py", RANGE) == _oracle(RANGE)
+
+
+EXTEND = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1])",
+        "    bb = bytearray([2, 3])",
+        "    ba.extend(bb)",
+        "    print(len(ba))",
+        "    print(ba[2])",
+        "    ba.extend(b'ab')",
+        "    print(len(ba))",
+        "    print(ba[4])",
+        "",
+    ]
+)
+
+FREEZE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([104, 105])",
+        "    b = bytes(ba)",
+        "    print(len(b))",
+        "    print(b[0])",
+        "    ba[0] = 88",
+        "    print(b[0])",
+        "    print(ba[0])",
+        "",
+    ]
+)
+
+POPCLEAR = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2, 3])",
+        "    print(ba.pop())",
+        "    print(len(ba))",
+        "    print(ba.pop(0))",
+        "    print(ba[0])",
+        "    ba.clear()",
+        "    print(len(ba))",
+        "",
+    ]
+)
+
+
+def test_extend_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_extend.py", EXTEND) == _oracle(EXTEND)
+
+
+def test_freeze_is_an_independent_copy(tmp_path: Path) -> None:
+    # bytes(ba) freezes the content: mutating the source after the freeze
+    # must never reach the immutable bytes.
+    assert _run(tmp_path, "ba_freeze.py", FREEZE) == _oracle(FREEZE)
+
+
+def test_pop_and_clear_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_popclear.py", POPCLEAR) == _oracle(POPCLEAR)
+
+
+SLICE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([1, 2, 3, 4, 5])",
+        "    sl = ba[1:4]",
+        "    print(len(sl))",
+        "    print(sl[0])",
+        "    print(sl[2])",
+        "    print(len(ba[:2]))",
+        "    print(ba[3:][0])",
+        "    rev = ba[::-1]",
+        "    print(rev[0])",
+        "    print(rev[4])",
+        "    st = ba[0:5:2]",
+        "    print(len(st))",
+        "    print(st[1])",
+        "    print(len(ba[2:2]))",
+        "    print(ba[-2:][0])",
+        "    ba[1] = 99",
+        "    print(sl[0])",
+        "",
+    ]
+)
+
+
+def test_slice_reads_copy_byte_exact(tmp_path: Path) -> None:
+    # `ba[a:b]` is a fresh bytearray copy in CPython - mutating the source
+    # after the slice must never reach it (the last two prints).
+    assert _run(tmp_path, "ba_slice.py", SLICE) == _oracle(SLICE)
+
+
+EQ = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    print(ba == b'abc')",
+        "    print(b'abc' == ba)",
+        "    print(ba == bytearray(b'abc'))",
+        "    print(ba != b'xy')",
+        "    print(b'xy' != ba)",
+        "    print(ba != bytearray(b'xy'))",
+        "    print(ba == b'ab')",
+        "    print(ba == b'abcd')",
+        "    print(bytearray() == b'')",
+        "    print(b'' == bytearray())",
+        "    print(bytearray() == bytearray())",
+        "    ba2 = bytearray(b'abc')",
+        "    print(ba == ba2)",
+        "    ba2[0] = 88",
+        "    print(ba == ba2)",
+        "",
+    ]
+)
+
+
+def test_mixed_equality_compares_content(tmp_path: Path) -> None:
+    # CPython treats bytearray and bytes as one binary sequence family for
+    # equality - content, not identity, in either operand order.
+    assert _run(tmp_path, "ba_eq.py", EQ) == _oracle(EQ)
+
+
+SCAN = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello world hello')",
+        "    print(ba.find(b'hello'))",
+        "    print(ba.find(b'hello', 1))",
+        "    print(ba.find(b'hello', 1, 5))",
+        "    print(ba.rfind(b'hello'))",
+        "    print(ba.count(b'hello'))",
+        "    print(ba.count(b'l'))",
+        "    print(ba.index(b'world'))",
+        "    print(ba.rindex(b'hello'))",
+        "    print(ba.find(b'xyz'))",
+        "    print(ba.find(bytearray(b'world')))",
+        "    print(ba.count(bytearray(b'hello')))",
+        "    print(ba.find(b''))",
+        "    print(bytearray().find(b'x'))",
+        "    print(ba.find(b'llo', 0, 5))",
+        "    print(ba.count(b'l', 5))",
+        "    print(ba.count(b'l', 5, 8))",
+        "    try:",
+        "        ba.index(b'xyz')",
+        "    except ValueError:",
+        "        print('index-caught')",
+        "    try:",
+        "        ba.rindex(b'xyz')",
+        "    except ValueError:",
+        "        print('rindex-caught')",
+        "",
+    ]
+)
+
+
+def test_scan_family_byte_exact(tmp_path: Path) -> None:
+    # find/rfind/index/rindex/count over the contiguous byte cells, both
+    # needle marshalling forms, the bounds clamps, the empty shapes, and
+    # the ValueError discipline of the raising pair.
+    assert _run(tmp_path, "ba_scan.py", SCAN) == _oracle(SCAN)
+
+
+DECODE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello')",
+        "    s = ba.decode('utf-8')",
+        "    print(s)",
+        "    print(len(s))",
+        "    print(bytearray(b'abc').decode())",
+        "    print(bytearray(b'abc').decode('ascii'))",
+        "    print(len(bytearray([104, 105]).decode('latin-1')))",
+        "    print(len(bytearray().decode('utf-8')))",
+        "",
+    ]
+)
+
+
+def test_decode_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_decode.py", DECODE) == _oracle(DECODE)
+
+
+IADD = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'ab')",
+        "    alias = ba",
+        "    ba += b'cd'",
+        "    print(len(alias))",
+        "    print(alias[3])",
+        "    ba += bytearray(b'ef')",
+        "    print(alias[5])",
+        "    print(len(ba))",
+        "    fresh = ba + b'gh'",
+        "    print(len(fresh))",
+        "    print(fresh[6])",
+        "    print(len(ba))",
+        "    mixed = ba + bytearray(b'ij')",
+        "    print(len(mixed))",
+        "    print(mixed[7])",
+        "    fresh[0] = 88",
+        "    print(ba[0])",
+        "    print(fresh[0])",
+        "",
+    ]
+)
+
+
+def test_iadd_extends_in_place_concat_copies(tmp_path: Path) -> None:
+    # `ba += x` mutates the receiver - the alias observes the new bytes.
+    # `ba + x` copies - mutating the result never reaches the operands.
+    assert _run(tmp_path, "ba_iadd.py", IADD) == _oracle(IADD)
+
+
+MUTATE2 = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    alias = ba",
+        "    ba.insert(0, 88)",
+        "    print(alias[0])",
+        "    print(len(alias))",
+        "    ba.insert(-1, 89)",
+        "    print(alias[2])",
+        "    ba.insert(100, 90)",
+        "    print(alias[len(alias) - 1])",
+        "    ba.remove(88)",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    ba.reverse()",
+        "    print(alias[0])",
+        "    print(alias[len(alias) - 1])",
+        "    try:",
+        "        ba.remove(200)",
+        "    except ValueError:",
+        "        print('remove-caught')",
+        "    try:",
+        "        ba.insert(0, 300)",
+        "    except ValueError:",
+        "        print('insert-caught')",
+        "",
+    ]
+)
+
+
+def test_insert_remove_reverse_in_place(tmp_path: Path) -> None:
+    # The clamping insert, the first-occurrence remove, and the reverse all
+    # mutate in place - the alias observes every one.
+    assert _run(tmp_path, "ba_mutate2.py", MUTATE2) == _oracle(MUTATE2)
+
+
+PREFIX = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'HTTP/1.1 200 OK')",
+        "    print(ba.startswith(b'HTTP'))",
+        "    print(ba.startswith(b'GET'))",
+        "    print(ba.endswith(b'OK'))",
+        "    print(ba.endswith(b'x'))",
+        "    print(ba.startswith(b''))",
+        "    print(ba.endswith(b''))",
+        "    print(bytearray().startswith(b'x'))",
+        "    print(bytearray().startswith(b''))",
+        "    print(ba.startswith(bytearray(b'HTTP')))",
+        "    print(ba.endswith(bytearray(b'OK')))",
+        "    print(ba.startswith(b'HTTP/1.1 200 OK'))",
+        "    print(ba.startswith(b'HTTP/1.1 200 OK '))",
+        "",
+    ]
+)
+
+
+def test_startswith_endswith_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_prefix.py", PREFIX) == _oracle(PREFIX)
+
+
+SPLICE = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'hello world')",
+        "    alias = ba",
+        "    ba[0:5] = b'HELLO'",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    ba[6:] = b'WORLD!'",
+        "    print(len(alias))",
+        "    print(alias[10])",
+        "    ba[0:0] = b'>>'",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    print(alias[2])",
+        "    ba[0:2] = b''",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    src = bytearray(b'xy')",
+        "    ba[0:2] = src",
+        "    print(alias[0])",
+        "    print(alias[1])",
+        "    ba[-3:] = b'END'",
+        "    print(alias[len(alias) - 1])",
+        "    big = bytearray(b'abcdefgh')",
+        "    big[2:6] = b'123456789'",
+        "    print(len(big))",
+        "    print(big[0])",
+        "    print(big[10])",
+        "",
+    ]
+)
+
+
+def test_slice_write_splices_in_place(tmp_path: Path) -> None:
+    # `ba[a:b] = x` replaces the window in place - insertion, deletion,
+    # replacement and growth, both source types, the alias observing each.
+    assert _run(tmp_path, "ba_splice.py", SPLICE) == _oracle(SPLICE)
+
+
+CONTAINS = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    print(97 in ba)",
+        "    print(120 in ba)",
+        "    print(b'ab' in ba)",
+        "    print(b'x' in ba)",
+        "    print(b'' in ba)",
+        "    print(bytearray(b'bc') in ba)",
+        "    print(120 not in ba)",
+        "    print(b'x' not in ba)",
+        "    print(b'' in bytearray())",
+        "    print(97 in bytearray())",
+        "    try:",
+        "        print(300 in ba)",
+        "    except ValueError:",
+        "        print('ve-caught')",
+        "",
+    ]
+)
+
+
+def test_contains_byte_exact(tmp_path: Path) -> None:
+    # `x in ba` is the substring test for the bytes-like needles and the
+    # byte membership for the int needle - the range ValueError included.
+    assert _run(tmp_path, "ba_contains.py", CONTAINS) == _oracle(CONTAINS)
+
+
+TRANSFORM = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'  Hello  ')",
+        "    u = ba.upper()",
+        "    print(u[0])",
+        "    print(len(u))",
+        "    l = ba.lower()",
+        "    print(l[2])",
+        "    c = ba.copy()",
+        "    ba[0] = 88",
+        "    print(c[0])",
+        "    print(ba.strip()[0])",
+        "    print(len(ba.strip()))",
+        "    print(len(bytearray(b'  x  ').lstrip()))",
+        "    print(len(bytearray(b'  x  ').rstrip()))",
+        "    print(bytearray(b'xyzzyx').strip(b'xy')[0])",
+        "    print(len(bytearray(b'xyzzyx').strip(b'xy')))",
+        "    print(len(bytearray(b'abxyab').lstrip(b'ab')))",
+        "    print(len(bytearray(b'abxyab').rstrip(b'ab')))",
+        "    h = bytearray([255, 0, 16]).hex()",
+        "    print(h)",
+        "    print(len(h))",
+        "",
+    ]
+)
+
+
+def test_transform_family_byte_exact(tmp_path: Path) -> None:
+    # upper/lower/strip answer fresh bytearrays - the copy never observes
+    # the source's writes; hex answers the str digest.
+    assert _run(tmp_path, "ba_transform.py", TRANSFORM) == _oracle(TRANSFORM)
+
+
+def test_memory_flat_at_scale(tmp_path: Path) -> None:
+    # 20k rounds of constructor plus read: a leak in the teardown would
+    # grow the peak linearly with the rounds; the counted object frees, so
+    # the shape completes byte-exact instead of exhausting memory. The RSS
+    # measurement itself rides the PR validation.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    total = 0",
+            "    for _ in range(20000):",
+            "        ba = bytearray([1, 2, 3, 4])",
+            "        total += ba[0]",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)

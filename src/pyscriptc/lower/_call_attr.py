@@ -507,6 +507,201 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {
+            "copy",
+            "upper",
+            "lower",
+            "hex",
+            "strip",
+            "lstrip",
+            "rstrip",
+        }:
+            # The transformation family (issue #2477): copy/upper/lower/strip
+            # answer fresh bytearrays, hex the str digest. strip's chars
+            # argument is a bytes or bytearray; absent, the whitespace form.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            nullary = {"copy", "upper", "lower", "hex"}
+            if attr in nullary and node.args:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 0 argument(s)")
+            if attr in {"strip", "lstrip", "rstrip"} and len(node.args) > 1:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 0 or 1 argument(s)")
+            if attr == "hex":
+                return self._abi_call("builtins", "bytearray.hex", [receiver], {"kind": "str"}, "ps_ba_hex", span)
+            if attr in nullary:
+                return self._abi_call(
+                    "builtins", f"bytearray.{attr}", [receiver], {"kind": "bytearray"}, f"ps_ba_{attr}", span
+                )
+            if not node.args:
+                return self._abi_call(
+                    "builtins", f"bytearray.{attr}", [receiver], {"kind": "bytearray"}, f"ps_ba_{attr}", span
+                )
+            chars = self._expr(node.args[0])
+            ck = tacc(tacc(chars, "type"), "kind")
+            if ck != "bytes":
+                self.fail(node, "PS1003", f"a bytearray.{attr} chars argument is a bytes")
+            return self._abi_call(
+                "builtins", f"bytearray.{attr}", [receiver, chars], {"kind": "bytearray"}, f"ps_ba_{attr}_chars", span
+            )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"startswith", "endswith"}:
+            # The prefix/suffix tests (issue #2477): byte comparisons over
+            # the contiguous cells. The tuple form and the start/end bounds
+            # fence for now.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 1 argument(s)")
+            needle = self._expr(node.args[0])
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} argument is a bytes or bytearray")
+            sym = f"ps_ba_{attr}" if nk == "bytes" else f"ps_ba_{attr}_ba"
+            return self._abi_call("builtins", f"bytearray.{attr}", [receiver, needle], {"kind": "bool"}, sym, span)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {"insert", "remove", "reverse"}:
+            # insert/remove/reverse (issue #2477): the in-place mutation
+            # shapes. The byte argument range-checks in the runtime op;
+            # reverse needs no argument at all.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            want = 2 if attr == "insert" else (1 if attr == "remove" else 0)
+            if len(node.args) != want:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects {want} argument(s)")
+            args = [self._expr(arg) for arg in node.args]
+            for arg in args:
+                if tacc(tacc(arg, "type"), "kind") != "int":
+                    self.fail(node, "PS1003", f"a bytearray.{attr} argument is an int")
+            sym = {"insert": "ps_ba_insert", "remove": "ps_ba_remove", "reverse": "ps_seq_reverse"}[attr]
+            call = self._abi_call("builtins", f"bytearray.{attr}", [receiver, *args], {"kind": "none"}, sym, span)
+            self.prelude.append(_expr_node(call, span))
+            return _const_none(span)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "decode":
+            # `ba.decode(enc)` (issue #2477): the byte cells decode through
+            # the same validation discipline the bytes form carries, the
+            # encoding compile-time-fixed like the bytes form's.
+            self._reject_keywords(node)
+            args = [self._expr(arg) for arg in node.args]
+            sym = "ps_ba_decode"
+            if args:
+                enc = args[0]
+                value = str(tget(enc, "value", "")).lower().replace("-", "").replace("_", "")
+                if tacc(enc, "kind") != "const" or value not in {"utf8", "latin1", "iso88591", "ascii", "usascii"}:
+                    self.fail(
+                        node, "PS2003", "bytearray.decode lowers the 'utf-8', 'latin-1' and 'ascii' encodings only"
+                    )
+                if value in {"ascii", "usascii"}:
+                    sym = "ps_ba_decode_ascii"
+                if value in {"latin1", "iso88591"}:
+                    sym = "ps_ba_decode_latin1"
+            return self._abi_call("builtins", "bytearray.decode", [receiver], {"kind": "str"}, sym, span)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {
+            "find",
+            "rfind",
+            "index",
+            "rindex",
+            "count",
+        }:
+            # The scan family (issue #2477): the contiguous byte cells are
+            # the buffer the KMP bytes scans already walk. The needle is a
+            # bytes pair or a bytearray sequence; the bounds clamp like the
+            # bytes forms'. The int needle form fences for now.
+            self._reject_keywords(node)
+            attr = node.func.attr
+            if not 1 <= len(node.args) <= 3:
+                self.fail(node, "PS2003", f"bytearray.{attr} expects 1 to 3 argument(s)")
+            args = [self._expr(arg) for arg in node.args]
+            needle = args[0]
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray"}:
+                self.fail(node, "PS1003", f"a bytearray.{attr} needle is a bytes or bytearray")
+            for extra in args[1:]:
+                self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"bytearray.{attr} bound")
+            start = args[1] if len(args) >= 2 else _const_int(0, span)
+            end = args[2] if len(args) == 3 else _const_int(9223372036854775807, span)
+            sym = f"ps_ba_{attr}_range" if nk == "bytes" else f"ps_ba_{attr}_range_ba"
+            return self._abi_call(
+                "builtins", f"bytearray.{attr}", [receiver, needle, start, end], {"kind": "int"}, sym, span
+            )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "clear":
+            # `ba.clear()` (issue #2477): empties in place - every alias
+            # observes the empty sequence, the aliasing discipline in-place
+            # mutation carries.
+            self._reject_keywords(node)
+            if node.args:
+                self.fail(node, "PS2003", "bytearray.clear expects 0 argument(s)")
+            call = self._abi_call("builtins", "bytearray.clear", [receiver], {"kind": "none"}, "ps_ba_clear", span)
+            self.prelude.append(_expr_node(call, span))
+            return _const_none(span)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "pop":
+            # `ba.pop(i)` / `ba.pop()`: the byte leaves and answers widened,
+            # the default index being CPython's -1.
+            self._reject_keywords(node)
+            if len(node.args) > 1:
+                self.fail(node, "PS2003", "bytearray.pop expects 0 or 1 argument(s)")
+            pop_args = [dict_to_node(receiver)]
+            if node.args:
+                index = self._expr(node.args[0])
+                if tacc(tacc(index, "type"), "kind") != "int":
+                    self.fail(node, "PS1003", "a bytearray index is int")
+                pop_args.append(dict_to_node(index))
+            else:
+                pop_args.append(dict_to_node(_const_int(-1, span)))
+            return _ir.call(
+                _ir.module_callee("builtins", "bytearray.pop"),
+                pop_args,
+                _mk_type({"kind": "int"}),
+                _mk_span(span),
+                "ps_ba_pop",
+                "",
+                -1,
+            )
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "extend":
+            # `ba.extend(src)` (issue #2477): the two buffer shapes compile -
+            # a bytearray source extends through the sequence machinery
+            # verbatim (same elem-1 cells), a bytes source bulk-appends
+            # through the pair marshalling. The int-list form and the
+            # arbitrary iterable fall through to the island.
+            self._reject_keywords(node)
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "bytearray.extend expects 1 argument(s)")
+            src_arg = self._expr(node.args[0])
+            src_kind = tacc(tacc(src_arg, "type"), "kind")
+            if src_kind == "bytearray":
+                call = self._abi_call(
+                    "builtins", "bytearray.extend", [receiver, src_arg], {"kind": "none"}, "ps_seq_extend", span
+                )
+                self.prelude.append(_expr_node(call, span))
+                return _const_none(span)
+            if src_kind == "bytes":
+                call = self._abi_call(
+                    "builtins", "bytearray.extend", [receiver, src_arg], {"kind": "none"}, "ps_ba_extend_buf", span
+                )
+                self.prelude.append(_expr_node(call, span))
+                return _const_none(span)
+            self.fail(node, "PS2002", "bytearray.extend is lowered for a bytes or bytearray source")
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "append":
+            # `ba.append(x)` (issue #2477): the byte push. The receiver reads
+            # once and the mutation lands on the same sequence the container
+            # holds, the aliasing discipline the stable header carries. The
+            # range check rides the runtime op. Every other bytearray method
+            # falls through to the generic dispatch - the island answers it
+            # correctly until its slice lands.
+            self._reject_keywords(node)
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "bytearray.append expects 1 argument(s)")
+            value = self._expr(node.args[0])
+            if tacc(tacc(value, "type"), "kind") != "int":
+                self.fail(node, "PS1003", "bytearray.append takes an int")
+            push = _ir.call(
+                _ir.module_callee("builtins", "bytearray.append"),
+                [dict_to_node(receiver), dict_to_node(value)],
+                _mk_type({"kind": "none"}),
+                _mk_span(span),
+                "ps_ba_append",
+                "",
+                -1,
+            )
+            self.prelude.append(_expr_node(push, span))
+            return _const_none(span)
         if tacc(tacc(receiver, "type"), "kind") == "list" and tget(tacc(receiver, "type"), "set"):
             return self._set_method(node, span, receiver)
         if tacc(tacc(receiver, "type"), "kind") == "list":

@@ -2,7 +2,7 @@
   "name": "h11",
   "version": "0.16.0",
   "status": "🔴",
-  "ratio": "70/133",
-  "blocking": "reflection (17), unlowered-type-name (16), generic-alias (14)",
+  "ratio": "75/133",
+  "blocking": "reflection (17), generic-alias (14), unlowered-type-name (12)",
   "codes": "PS2002, PS1106, PS1203"
 }

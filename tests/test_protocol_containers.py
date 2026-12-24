@@ -263,7 +263,7 @@ def test_protocol_containers_fences(tmp_path: Path) -> None:
                     "",
                 ]
             ),
-            "subscript is lowered for list, dict, str, and bytes",
+            "subscript is lowered for list, dict, str, bytes, and bytearray",
         ),
         # A class without __setitem__ has no item assignment.
         (

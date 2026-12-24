@@ -246,6 +246,22 @@ class ExprCompareMixin:
                 f"{op} on {tacc(tacc(left, 'type'), 'name')} and {tacc(tacc(right, 'type'), 'name')}"
                 + " cannot decide the dunder",
             )
+        if (
+            op in {"==", "!="}
+            and "bytearray" in {left_kind, right_kind}
+            and {left_kind, right_kind} <= {"bytes", "bytearray"}
+        ):
+            # bytearray/bytes equality (issue #2477): CPython treats the two
+            # as one binary sequence family - length plus byte content, in
+            # either operand order. The reversed order rides its own symbol
+            # so the user's evaluation order never permutes.
+            if left_kind == "bytearray" and right_kind == "bytearray":
+                eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_ba_eq", span)
+            elif left_kind == "bytearray":
+                eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_ba_eq_bytes", span)
+            else:
+                eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_bytes_eq_ba", span)
+            return _unary_node("not", eq, {"kind": "bool"}, span) if op == "!=" else eq
         if left_kind != right_kind or left_kind not in {
             "int",
             "float",
@@ -581,6 +597,16 @@ class ExprCompareMixin:
                 if scanned is not None:
                     return scanned
                 self.fail(node, "PS2002", f"in on {tget(tacc(hay, 'type'), 'name')} needs __contains__ or __iter__")
+        if hay_kind == "bytearray":
+            # `x in ba` (issue #2477): the substring test for a bytes or
+            # bytearray needle, the byte membership for an int needle -
+            # CPython's exact two-shape contract.
+            nk = tacc(tacc(needle, "type"), "kind")
+            if nk not in {"bytes", "bytearray", "int"}:
+                self.fail(node, "PS1003", "in on bytearray takes a bytes, bytearray, or int")
+            sym = {"bytes": "ps_ba_contains_bytes", "bytearray": "ps_ba_contains_ba", "int": "ps_ba_contains_int"}[nk]
+            call = self._abi_call("builtins", "bytearray.contains", [hay, needle], {"kind": "bool"}, sym, span)
+            return _unary_node("not", call, {"kind": "bool"}, span) if negated else call
         if hay_kind in {"str", "bytes"}:
             if tacc(tacc(needle, "type"), "kind") != hay_kind:
                 self.fail(node, "PS1003", f"in on {hay_kind} takes {hay_kind}")

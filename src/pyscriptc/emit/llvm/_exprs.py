@@ -553,6 +553,12 @@ class ExprsMixin(EmitterBase):
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
             return self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+        if kind == "bytearray":
+            # The packed byte read (issue #2477): the runtime op carries the
+            # normalization and bounds, the byte widens into the int lane.
+            self.needed.add("seq")
+            self._abi_decl("ps_ba_get", "i64", ["ptr", "i64"])
+            return self._call_ret("i64", "ps_ba_get", [f"ptr {value}", f"i64 {index}"])
         if kind == "class" and tget(vt, "name") == "Deque":
             out = self._alloca(_memory_type(out_t))
             self._abi_decl("ps_deque_get", "void", ["ptr", "i64", "ptr"])

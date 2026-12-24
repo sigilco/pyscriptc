@@ -363,6 +363,11 @@ class AnnotationMixin:
                 return _type({"kind": "none"})
         if isinstance(node, ast.Name) and node.id in {"int", "float", "bool", "str", "bytes"}:
             return _type({"kind": node.id})
+        if isinstance(node, ast.Name) and node.id == "bytearray":
+            # The mutable packed byte sequence (issue #2477): its own leaf
+            # kind, so unhandled dispatch sites fence rather than leaking
+            # bytes or list semantics.
+            return _type({"kind": "bytearray"})
         if isinstance(node, ast.Constant) and node.value is None:
             return _type({"kind": "none"})
         if isinstance(node, ast.Name) and (
