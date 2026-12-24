@@ -412,6 +412,41 @@ pub const std_options: @import("std").Options = .{
 // consumer's dynamic table: Mach-O private extern is the object-level form
 // of the C units' -fvisibility=hidden, and zig grants it only through
 // @export's visibility option, not `pub export`. Static linking is
+pub fn ps_ba_eq_bytes(a: *ps.PsSeq, bn: i64, bp: ?[*]const u8) callconv(.c) i32 {
+    // `ba == b"..."` (issue #2477): CPython treats the bytearray and the
+    // bytes as one binary sequence family for equality - the comparison is
+    // length plus byte content, never identity, in either operand order.
+    if (a.len != bn) {
+        return 0;
+    }
+    if (bn == 0) {
+        return 1;
+    }
+    const base: [*]const u8 = @ptrCast(a.data.?);
+    return if (ps.memcmp(base, bp.?, @intCast(bn)) == 0) 1 else 0;
+}
+
+pub fn ps_bytes_eq_ba(bn: i64, bp: ?[*]const u8, a: *ps.PsSeq) callconv(.c) i32 {
+    // The reversed operand order, so the lowering never has to reorder the
+    // user's own evaluation order - equality is symmetric, the forward is
+    // exact.
+    return ps_ba_eq_bytes(a, bn, bp);
+}
+
+pub fn ps_ba_eq(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) i32 {
+    // `ba == bb` on two bytearrays: the same content comparison. The empty
+    // case never touches the (possibly null) data pointer.
+    if (a.len != b.len) {
+        return 0;
+    }
+    if (a.len == 0) {
+        return 1;
+    }
+    const ab: [*]const u8 = @ptrCast(a.data.?);
+    const bb: [*]const u8 = @ptrCast(b.data.?);
+    return if (ps.memcmp(ab, bb, @intCast(a.len)) == 0) 1 else 0;
+}
+
 // unaffected - the symbols stay cross-object visible inside the link.
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
@@ -421,6 +456,9 @@ comptime {
     @export(&ps_ba_extend_buf, .{ .name = "ps_ba_extend_buf", .visibility = .hidden });
     @export(&ps_ba_pop, .{ .name = "ps_ba_pop", .visibility = .hidden });
     @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
+    @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
+    @export(&ps_bytes_eq_ba, .{ .name = "ps_bytes_eq_ba", .visibility = .hidden });
+    @export(&ps_ba_eq, .{ .name = "ps_ba_eq", .visibility = .hidden });
     @export(&ps_seq_index_invalidate, .{ .name = "ps_seq_index_invalidate", .visibility = .hidden });
     @export(&ps_seq_index_reserve, .{ .name = "ps_seq_index_reserve", .visibility = .hidden });
     @export(&ps_seq_push, .{ .name = "ps_seq_push", .visibility = .hidden });

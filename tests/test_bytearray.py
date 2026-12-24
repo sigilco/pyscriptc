@@ -259,6 +259,36 @@ def test_slice_reads_copy_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_slice.py", SLICE) == _oracle(SLICE)
 
 
+EQ = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray(b'abc')",
+        "    print(ba == b'abc')",
+        "    print(b'abc' == ba)",
+        "    print(ba == bytearray(b'abc'))",
+        "    print(ba != b'xy')",
+        "    print(b'xy' != ba)",
+        "    print(ba != bytearray(b'xy'))",
+        "    print(ba == b'ab')",
+        "    print(ba == b'abcd')",
+        "    print(bytearray() == b'')",
+        "    print(b'' == bytearray())",
+        "    print(bytearray() == bytearray())",
+        "    ba2 = bytearray(b'abc')",
+        "    print(ba == ba2)",
+        "    ba2[0] = 88",
+        "    print(ba == ba2)",
+        "",
+    ]
+)
+
+
+def test_mixed_equality_compares_content(tmp_path: Path) -> None:
+    # CPython treats bytearray and bytes as one binary sequence family for
+    # equality - content, not identity, in either operand order.
+    assert _run(tmp_path, "ba_eq.py", EQ) == _oracle(EQ)
+
+
 def test_memory_flat_at_scale(tmp_path: Path) -> None:
     # 20k rounds of constructor plus read: a leak in the teardown would
     # grow the peak linearly with the rounds; the counted object frees, so

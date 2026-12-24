@@ -246,6 +246,22 @@ class ExprCompareMixin:
                 f"{op} on {tacc(tacc(left, 'type'), 'name')} and {tacc(tacc(right, 'type'), 'name')}"
                 + " cannot decide the dunder",
             )
+        if (
+            op in {"==", "!="}
+            and "bytearray" in {left_kind, right_kind}
+            and {left_kind, right_kind} <= {"bytes", "bytearray"}
+        ):
+            # bytearray/bytes equality (issue #2477): CPython treats the two
+            # as one binary sequence family - length plus byte content, in
+            # either operand order. The reversed order rides its own symbol
+            # so the user's evaluation order never permutes.
+            if left_kind == "bytearray" and right_kind == "bytearray":
+                eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_ba_eq", span)
+            elif left_kind == "bytearray":
+                eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_ba_eq_bytes", span)
+            else:
+                eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_bytes_eq_ba", span)
+            return _unary_node("not", eq, {"kind": "bool"}, span) if op == "!=" else eq
         if left_kind != right_kind or left_kind not in {
             "int",
             "float",
