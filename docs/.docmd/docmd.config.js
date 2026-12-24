@@ -153,6 +153,7 @@ export default {
         { title: "Divergences from CPython", path: "/reference/divergences/" },
         { title: "What pyscriptc does not do", path: "/reference/non-goals/" },
         { title: "Distribution shapes and sizes", path: "/reference/distribution/" },
+        { title: "The native driver (experimental)", path: "/reference/native-driver/" },
         { title: "Runtime pack and licenses", path: "/reference/runtime-pack/" },
         { title: "Ecosystem verdicts", path: "/reference/ecosystem-verdicts/" },
         { title: "Stability and contracts", path: "/reference/stability/" },
