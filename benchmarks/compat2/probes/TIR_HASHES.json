@@ -4433,7 +4433,7 @@
   "stdlib.hmac.compare_digest": "bcfe8ca488e6398e9311c95e0fbe00d3f6ded0f86da49dbd3866ec8e56beb788",
   "stdlib.hmac.digest": "444e33d6ff75d544dbf45e7af01918508b1741b0e85915bba2ea8898af08e26a",
   "stdlib.hmac.digest_size": "128373b30cc01206bedc0bc30588f8c1b0092dde14a80ef2951ca8d502dd4852",
-  "stdlib.hmac.new": "d4dbac3e2ae39936eb1c1d98bb1fa4a6102476b67ca84cd7526d40df42da2c10",
+  "stdlib.hmac.new": "de6b0ac0a769ee4066a4cb45a57c2644861be825adb99e0428792bc630bc5552",
   "stdlib.hmac.trans_36": "0f1dba00b91022964be9aa5ee09dd8c6886f03a211bc270caac54885624cd6b7",
   "stdlib.hmac.trans_5C": "bfa68d570abadd35402c47209d15f54e3a27270fca9d4e195202e1eb7974aac3",
   "stdlib.html": "03567de3bccc4efcacf449edf3ebfd085baa01554de25981c5eec752eeef35e0",

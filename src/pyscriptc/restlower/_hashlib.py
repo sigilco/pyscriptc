@@ -1,6 +1,7 @@
 """hashlib call lowering: the one-shot form and the streaming hash object.
 
-The closed subset is `md5`, `sha1`, `sha256`, `sha384` and `sha512`. The
+The closed subset is `md5`, `sha1`, `sha256`, `sha384`, `sha512`,
+`blake2b`, `blake2s` and the `sha3` family. The
 one-shot form (`hashlib.sha256(data)`) hashes the whole buffer in one call
 and returns the digest; the streaming form (`hashlib.sha256()`) opens a hash
 object whose `update(data)` folds bytes in and whose `digest()` and
@@ -23,9 +24,21 @@ from pyscriptc.restlower._shared import _class, _const_int, _node_type_kind, _t_
 from pyscriptc.tacc import tacc, tset
 from pyscriptc.tirserde import dict_to_node
 
-# The algorithm ids the runtime numbers (the hmac numbering: 1 md5, 2 sha1,
-# 3 sha256, 4 sha384, 5 sha512).
-_ALGS: dict[str, int] = {"md5": 1, "sha1": 2, "sha256": 3, "sha384": 4, "sha512": 5}
+# The algorithm ids the runtime numbers: 1 md5, 2 sha1, 3 sha256, 4 sha384,
+# 5 sha512, 6 blake2b, 7 blake2s, 8-11 the sha3 family.
+_ALGS: dict[str, int] = {
+    "md5": 1,
+    "sha1": 2,
+    "sha256": 3,
+    "sha384": 4,
+    "sha512": 5,
+    "blake2b": 6,
+    "blake2s": 7,
+    "sha3_224": 8,
+    "sha3_256": 9,
+    "sha3_384": 10,
+    "sha3_512": 11,
+}
 
 
 def _hashlib_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:

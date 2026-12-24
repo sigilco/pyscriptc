@@ -14,6 +14,12 @@ extern PsBuf *ps_hash_sha1(int64_t n, char *p);
 extern PsBuf *ps_hash_sha256(int64_t n, char *p);
 extern PsBuf *ps_hash_sha384(int64_t n, char *p);
 extern PsBuf *ps_hash_sha512(int64_t n, char *p);
+extern PsBuf *ps_hash_blake2b(int64_t n, char *p);
+extern PsBuf *ps_hash_blake2s(int64_t n, char *p);
+extern PsBuf *ps_hash_sha3_224(int64_t n, char *p);
+extern PsBuf *ps_hash_sha3_256(int64_t n, char *p);
+extern PsBuf *ps_hash_sha3_384(int64_t n, char *p);
+extern PsBuf *ps_hash_sha3_512(int64_t n, char *p);
 
 typedef struct PsHmac {
     uint64_t rc;
@@ -38,12 +44,42 @@ static PsBuf *(*ps_hmac_hash(int64_t alg))(int64_t, char *) {
     if (alg == 5) {
         return ps_hash_sha512;
     }
-    ps_raise_cstr(PS_VALUE, "hmac algorithm is md5, sha1, sha256, sha384, or sha512");
+    if (alg == 6) {
+        return ps_hash_blake2b;
+    }
+    if (alg == 7) {
+        return ps_hash_blake2s;
+    }
+    if (alg == 8) {
+        return ps_hash_sha3_224;
+    }
+    if (alg == 9) {
+        return ps_hash_sha3_256;
+    }
+    if (alg == 10) {
+        return ps_hash_sha3_384;
+    }
+    if (alg == 11) {
+        return ps_hash_sha3_512;
+    }
+    ps_raise_cstr(PS_VALUE, "hmac algorithm is not in the owned hash family");
 }
 
 static int ps_hmac_block(int64_t alg) {
-    if (alg == 4 || alg == 5) {
+    if (alg == 4 || alg == 5 || alg == 6) {
         return 128;
+    }
+    if (alg == 8) {
+        return 144;
+    }
+    if (alg == 9) {
+        return 136;
+    }
+    if (alg == 10) {
+        return 104;
+    }
+    if (alg == 11) {
+        return 72;
     }
     return 64;
 }

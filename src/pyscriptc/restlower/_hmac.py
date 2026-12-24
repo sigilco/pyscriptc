@@ -7,7 +7,19 @@ from typing import Any
 
 from pyscriptc.restlower._shared import _class, _const_int, _node_type_kind, _t_leaf
 
-_HMAC_ALGS = {"md5": 1, "sha1": 2, "sha256": 3, "sha384": 4, "sha512": 5}
+_HMAC_ALGS = {
+    "md5": 1,
+    "sha1": 2,
+    "sha256": 3,
+    "sha384": 4,
+    "sha512": 5,
+    "blake2b": 6,
+    "blake2s": 7,
+    "sha3_224": 8,
+    "sha3_256": 9,
+    "sha3_384": 10,
+    "sha3_512": 11,
+}
 
 
 def _hmac_alg(lo: Any, node: ast.expr) -> int | None:
@@ -36,7 +48,7 @@ def _hmac(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str,
         lo.fail(node, "PS1003", f"hmac.{attr} key and message are bytes")
     alg = _hmac_alg(lo, node.args[2])
     if alg is None:
-        lo.fail(node, "PS2001", "hmac algorithm is a literal md5, sha1, sha256, sha384, or sha512")
+        lo.fail(node, "PS2001", "hmac algorithm is a literal of the owned hash family")
     alg_expr = _const_int(alg, span)
     if attr == "digest":
         return lo._abi_call("hmac", "digest", [key, msg, alg_expr], _t_leaf("bytes"), "ps_hmac_digest", span)

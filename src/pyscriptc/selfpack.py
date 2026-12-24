@@ -37,7 +37,7 @@ from pathlib import Path
 # The package-relative data roots a relocated compiler binary still needs.
 # Nothing here is Python: the island finder serves the module text, and a
 # `.pyc` cache would be a second copy of code the binary already carries.
-DATA_ROOTS = ("runtime", "_typeshed", "_pyright_stubs", "pbs_licenses")
+DATA_ROOTS = ("runtime", "vendor", "_typeshed", "_pyright_stubs", "pbs_licenses")
 DATA_FILES = ("target.json", "native_packages.json")
 
 EXTRACT_ENV = "PYSC_SELFPACK_DIR"

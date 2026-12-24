@@ -50,7 +50,7 @@ def test_hmac_algorithm_stays_a_fence(tmp_path: Path) -> None:
             [
                 "import hmac",
                 "def f() -> bytes:",
-                "    return hmac.digest(b'key', b'msg', 'sha3_256')",
+                "    return hmac.digest(b'key', b'msg', 'sha224')",
                 "",
             ]
         ),
