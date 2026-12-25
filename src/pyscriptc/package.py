@@ -399,6 +399,19 @@ def _lower_units(
                 dep_cache.miss(name)
 
     if program:
+        # The whole-program island force (#2536): a vendored closure the
+        # user does not control splits across the planes statistically, and
+        # the seam then refuses the compile no matter how small the
+        # application is. The force skips the plan-and-lower pipeline
+        # entirely - every unit rides the island floor, which carries the
+        # same semantics, at the cost of the closure's native speedups.
+        if _boxed.force_island():
+            forced = _program_island(
+                units, root, entry, main_package, path0, staged_data=staged_data or [], package_mode=package_mode
+            )
+            if forced is not None:
+                _finish_dep_cache(dep_cache)
+                return forced, []
         fences, owners, _cycles = _program_plan(units, exports, entry=entry, island_group=island_group, root=root)
         if fences:
             # boxed:begin
