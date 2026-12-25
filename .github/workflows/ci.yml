@@ -227,21 +227,32 @@ jobs:
   shard-ok:
     name: tests without linux_container (shard ${{ matrix.group }}/3)
     runs-on: ubuntu-latest
-    needs: unit-shards
+    needs: [unit-shards, changes]
     if: always()
     strategy:
       fail-fast: false
       matrix:
         group: [1, 2, 3]
     steps:
+      - name: Download this shard's result
+        if: needs.changes.outputs.compiler == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: unit-shard-result-${{ matrix.group }}
+          path: shard-result
       - name: The shard is green or correctly skipped
         env:
-          RESULT: ${{ needs.unit-shards.result }}
+          COMPILER: ${{ needs.changes.outputs.compiler }}
           GROUP: ${{ matrix.group }}
         run: |
           set -euo pipefail
+          if [ "$COMPILER" != "true" ]; then
+            echo "shard $GROUP/3: skipped (compiler lanes disabled)"
+            exit 0
+          fi
+          RESULT="$(cat shard-result/result 2>/dev/null || printf failure)"
           case "$RESULT" in
-            success|skipped) echo "shard $GROUP/3: $RESULT" ;;
+            success) echo "shard $GROUP/3: $RESULT" ;;
             *) echo "shard $GROUP/3: $RESULT" >&2; exit 1 ;;
           esac
 
@@ -570,7 +581,25 @@ jobs:
           uv run python -m pyscriptc compile /tmp/rtwarm.py --skip-check --emit bin -o /tmp/rtwarm-bin
       # pytest-split shards by recorded durations (tests/.test_durations), xdist parallelises inside a shard.
       # Refresh with: uv run pytest -n 6 -m "not linux_container" --store-durations --durations-path tests/.test_durations
-      - run: uv run pytest -q tests --ignore=tests/compat2 -m "not linux_container" -n auto --splits 3 --group ${{ matrix.group }} --durations-path tests/.test_durations
+      - id: tests
+        run: uv run pytest -q tests --ignore=tests/compat2 -m "not linux_container" -n auto --splits 3 --group ${{ matrix.group }} --durations-path tests/.test_durations
+      # The mirror legs need this cell's own outcome. `needs.unit-shards.result`
+      # is the aggregate matrix result, so shard 1 failing would otherwise fail
+      # all three required mirrors indistinguishably (issue #2552).
+      - name: Record the shard result
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p shard-result
+          printf '%s\n' "${{ steps.tests.outcome || 'failure' }}" > shard-result/result
+      - name: Upload the shard result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-shard-result-${{ matrix.group }}
+          path: shard-result/result
+          if-no-files-found: error
+          retention-days: 1
 
   macos-platform:
     # The genuinely host-darwin coverage the shard lane used to carry as a
