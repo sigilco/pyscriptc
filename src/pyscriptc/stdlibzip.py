@@ -41,6 +41,7 @@ import os
 import platform
 import py_compile
 import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -430,6 +431,31 @@ def kept_module_names(sources: list[Path], stdlib_dir: Path | None = None) -> se
     return found
 
 
+class HostVersionError(StdlibError):
+    """The compile host interpreter cannot bytecompile the embedded stdlib."""
+
+
+def check_host_version(pack_version: str) -> None:
+    """Refuse when the host interpreter mismatches the embedded pack minor.
+
+    Only the cross-compile fallback path stays host-coupled once the pack's
+    own interpreter bytecompiles the stdlib (#2546): a host below the pack
+    minor cannot parse newer stdlib sources, and one that parses them stamps
+    the wrong magic into every body - with `.py` files kept out of the zip,
+    the bundle would ship a stdlib nothing can load.
+    """
+
+    host = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    pack_minor = ".".join(pack_version.split(".")[:2])
+    if host != pack_minor:
+        raise HostVersionError(
+            f"PS4303: the compile host runs python {host} but the embedded runtime "
+            f"pack is python {pack_version} and cannot execute on this host; the "
+            "stdlib zip falls back to the host interpreter, so the minors must "
+            f"match exactly. Run the compile under python {pack_version}."
+        )
+
+
 def _pyc_bytes(source: Path, module_name: str) -> bytes:
     """The `.pyc` body of one module, compiled for the running interpreter."""
 
@@ -439,7 +465,73 @@ def _pyc_bytes(source: Path, module_name: str) -> bytes:
         return target.read_bytes()
 
 
-def write_zip(sources: list[Path], stdlib_dir: Path, zip_path: Path) -> Path:
+def _pack_python(pack_directory: Path, version: str) -> Path | None:
+    """The pack's own interpreter, when it can execute on this host.
+
+    The runtime pack ships a full CPython (`bin/python3`). Bytecompiling the
+    stdlib with THAT interpreter instead of the compile host's decouples the
+    compile from the host python minor entirely (#2546): the `.pyc` magic is
+    the pack's own by construction, and newer stdlib syntax always parses.
+    Cross-compile packs do not run on the host - the caller falls back to
+    the host interpreter and its version check.
+    """
+
+    for name in (f"python{version}", "python3", "python"):
+        candidate = pack_directory / "bin" / name
+        if not candidate.is_file():
+            continue
+        try:
+            probe = subprocess.run(
+                [str(candidate), "-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if probe.returncode == 0 and probe.stdout.strip() == ".".join(version.split(".")[:2]):
+            return candidate
+    return None
+
+
+def _pyc_bytes_with(python_exe: Path, sources: list[Path], stdlib_dir: Path) -> dict[Path, bytes]:
+    """The `.pyc` bodies of every source, compiled by `python_exe` in one run.
+
+    One subprocess compiles the whole kept set (per-module spawns would cost
+    a startup each): the driver writes each body next to a mirror tree, the
+    parent reads the bytes back.
+    """
+
+    with tempfile.TemporaryDirectory(prefix="pyscriptc-pyc-pack-") as tmp:
+        out_root = Path(tmp) / "out"
+        out_root.mkdir()
+        list_file = Path(tmp) / "sources.txt"
+        list_file.write_text("\n".join(str(s) for s in sources), encoding="utf-8")
+        driver = (
+            "import py_compile, sys\n"
+            "out_root, stdlib_base, list_file = sys.argv[1], sys.argv[2], sys.argv[3]\n"
+            "import pathlib\n"
+            "for line in pathlib.Path(list_file).read_text().splitlines():\n"
+            "    src = pathlib.Path(line)\n"
+            "    rel = src.relative_to(stdlib_base)\n"
+            "    target = pathlib.Path(out_root) / rel.with_suffix('.pyc')\n"
+            "    target.parent.mkdir(parents=True, exist_ok=True)\n"
+            "    py_compile.compile(str(src), str(target), str(rel), True, -1)\n"
+        )
+        subprocess.run(
+            [str(python_exe), "-c", driver, str(out_root), str(stdlib_dir), str(list_file)],
+            check=True,
+            capture_output=True,
+            timeout=600,
+        )
+        bodies: dict[Path, bytes] = {}
+        for source in sources:
+            relative = source.relative_to(stdlib_dir)
+            bodies[source] = (out_root / relative.with_suffix(".pyc")).read_bytes()
+        return bodies
+
+
+def write_zip(sources: list[Path], stdlib_dir: Path, zip_path: Path, python_exe: Path | None = None) -> Path:
     """Write a deflated zip of `.pyc` bodies for the kept modules.
 
     Archive names are the module paths relative to the stdlib root, so
@@ -459,13 +551,19 @@ def write_zip(sources: list[Path], stdlib_dir: Path, zip_path: Path) -> Path:
         stamp = _time.gmtime(int(epoch))[:6]
     else:
         stamp = (1980, 1, 1, 0, 0, 0)
+    pack_bodies: dict[Path, bytes] | None = None
+    if python_exe is not None:
+        pack_bodies = _pyc_bytes_with(python_exe, sorted(sources), stdlib_dir)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for source in sorted(sources):
             relative = source.relative_to(stdlib_dir)
             module_name = str(relative.with_suffix("")).replace(os.sep, ".")
             info = zipfile.ZipInfo(str(relative.with_suffix(".pyc")), stamp)
             info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, _pyc_bytes(source, module_name))
+            if pack_bodies is not None:
+                archive.writestr(info, pack_bodies[source])
+            else:
+                archive.writestr(info, _pyc_bytes(source, module_name))
     return zip_path
 
 
@@ -538,8 +636,15 @@ def stage_stdlib(lib_dir: Path, pack_directory: Path, version: str, mode: str = 
             dynload = stdlib_dir / "lib-dynload"
             dynload.mkdir(parents=True, exist_ok=True)
             return zip_path
-    sources = stdlib_sources(pack_stdlib if pack_stdlib.is_dir() else stdlib_dir, mode)
-    write_zip(sources, pack_stdlib if pack_stdlib.is_dir() else stdlib_dir, zip_path)
+    base = pack_stdlib if pack_stdlib.is_dir() else stdlib_dir
+    sources = stdlib_sources(base, mode)
+    python_exe = _pack_python(pack_directory, version)
+    if python_exe is None:
+        # Cross-compile packs cannot execute on the host: the bytecompile
+        # stays host-coupled there, and a minor mismatch corrupts or kills
+        # the zip (#2546). Same-platform compiles never reach this path.
+        check_host_version(version)
+    write_zip(sources, base, zip_path, python_exe=python_exe)
 
     if stdlib_dir.is_dir():
         shutil.rmtree(str(stdlib_dir))

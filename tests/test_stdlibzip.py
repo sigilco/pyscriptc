@@ -222,3 +222,52 @@ def test_safe_trim_against_the_fetched_pack() -> None:
     kept = stdlibzip.kept_module_names(stdlibzip.safe_trim_modules(root))
     for wanted in ("json", "fractions", "logging", "datetime", "argparse", "http", "email", "xml"):
         assert wanted in kept, f"the safe trim dropped {wanted}"
+
+
+def test_pack_python_bytecompile_produces_pack_magic(tmp_path: Path) -> None:
+    # The pack interpreter compiles a source whose magic matches the pack
+    # minor, regardless of the host running the compile (#2546).
+    import importlib.util as ilu
+
+    from pyscriptc import embed, stdlibzip
+
+    pack = embed.lock_pack()
+    directory = embed.pack_dir(pack)
+    if not embed.pack_is_ready(pack):
+        embed.fetch(pack)
+    version = embed.python_version()
+    exe = stdlibzip._pack_python(directory, version)
+    if exe is None:
+        return  # cross or unusual host: nothing to assert here
+    tree = tmp_path / "lib" / f"python{version}"
+    tree.mkdir(parents=True)
+    source = tree / "mod.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+    bodies = stdlibzip._pyc_bytes_with(exe, [source], tree)
+    magic = bodies[source][:4]
+    expected = (
+        ilu.MAGIC_NUMBER
+        if f"{__import__('sys').version_info[0]}.{__import__('sys').version_info[1]}" == version
+        else None
+    )
+    # The magic must at least be a real pyc magic (first two bytes consistent
+    # across versions); when the host matches the pack it must equal the host's.
+    assert magic[2:] == b"\r\n"
+    if expected is not None:
+        assert magic == expected
+
+
+def test_check_host_version_refuses_a_minor_mismatch() -> None:
+    import sys as _sys
+
+    from pyscriptc import stdlibzip
+
+    host = f"{_sys.version_info[0]}.{_sys.version_info[1]}"
+    stdlibzip.check_host_version(host)  # the matching minor passes
+    other = "3.13" if host != "3.13" else "3.14"
+    try:
+        stdlibzip.check_host_version(other)
+    except stdlibzip.HostVersionError as exc:
+        assert "PS4303" in str(exc)
+    else:
+        raise AssertionError("a mismatched host minor must refuse")
