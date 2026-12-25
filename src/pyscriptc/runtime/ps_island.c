@@ -318,6 +318,13 @@ static void ps_island_init(void) {
                                 PyObject_CallFunction(maker, "Osssii", raw, "utf-8", "strict", "\n", 1, 0);
                             if (wrapper != NULL) {
                                 PyObject_SetAttrString(sys, "stdout", wrapper);
+                                /* the original stdout object is left with a
+                                   detached buffer; anything that resolves the
+                                   original stream through sys.__stdout__ -
+                                   subprocess's stderr=STDOUT fallback the
+                                   canonical case - must see the live wrapper
+                                   instead of the husk. */
+                                PyObject_SetAttrString(sys, "__stdout__", wrapper);
                                 Py_DECREF(wrapper);
                             }
                             Py_DECREF(maker);
