@@ -26,8 +26,6 @@ directory; the pack is then used as is, with no network access.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import hashlib
 import importlib.resources
 import os
@@ -41,6 +39,7 @@ import tarfile
 import tomllib
 import urllib.error
 import urllib.request
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict
