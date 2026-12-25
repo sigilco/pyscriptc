@@ -3,16 +3,14 @@
   "label": "language",
   "probes": 440,
   "outcomes": {
-    "fence": 108,
-    "pass": 332
+    "fence": 70,
+    "pass": 370
   },
-  "weighted_pass": 332.0,
+  "weighted_pass": 370.0,
   "fence_codes": {
-    "PS2002": 60,
-    "PS1001": 16,
-    "PS2003": 11,
-    "PS1004": 10,
-    "PS2001": 6,
+    "PS2002": 52,
+    "PS1001": 8,
+    "PS2003": 5,
     "PS2004": 3,
     "PS1106": 2
   }
