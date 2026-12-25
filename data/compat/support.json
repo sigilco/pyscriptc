@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-24",
-  "commit": "0f3ed9e3281f07c988af94d5f6ac0a726aa03356",
+  "generated": "2026-12-25",
+  "commit": "ce3519a3cf93193e04c75dd2bbc26f7c9b0cb5a1",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -315,7 +315,7 @@
       "label": "`hashlib`",
       "status": "🟡",
       "count": 1,
-      "missing": "blake2, sha3, sha224, new, pbkdf2_hmac",
+      "missing": "sha224, new, pbkdf2_hmac, shake",
       "codes": [
         "PS2001"
       ]
@@ -970,8 +970,8 @@
       "name": "charset-normalizer",
       "version": "3.5.2",
       "status": "🟡",
-      "ratio": "49/148",
-      "blocking": "construct-other (32), name-resolution (19), type-mismatch (15)",
+      "ratio": "48/148",
+      "blocking": "construct-other (32), name-resolution (19), type-mismatch (14)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
@@ -1050,8 +1050,8 @@
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "247/558",
-      "blocking": "unlowered-type-name (84), construct-other (55), generic-alias (55)",
+      "ratio": "246/558",
+      "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (54)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1082,8 +1082,8 @@
       "name": "requests",
       "version": "2.34.2",
       "status": "🟡",
-      "ratio": "105/319",
-      "blocking": "unlowered-type-name (44), construct-other (27), unlowered-call (12)",
+      "ratio": "104/319",
+      "blocking": "unlowered-type-name (44), construct-other (26), unlowered-call (12)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {

@@ -638,18 +638,16 @@ class AnnotationMixin:
     def _any_annotation(self, node: ast.AST) -> dict[str, Any]:
         """The value slot of an Any container annotation (issue #781).
 
-        A concrete type annotates through unchanged; bare `Any` becomes the
-        `any` placeholder instead of a PS1104 fence: the container's shape is
-        known (the key type, the element slots), only the value type is not,
-        and every read of the container proves it from a local source or
-        fences with PS1107 at the read site. `object` resolves to the
-        tagged dynamic value (issue #1226): the container's shape is known
-        and so is the value's shape, a sum. The structural names
-        (Protocol, TypeVar, Callable and friends) keep their own fence:
-        they describe a shape, not an unresolved value.
+        A concrete type annotates through unchanged; bare `Any` erases to
+        the tagged dynamic value (issue #2540), exactly like `object`: the
+        value's shape is the sum, the container stores one cell pointer per
+        element, writes box through the same coercion every dynval position
+        runs, and a read narrowed by the site projects off the cell. The
+        structural names (Protocol, TypeVar, Callable and friends) keep
+        their own fence: they describe a shape, not an unresolved value.
         """
         if isinstance(node, ast.Name) and node.id == "Any":
-            return _type({"kind": _UNRESOLVED_KIND})
+            return _type({"kind": "dynval"})
         if isinstance(node, ast.Name) and node.id == "object":
             return _type({"kind": "dynval"})
         if isinstance(node, ast.Name) and node.id in _DYNAMIC_ANNOTATIONS:

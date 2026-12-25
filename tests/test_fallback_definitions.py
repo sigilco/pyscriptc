@@ -491,15 +491,15 @@ raise SystemExit(main())
     assert bare.stdout == "usage\n"
 
 
-def test_fallback_without_flag_still_refuses(tmp_path: Path) -> None:
-    """Without the fallback flag, an unlowerable body fences as before."""
+def test_strict_without_fallback_still_refuses(tmp_path: Path) -> None:
+    """Strict mode keeps an unlowered body a refusal instead of islanding it."""
     src = tmp_path / "plain.py"
     src.write_text(
-        """import json
+        """from typing import Any
 
 
-def loader(text):
-    return json.loads(text)
+def loader(text: str) -> Any:
+    return eval(text)
 
 
 def main() -> None:
@@ -512,9 +512,9 @@ if __name__ == "__main__":
 """,
         encoding="utf-8",
     )
-    comp = _run_cli("compile", str(src), "--emit", "bin", "-o", str(tmp_path / "plain"), cwd=tmp_path)
+    comp = _run_cli("compile", str(src), "--strict", "--emit", "bin", "-o", str(tmp_path / "plain"), cwd=tmp_path)
     assert comp.returncode != 0
-    assert "PS" in comp.stderr
+    assert "PS2002" in comp.stderr
 
 
 def test_fallback_island_exception_crosses_seam(tmp_path: Path) -> None:

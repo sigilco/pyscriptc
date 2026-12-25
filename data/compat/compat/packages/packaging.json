@@ -6,32 +6,32 @@
   "island": "runs",
   "plane": {
     "definitions": 558,
-    "native": 296,
+    "native": 297,
     "island": 0,
-    "blocked": 262
+    "blocked": 261
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 490,
+  "fences": 489,
   "definitions": 558,
-  "fenced_definitions": 247,
+  "fenced_definitions": 246,
   "top_families": [
     {
       "family": "unlowered-type-name",
       "count": 84
     },
     {
-      "family": "construct-other",
+      "family": "generic-alias",
       "count": 55
     },
     {
-      "family": "generic-alias",
-      "count": 55
+      "family": "construct-other",
+      "count": 54
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 177
+      "count": 176
     },
     {
       "code": "PS1106",
