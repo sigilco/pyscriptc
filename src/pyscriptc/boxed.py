@@ -916,6 +916,10 @@ class _PsLoader(_abc.Loader):
         return None
     def exec_module(self, module):
         exec(_ps_seed_code(module.__name__), module.__dict__)
+    def get_code(self, name):
+        # runpy (the `-m` emulation path) reads the code object through the
+        # loader rather than executing the module itself.
+        return _ps_seed_code(name)
     def get_resource_reader(self, name):
         # The payload's data files are real files in the staged tree (or the
         # extracted selfpack); the module's origin already rebases there, so a
@@ -943,6 +947,192 @@ class _PsFinder(_abc.MetaPathFinder):
         return spec
 _sys.meta_path.insert(0, _PsFinder())
 _sys.path.insert(0, _ps_rebase(%(path0)s))
+def _ps_interpreter_action(args):
+    # Scan past CPython's simple interpreter flags (`-u -c` is virtualenv's
+    # seeding shape, `-I -m` the isolated-mode one). Only flags that take no
+    # argument value are skippable; `-W` consumes its own argument. Returns
+    # (kind, operand, rest) for the first -m/-c hit, or None when the
+    # arguments do not lead with interpreter usage.
+    i = 0
+    simple = ("-u", "-I", "-E", "-S", "-s", "-B", "-b", "-d", "-q", "-v", "-x", "-O", "-OO", "-P")
+    while i < len(args):
+        a = args[i]
+        bundled = len(a) > 2 and a[0] == "-" and not a.startswith("--") and all(c in "uIEsSBbdqvxOP" for c in a[1:])
+        if a in simple or bundled:
+            i += 1
+            continue
+        if a == "-W" or a == "-X":
+            i += 2
+            continue
+        if a in ("-m", "-c") and i + 1 < len(args):
+            return (a, args[i + 1], args[i + 2:])
+        if a == "-" and i > 0:
+            # `python -W ignore -` is how hatch runs its environment probes:
+            # the script arrives on stdin. Only flags consumed earlier make
+            # this unambiguous - a bare leading `-` is a conventional
+            # application argument (stdin data) and must fall through.
+            return ("-", None, args[i + 1:])
+        return None
+    return None
+
+
+def _ps_venv_rebase():
+    # When the binary is invoked through a venv symlink (virtualenv seeds
+    # venvs with sys.executable, so venv/bin/python IS this binary), the
+    # embedded interpreter still reports the compile-time prefix - pip
+    # would install into the wrong location or refuse under PEP 668. The
+    # invocation path survives in /proc/self/cmdline on linux even though
+    # sys.argv no longer carries it; a pyvenv.cfg beside it means this run
+    # is the venv's interpreter, so rebase prefix and front the venv's
+    # site-packages. Platforms without /proc keep the payload prefix; the
+    # cross-platform answer is argv[0] capture in the C boot layer.
+    try:
+        raw = open("/proc/self/cmdline", "rb").read().split(bytes([0]))[0].decode()
+    except (OSError, IndexError, UnicodeDecodeError):
+        return
+    bindir = _os.path.dirname(raw)
+    cfg = _os.path.join(bindir, "..", "pyvenv.cfg")
+    if not _os.path.isfile(cfg):
+        return
+    venv = _os.path.normpath(_os.path.join(bindir, ".."))
+    _sys.prefix = venv
+    _vi = _sys.version_info
+    site = _os.path.join(venv, "lib", "python" + str(_vi[0]) + "." + str(_vi[1]), "site-packages")
+    if _os.path.isdir(site) and site not in _sys.path:
+        _sys.path.insert(0, site)
+
+
+def _ps_payload_script(arg):
+    # pip re-executes itself in build subprocesses as `python <runner>.py`
+    # rather than `-m pip` - the runner path sits inside the payload's own
+    # staged tree, which is the precise signal that the script is internal
+    # infrastructure and not an application argument (a user script passed
+    # to the application never lives inside the payload tree).
+    base = _os.path.basename(arg)
+    if not arg.endswith(".py") and "." in base:
+        return None
+    staged = _ps_staged()
+    if staged is None:
+        return None
+    try:
+        real = _os.path.realpath(arg)
+    except OSError:
+        return None
+    root = _os.path.realpath(staged)
+    if real != root and real.startswith(root + _os.path.sep):
+        return real
+    return None
+
+
+# CPython ignores SIGPIPE at startup: writes to a closed pipe surface as
+# BrokenPipeError instead of killing the process. The embedded interpreter
+# inherits the default disposition, so `binary | head` was fatal (rc 141)
+# where the oracle exits 1 with a python exception. Match CPython.
+import signal as _ps_signal
+
+try:
+    _ps_signal.signal(_ps_signal.SIGPIPE, _ps_signal.SIG_IGN)
+except (OSError, ValueError, AttributeError):
+    pass
+
+_ps_action = _ps_interpreter_action(_sys.argv[1:])
+if _ps_action is not None:
+    _ps_venv_rebase()
+if _ps_action is not None and _ps_action[0] == "-m" and _ps_action[1] in _PS_INDEX:
+    # Frozen-interpreter emulation: tools that probe the environment by
+    # re-executing sys.executable with interpreter arguments (pip-audit's
+    # `-m pip --version`, virtualenv's discovery scripts) expect a python,
+    # not the application. The module check against the payload index keeps
+    # the application's own `-m` arguments (naming anything not embedded)
+    # routed to the application.
+    import runpy as _rp
+    _mod = _ps_action[1]
+    _sys.argv = [_mod] + _ps_action[2]
+    if (_mod + ".__main__") in _PS_INDEX:
+        _rp.run_module(_mod, run_name="__main__", alter_sys=True)
+    elif (_mod + "._main_impl") in _PS_INDEX:
+        # package __main__.py files are outside discovery (#2509); vendors
+        # copy them to <pkg>/_main_impl.py, the same route-around the entry
+        # shim uses.
+        _rp.run_module(_mod + "._main_impl", run_name="__main__", alter_sys=True)
+    else:
+        _rp.run_module(_mod, run_name="__main__", alter_sys=True)
+    _sys.exit(0)
+def _ps_looks_like_python(text):
+    try:
+        compile(text, "<string>", "exec")
+        return True
+    except (SyntaxError, ValueError):
+        return False
+
+
+if _ps_action is not None and _ps_action[0] == "-c" and _ps_looks_like_python(_ps_action[1]):
+    # Same emulation for `-c` probe scripts (virtualenv seeding, pybuilder's
+    # marker introspection). The syntax guard keeps application uses of `-c`
+    # (config paths and the like are not valid python) on the application
+    # path. In-process exec is not a fresh interpreter - it answers
+    # introspection correctly but shares module state, so multiprocessing's
+    # re-exec protocol is still out of scope.
+    _probe = _ps_action[1]
+    _sys.argv = ["-c"] + _ps_action[2]
+    exec(compile(_probe, "<string>", "exec"), {"__name__": "__main__"})
+    _sys.exit(0)
+
+
+if _ps_action is not None and _ps_action[0] == "-":
+    _ps_body = _sys.stdin.read()
+    if _ps_looks_like_python(_ps_body):
+        _sys.argv = ["-"] + _ps_action[2]
+        exec(compile(_ps_body, "<stdin>", "exec"), {"__name__": "__main__"})
+        _sys.exit(0)
+
+
+_ps_script = _ps_payload_script(_sys.argv[1]) if len(_sys.argv) > 1 else None
+if _ps_script is not None and _ps_action is None:
+    # The runner file itself is often absent from the staged tree (payload
+    # data staging omits .py files), and runners like pip's __pip-runner__
+    # are not importable module names, so discovery never indexed them.
+    # Degrade in order: exec the file content when present; run the exact
+    # dotted module when indexed; run the top-level package - pip's runner
+    # exists precisely to re-run its own copy of pip, so `-m pip` semantics
+    # are what the re-exec asks for.
+    import runpy as _rp2
+    _ps_rel = _os.path.relpath(_ps_script, _os.path.realpath(_ps_staged()))
+    _ps_stem = _ps_rel[:-3] if _ps_rel.endswith(".py") else _ps_rel
+    _ps_parts = _ps_stem.split(_os.path.sep)
+    _ps_dotted = ".".join(_ps_parts)
+    _ps_rest = _sys.argv[2:]
+    if _os.path.isfile(_ps_script):
+        _ps_body = open(_ps_script, "rb").read().decode("utf-8")
+        if _ps_looks_like_python(_ps_body):
+            _sys.argv = [_ps_script] + _ps_rest
+            exec(compile(_ps_body, _ps_script, "exec"), {"__name__": "__main__"})
+            _sys.exit(0)
+    elif (_ps_dotted + ".__main__") in _PS_INDEX:
+        # `python <dir>` executes the directory's __main__.py - pipenv's
+        # dependency probes re-exec payload packages this way.
+        _sys.argv = [_ps_dotted] + _ps_rest
+        _rp2.run_module(_ps_dotted + ".__main__", run_name="__main__", alter_sys=True)
+        _sys.exit(0)
+    elif (_ps_dotted + "._main_impl") in _PS_INDEX:
+        # package __main__.py files are outside discovery (#2509); vendors
+        # copy them to _main_impl.py, the same route-around the -m shape uses.
+        _sys.argv = [_ps_dotted] + _ps_rest
+        _rp2.run_module(_ps_dotted + "._main_impl", run_name="__main__", alter_sys=True)
+        _sys.exit(0)
+    elif _ps_dotted in _PS_INDEX:
+        _sys.argv = [_ps_dotted] + _ps_rest
+        _rp2.run_module(_ps_dotted, run_name="__main__", alter_sys=True)
+        _sys.exit(0)
+    elif _ps_parts and _ps_parts[0] in _PS_INDEX:
+        _sys.argv = [_ps_parts[0]] + _ps_rest
+        if (_ps_parts[0] + ".__main__") in _PS_INDEX:
+            _rp2.run_module(_ps_parts[0], run_name="__main__", alter_sys=True)
+        elif (_ps_parts[0] + "._main_impl") in _PS_INDEX:
+            _rp2.run_module(_ps_parts[0] + "._main_impl", run_name="__main__", alter_sys=True)
+        else:
+            _rp2.run_module(_ps_parts[0], run_name="__main__", alter_sys=True)
+        _sys.exit(0)
 __file__ = _ps_rebase(%(main_path)s)
 __package__ = %(package)s
 if %(package_mode)s:

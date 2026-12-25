@@ -412,6 +412,132 @@ def test_program_importlib_resources_reads_package_data(tmp_path: Path) -> None:
     assert got.stdout == want.stdout == "resource-payload\n"
 
 
+def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path) -> None:
+    """Frozen-interpreter emulation (the #2515-family probe shapes).
+
+    Tools that re-execute `sys.executable` with interpreter arguments expect
+    a python, not the application: pip-audit's `-m pip --version`, virtualenv
+    and pybuilder's `-c` introspection one-liners. The payload boot answers
+    `-m <module>` for modules in the payload index (with the vendored
+    `_main_impl` route-around for package `__main__.py` discovery) and `-c`
+    for import-first probe scripts, while the application's own arguments
+    still reach the application."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "probe/__init__.py": "",
+            "probe/_main_impl.py": (
+                "import sys\nif __name__ == '__main__':\n    print('probe-module ran with args:', len(sys.argv))\n"
+            ),
+            "probe/data.txt": "payload-data\n",
+            "probe/probetool/__init__.py": "",
+            "probe/probetool/_main_impl.py": ("import sys\nprint('dir-script ran with args:', len(sys.argv))\n"),
+            "__main__.py": (
+                "import io\nimport tokenize\n\n"
+                "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
+                "print('application ran')\n"
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+
+    plain = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert plain.returncode == 0, plain.stderr
+    assert plain.stdout.strip() == "application ran"
+
+    dash_m = subprocess.run(
+        [str(binary), "-m", "probe", "--version"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert dash_m.returncode == 0, dash_m.stderr
+    assert dash_m.stdout.strip() == "probe-module ran with args: 2"
+
+    dash_c = subprocess.run(
+        [str(binary), "-c", "print('probe-c ok')"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=tmp_path,
+    )
+    assert dash_c.returncode == 0, dash_c.stderr
+    assert dash_c.stdout.strip() == "probe-c ok"
+
+    flag_combo = subprocess.run(
+        [str(binary), "-u", "-c", "print('flag-combo ok')"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert flag_combo.returncode == 0, flag_combo.stderr
+    assert flag_combo.stdout.strip() == "flag-combo ok"
+
+    # pip's build subprocesses re-execute `sys.executable <runner>.py` where
+    # the runner path sits inside the payload tree. The runner file itself
+    # is missing there (payload data staging omits .py), so the emulation
+    # degrades to the top-package `-m` shape.
+    staged = tmp_path / "out" / "pyscriptc-data"
+    runner = next(staged.rglob("probe"), None)
+    assert runner is not None
+    missing = runner / "__pip-runner__.py"
+    script_run = subprocess.run(
+        [str(binary), str(missing), "--version"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert script_run.returncode == 0, script_run.stderr
+    assert script_run.stdout.strip() == "probe-module ran with args: 2"
+
+    # `python <dir>` executes the directory's __main__.py - pipenv's
+    # dependency probes re-exec payload packages as bare directory paths,
+    # and extensionless payload scripts intercept the same way.
+    dir_run = subprocess.run(
+        [str(binary), str(runner / "probetool"), "x"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert dir_run.returncode == 0, dir_run.stderr
+    assert dir_run.stdout.strip() == "dir-script ran with args: 2"
+
+    # `python -W ignore -` reads the program from stdin - hatch's probe shape.
+    stdin_shape = subprocess.run(
+        [str(binary), "-W", "ignore", "-"],
+        input="print('stdin-shape ok')\n",
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=tmp_path,
+    )
+    assert stdin_shape.returncode == 0, stdin_shape.stderr
+    assert stdin_shape.stdout.strip() == "stdin-shape ok"
+
+    # A bare leading `-` is a conventional application argument, not an
+    # interpreter shape - it must reach the application untouched.
+    bare_dash = subprocess.run([str(binary), "-"], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert bare_dash.returncode == 0, bare_dash.stderr
+    assert bare_dash.stdout.strip() == "application ran"
+
+    # A user script outside the payload tree still reaches the application
+    # untouched - the emulation is scoped to payload-internal paths only.
+    outside = tmp_path / "user-script.py"
+    outside.write_text("print('must not run')\n")
+    outside_run = subprocess.run([str(binary), str(outside)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert outside_run.returncode == 0, outside_run.stderr
+    assert outside_run.stdout.strip() == "application ran"
+
+    own_args = subprocess.run(
+        [str(binary), "-m", "not-a-payload-module"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert own_args.returncode == 0, own_args.stderr
+    assert own_args.stdout.strip() == "application ran"
+
+
 def test_relocated_run_puts_no_binary_dir_on_sys_path(tmp_path: Path) -> None:
     """The `env -i` guard (issue #665): with no `PYSC_PROGRAM_DIR` and no
     `VIRTUAL_ENV`, the `argv[0]` fallback in `ps_island.c` must not put the
