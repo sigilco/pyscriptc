@@ -4047,14 +4047,24 @@ def _dependency_roots(
 
 # boxed:begin
 def _collect_program_data(source_path: Path) -> list[tuple[Path, bytes]]:
-    """The program directory's non-Python files, program-relative (issue #665).
+    """The program directory's files, program-relative (issue #665, widened #2530).
 
     A program-island compile carries the code in the binary, so a relocated
-    run has no source tree: only the sibling data files the program opens
+    run has no source tree: the sibling files the program opens
     (`Path(__file__).parent / "data.json"` and friends) need a home beside
     the binary. Everything is read at compile time, so the staged copy is
     the exact bytes the compile saw. `__pycache__` and dot directories are
     skipped, as the module discovery skips them.
+
+    Python sources stage too (issue #2530): the meta_path finder serves the
+    embedded text first, so the copies never execute as modules - but three
+    program behaviors read them as files. `pkgutil.iter_modules` and the
+    plugin-discovery shapes built on it (django management commands, flask
+    and pytest plugin scanning) walk the package directories with the
+    standard FileFinder; programs like virtualenv copy their own `.py`
+    templates as data (activation scripts, ansiballz wrappers); and
+    `inspect.getsource` opens the module file directly. Without the copies
+    all three degrade silently in the island lane.
     """
 
     root = source_path.resolve()
@@ -4063,7 +4073,7 @@ def _collect_program_data(source_path: Path) -> list[tuple[Path, bytes]]:
         relative = path.relative_to(root)
         if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
             continue
-        if path.is_dir() or path.suffix == ".py":
+        if path.is_dir():
             continue
         try:
             files.append((relative, path.read_bytes()))

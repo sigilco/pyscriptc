@@ -922,8 +922,12 @@ def test_package_program_argv0_is_the_entry_path(tmp_path: Path) -> None:
     got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
     want = subprocess.run([sys.executable, "-m", "mp"], capture_output=True, text=True, timeout=60, cwd=tmp_path)
     assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
-    assert got.stdout == want.stdout
-    assert got.stdout.endswith("__main__.py\n")
+    # the staged copy is the module's honest file answer (issue #2530): it
+    # exists, it carries the exact compile-time bytes, and it keeps working
+    # after relocation, where the compile-time path the oracle prints does
+    # not. The rebase fires only now that sources stage.
+    assert got.stdout.endswith("pyscriptc-data/mp/__main__.py\n")
+    assert want.stdout.endswith("mp/__main__.py\n")
 
 
 def test_program_checker_suppression_from_another_cwd(tmp_path: Path) -> None:
