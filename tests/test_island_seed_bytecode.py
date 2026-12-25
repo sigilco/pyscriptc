@@ -145,6 +145,40 @@ def test_seed_module_bodies_load_lazily(tmp_path: Path) -> None:
     assert len(blob) < len(zlib.decompress(blob))
 
 
+def test_seed_package_wins_over_a_same_named_module(tmp_path: Path) -> None:
+    """Issue #2523: inside one import root `attr/` beats `attr.py`, exactly
+    like CPython's FileFinder, independent of tree-walk order."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": "import attr\nprint(attr.s())\n",
+            "attr.py": "def wrong():\n    return 'module'\n",
+            "attr/__init__.py": "def s():\n    return 'package'\n",
+        },
+    )
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--force-island",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    want = subprocess.run(
+        [sys.executable, str(prog / "__main__.py")], capture_output=True, text=True, timeout=120, cwd=tmp_path
+    )
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert got.stdout == want.stdout == "package\n"
+
+
 def test_seed_preserves_module_semantics(tmp_path: Path) -> None:
     """`__file__`, `__spec__`, `__package__`, `sys.modules` identity and the
     import order are the same as under CPython."""

@@ -1343,6 +1343,33 @@ def island_group_bootstrap(
     }
 
 
+def _seed_units_cpython_precedence(units: list[tuple[str, Path, bool]]) -> list[tuple[str, Path, bool]]:
+    """Resolve duplicate module names the way CPython's path search does.
+
+    The first import root wins across roots. Inside one root a package
+    directory wins over a same-named `.py` file, regardless of the order the
+    tree walk enumerated the two (issue #2523).
+    """
+
+    selected: dict[str, tuple[Path, bool, Path]] = {}
+    order: list[str] = []
+    for name, path, is_package in units:
+        import_root = path.parent.parent if is_package else path.parent
+        previous = selected.get(name)
+        if previous is None:
+            selected[name] = (path, is_package, import_root)
+            order.append(name)
+            continue
+        _prev_path, prev_is_package, prev_root = previous
+        if import_root == prev_root and is_package and not prev_is_package:
+            selected[name] = (path, is_package, import_root)
+            continue
+        # Across different import roots the first unit keeps CPython's
+        # sys.path precedence; a same-root package beats a same-named module,
+        # while a same-root module behind that package never becomes importable.
+    return [(name, *selected[name][:2]) for name in order]
+
+
 def program_island_source(
     units: list[tuple[str, Path, bool]],
     *,
@@ -1394,7 +1421,7 @@ def program_island_source(
     body = bytearray()
     main_path = ""
     main_source = ""
-    for name, path, is_package in units:
+    for name, path, is_package in _seed_units_cpython_precedence(units):
         if name == entry:
             main_path, main_source = str(path), path.read_text(encoding="utf-8")
             if entry_attr is None:
