@@ -433,9 +433,7 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
             ),
             "probe/data.txt": "payload-data\n",
             "probe/probetool/__init__.py": "",
-            "probe/probetool/_main_impl.py": (
-                "import sys\nprint('dir-script ran with args:', len(sys.argv))\n"
-            ),
+            "probe/probetool/_main_impl.py": ("import sys\nprint('dir-script ran with args:', len(sys.argv))\n"),
             "__main__.py": (
                 "import io\nimport tokenize\n\n"
                 "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
