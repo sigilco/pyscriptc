@@ -159,6 +159,11 @@ STMT_CASES = [
     "class C(A, B, metaclass=M):\n    x = 1\n",
     "with open('f') as h:\n    h.read()\n",
     "with a as x, b as y:\n    pass\n",
+    "with (a(), b()):\n    pass\n",
+    "with (a() as x, b()):\n    pass\n",
+    "with (a(), b()) as x:\n    pass\n",
+    "with (a(),):\n    pass\n",
+    "with (a()):\n    pass\n",
     "try:\n    pass\nexcept:\n    pass\n",
     (
         "try:\n    x()\nexcept ValueError:\n    pass\n"
