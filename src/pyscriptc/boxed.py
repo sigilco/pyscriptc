@@ -1208,8 +1208,36 @@ def code_cache_blob(entries: dict[str, tuple[bytes, bytes, bytes]]) -> bytes:
 # the group through the boxed seam, which reads `sys.modules` under the
 # group's real names.
 _ISLAND_GROUP_BOOTSTRAP = """\
-import sys as _sys, importlib.abc as _abc, importlib.util as _iu
+import os as _os, sys as _sys, importlib.abc as _abc, importlib.util as _iu
 _PS_GROUP = %(modules)s
+_PSG_BASE = %(base)s
+_PSG_DATA_DIR = %(data_dir)s
+_PSG_PROG_NAME = %(prog_name)s
+
+
+def _psg_staged():
+    if _PSG_DATA_DIR is None:
+        return None
+    exe = getattr(_sys, "executable", "") or ""
+    if not exe:
+        return None
+    root = _os.path.dirname(_os.path.abspath(exe))
+    return _os.path.join(root, _PSG_DATA_DIR, _PSG_PROG_NAME)
+
+
+def _psg_rebase(path):
+    # The same relocation rule as the program finder's: the group's data
+    # files stage beside the binary, so a compile-time origin maps onto the
+    # staged copy when the program carries one. Without it `Path(__file__)`
+    # reads in group modules hit the compile-time tree, which is gone after
+    # a relocation.
+    staged = _psg_staged()
+    if staged is not None and _PSG_BASE:
+        if path == _PSG_BASE:
+            return staged
+        if path.startswith(_PSG_BASE + _os.sep):
+            return _os.path.join(staged, path[len(_PSG_BASE) + 1 :])
+    return path
 
 
 class _PsGroupLoader(_abc.Loader):
@@ -1218,6 +1246,19 @@ class _PsGroupLoader(_abc.Loader):
     def exec_module(self, module):
         path, _is_pkg, source = _PS_GROUP[module.__name__]
         exec(compile(source, path, "exec"), module.__dict__)
+    def get_resource_reader(self, name):
+        # Mirrors the program loader's answer: the data files are real
+        # files in the staged tree, so a plain FileReader over the rebased
+        # origin gives importlib.resources the filesystem semantics. The
+        # orphan-path adapter otherwise fails every read.
+        entry = _PS_GROUP.get(name)
+        if entry is None:
+            return None
+        import importlib.readers as _ir
+        class _PsGroupReaderOwner:
+            def __init__(self, path):
+                self.path = path
+        return _ir.FileReader(_PsGroupReaderOwner(_psg_rebase(entry[0])))
 
 
 class _PsGroupFinder(_abc.MetaPathFinder):
@@ -1225,11 +1266,10 @@ class _PsGroupFinder(_abc.MetaPathFinder):
         found = _PS_GROUP.get(name)
         if found is None:
             return None
-        origin = found[0]
+        origin = _psg_rebase(found[0])
         spec = _iu.spec_from_loader(name, _PsGroupLoader(), origin=origin, is_package=found[1])
         spec.has_location = True
         if found[1]:
-            import os as _os
             spec.submodule_search_locations = [_os.path.dirname(origin)]
         return spec
 
@@ -1244,6 +1284,7 @@ def island_group_bootstrap(
     sources: dict[str, str],
     packages: dict[str, bool],
     paths: dict[str, str],
+    rebase: tuple[str, str, str] | None = None,
 ) -> str:
     """The island group's bootstrap source: the finder plus the import order.
 
@@ -1257,7 +1298,13 @@ def island_group_bootstrap(
 
     modules = {name: (paths[name], packages[name], sources[name]) for name in sources}
     order = sorted(sources, key=lambda n: (n.count("."), n))
-    return _ISLAND_GROUP_BOOTSTRAP % {"modules": repr(modules), "order": repr(order)}
+    return _ISLAND_GROUP_BOOTSTRAP % {
+        "modules": repr(modules),
+        "order": repr(order),
+        "base": repr(rebase[0] if rebase is not None else ""),
+        "data_dir": repr(rebase[1] if rebase is not None else None),
+        "prog_name": repr(rebase[2] if rebase is not None else None),
+    }
 
 
 def program_island_source(
