@@ -1486,6 +1486,27 @@ jobs:
           cat "$WORK/vgtest.err"
           [ "$status" -eq 99 ] || { echo "the deliberate use-after-free did not error (status $status)"; exit 1; }
           [ "$(grep -c 'Invalid write' "$WORK/vgtest.err")" -ge 1 ]
+      - name: Positive control - the safe-linking must catch free-list corruption
+        env:
+          WORK: ${{ runner.temp }}/safelink-positive
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          zig_bin="$(uv run python -c 'from pyscriptc import zigshim; print(zigshim.resolve_zig() or "")')"
+          [ -n "$zig_bin" ] || { echo "no zig resolvable"; exit 1; }
+          cp tests/fixtures/sltest.zig src/pyscriptc/runtime/sltest_build.zig
+          (cd src/pyscriptc/runtime && "$zig_bin" build-exe -O ReleaseSafe -lc -femit-bin="$WORK/sltest" sltest_build.zig)
+          rm src/pyscriptc/runtime/sltest_build.zig
+          # Both corruption shapes must abort: the double-free on the push,
+          # the forged link on the reveal. Exit 0 in either means the
+          # hardening silently stopped firing.
+          for mode in d c; do
+            set +e
+            "$WORK/sltest" "$mode" > /dev/null 2>&1
+            status=$?
+            set -e
+            [ "$status" -ne 0 ] || { echo "safe-linking positive control mode $mode exited 0 - the protection did not fire"; exit 1; }
+          done
 
   # TSan smoke: the thread sanitizer on the programs that exercise the
   # runtime's thread primitives. TSan cannot share a process with ASan, so
