@@ -412,6 +412,76 @@ def test_program_importlib_resources_reads_package_data(tmp_path: Path) -> None:
     assert got.stdout == want.stdout == "resource-payload\n"
 
 
+def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path) -> None:
+    """Frozen-interpreter emulation (the #2515-family probe shapes).
+
+    Tools that re-execute `sys.executable` with interpreter arguments expect
+    a python, not the application: pip-audit's `-m pip --version`, virtualenv
+    and pybuilder's `-c` introspection one-liners. The payload boot answers
+    `-m <module>` for modules in the payload index (with the vendored
+    `_main_impl` route-around for package `__main__.py` discovery) and `-c`
+    for import-first probe scripts, while the application's own arguments
+    still reach the application."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "probe/__init__.py": "",
+            "probe/_main_impl.py": (
+                "import sys\n"
+                "if __name__ == '__main__':\n"
+                "    print('probe-module ran with args:', len(sys.argv))\n"
+            ),
+            "__main__.py": (
+                "import io\nimport tokenize\n\n"
+                "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
+                "print('application ran')\n"
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+
+    plain = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert plain.returncode == 0, plain.stderr
+    assert plain.stdout.strip() == "application ran"
+
+    dash_m = subprocess.run(
+        [str(binary), "-m", "probe", "--version"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert dash_m.returncode == 0, dash_m.stderr
+    assert dash_m.stdout.strip() == "probe-module ran with args: 2"
+
+    dash_c = subprocess.run(
+        [str(binary), "-c", "import sys\nprint('probe-c ok', len(sys.argv))"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=tmp_path,
+    )
+    assert dash_c.returncode == 0, dash_c.stderr
+    assert dash_c.stdout.strip() == "probe-c ok 1"
+
+    own_args = subprocess.run(
+        [str(binary), "-m", "not-a-payload-module"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert own_args.returncode == 0, own_args.stderr
+    assert own_args.stdout.strip() == "application ran"
+
+
 def test_relocated_run_puts_no_binary_dir_on_sys_path(tmp_path: Path) -> None:
     """The `env -i` guard (issue #665): with no `PYSC_PROGRAM_DIR` and no
     `VIRTUAL_ENV`, the `argv[0]` fallback in `ps_island.c` must not put the

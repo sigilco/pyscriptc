@@ -916,6 +916,10 @@ class _PsLoader(_abc.Loader):
         return None
     def exec_module(self, module):
         exec(_ps_seed_code(module.__name__), module.__dict__)
+    def get_code(self, name):
+        # runpy (the `-m` emulation path) reads the code object through the
+        # loader rather than executing the module itself.
+        return _ps_seed_code(name)
     def get_resource_reader(self, name):
         # The payload's data files are real files in the staged tree (or the
         # extracted selfpack); the module's origin already rebases there, so a
@@ -943,6 +947,37 @@ class _PsFinder(_abc.MetaPathFinder):
         return spec
 _sys.meta_path.insert(0, _PsFinder())
 _sys.path.insert(0, _ps_rebase(%(path0)s))
+if len(_sys.argv) > 2 and _sys.argv[1] == "-m" and _sys.argv[2] in _PS_INDEX:
+    # Frozen-interpreter emulation: tools that probe the environment by
+    # re-executing sys.executable with interpreter arguments (pip-audit's
+    # `-m pip --version`, virtualenv's discovery scripts) expect a python,
+    # not the application. The module check against the payload index keeps
+    # the application's own `-m` arguments (naming anything not embedded)
+    # routed to the application.
+    import runpy as _rp
+    _mod = _sys.argv[2]
+    _sys.argv = [_mod] + _sys.argv[3:]
+    if (_mod + ".__main__") in _PS_INDEX:
+        _rp.run_module(_mod, run_name="__main__", alter_sys=True)
+    elif (_mod + "._main_impl") in _PS_INDEX:
+        # package __main__.py files are outside discovery (#2509); vendors
+        # copy them to <pkg>/_main_impl.py, the same route-around the entry
+        # shim uses.
+        _rp.run_module(_mod + "._main_impl", run_name="__main__", alter_sys=True)
+    else:
+        _rp.run_module(_mod, run_name="__main__", alter_sys=True)
+    _sys.exit(0)
+if len(_sys.argv) > 2 and _sys.argv[1] == "-c" and _sys.argv[2].startswith(("import ", "from ", "import platform", "import sys")):
+    # Same emulation for `-c` probe scripts (virtualenv/pybuilder-style
+    # environment introspection one-liners). The import-shaped guard keeps
+    # arbitrary application uses of `-c` on the application path; probe
+    # scripts are invariably import-first. In-process exec is not a fresh
+    # interpreter - it answers introspection correctly but shares module
+    # state, so multiprocessing's re-exec protocol is still out of scope.
+    _probe = _sys.argv[2]
+    _sys.argv = ["-c"] + _sys.argv[3:]
+    exec(compile(_probe, "<string>", "exec"), {"__name__": "__main__"})
+    _sys.exit(0)
 __file__ = _ps_rebase(%(main_path)s)
 __package__ = %(package)s
 if %(package_mode)s:
