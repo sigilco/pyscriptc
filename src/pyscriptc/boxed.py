@@ -1008,7 +1008,8 @@ def _ps_payload_script(arg):
     # staged tree, which is the precise signal that the script is internal
     # infrastructure and not an application argument (a user script passed
     # to the application never lives inside the payload tree).
-    if not arg.endswith(".py"):
+    base = _os.path.basename(arg)
+    if not arg.endswith(".py") and "." in base:
         return None
     staged = _ps_staged()
     if staged is None:
@@ -1097,7 +1098,8 @@ if _ps_script is not None and _ps_action is None:
     # are what the re-exec asks for.
     import runpy as _rp2
     _ps_rel = _os.path.relpath(_ps_script, _os.path.realpath(_ps_staged()))
-    _ps_parts = _ps_rel[:-3].split(_os.path.sep)
+    _ps_stem = _ps_rel[:-3] if _ps_rel.endswith(".py") else _ps_rel
+    _ps_parts = _ps_stem.split(_os.path.sep)
     _ps_dotted = ".".join(_ps_parts)
     _ps_rest = _sys.argv[2:]
     if _os.path.isfile(_ps_script):
@@ -1106,6 +1108,18 @@ if _ps_script is not None and _ps_action is None:
             _sys.argv = [_ps_script] + _ps_rest
             exec(compile(_ps_body, _ps_script, "exec"), {"__name__": "__main__"})
             _sys.exit(0)
+    elif (_ps_dotted + ".__main__") in _PS_INDEX:
+        # `python <dir>` executes the directory's __main__.py - pipenv's
+        # dependency probes re-exec payload packages this way.
+        _sys.argv = [_ps_dotted] + _ps_rest
+        _rp2.run_module(_ps_dotted + ".__main__", run_name="__main__", alter_sys=True)
+        _sys.exit(0)
+    elif (_ps_dotted + "._main_impl") in _PS_INDEX:
+        # package __main__.py files are outside discovery (#2509); vendors
+        # copy them to _main_impl.py, the same route-around the -m shape uses.
+        _sys.argv = [_ps_dotted] + _ps_rest
+        _rp2.run_module(_ps_dotted + "._main_impl", run_name="__main__", alter_sys=True)
+        _sys.exit(0)
     elif _ps_dotted in _PS_INDEX:
         _sys.argv = [_ps_dotted] + _ps_rest
         _rp2.run_module(_ps_dotted, run_name="__main__", alter_sys=True)

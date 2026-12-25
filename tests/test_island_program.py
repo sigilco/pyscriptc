@@ -432,6 +432,10 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
                 "import sys\nif __name__ == '__main__':\n    print('probe-module ran with args:', len(sys.argv))\n"
             ),
             "probe/data.txt": "payload-data\n",
+            "probe/probetool/__init__.py": "",
+            "probe/probetool/_main_impl.py": (
+                "import sys\nprint('dir-script ran with args:', len(sys.argv))\n"
+            ),
             "__main__.py": (
                 "import io\nimport tokenize\n\n"
                 "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
@@ -493,6 +497,15 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
     )
     assert script_run.returncode == 0, script_run.stderr
     assert script_run.stdout.strip() == "probe-module ran with args: 2"
+
+    # `python <dir>` executes the directory's __main__.py - pipenv's
+    # dependency probes re-exec payload packages as bare directory paths,
+    # and extensionless payload scripts intercept the same way.
+    dir_run = subprocess.run(
+        [str(binary), str(runner / "probetool"), "x"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert dir_run.returncode == 0, dir_run.stderr
+    assert dir_run.stdout.strip() == "dir-script ran with args: 2"
 
     # `python -W ignore -` reads the program from stdin - hatch's probe shape.
     stdin_shape = subprocess.run(
