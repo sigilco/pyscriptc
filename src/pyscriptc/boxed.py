@@ -1012,7 +1012,7 @@ def _ps_payload_script(arg):
     except OSError:
         return None
     root = _os.path.realpath(staged)
-    if real != root and real.startswith(root + _os.path.sep) and _os.path.isfile(real):
+    if real != root and real.startswith(root + _os.path.sep):
         return real
     return None
 
@@ -1063,10 +1063,36 @@ if _ps_action is not None and _ps_action[0] == "-c" and _ps_looks_like_python(_p
 
 _ps_script = _ps_payload_script(_sys.argv[1]) if len(_sys.argv) > 1 else None
 if _ps_script is not None and _ps_action is None:
-    _ps_body = open(_ps_script, "rb").read().decode("utf-8")
-    if _ps_looks_like_python(_ps_body):
-        _sys.argv = [_ps_script] + _sys.argv[2:]
-        exec(compile(_ps_body, _ps_script, "exec"), {"__name__": "__main__"})
+    # The runner file itself is often absent from the staged tree (payload
+    # data staging omits .py files), and runners like pip's __pip-runner__
+    # are not importable module names, so discovery never indexed them.
+    # Degrade in order: exec the file content when present; run the exact
+    # dotted module when indexed; run the top-level package - pip's runner
+    # exists precisely to re-run its own copy of pip, so `-m pip` semantics
+    # are what the re-exec asks for.
+    import runpy as _rp2
+    _ps_rel = _os.path.relpath(_ps_script, _os.path.realpath(_ps_staged()))
+    _ps_parts = _ps_rel[:-3].split(_os.path.sep)
+    _ps_dotted = ".".join(_ps_parts)
+    _ps_rest = _sys.argv[2:]
+    if _os.path.isfile(_ps_script):
+        _ps_body = open(_ps_script, "rb").read().decode("utf-8")
+        if _ps_looks_like_python(_ps_body):
+            _sys.argv = [_ps_script] + _ps_rest
+            exec(compile(_ps_body, _ps_script, "exec"), {"__name__": "__main__"})
+            _sys.exit(0)
+    elif _ps_dotted in _PS_INDEX:
+        _sys.argv = [_ps_dotted] + _ps_rest
+        _rp2.run_module(_ps_dotted, run_name="__main__", alter_sys=True)
+        _sys.exit(0)
+    elif _ps_parts and _ps_parts[0] in _PS_INDEX:
+        _sys.argv = [_ps_parts[0]] + _ps_rest
+        if (_ps_parts[0] + ".__main__") in _PS_INDEX:
+            _rp2.run_module(_ps_parts[0], run_name="__main__", alter_sys=True)
+        elif (_ps_parts[0] + "._main_impl") in _PS_INDEX:
+            _rp2.run_module(_ps_parts[0] + "._main_impl", run_name="__main__", alter_sys=True)
+        else:
+            _rp2.run_module(_ps_parts[0], run_name="__main__", alter_sys=True)
         _sys.exit(0)
 __file__ = _ps_rebase(%(main_path)s)
 __package__ = %(package)s

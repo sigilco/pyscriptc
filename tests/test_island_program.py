@@ -431,6 +431,7 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
             "probe/_main_impl.py": (
                 "import sys\nif __name__ == '__main__':\n    print('probe-module ran with args:', len(sys.argv))\n"
             ),
+            "probe/data.txt": "payload-data\n",
             "__main__.py": (
                 "import io\nimport tokenize\n\n"
                 "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
@@ -478,6 +479,28 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
     )
     assert flag_combo.returncode == 0, flag_combo.stderr
     assert flag_combo.stdout.strip() == "flag-combo ok"
+
+    # pip's build subprocesses re-execute `sys.executable <runner>.py` where
+    # the runner path sits inside the payload tree. The runner file itself
+    # is missing there (payload data staging omits .py), so the emulation
+    # degrades to the top-package `-m` shape.
+    staged = tmp_path / "out" / "pyscriptc-data"
+    runner = next(staged.rglob("probe"), None)
+    assert runner is not None
+    missing = runner / "__pip-runner__.py"
+    script_run = subprocess.run(
+        [str(binary), str(missing), "--version"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert script_run.returncode == 0, script_run.stderr
+    assert script_run.stdout.strip() == "probe-module ran with args: 2"
+
+    # A user script outside the payload tree still reaches the application
+    # untouched - the emulation is scoped to payload-internal paths only.
+    outside = tmp_path / "user-script.py"
+    outside.write_text("print('must not run')\n")
+    outside_run = subprocess.run([str(binary), str(outside)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert outside_run.returncode == 0, outside_run.stderr
+    assert outside_run.stdout.strip() == "application ran"
 
     own_args = subprocess.run(
         [str(binary), "-m", "not-a-payload-module"], capture_output=True, text=True, timeout=60, cwd=tmp_path
