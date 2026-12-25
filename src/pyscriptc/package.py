@@ -2895,7 +2895,11 @@ def _discover(
             # with a note instead of refusing the tree.
             skipped.append(relative.as_posix())
             continue
-        if path.name == "__main__.py":
+        if path.name == "__main__.py" and (len(relative.parts) == 1 or not _boxed.force_island()):
+            # The root file is the `python -m` script rather than a sibling
+            # import. Inside a package it is also the importable console-script
+            # module `<pkg>.__main__`; the whole-program island can carry that
+            # module without lowering it as a native symbol (issue #2509).
             skipped.append(relative.as_posix())
             continue
         if path.name == "__init__.py":
