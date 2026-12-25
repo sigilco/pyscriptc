@@ -1089,3 +1089,64 @@ def test_dunder_stdout_survives_the_boot_rewrap(tmp_path: Path) -> None:
     assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
     assert got.stdout == want.stdout, (got.stdout, want.stdout)
     assert "fileno-ok True" in got.stdout
+
+
+def test_force_island_compiles_the_mixed_closure(tmp_path: Path) -> None:
+    """Issue #2536: a closure whose modules split across the planes - one
+    lowerable, one not - refuses at the island-to-compiled seam no matter how
+    small the program is. `--force-island` skips compile-native lowering
+    entirely: every unit rides the island floor, which carries the same
+    semantics."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": (
+                "import io\nimport tokenize\n\n"
+                "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n"
+                "if _tokens < 0:\n    raise RuntimeError\n\n"
+                "import sys\n\n"
+                "sys.argv = ['probe']\n"
+                "from pkg import ymod\n\n"
+                "ymod.main()\n"
+            ),
+            "pkg/__init__.py": "",
+            "pkg/xmod.py": ("def add(a: int, b: int) -> int:\n    return a + b\n"),
+            "pkg/ymod.py": (
+                "import io\nimport tokenize\n\n"
+                "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
+                "from pkg import xmod\n\n"
+                "def unlowerable(xs: list) -> int:\n"
+                "    return len(xs) + _tokens\n\n"
+                "def main() -> None:\n"
+                "    print('sum', xmod.add(20, 22))\n"
+                "    print('len', unlowerable([1, 2, 3]))\n"
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--force-island",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    ran = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert ran.returncode == 0, ran.stderr
+    oracle = subprocess.run(
+        [sys.executable, str(prog / "__main__.py")],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=prog,
+        env={**os.environ, "PYTHONPATH": str(prog)},
+    )
+    assert ran.stdout == oracle.stdout == "sum 42\nlen 8\n"
+
