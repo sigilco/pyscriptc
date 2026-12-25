@@ -24,6 +24,7 @@ const ps = @import("ziginc.zig");
 // targets keep the full diagnostic handler.
 pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
 const builtin = @import("builtin");
+const std = @import("std");
 
 // The window reservation needs POSIX mmap semantics. Windows and WASI
 // keep the system-malloc fallback for the whole allocator in v1, exactly
@@ -271,6 +272,7 @@ fn saMapFixed(at: usize, span: usize) ?[*]u8 {
 }
 
 fn saWindowReserve() bool {
+    censusMaybeRegister();
     if (@atomicLoad(?[*]u8, &sa_window, .acquire) != null) {
         return true;
     }
@@ -573,6 +575,162 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
 // failure. Memory from ps_alloc must be freed with ps_free - never the
 // system free - and memory from the system malloc must never reach
 // ps_free.
+// The heap census: a debug observability surface, armed by the
+// PS_HEAP_CENSUS environment variable. At process exit the walker scans
+// every small-object chunk, classifies each block by its first word, and
+// reports per-layout live object counts and bytes on stderr. Live means
+// carved and not on any free list the walker can see - the exiting
+// thread's own plus the remote inboxes, which covers single-threaded
+// programs exactly (the leak-debugging case) and multi-threaded ones
+// modulo the other threads' local lists. Blocks whose first word does
+// not parse as a sane refcount word - raw index arrays, hash tables,
+// never-carved zero memory - are tallied apart rather than attributed,
+// so a leak report reads as objects by layout, not as noise. Program-
+// lifetime immortals are not leaks and are excluded.
+extern fn getenv(name: [*:0]const u8) ?[*:0]u8;
+extern fn atexit(func: *const fn () callconv(.c) void) c_int;
+
+var census_checked: bool = false;
+
+fn censusMaybeRegister() void {
+    if (census_checked) {
+        return;
+    }
+    census_checked = true;
+    const v = getenv("PS_HEAP_CENSUS") orelse return;
+    if (v[0] == '1') {
+        _ = atexit(psHeapCensus);
+    }
+}
+
+// The free-set: a sorted dynamic array of every free-list block address,
+// grown with the system allocator - the census must never touch the pool
+// it inspects. Binary search answers membership.
+var census_free_addrs: ?[*]usize = null;
+var census_free_len: usize = 0;
+var census_free_cap: usize = 0;
+
+fn censusFreeNote(addr: usize) void {
+    if (census_free_len == census_free_cap) {
+        const cap = if (census_free_cap == 0) 4096 else census_free_cap * 2;
+        const p = ps.calloc(cap, @sizeOf(usize));
+        if (p == null) {
+            return;
+        }
+        const arr: [*]usize = @ptrCast(@alignCast(p));
+        if (census_free_addrs) |old_arr| {
+            @memcpy(arr[0..census_free_len], old_arr[0..census_free_len]);
+            ps.free(old_arr);
+        }
+        census_free_addrs = arr;
+        census_free_cap = cap;
+    }
+    census_free_addrs.?[census_free_len] = addr;
+    census_free_len += 1;
+}
+
+fn censusSort() void {
+    const arr = census_free_addrs orelse return;
+    std.mem.sort(usize, arr[0..census_free_len], {}, std.sort.asc(usize));
+}
+
+fn censusIsFree(addr: usize) bool {
+    const arr = census_free_addrs orelse return false;
+    var lo: usize = 0;
+    var hi: usize = census_free_len;
+    while (lo < hi) {
+        const mid = (lo + hi) / 2;
+        const v = arr[mid];
+        if (v == addr) {
+            return true;
+        }
+        if (v < addr) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return false;
+}
+
+fn censusCollectList(head_in: ?*PsSaBlock) void {
+    var blk = head_in;
+    while (blk) |b| {
+        censusFreeNote(@intFromPtr(b));
+        blk = slReveal(b, b.next);
+    }
+}
+
+fn censusOut(comptime fmt: []const u8, args: anytype) void {
+    var buf: [160]u8 = undefined;
+    const s = std.fmt.bufPrint(&buf, fmt, args) catch return;
+    _ = ps.write(2, s.ptr, s.len);
+}
+
+fn psHeapCensus() callconv(.c) void {
+    if (!SA_SUPPORTED) {
+        return;
+    }
+    const w = @atomicLoad(?[*]u8, &sa_window, .acquire) orelse return;
+    // The free-set: this thread's class lists plus every remote inbox.
+    var c: usize = 0;
+    while (c < SA_NCLASS) : (c += 1) {
+        censusCollectList(sa.free[c]);
+    }
+    var ai: usize = 0;
+    while (ai < SA_MAX_ARENAS) : (ai += 1) {
+        censusCollectList(@atomicLoad(?*PsSaBlock, &sa_remotes[ai].head, .unordered));
+    }
+    censusSort();
+    var per_layout: [64]usize = [_]usize{0} ** 64;
+    var per_layout_bytes: [64]usize = [_]usize{0} ** 64;
+    var raw_blocks: usize = 0;
+    var raw_bytes: usize = 0;
+    const top = @atomicLoad(usize, &sa_window_top, .unordered);
+    var i: usize = 0;
+    while (i < top and i < sa_window_chunks) : (i += 1) {
+        const entry = sa_chunks[i];
+        if (entry == 0) {
+            continue;
+        }
+        const class: usize = entry & 0xff;
+        if (class >= SA_NCLASS) {
+            continue;
+        }
+        const sz = saClassSize(class);
+        const base = @intFromPtr(w) + (i << SA_CHUNK_SHIFT);
+        var off: usize = 0;
+        while (off + sz <= SA_CHUNK) : (off += sz) {
+            const addr = base + off;
+            const word = @as(*align(1) u64, @ptrFromInt(addr)).*;
+            if (censusIsFree(addr)) {
+                continue;
+            }
+            if (word == 0) {
+                continue;
+            }
+            const count = word & 0xffffffff;
+            const layout = (word >> 32) & 0x3fffffff;
+            const program = (word >> 63) != 0;
+            if (!program and count >= 1 and count < 0xffffffff and layout >= 1 and layout < 64) {
+                per_layout[layout] += 1;
+                per_layout_bytes[layout] += sz;
+            } else {
+                raw_blocks += 1;
+                raw_bytes += sz;
+            }
+        }
+    }
+    censusOut("heap census: live objects by layout\n", .{});
+    var li: usize = 0;
+    while (li < 64) : (li += 1) {
+        if (per_layout[li] != 0) {
+            censusOut("  layout {d}: {d} objects, {d} bytes\n", .{ li, per_layout[li], per_layout_bytes[li] });
+        }
+    }
+    censusOut("  unattributed: {d} blocks, {d} bytes\n", .{ raw_blocks, raw_bytes });
+}
+
 pub fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
     var size: i64 = n;
     if (size < 1) {
