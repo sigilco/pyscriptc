@@ -494,6 +494,24 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
     assert script_run.returncode == 0, script_run.stderr
     assert script_run.stdout.strip() == "probe-module ran with args: 2"
 
+    # `python -W ignore -` reads the program from stdin - hatch's probe shape.
+    stdin_shape = subprocess.run(
+        [str(binary), "-W", "ignore", "-"],
+        input="print('stdin-shape ok')\n",
+        capture_output=True,
+        text=True,
+        timeout=60,
+        cwd=tmp_path,
+    )
+    assert stdin_shape.returncode == 0, stdin_shape.stderr
+    assert stdin_shape.stdout.strip() == "stdin-shape ok"
+
+    # A bare leading `-` is a conventional application argument, not an
+    # interpreter shape - it must reach the application untouched.
+    bare_dash = subprocess.run([str(binary), "-"], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert bare_dash.returncode == 0, bare_dash.stderr
+    assert bare_dash.stdout.strip() == "application ran"
+
     # A user script outside the payload tree still reaches the application
     # untouched - the emulation is scoped to payload-internal paths only.
     outside = tmp_path / "user-script.py"

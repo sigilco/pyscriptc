@@ -966,6 +966,12 @@ def _ps_interpreter_action(args):
             continue
         if a in ("-m", "-c") and i + 1 < len(args):
             return (a, args[i + 1], args[i + 2:])
+        if a == "-" and i > 0:
+            # `python -W ignore -` is how hatch runs its environment probes:
+            # the script arrives on stdin. Only flags consumed earlier make
+            # this unambiguous - a bare leading `-` is a conventional
+            # application argument (stdin data) and must fall through.
+            return ("-", None, args[i + 1:])
         return None
     return None
 
@@ -1059,6 +1065,14 @@ if _ps_action is not None and _ps_action[0] == "-c" and _ps_looks_like_python(_p
     _sys.argv = ["-c"] + _ps_action[2]
     exec(compile(_probe, "<string>", "exec"), {"__name__": "__main__"})
     _sys.exit(0)
+
+
+if _ps_action is not None and _ps_action[0] == "-":
+    _ps_body = _sys.stdin.read()
+    if _ps_looks_like_python(_ps_body):
+        _sys.argv = ["-"] + _ps_action[2]
+        exec(compile(_ps_body, "<stdin>", "exec"), {"__name__": "__main__"})
+        _sys.exit(0)
 
 
 _ps_script = _ps_payload_script(_sys.argv[1]) if len(_sys.argv) > 1 else None
