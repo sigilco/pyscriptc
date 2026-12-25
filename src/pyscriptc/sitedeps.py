@@ -203,7 +203,7 @@ def split_pure_optional(roots: list[str]) -> tuple[list[str], dict[str, str]]:
     return stageable, dropped
 
 
-def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[str]:
+def stage_site_packages(lib_dir: Path, version: str, roots: list[str], exclude: Sequence[str] = ()) -> list[str]:
     """Copy the pure-Python distributions behind `roots` into the bundle.
 
     The copy set is the transitive closure over `Requires-Dist`: a dependency
@@ -219,7 +219,7 @@ def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[s
     dest = lib_dir / f"python{version}" / "site-packages"
     dest.mkdir(parents=True, exist_ok=True)
     staged: list[str] = []
-    resolved = _closure(roots)
+    resolved = _closure(roots, exclude)
     # A third-party tool installed in the development environment (pip) is
     # never a program dependency: its code never travels (issue #885). The
     # pack interpreter keeps its own pip at runtime; the bundle drops it

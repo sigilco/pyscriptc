@@ -26,6 +26,8 @@ directory; the pack is then used as is, with no network access.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import hashlib
 import importlib.resources
 import os
@@ -558,6 +560,7 @@ def stage_bundle(
     *,
     stdlib_mode: str = "safe",
     dependency_roots: list[str] | None = None,
+    dependency_excludes: Sequence[str] = (),
     with_headers: bool = False,
     strip_runtime: bool = False,
     artifact_manifest: Any | None = None,
@@ -634,7 +637,7 @@ def stage_bundle(
     if dependency_roots:
         # The host-scan path stays for roots no locked wheel covers — a
         # warned legacy fallback while declarations move over.
-        sitedeps.stage_site_packages(lib_dir, version, dependency_roots)
+        sitedeps.stage_site_packages(lib_dir, version, dependency_roots, dependency_excludes)
     # Issue #2408: byte-compile the dependency payload in place so read-only
     # or relocated cold starts do not recompile every module. This runs
     # after both staging paths, so locked artifacts and the legacy closure

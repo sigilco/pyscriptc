@@ -3881,6 +3881,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 binary,
                 stdlib_mode=getattr(args, "embed_stdlib", None) or stdlibzip.DEFAULT_MODE,
                 dependency_roots=host_roots,
+                dependency_excludes=getattr(args, "bundle_exclude", []) or [],
                 with_headers=bool(getattr(args, "embed_headers", False)),
                 strip_runtime=bool(getattr(args, "strip_runtime", False)),
                 artifact_manifest=artifact_manifest,
