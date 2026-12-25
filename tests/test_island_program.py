@@ -880,3 +880,75 @@ def test_program_checker_suppression_from_another_cwd(tmp_path: Path) -> None:
     )
     assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
     assert got.stdout == want.stdout == "not an int\n"
+
+
+def test_venv_invocation_widens_dash_m_to_venv_modules(tmp_path: Path) -> None:
+    """Issue #2533: nox's `session.install` re-execs `venv/bin/python -m pip
+    install`. pip seeds into the venv, never into the compiled closure, so the
+    payload-index gate never matched and the emulation fell through to the
+    application. When the invocation path resolves inside a venv the binary IS
+    the venv's interpreter for everything the venv carries: `-m` must emulate
+    for modules only the venv's site-packages knows."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": (
+                "import io\nimport tokenize\n\n"
+                "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
+                "print('application ran')\n"
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+
+    # The venv layout: bin/python is the binary (virtualenv copies or symlinks
+    # sys.executable), pyvenv.cfg marks it, and a module exists only in the
+    # venv's site-packages - never in the payload index.
+    import shutil
+
+    venv = tmp_path / "venv"
+    vi = sys.version_info
+    site = venv / "lib" / ("python" + str(vi[0]) + "." + str(vi[1])) / "site-packages"
+    site.mkdir(parents=True)
+    (venv / "bin").mkdir()
+    venv_python = venv / "bin" / "python"
+    venv_python.write_bytes(binary.read_bytes())
+    venv_python.chmod(0o755)
+    (venv / "pyvenv.cfg").write_text("home = " + str(venv / "bin") + "\n")
+    venvmod = site / "venvmod"
+    venvmod.mkdir()
+    (venvmod / "__init__.py").write_text("")
+    (venvmod / "__main__.py").write_text("print('venv-module ran')\n")
+
+    # the staged data tree must sit beside the binary copy as in a relocated
+    # bundle, or the island will not boot at all.
+    staged = tmp_path / "out" / "pyscriptc-data"
+    if staged.is_dir():
+        shutil.copytree(str(staged), str(venv / "bin" / "pyscriptc-data"), dirs_exist_ok=True)
+
+    emulated = subprocess.run(
+        [str(venv_python), "-m", "venvmod"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert emulated.returncode == 0, emulated.stderr
+    assert emulated.stdout.strip() == "venv-module ran"
+
+    # Outside the venv the same module name still falls through to the
+    # application - the widening is a venv-shape property, not a global one.
+    plain = subprocess.run([str(binary), "-m", "venvmod"], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert plain.returncode == 0, plain.stderr
+    assert plain.stdout.strip() == "application ran"
