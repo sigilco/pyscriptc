@@ -967,13 +967,21 @@ if len(_sys.argv) > 2 and _sys.argv[1] == "-m" and _sys.argv[2] in _PS_INDEX:
     else:
         _rp.run_module(_mod, run_name="__main__", alter_sys=True)
     _sys.exit(0)
-if len(_sys.argv) > 2 and _sys.argv[1] == "-c" and _sys.argv[2].startswith(("import ", "from ")):
-    # Same emulation for `-c` probe scripts (virtualenv/pybuilder-style
-    # environment introspection one-liners). The import-shaped guard keeps
-    # arbitrary application uses of `-c` on the application path; probe
-    # scripts are invariably import-first. In-process exec is not a fresh
-    # interpreter - it answers introspection correctly but shares module
-    # state, so multiprocessing's re-exec protocol is still out of scope.
+def _ps_looks_like_python(text):
+    try:
+        compile(text, "<string>", "exec")
+        return True
+    except (SyntaxError, ValueError):
+        return False
+
+
+if len(_sys.argv) > 2 and _sys.argv[1] == "-c" and _ps_looks_like_python(_sys.argv[2]):
+    # Same emulation for `-c` probe scripts (virtualenv seeding, pybuilder's
+    # marker introspection). The syntax guard keeps application uses of `-c`
+    # (config paths and the like are not valid python) on the application
+    # path. In-process exec is not a fresh interpreter - it answers
+    # introspection correctly but shares module state, so multiprocessing's
+    # re-exec protocol is still out of scope.
     _probe = _sys.argv[2]
     _sys.argv = ["-c"] + _sys.argv[3:]
     exec(compile(_probe, "<string>", "exec"), {"__name__": "__main__"})

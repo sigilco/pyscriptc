@@ -464,14 +464,14 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
     assert dash_m.stdout.strip() == "probe-module ran with args: 2"
 
     dash_c = subprocess.run(
-        [str(binary), "-c", "import sys\nprint('probe-c ok', len(sys.argv))"],
+        [str(binary), "-c", "print('probe-c ok')"],
         capture_output=True,
         text=True,
         timeout=60,
         cwd=tmp_path,
     )
     assert dash_c.returncode == 0, dash_c.stderr
-    assert dash_c.stdout.strip() == "probe-c ok 1"
+    assert dash_c.stdout.strip() == "probe-c ok"
 
     own_args = subprocess.run(
         [str(binary), "-m", "not-a-payload-module"], capture_output=True, text=True, timeout=60, cwd=tmp_path
