@@ -39,6 +39,23 @@ def test_third_party_roots_keep_first_order_and_dedupe(tmp_path: Path) -> None:
     assert sitedeps.third_party_roots(src) == ["a", "b"] or sitedeps.third_party_roots(src) == sorted({"a", "b"})
 
 
+def test_third_party_roots_skip_vendored_units(tmp_path: Path) -> None:
+    # A vendored tree carries its dependencies as sibling units: the program's
+    # vendored requests imports charset_normalizer, and the vendored
+    # charset_normalizer directory satisfies it. The host scan must not stage
+    # (or refuse on) the compiler host's same-named distribution (#2527).
+    tree = tmp_path / "tree"
+    (tree / "charset_normalizer").mkdir(parents=True)
+    (tree / "charset_normalizer" / "__init__.py").write_text("", encoding="utf-8")
+    (tree / "requests").mkdir(parents=True)
+    (tree / "requests" / "__init__.py").write_text(
+        "import charset_normalizer\nimport nonexistent_dep_emb660\n", encoding="utf-8"
+    )
+    roots = sitedeps.third_party_roots(tree)
+    assert "charset_normalizer" not in roots
+    assert "nonexistent_dep_emb660" in roots
+
+
 def test_distributions_of_maps_a_root_to_its_distribution() -> None:
     # `packaging` is a pyscriptc dependency, always installed in the venv.
     assert "packaging" in sitedeps.distributions_of("packaging")

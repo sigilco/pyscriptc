@@ -53,6 +53,11 @@ def third_party_roots(source: Path, exclude: Sequence[str] = ()) -> list[str]:
     source = Path(source)
     own = source.stem if source.is_file() else source.name
     dropped = sorted(set(exclude))
+    vendored: set[str] = set()
+    if source.is_dir():
+        for entry in source.iterdir():
+            if entry.is_dir() or entry.suffix == ".py":
+                vendored.add(entry.stem if entry.suffix == ".py" else entry.name)
     found: list[str] = []
     for site in collect_imports(source):
         level: int = tacc(site, "level")
@@ -63,6 +68,14 @@ def third_party_roots(source: Path, exclude: Sequence[str] = ()) -> list[str]:
         if root in sys.stdlib_module_names or root == own:
             continue
         if root in dropped:
+            continue
+        if root in vendored:
+            # A root the program tree itself carries is vendored, not a host
+            # dependency: staging the compiler host's same-named distribution
+            # in its place both duplicates the bytes and - when the host copy
+            # is native-backed - refuses a compile the vendored pure copy
+            # would have sailed through (#2527). The vendored unit stages as
+            # part of the program tree either way.
             continue
         if root not in found:
             found.append(root)
