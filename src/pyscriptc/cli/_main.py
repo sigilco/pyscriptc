@@ -89,6 +89,7 @@ def _load_compiler() -> None:
     # boxed:begin
     global island_policy
     global boxed_definitions
+    global boxed_force_island
     # boxed:end
 
     if thas(globals(), "lower_file"):
@@ -112,6 +113,7 @@ def _load_compiler() -> None:
 
     # boxed:begin
     from pyscriptc.boxed import boxed_definitions as _boxed_definitions
+    from pyscriptc.boxed import boxed_force_island as _boxed_force_island
     from pyscriptc.check import run_checker as _run_checker
     from pyscriptc.coverage import (
         build_report as _build_report,
@@ -230,6 +232,7 @@ def _load_compiler() -> None:
     # boxed:begin
     island_policy = _island_policy
     boxed_definitions = _boxed_definitions
+    boxed_force_island = _boxed_force_island
     # boxed:end
 
 
@@ -341,6 +344,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): "
         "route every import outside the closed table and every function pyscriptc cannot "
         "compile to embedded CPython (fallback mode)",
+    )
+    compile_parser.add_argument(
+        "--force-island",
+        action="store_true",
+        help="route the whole program to embedded CPython: no compile-native lowering of any module. "
+        "For vendored closures whose modules would split across the planes and refuse at the seam",
     )
     compile_parser.add_argument(
         "--strict",
@@ -1063,6 +1072,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--island",
         action="store_true",
         help="alias of --fallback=cpython (see compile --island)",
+    )
+    build_parser.add_argument(
+        "--force-island",
+        action="store_true",
+        help="route the whole program to embedded CPython (see compile --force-island)",
     )
     build_parser.add_argument(
         "--strict",
@@ -2864,6 +2878,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             (not strict_mode and not cross_target and not unproven_island_host)
             or getattr(args, "fallback", None) == "cpython"
             or bool(getattr(args, "island", False))
+            or bool(getattr(args, "force_island", False))
             or config.fallback_definitions()
         )
         island_default: bool = fallback or config.wildcard_island()
@@ -2924,7 +2939,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             over module-level state, so each pass installs its own.
             """
 
-            with island_policy(island_names, True, config.native_pinned_imports()), boxed_definitions(fallback):
+            with (
+                island_policy(island_names, True, config.native_pinned_imports()),
+                boxed_definitions(fallback),
+                boxed_force_island(bool(getattr(args, "force_island", False))),
+            ):
                 if script_spec is not None:
                     # A console script lowers through the same pipeline as a
                     # program directory (issue #1467): project.py resolves

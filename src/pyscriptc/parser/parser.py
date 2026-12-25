@@ -1855,6 +1855,48 @@ def parse_class(p: Parser, decorators: list[int]) -> int:
 def parse_with(p: Parser, is_async: int) -> int:
     p.advance()
     items: list[int] = []
+    # The parenthesized multi-item form (py3.10+): `with (item, item):` —
+    # the closing paren followed directly by the colon, each item carrying
+    # its own `as`. When the paren close is not the colon the parens are
+    # ordinary grouping (or a tuple context manager), so speculation falls
+    # back to the classic parse.
+    if p.at_op("("):
+        mark = p.pos
+        p.advance()
+        paren_items: list[int] = []
+        ok = True
+        while ok:
+            ctx = parse_test(p)
+            if ctx == MISSING:
+                ok = False
+                break
+            optvars: int = MISSING
+            if p.at_name("as"):
+                p.advance()
+                target = parse_bitor(p)
+                if target == MISSING:
+                    ok = False
+                    break
+                to_store(target)
+                optvars = target
+            paren_items.append(N.make_withitem(ctx, optvars))
+            if p.at_op(","):
+                p.advance()
+                if p.at_op(")"):
+                    break
+                continue
+            break
+        if ok and p.at_op(")"):
+            p.advance()
+            if p.at_op(":") and len(paren_items) > 0:
+                body: list[int] = parse_suite(p)
+                if p.error != "":
+                    return MISSING
+                if is_async == 1:
+                    return N.make_asyncwith(paren_items, body, "")
+                return N.make_with(paren_items, body, "")
+        p.pos = mark
+        p.error = ""
     while True:
         ctx = parse_test(p)
         if ctx == MISSING:

@@ -377,6 +377,20 @@ def _lower_units(
     # the catalog pass is a lowering pass too: without the table here a
     # sibling's handle annotation fenced, its definition left the export
     # table and the caller's import fenced after it.
+    # The whole-program island force (#2536): a vendored closure the user
+    # does not control splits across the planes statistically, and the seam
+    # then refuses the compile no matter how small the application is. The
+    # force skips the analysis pipeline entirely - the catalog included,
+    # since nothing the island carries reads the export table - and every
+    # unit rides the island floor, which carries the same semantics, at the
+    # cost of the closure's native speedups.
+    if program and _boxed.force_island():
+        forced = _program_island(
+            units, root, entry, main_package, path0, staged_data=staged_data or [], package_mode=package_mode
+        )
+        if forced is not None:
+            _finish_dep_cache(dep_cache)
+            return forced, []
     with ffi_modules(ffi or []):
         exports, failed = _catalog(
             [*units, *(catalog_units or [])],

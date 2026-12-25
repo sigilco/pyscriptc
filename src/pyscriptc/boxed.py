@@ -646,6 +646,36 @@ def boxed_definitions(on: bool) -> Iterator[None]:
         _DEFINITIONS_TIER = saved
 
 
+# The whole-program island force, module-level like the tier above: when
+# set, a program compile skips compile-native lowering entirely and every
+# unit rides the island floor. Vendored closures the user does not control
+# split across the planes statistically - some modules lower, most do not -
+# and the island-to-compiled seam then refuses the compile no matter how
+# small the application is (#2536). The force trades the closure's native
+# speedups for a compile that always answers: the island carries the same
+# semantics either way.
+_FORCE_ISLAND = False
+
+
+def force_island() -> bool:
+    """True when this compile runs under `--force-island`."""
+
+    return _FORCE_ISLAND
+
+
+@contextmanager
+def boxed_force_island(on: bool) -> Iterator[None]:
+    """Install the whole-program island force for one lowering pass."""
+
+    global _FORCE_ISLAND
+    saved = _FORCE_ISLAND
+    _FORCE_ISLAND = on
+    try:
+        yield
+    finally:
+        _FORCE_ISLAND = saved
+
+
 def definition_spans(path: Path | str, text: str | None = None) -> list[tuple[str, int, int]]:
     """Return [(name, start_line, end_line), ...] for all definitions in the file."""
     if text is None:

@@ -30,6 +30,7 @@ pyscriptc compile SOURCE [options]
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
+| `--force-island` |  | route the whole program to embedded CPython: no compile-native lowering of any module. For vendored closures whose modules would split across the planes and refuse at the seam |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
 | `--warn[=SPEC]` | `SPEC` | print the human warning lines of a compile (default). The optional SPEC is a comma list selecting diagnostic families, repeatable and applied in order: `all` or `none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it (glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies a none base, so --warn=PS2002 prints just that family (issue #2316). The report stream is machine data, not warnings, and stays complete either way |
 | `--no-warn WARN` |  | silence every human warning line - shorthand for --warn=none |
@@ -79,6 +80,7 @@ pyscriptc check SOURCE [options]
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
+| `--force-island` |  | route the whole program to embedded CPython: no compile-native lowering of any module. For vendored closures whose modules would split across the planes and refuse at the seam |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
 | `--warn[=SPEC]` | `SPEC` | print the human warning lines of a compile (default). The optional SPEC is a comma list selecting diagnostic families, repeatable and applied in order: `all` or `none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it (glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies a none base, so --warn=PS2002 prints just that family (issue #2316). The report stream is machine data, not warnings, and stays complete either way |
 | `--no-warn WARN` |  | silence every human warning line - shorthand for --warn=none |
@@ -312,6 +314,7 @@ pyscriptc build FILE|DIR [options]
 | `--deny-exec` |  | bake a subprocess denial into the artifact |
 | `--fallback TIER` | `cpython` | route unlowered code to embedded CPython (see compile --fallback) |
 | `--island` |  | alias of --fallback=cpython (see compile --island) |
+| `--force-island` |  | route the whole program to embedded CPython (see compile --force-island) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote compile notes to errors (see compile --strict) |
 | `--warn[=SPEC]` | `SPEC` | print the human warning lines of a compile (default). The optional SPEC is a comma list selecting diagnostic families, repeatable and applied in order: `all` or `none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it (glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies a none base, so --warn=PS2002 prints just that family (issue #2316). The report stream is machine data, not warnings, and stays complete either way |
 | `--no-warn WARN` |  | silence every human warning line - shorthand for --warn=none |
