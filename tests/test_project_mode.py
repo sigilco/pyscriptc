@@ -122,6 +122,38 @@ def test_a_whole_program_island_tree_invokes_the_console_script_attribute(tmp_pa
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_flat_force_island_console_script_invokes_the_attribute(tmp_path: Path) -> None:
+    """Issue #2554: `main:main` is not namespaced as `<project>.main`, and the
+    force-island flag reaches the console-script pipeline."""
+    root = write_project(
+        tmp_path,
+        "declflat",
+        {
+            "main.py": "print('module body ran')\n\n\ndef main() -> None:\n    print('entry ran')\n",
+        },
+        '[project]\nname = "declflat"\nversion = "0.1.0"\n\n[project.scripts]\ndeclflat = "main:main"\n',
+    )
+    got = run_cli(
+        "build",
+        str(root),
+        "--script",
+        "declflat",
+        "--force-island",
+        "--skip-check",
+        "--no-strict",
+        "--allow-host-libpython",
+        "--out-dir",
+        str(tmp_path / "build"),
+    )
+    assert got.returncode == 0, got.stderr
+    binary = Path(got.stdout.strip().splitlines()[-1])
+    actual = subprocess.run([str(binary)], capture_output=True, text=True)
+    assert actual.returncode == 0
+    assert actual.stdout == "module body ran\nentry ran\n"
+    assert actual.stderr == ""
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_exit_code_is_the_attribute_return_value(tmp_path: Path) -> None:
     root = write_project(
         tmp_path,

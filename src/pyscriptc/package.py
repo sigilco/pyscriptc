@@ -386,7 +386,14 @@ def _lower_units(
     # cost of the closure's native speedups.
     if program and _boxed.force_island():
         forced = _program_island(
-            units, root, entry, main_package, path0, staged_data=staged_data or [], package_mode=package_mode
+            units,
+            root,
+            entry,
+            main_package,
+            path0,
+            staged_data=staged_data or [],
+            package_mode=package_mode,
+            entry_attr=entry_attr,
         )
         if forced is not None:
             _finish_dep_cache(dep_cache)
@@ -2861,7 +2868,10 @@ def _discover(
     program = program_mode or _is_program_dir(root)
     namespaced = program_mode and not _is_program_dir(root)
     if entry is not None:
-        namespaced = True
+        # A packaged console script keeps its package namespace (`pkg.mod`
+        # under prefix `pkg`). A flat `main:main` project has no package at
+        # all: its entry imports as plain `main`, not as `<root>.main`.
+        namespaced = bool(prefix)
         program = True
         entry_file = _entry_module_file(root, entry)
     else:
