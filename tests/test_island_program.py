@@ -1046,6 +1046,7 @@ def test_venv_invocation_widens_dash_m_to_venv_modules(tmp_path: Path) -> None:
     assert plain.returncode == 0, plain.stderr
     assert plain.stdout.strip() == "application ran"
 
+
 def test_dunder_stdout_survives_the_boot_rewrap(tmp_path: Path) -> None:
     """The boot rewraps sys.stdout through a fresh TextIOWrapper and detaches
     the original object's buffer in the doing. Anything resolving the
