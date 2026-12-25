@@ -313,6 +313,7 @@ int main(int argc, char **argv) {
     /* The cache root: PYSC_ONEFILE_CACHE, else XDG_CACHE_HOME, else HOME. */
     const char *cache = getenv("PYSC_ONEFILE_CACHE");
     char home[PATH_MAX];
+    int fallback_peruid = 0;
     if (cache && cache[0]) {
         snprintf(home, sizeof home, "%s", cache);
     } else {
@@ -321,11 +322,19 @@ int main(int argc, char **argv) {
             snprintf(home, sizeof home, "%s/pyscriptc/onefile", xdg);
         } else {
             const char *h = getenv("HOME");
-            if (!h || !h[0]) {
-                fprintf(stderr, "onefile: no HOME and no PYSC_ONEFILE_CACHE\n");
-                return 2;
+            if (h && h[0]) {
+                snprintf(home, sizeof home, "%s/.cache/pyscriptc/onefile", h);
+            } else {
+                /* HOME-less environments - bare containers, systemd units,
+                   distroless images - are exactly where single-file binaries
+                   get deployed (#2543). Fall back through TMPDIR to /tmp under
+                   a per-uid root: a shared base would let another user
+                   pre-create the digest directory with a hostile tree. */
+                const char *tmp = getenv("TMPDIR");
+                if (!tmp || !tmp[0]) tmp = "/tmp";
+                snprintf(home, sizeof home, "%s/pyscriptc-onefile-%d", tmp, (int)getuid());
+                fallback_peruid = 1;
             }
-            snprintf(home, sizeof home, "%s/.cache/pyscriptc/onefile", h);
         }
     }
     char target[PATH_MAX];
@@ -339,6 +348,7 @@ int main(int argc, char **argv) {
             perror("onefile: the cache root");
             return 2;
         }
+        if (fallback_peruid) chmod(home, 0700);
         char tmpl[PATH_MAX];
         snprintf(tmpl, sizeof tmpl, "%s/.extract-XXXXXX", home);
         char *dir = mkdtemp(tmpl);
