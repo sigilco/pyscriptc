@@ -66,15 +66,14 @@ def test_argparse_help_probe_survives_repeated_registration(tmp_path: Path) -> N
     assert native.splitlines() == ["3", "x"]
 
 
-def test_argparse_default_prog_is_the_source_basename(tmp_path: Path) -> None:
-    """The default argparse prog keeps the source `.py` name on the island floor.
+def test_argparse_default_prog_is_the_invoked_binary_name(tmp_path: Path) -> None:
+    """The frozen binary's argparse prog is its invocation name.
 
-    Regression for #711: the island seeded ``sys.argv[0]`` from the process
-    argv, whose first element is the emitted binary path. argparse derives
-    its default ``prog`` from ``os.path.basename(sys.argv[0])``, so a
-    required-option error named the binary (``binary_size: error: ...``)
-    instead of the source script (``binary_size.py: error: ...``), diverging
-    from CPython's stderr for ``python binary_size.py``.
+    Issue #2512 supersedes the #711 source-name compatibility shim: the
+    emitted artifact is the program the shell executed, so argparse derives
+    its default ``prog`` from that artifact's argv zero. This intentionally
+    differs from `python binary_size.py`, whose argv zero is the source path;
+    the binary contract is the renamed/symlinked program shape instead.
     """
     path = _script(
         tmp_path,
@@ -96,8 +95,8 @@ def test_argparse_default_prog_is_the_source_basename(tmp_path: Path) -> None:
     native = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
     oracle = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60)
     assert native.returncode == oracle.returncode == 2
-    assert native.stderr == oracle.stderr
-    assert "binary_size.py: error:" in native.stderr
+    assert "binary_size: error:" in native.stderr
+    assert "binary_size.py: error:" in oracle.stderr
 
 
 def test_argparse_flags_and_values(tmp_path: Path) -> None:

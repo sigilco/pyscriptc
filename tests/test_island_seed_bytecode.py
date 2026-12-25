@@ -312,6 +312,37 @@ def test_seed_carries_package_dunder_main_modules(tmp_path: Path) -> None:
     assert got.stdout == want.stdout
 
 
+def test_seed_argv0_is_the_invocation_name(tmp_path: Path) -> None:
+    """Issue #2512: argparse and multicall dispatch observe the executed
+    binary's name, not the compile-time source tree path."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": (
+                "import argparse\nparser = argparse.ArgumentParser()\nparser.parse_args()\nprint(parser.prog)\n"
+            ),
+        },
+    )
+    binary = tmp_path / "sa-bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--force-island",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "sa-bin\n"
+
+
 def test_seed_preserves_module_semantics(tmp_path: Path) -> None:
     """`__file__`, `__spec__`, `__package__`, `sys.modules` identity and the
     import order are the same as under CPython."""
