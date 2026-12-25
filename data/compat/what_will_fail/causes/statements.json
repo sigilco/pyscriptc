@@ -23,12 +23,6 @@
     },
     {
       "module": "builtins",
-      "construct": "`zip()` of nested list",
-      "code": "PS2002",
-      "diagnostic": "zip() of list[list[str]] is not lowered"
-    },
-    {
-      "module": "builtins",
       "construct": "done binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
       "code": "PS2002",
       "diagnostic": "done binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"

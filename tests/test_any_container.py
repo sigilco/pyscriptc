@@ -665,3 +665,149 @@ def test_module_scope_nested_dict_str_list_pins_native(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
     assert "island plane" not in got.stderr
+
+
+def test_fstring_dynval_bare_field(tmp_path: Path) -> None:
+    out = _case(
+        tmp_path,
+        "any_fstring_bare.py",
+        [
+            "d: dict[str, Any] = {}",
+            "d['n'] = 42",
+            "x: Any = d['n']",
+            "print(f'n={x}')",
+        ],
+    )
+    assert out == "n=42\n0\n"
+
+
+def test_fstring_dynval_conversion_shapes(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def main() -> int:",
+            "    d: dict[str, Any] = {}",
+            "    d['s'] = 'hi'",
+            "    x: Any = d['s']",
+            "    print(f'{x!r} {x!s} {x!a}')",
+            "    print(f'{x=}')",
+            "    l: Any = [1, 'a']",
+            "    print(f'{l} {l!r}')",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_fstring_conv.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr
+
+
+def test_fstring_dynval_format_spec_still_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def main() -> int:",
+            "    x: Any = 2.5",
+            "    print(f'{x:.2f}')",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_fstring_spec.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert "PS2004" in got.stderr or "island plane" in got.stderr
+
+
+def test_enumerate_zip_over_dynval_list(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def main() -> int:",
+            "    xs: list[Any] = [1, 'a', 2.5]",
+            "    ys: list[Any] = ['x', 'y', 'z']",
+            "    for a, b in zip(xs, ys):",
+            "        print(a, b)",
+            "    for i, x in enumerate(xs):",
+            "        print(i, x)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_enum_zip.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr
+
+
+def test_enumerate_dynval_narrows_in_loop(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def main() -> int:",
+            "    xs: list[Any] = [1, 'a']",
+            "    for i, x in enumerate(xs, 1):",
+            "        if isinstance(x, int):",
+            "            print('int', i, x + 1)",
+            "        else:",
+            "            print('other', i, x)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_enum_narrow.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr
+
+
+def test_enumerate_over_container_elements(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def main() -> int:",
+            "    xs: list[dict[str, int]] = [{'a': 1}, {'b': 2}]",
+            "    for i, d in enumerate(xs):",
+            "        print(i, d)",
+            "    ys: list[Any] = [{'k': 1}, [2]]",
+            "    for i, v in enumerate(ys):",
+            "        print(i, v)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_enum_containers.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr
+
+
+def test_listcomp_dynval_elements(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def main() -> int:",
+            "    xs: list[Any] = [1, 'a', 2.5]",
+            "    ys = [x for x in xs]",
+            "    print(ys)",
+            "    zs: list[Any] = [x for x in xs if isinstance(x, int)]",
+            "    print(zs)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_listcomp.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+    assert "island plane" not in got.stderr

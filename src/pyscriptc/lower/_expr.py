@@ -1984,6 +1984,23 @@ class ExprMixin(ExprCompareMixin):
                 converted = True
             else:
                 self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
+        elif tacc(tacc(arg, "type"), "kind") == "dynval" and value.format_spec is None:
+            # The dynamic value in a plain field (issue #2540 follow-up):
+            # the conversion decides the form eagerly, the way print already
+            # answers - str-form for the bare field and `!s`, repr-form for
+            # `!r`/`!a` (and the `{x=}` debug spelling, which arrives as
+            # conversion 'r'). A format spec keeps the fence: per-arm
+            # numeric formatting is the dynamic-dispatch feature, not this.
+            if value.conversion in {-1, ord("s")}:
+                args.append(
+                    self._abi_call("builtins", "dyn.str", [arg], {"kind": "str"}, "ps_dyn_str_form", tacc(arg, "span"))
+                )
+                converted = True
+            elif value.conversion in {ord("r"), ord("a")}:
+                args.append(
+                    self._abi_call("builtins", "dyn.repr", [arg], {"kind": "str"}, "ps_dyn_repr", tacc(arg, "span"))
+                )
+                converted = True
         if not converted:
             if (
                 tacc(tacc(arg, "type"), "kind") == "class"
@@ -2135,6 +2152,11 @@ class ExprMixin(ExprCompareMixin):
             return expr
         if kind in {"int", "float"}:
             return _builtin_call("str", [expr], {"kind": "str"}, span)
+        if kind == "dynval":
+            # The dynamic value stringifies eagerly (issue #2540 follow-up):
+            # str() of the tagged sum is the str form the runtime already
+            # answers for print, so the field lowers as the conversion.
+            return self._abi_call("builtins", "dyn.str", [expr], {"kind": "str"}, "ps_dyn_str_form", span)
         if kind == "class" and tget(tacc(expr, "type"), "name") != "Path" and not tget(tacc(expr, "type"), "island"):
             # The format resolution (decision 2026-11-23, O3a): a bare
             # `{x}` field with no conversion is `format(x, "")`, so a user
