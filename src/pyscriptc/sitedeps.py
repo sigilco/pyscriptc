@@ -148,7 +148,7 @@ def distributions_of(root: str) -> list[str]:
     return []
 
 
-def check_pure(roots: list[str]) -> None:
+def check_pure(roots: list[str], exclude: Sequence[str] = ()) -> None:
     """Refuse (PS4302) when a dependency the program imports is native-backed.
 
     Called before anything is staged, so a native dependency costs no fetch
@@ -159,7 +159,7 @@ def check_pure(roots: list[str]) -> None:
 
     from pyscriptc import imports
 
-    for dist, dist_roots in _closure(roots).items():
+    for dist, dist_roots in _closure(roots, exclude).items():
         native, reason = imports.distribution_is_native(dist)
         if native:
             raise SiteError(
@@ -203,7 +203,7 @@ def split_pure_optional(roots: list[str]) -> tuple[list[str], dict[str, str]]:
     return stageable, dropped
 
 
-def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[str]:
+def stage_site_packages(lib_dir: Path, version: str, roots: list[str], exclude: Sequence[str] = ()) -> list[str]:
     """Copy the pure-Python distributions behind `roots` into the bundle.
 
     The copy set is the transitive closure over `Requires-Dist`: a dependency
@@ -219,7 +219,7 @@ def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[s
     dest = lib_dir / f"python{version}" / "site-packages"
     dest.mkdir(parents=True, exist_ok=True)
     staged: list[str] = []
-    resolved = _closure(roots)
+    resolved = _closure(roots, exclude)
     # A third-party tool installed in the development environment (pip) is
     # never a program dependency: its code never travels (issue #885). The
     # pack interpreter keeps its own pip at runtime; the bundle drops it
@@ -257,7 +257,7 @@ def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[s
     return staged
 
 
-def _closure(roots: list[str]) -> dict[str, list[str]]:
+def _closure(roots: list[str], exclude: Sequence[str] = ()) -> dict[str, list[str]]:
     """Distribution name to the import roots that reach it, dependencies included.
 
     The walk is over the installed metadata only (`Requires-Dist` with no
@@ -268,6 +268,8 @@ def _closure(roots: list[str]) -> dict[str, list[str]]:
 
     from importlib import metadata
 
+    excluded = {root.strip().lower().replace("-", "_") for root in exclude}
+    excluded.discard("")
     resolved: dict[str, list[str]] = {}
     queue: list[str] = list(roots)
     seen_roots: set[str] = set()
@@ -313,6 +315,11 @@ def _closure(roots: list[str]) -> dict[str, list[str]]:
                 for separator in " <>=!~[":
                     name = name.split(separator, 1)[0]
                 name = name.strip()
+                if name and name.lower().replace("-", "_") in excluded:
+                    # the caller declared this dependency extern: the walk
+                    # neither stages it nor judges its distribution, exactly
+                    # like the root-level drop in third_party_roots.
+                    continue
                 if name and name not in seen_dists:
                     queue.append(name)
     return resolved

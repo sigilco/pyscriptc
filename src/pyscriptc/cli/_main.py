@@ -3850,7 +3850,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             )
             required_hosts = [root for root in host_roots if root not in optional_dep_roots]
             optional_hosts = [root for root in host_roots if root in optional_dep_roots]
-            sitedeps.check_pure(required_hosts)
+            sitedeps.check_pure(required_hosts, getattr(args, "bundle_exclude", []) or [])
             if optional_hosts:
                 keep, dropped = sitedeps.split_pure_optional(optional_hosts)
                 for root, reason in sorted(dropped.items()):
@@ -3881,6 +3881,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 binary,
                 stdlib_mode=getattr(args, "embed_stdlib", None) or stdlibzip.DEFAULT_MODE,
                 dependency_roots=host_roots,
+                dependency_excludes=getattr(args, "bundle_exclude", []) or [],
                 with_headers=bool(getattr(args, "embed_headers", False)),
                 strip_runtime=bool(getattr(args, "strip_runtime", False)),
                 artifact_manifest=artifact_manifest,
