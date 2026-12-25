@@ -1,4 +1,4 @@
 {
   "comment": "issue #2369: the options-count ratchet. Growth of the compile surface needs justification in the PR body, the same treatment the command surface got in #2280. The count covers every optional flag the compile parser carries (the canonical surface `check` mirrors); deprecated spellings count until they retire.",
-  "compile": 43
+  "compile": 44
 }
