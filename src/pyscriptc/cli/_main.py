@@ -2185,6 +2185,7 @@ def build_cmd(args: argparse.Namespace) -> int:
             internal_build=False,
             fallback=getattr(args, "fallback", None),
             island=getattr(args, "island", False),
+            force_island=getattr(args, "force_island", False),
             strict=getattr(args, "strict", False),
             embed_python=getattr(args, "embed_python", None),
             island_engine=getattr(args, "island_engine", None),
