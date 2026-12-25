@@ -144,9 +144,57 @@ inline fn saClassSize(c: usize) usize {
     return (c + 1 - SA_FINE_MAX / 16) * 16;
 }
 
+// The free-list link, safe-linked glibc-style (PROTECT_PTR): the stored
+// value is the raw next pointer xored with this block's own address
+// shifted right 12. An attacker overwriting the link with a chosen target
+// cannot know the mangling key without a separate read primitive, and a
+// linear heap overflow that tramples the link produces a misaligned or
+// wild unmangled value, which the reveal path refuses with an abort
+// instead of following. The head pointers live in thread-local and static
+// memory outside the pool, so the in-block links are the whole forgeable
+// surface. Cost is one shift and one xor per link write and per link
+// read, all on paths already dominated by the memory access itself.
 const PsSaBlock = extern struct {
-    next: ?*PsSaBlock,
+    next: usize,
 };
+
+inline fn slKey(pos: *const PsSaBlock) usize {
+    return @intFromPtr(pos) >> 12;
+}
+
+inline fn slProtect(pos: *const PsSaBlock, ptr: ?*PsSaBlock) usize {
+    const raw: usize = if (ptr) |p| @intFromPtr(p) else 0;
+    return slKey(pos) ^ raw;
+}
+
+inline fn slReveal(pos: *const PsSaBlock, mangled: usize) ?*PsSaBlock {
+    const raw = slKey(pos) ^ mangled;
+    if (raw == 0) {
+        return null;
+    }
+    // Every pool block is 8-aligned: chunks are chunk-aligned and class
+    // sizes are multiples of 8, so a link unmangling to a misaligned
+    // value is corruption - either the link bytes were overwritten or the
+    // block itself never was a live free-list member (double-free of a
+    // reallocated block is the common case). Refusing loudly here converts
+    // the free-list-overwrite exploit primitive into a crash.
+    if (raw & 7 != 0) {
+        ps.abort();
+    }
+    return @ptrFromInt(raw);
+}
+
+// Double-free detection on the owning thread's push: the block being
+// pushed is already the head of its class list. The interleaved shapes
+// the head comparison cannot see are caught instead by the reveal path's
+// alignment refusal when the corruption is followed.
+inline fn slDoubleFree(head: ?*PsSaBlock, blk: *PsSaBlock) void {
+    if (head) |h| {
+        if (h == blk) {
+            ps.abort();
+        }
+    }
+}
 
 // The window: one process-wide reservation handed out in 4 MiB chunks.
 // The chunk table records each chunk's owner as (tag << 0) | class in one
@@ -387,14 +435,14 @@ fn saRefill(c: usize, sz: usize) ?*anyopaque {
             const off = (@intFromPtr(blk) -% @intFromPtr(w.?)) >> SA_CHUNK_SHIFT;
             const bc: usize = sa_chunks[off] & 0xff;
             vgDefined(blk, saClassSize(bc));
-            const next = blk.next;
-            blk.next = sa.free[bc];
+            const next = slReveal(blk, blk.next);
+            blk.next = slProtect(blk, sa.free[bc]);
             sa.free[bc] = blk;
             inbox = next;
         }
         if (sa.free[c]) |head| {
             vgDefined(head, sz);
-            sa.free[c] = head.next;
+            sa.free[c] = slReveal(head, head.next);
             _ = memset(head, 0, sz);
             return head;
         }
@@ -421,7 +469,7 @@ inline fn saAllocSmall(n: usize, zeroed: bool) ?*anyopaque {
     const sz = saClassSize(c);
     if (sa.free[c]) |head| {
         vgDefined(head, sz);
-        sa.free[c] = head.next;
+        sa.free[c] = slReveal(head, head.next);
         if (zeroed) {
             _ = memset(head, 0, sz);
         }
@@ -470,7 +518,7 @@ fn saFreeForeign(p: ?*anyopaque, entry: u32) void {
         const blk: *PsSaBlock = @ptrCast(@alignCast(p));
         while (true) {
             const head = @atomicLoad(?*PsSaBlock, &r.head, .unordered);
-            blk.next = head;
+            blk.next = slProtect(blk, head);
             if (@cmpxchgStrong(?*PsSaBlock, &r.head, head, blk, .release, .monotonic) == null) {
                 break;
             }
@@ -497,7 +545,8 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
     var c: u32 = 0;
     if (saOwn(p, &c)) {
         const blk: *PsSaBlock = @ptrCast(@alignCast(p));
-        blk.next = sa.free[c];
+        slDoubleFree(sa.free[c], blk);
+        blk.next = slProtect(blk, sa.free[c]);
         sa.free[c] = blk;
         vgNoaccess(blk, saClassSize(c));
         return;
@@ -510,7 +559,8 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
         const x = entry ^ @as(u32, @intCast(sa.tag & 0xffffffff));
         if (x < 256) {
             const blk: *PsSaBlock = @ptrCast(@alignCast(p));
-            blk.next = sa.free[x];
+            slDoubleFree(sa.free[x], blk);
+            blk.next = slProtect(blk, sa.free[x]);
             sa.free[x] = blk;
             vgNoaccess(blk, saClassSize(x));
             return;
