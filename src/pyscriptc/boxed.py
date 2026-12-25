@@ -967,7 +967,7 @@ if len(_sys.argv) > 2 and _sys.argv[1] == "-m" and _sys.argv[2] in _PS_INDEX:
     else:
         _rp.run_module(_mod, run_name="__main__", alter_sys=True)
     _sys.exit(0)
-if len(_sys.argv) > 2 and _sys.argv[1] == "-c" and _sys.argv[2].startswith(("import ", "from ", "import platform", "import sys")):
+if len(_sys.argv) > 2 and _sys.argv[1] == "-c" and _sys.argv[2].startswith(("import ", "from ")):
     # Same emulation for `-c` probe scripts (virtualenv/pybuilder-style
     # environment introspection one-liners). The import-shaped guard keeps
     # arbitrary application uses of `-c` on the application path; probe

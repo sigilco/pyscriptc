@@ -429,9 +429,7 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
         {
             "probe/__init__.py": "",
             "probe/_main_impl.py": (
-                "import sys\n"
-                "if __name__ == '__main__':\n"
-                "    print('probe-module ran with args:', len(sys.argv))\n"
+                "import sys\nif __name__ == '__main__':\n    print('probe-module ran with args:', len(sys.argv))\n"
             ),
             "__main__.py": (
                 "import io\nimport tokenize\n\n"
