@@ -21,12 +21,12 @@ def main() -> int:
     d["z"] = None
     n: Any = d["n"]
     s: Any = d["s"]
-    l: Any = d["l"]
+    li: Any = d["l"]
     dd: Any = d["d"]
     z: Any = d["z"]
     print(f"n={n} f={d['f']} b={d['b']}")
-    print(f"s={s} l={l} d={dd} z={z}")
-    print(f"r:{n!r} {s!r} {l!r} {z!r}")
+    print(f"s={s} l={li} d={dd} z={z}")
+    print(f"r:{n!r} {s!r} {li!r} {z!r}")
     print(f"s:{n!s} {s!s}")
     print(f"a:{s!a}")
     print(f"{n=} {s=} {z=}")
@@ -37,3 +37,18 @@ def main() -> int:
 
 
 main()
+
+
+def iterate() -> int:
+    xs: list[Any] = [1, "a", 2.5, True]
+    ys: list[Any] = ["x", "y", "z", "w"]
+    for a, b in zip(xs, ys, strict=False):
+        print("zip", a, b)
+    for i, x in enumerate(xs):
+        print("enum", i, x)
+    for i, x in enumerate(xs, 1):
+        print("enum1", i, x)
+    return 0
+
+
+iterate()
