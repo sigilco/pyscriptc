@@ -538,6 +538,95 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
     assert own_args.stdout.strip() == "application ran"
 
 
+def test_island_group_reads_resources_and_survives_relocation(tmp_path: Path) -> None:
+    """The plane-split cycle group's loader answers `get_resource_reader`.
+
+    Cyclic island modules resolve through the group bootstrap, whose finder
+    handed out compile-time origins and no resource reader: every
+    `importlib.resources` read failed with `Can't open orphan path` even
+    in-place, and `Path(__file__)` lookups hit the compile-time tree after
+    a relocation. The loader now rebases onto the staged tree exactly like
+    the program loader's."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "cyc/__init__.py": "",
+            "cyc/data.txt": "group-data\n",
+            "cyc/mod_a.py": (
+                "import importlib.resources as _res\n"
+                "from cyc import mod_b\n"
+                "\n"
+                "\n"
+                "def read_data() -> str:\n"
+                '    return (_res.files("cyc") / "data.txt").read_text(encoding="utf-8")\n'
+                "\n"
+                "\n"
+                "def path_data() -> str:\n"
+                "    from pathlib import Path\n"
+                "\n"
+                '    return (Path(__file__).parent / "data.txt").read_text(encoding="utf-8")\n'
+                "\n"
+                "\n"
+                "def probe() -> str:\n"
+                '    return mod_b.derive() + str(eval("1"))\n'
+                "\n"
+                "\n"
+                "def derive() -> str:\n"
+                '    return "a"\n'
+            ),
+            "cyc/mod_b.py": (
+                "from cyc import mod_a\n"
+                "\n"
+                "\n"
+                "def derive() -> str:\n"
+                '    return "b"\n'
+                "\n"
+                "\n"
+                "def twin() -> str:\n"
+                "    return mod_a.derive()\n"
+            ),
+            "__main__.py": (
+                "from cyc import mod_a\n"
+                "\n"
+                'print("res:", mod_a.read_data().strip())\n'
+                'print("path:", mod_a.path_data().strip())\n'
+                'print("probe:", mod_a.probe())\n'
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    want = subprocess.run([sys.executable, str(prog)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert got.stdout == want.stdout
+    assert "group-data" in got.stdout
+
+    # The relocation half: the compile-time tree leaves, the staged copy
+    # beside the binary keeps answering.
+    import shutil
+
+    shutil.move(str(prog), str(tmp_path / "prog-gone"))
+    moved = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert moved.returncode == 0, moved.stderr
+    assert moved.stdout == want.stdout
+
+
 def test_relocated_run_puts_no_binary_dir_on_sys_path(tmp_path: Path) -> None:
     """The `env -i` guard (issue #665): with no `PYSC_PROGRAM_DIR` and no
     `VIRTUAL_ENV`, the `argv[0]` fallback in `ps_island.c` must not put the

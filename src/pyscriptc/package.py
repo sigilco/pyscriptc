@@ -666,7 +666,10 @@ def _lower_units(
             merged,
             "islandGroup",
             _boxed.island_group_bootstrap(
-                group_sources, group_packages, {name: str(path) for name, path, _ in units if name in island_group}
+                group_sources,
+                group_packages,
+                {name: str(path) for name, path, _ in units if name in island_group},
+                rebase=(data_rebase_root, "pyscriptc-data", data_rebase_name) if data_rebase_root else None,
             ),
         )
     # boxed:end
