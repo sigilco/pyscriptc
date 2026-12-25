@@ -337,8 +337,9 @@ def test_check_pure_tolerates_excluded_native_transitives(tmp_path: Path, monkey
         "pyscriptc.sitedeps.distributions_of",
         lambda root: {"purepkg": ["Pure_Pkg"], "nativelib": ["nativelib"]}.get(root, []),
     )
-    from pyscriptc import imports
     from importlib import metadata
+
+    from pyscriptc import imports
 
     def _requires(dist):
         return ["nativelib>=1"] if dist == "Pure_Pkg" else []
