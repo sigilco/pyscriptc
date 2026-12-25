@@ -1045,3 +1045,46 @@ def test_venv_invocation_widens_dash_m_to_venv_modules(tmp_path: Path) -> None:
     plain = subprocess.run([str(binary), "-m", "venvmod"], capture_output=True, text=True, timeout=60, cwd=tmp_path)
     assert plain.returncode == 0, plain.stderr
     assert plain.stdout.strip() == "application ran"
+
+def test_dunder_stdout_survives_the_boot_rewrap(tmp_path: Path) -> None:
+    """The boot rewraps sys.stdout through a fresh TextIOWrapper and detaches
+    the original object's buffer in the doing. Anything resolving the
+    original stream through sys.__stdout__ - subprocess's stderr=STDOUT
+    fallback over stdout=None the canonical case - must meet the live
+    wrapper, not the husk."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": (
+                "import subprocess, sys\n"
+                "print('fileno-ok', sys.__stdout__.fileno() >= 0); sys.stdout.flush()\n"
+                "proc = subprocess.run(\n"
+                "    ['/bin/sh', '-c', 'echo merged >&2'],\n"
+                "    stderr=subprocess.STDOUT,\n"
+                ")\n"
+                "print('rc', proc.returncode)\n"
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    want = subprocess.run([sys.executable, str(prog)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert got.stdout == want.stdout, (got.stdout, want.stdout)
+    assert "fileno-ok True" in got.stdout
