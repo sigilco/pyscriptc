@@ -1023,6 +1023,17 @@ def _ps_payload_script(arg):
     return None
 
 
+# CPython ignores SIGPIPE at startup: writes to a closed pipe surface as
+# BrokenPipeError instead of killing the process. The embedded interpreter
+# inherits the default disposition, so `binary | head` was fatal (rc 141)
+# where the oracle exits 1 with a python exception. Match CPython.
+import signal as _ps_signal
+
+try:
+    _ps_signal.signal(_ps_signal.SIGPIPE, _ps_signal.SIG_IGN)
+except (OSError, ValueError, AttributeError):
+    pass
+
 _ps_action = _ps_interpreter_action(_sys.argv[1:])
 if _ps_action is not None:
     _ps_venv_rebase()
