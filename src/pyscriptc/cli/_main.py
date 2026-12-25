@@ -3975,7 +3975,12 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
     names: set[str] = set()
     for site in collect_imports(source_path):
-        if tacc(site, "level") > 0 or not tacc(site, "name"):
+        if tacc(site, "level") > 0 or not tacc(site, "name") or tacc(site, "optional"):
+            # A guarded optional import already encodes absence as a valid
+            # answer: its `except ImportError` path is the program semantics,
+            # so the trim does not have to carry the probed module (issue
+            # #2528). An unguarded site of the same name still reaches the
+            # manifest check through its own row.
             continue
         root: str = tacc(site, "name").split(".")[0]
         if root not in sys.stdlib_module_names:
