@@ -957,7 +957,8 @@ def _ps_interpreter_action(args):
     simple = ("-u", "-I", "-E", "-S", "-s", "-B", "-b", "-d", "-q", "-v", "-x", "-O", "-OO", "-P")
     while i < len(args):
         a = args[i]
-        if a in simple or (len(a) > 2 and a[0] == "-" and not a.startswith("--") and all(c in "uIEsSBbdqvxOP" for c in a[1:])):
+        bundled = len(a) > 2 and a[0] == "-" and not a.startswith("--") and all(c in "uIEsSBbdqvxOP" for c in a[1:])
+        if a in simple or bundled:
             i += 1
             continue
         if a == "-W" or a == "-X":
@@ -969,7 +970,35 @@ def _ps_interpreter_action(args):
     return None
 
 
+def _ps_venv_rebase():
+    # When the binary is invoked through a venv symlink (virtualenv seeds
+    # venvs with sys.executable, so venv/bin/python IS this binary), the
+    # embedded interpreter still reports the compile-time prefix - pip
+    # would install into the wrong location or refuse under PEP 668. The
+    # invocation path survives in /proc/self/cmdline on linux even though
+    # sys.argv no longer carries it; a pyvenv.cfg beside it means this run
+    # is the venv's interpreter, so rebase prefix and front the venv's
+    # site-packages. Platforms without /proc keep the payload prefix; the
+    # cross-platform answer is argv[0] capture in the C boot layer.
+    try:
+        raw = open("/proc/self/cmdline", "rb").read().split(bytes([0]))[0].decode()
+    except (OSError, IndexError, UnicodeDecodeError):
+        return
+    bindir = _os.path.dirname(raw)
+    cfg = _os.path.join(bindir, "..", "pyvenv.cfg")
+    if not _os.path.isfile(cfg):
+        return
+    venv = _os.path.normpath(_os.path.join(bindir, ".."))
+    _sys.prefix = venv
+    _vi = _sys.version_info
+    site = _os.path.join(venv, "lib", "python" + str(_vi[0]) + "." + str(_vi[1]), "site-packages")
+    if _os.path.isdir(site) and site not in _sys.path:
+        _sys.path.insert(0, site)
+
+
 _ps_action = _ps_interpreter_action(_sys.argv[1:])
+if _ps_action is not None:
+    _ps_venv_rebase()
 if _ps_action is not None and _ps_action[0] == "-m" and _ps_action[1] in _PS_INDEX:
     # Frozen-interpreter emulation: tools that probe the environment by
     # re-executing sys.executable with interpreter arguments (pip-audit's
