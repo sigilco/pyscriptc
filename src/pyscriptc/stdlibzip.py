@@ -446,7 +446,8 @@ def check_host_version(pack_version: str) -> None:
     """
 
     host = f"{sys.version_info[0]}.{sys.version_info[1]}"
-    if host != pack_version:
+    pack_minor = ".".join(pack_version.split(".")[:2])
+    if host != pack_minor:
         raise HostVersionError(
             f"PS4303: the compile host runs python {host} but the embedded runtime "
             f"pack is python {pack_version} and cannot execute on this host; the "
@@ -488,7 +489,7 @@ def _pack_python(pack_directory: Path, version: str) -> Path | None:
             )
         except (OSError, subprocess.TimeoutExpired):
             continue
-        if probe.returncode == 0 and probe.stdout.strip() == version:
+        if probe.returncode == 0 and probe.stdout.strip() == ".".join(version.split(".")[:2]):
             return candidate
     return None
 
