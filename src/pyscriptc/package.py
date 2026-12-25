@@ -67,7 +67,7 @@ from pyscriptc.stdmore import PTR_CLASSES
 from pyscriptc.tacc import tacc, tget, thas, tset
 
 # Issue #665: the staged data root of the running program-island compile.
-# `_program_island` writes the program directory's non-Python files here
+# `_program_island` writes the program directory's files here
 # (relative to the compile-time directory) and the bootstrap rebases every
 # module origin onto it, so `Path(__file__).parent` data lookups survive a
 # relocation. Set by `stage_program_data_target`, cleared after the compile.
@@ -974,7 +974,7 @@ def stage_program_data(
     root: Path,
     staged_data: list[tuple[Path, bytes]],
 ) -> tuple[str, str] | None:
-    """Stage the program directory's non-Python files; returns the staged names.
+    """Stage the program directory's files; returns the staged names.
 
     Issue #665: under the program-wide island the binary carries the code,
     but a `Path(__file__).parent / "data.json"` lookup resolves against the
@@ -983,9 +983,12 @@ def stage_program_data(
     `<binary dir>/pyscriptc-data/<program name>/`, and the bootstrap rebases
     every module origin onto that tree, so the lookups land on the copy.
     The tree is resolved at run time from the running image, so a relocated
-    output directory keeps working. The Python sources are not copied (the
-    finder serves the embedded text). Empty input stages nothing, so a
-    program with no sibling files keeps today's behavior exactly.
+    output directory keeps working. Python sources stage as data too
+    (issue #2530): the finder serves the embedded text first, so they never
+    execute from here, but enumeration protocols, `.py`-as-data template
+    reads and `inspect.getsource` all need the real files. Empty input
+    stages nothing, so a program with no sibling files keeps today's
+    behavior exactly.
     """
 
     if not staged_data:
