@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-25",
-  "commit": "5b6f8182e31684f805a0ab3f8aef3f64d72b1303",
+  "commit": "ce3519a3cf93193e04c75dd2bbc26f7c9b0cb5a1",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-25",
-    "commit": "5b6f8182e31684f805a0ab3f8aef3f64d72b1303",
+    "commit": "ce3519a3cf93193e04c75dd2bbc26f7c9b0cb5a1",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -31,7 +31,7 @@
     "packages_full": 3,
     "packages_partial": 10,
     "packages_none": 8,
-    "weighted_pass": 958.1,
+    "weighted_pass": 1985.5,
     "fences": 3309
   },
   "builtins": [
@@ -2571,16 +2571,14 @@
       "label": "language",
       "probes": 440,
       "outcomes": {
-        "fence": 108,
-        "pass": 332
+        "fence": 70,
+        "pass": 370
       },
-      "weighted_pass": 332.0,
+      "weighted_pass": 370.0,
       "fence_codes": {
-        "PS2002": 60,
-        "PS1001": 16,
-        "PS2003": 11,
-        "PS1004": 10,
-        "PS2001": 6,
+        "PS2002": 52,
+        "PS1001": 8,
+        "PS2003": 5,
         "PS2004": 3,
         "PS1106": 2
       }
@@ -2591,61 +2589,64 @@
       "probes": 403,
       "outcomes": {
         "excluded": 2,
-        "fence": 233,
-        "pass": 168
+        "fence": 183,
+        "pass": 218
       },
-      "weighted_pass": 165.3,
+      "weighted_pass": 215.3,
       "fence_codes": {
-        "PS1106": 108,
-        "PS2001": 56,
-        "PS2002": 33,
-        "PS2003": 23,
+        "PS2001": 68,
+        "PS1106": 58,
+        "PS2002": 26,
+        "PS2003": 15,
         "PS1103": 9,
-        "PS1003": 3,
-        "PS1104": 1
+        "PS1003": 7
       }
     },
     {
       "id": "stdlib",
       "label": "stdlib modules",
-      "probes": 12849,
+      "probes": 12861,
       "outcomes": {
         "build-error": 1,
-        "excluded": 1395,
-        "fence": 10314,
-        "pass": 1139
+        "crash": 18,
+        "excluded": 1439,
+        "fence": 9371,
+        "pass": 1998,
+        "wrong-output": 34
       },
-      "weighted_pass": 402.8,
+      "weighted_pass": 1258.2,
       "fence_codes": {
-        "PS2002": 6489,
-        "PS1106": 2720,
-        "PS2001": 966,
-        "PS2003": 55,
-        "PS1001": 37,
-        "PS1003": 33,
-        "PS1104": 12,
-        "PS1103": 2
+        "PS1106": 5261,
+        "PS2001": 2806,
+        "PS2002": 1087,
+        "PS1003": 80,
+        "PS2003": 68,
+        "PS1001": 48,
+        "PS1104": 14,
+        "PS1103": 7
       }
     },
     {
       "id": "top100",
       "label": "PyPI packages",
-      "probes": 86,
+      "probes": 127,
       "outcomes": {
-        "build-error": 5,
-        "fence": 79,
-        "pass": 2
+        "build-error": 2,
+        "crash": 39,
+        "excluded": 7,
+        "fence": 37,
+        "pass": 41,
+        "wrong-output": 1
       },
-      "weighted_pass": 10.0,
+      "weighted_pass": 91.0,
       "fence_codes": {
-        "PS2002": 63,
-        "PS1001": 8,
-        "PS1106": 2,
-        "PS1201": 2,
-        "PS1101": 1,
-        "PS1103": 1,
-        "PS1104": 1,
-        "PS1203": 1
+        "PS2002": 29,
+        "PS1001": 2,
+        "PS3099": 2,
+        "PS1102": 1,
+        "PS1106": 1,
+        "PS1203": 1,
+        "PS3098": 1
       }
     }
   ],
@@ -3021,8 +3022,8 @@
     },
     {
       "date": "2026-12-25",
-      "commit": "5b6f8182e31684f805a0ab3f8aef3f64d72b1303",
-      "weighted_pass": 958.1,
+      "commit": "ce3519a3cf93193e04c75dd2bbc26f7c9b0cb5a1",
+      "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
       "packages_none": 8,
