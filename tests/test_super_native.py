@@ -77,6 +77,35 @@ def test_super_two_arg_form(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "probe")
 
 
+def test_super_mixed_positional_keyword_spread_refuses_not_crashes(tmp_path: Path) -> None:
+    """Issue #2538: faker's `super().__init__(*args, **kwargs)` provider shape."""
+    path = write_case(
+        tmp_path,
+        "super_splats.py",
+        "\n".join(
+            [
+                "class Base:",
+                "    def __init__(self, x: int = 1) -> None:",
+                "        self.x = x",
+                "",
+                "class Child(Base):",
+                "    def __init__(self, *args: int, **kwargs: int) -> None:",
+                "        super().__init__(*args, **kwargs)",
+                "",
+                "def probe() -> int:",
+                "    Child()",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = run_cli("compile", str(path), "--emit", "bin", "-o", str(tmp_path / "super_splats"))
+    assert got.returncode != 0
+    assert "PS2002" in got.stderr
+    assert "keyword spread with a positional spread" in got.stderr
+    assert "AssertionError" not in got.stderr
+
+
 def test_super_fences(tmp_path: Path) -> None:
     cases = [
         (
