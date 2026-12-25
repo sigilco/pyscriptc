@@ -682,8 +682,8 @@ fn psHeapCensus() callconv(.c) void {
         censusCollectList(@atomicLoad(?*PsSaBlock, &sa_remotes[ai].head, .unordered));
     }
     censusSort();
-    var per_layout: [64]usize = [_]usize{0} ** 64;
-    var per_layout_bytes: [64]usize = [_]usize{0} ** 64;
+    var per_layout: [64]usize = @splat(0);
+    var per_layout_bytes: [64]usize = @splat(0);
     var raw_blocks: usize = 0;
     var raw_bytes: usize = 0;
     const top = @atomicLoad(usize, &sa_window_top, .unordered);
