@@ -223,6 +223,7 @@ def test_safe_trim_against_the_fetched_pack() -> None:
     for wanted in ("json", "fractions", "logging", "datetime", "argparse", "http", "email", "xml"):
         assert wanted in kept, f"the safe trim dropped {wanted}"
 
+
 def test_check_host_version_refuses_a_minor_mismatch() -> None:
     import sys as _sys
 
