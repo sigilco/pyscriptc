@@ -30,6 +30,7 @@ from pyscriptc.restlower._shared import (
     _node_type,
     _node_type_kind,
     _node_value,
+    _slot_size_or_refuse,
     _t_leaf,
     _type_kind,
     _type_name,
@@ -115,12 +116,14 @@ def _queue_call(
     elem = tacc(expect, "elem")
     if _type_kind(elem) == "bool":
         lo.fail(node, "PS2002", "list[bool] is not lowered")
-    from pyscriptc.stdmore import slot_size
-
     return lo._abi_call(
         "queue",
         attr,
-        [_const_int(maxsize, span), _const_int(kind, span), _const_int(slot_size(elem), span)],
+        [
+            _const_int(maxsize, span),
+            _const_int(kind, span),
+            _const_int(_slot_size_or_refuse(lo, node, elem, "queue"), span),
+        ],
         expect,
         "ps_queue_new",
         span,

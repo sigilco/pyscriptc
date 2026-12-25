@@ -251,3 +251,31 @@ def test_namedtuple_construct_partial_failure_does_not_crash(tmp_path: Path) -> 
     got = run_cli("compile", str(path), "--skip-check", "--emit", "ir", "-o", str(tmp_path / "nt.ir.json"))
     assert got.returncode == 3
     assert "TableFormat() field linebetweenrows is none" in got.stderr
+
+
+def test_r29_deque_dynamic_elements_refuses_not_crashes(tmp_path: Path) -> None:
+    """`deque(xs)` over a bare `list` parameter: the element type is dynamic,
+    the slot sizing has no lowered answer. Pre-fix the lowering crashed the
+    whole compile with ValueError; the lowering must refuse cleanly instead
+    (the island lane picks the module up under --fallback=cpython)."""
+    path = write_case(
+        tmp_path,
+        "deque_dyn.py",
+        "\n".join(
+            [
+                "import collections",
+                "",
+                "def size(xs: list) -> int:",
+                "    return len(collections.deque(xs))",
+                "",
+                "def run() -> int:",
+                "    print(size([1, 2, 3]))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode != 0
+    assert "PS2002" in got.stderr
+    assert "not lowered" in got.stderr

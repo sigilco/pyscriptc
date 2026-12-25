@@ -12,13 +12,13 @@ from pyscriptc.restlower._shared import (
     _flag,
     _node_type,
     _node_type_kind,
+    _slot_size_or_refuse,
     _t_dict,
     _t_leaf,
     _type_kind,
     _type_name,
     _type_value,
 )
-from pyscriptc.stdmore import slot_size
 from pyscriptc.tacc import tacc, thas, tmerge
 
 
@@ -31,7 +31,7 @@ def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
         elem = tacc(expect, "elem")
         if _type_kind(elem) == "bool":
             lo.fail(node, "PS2002", "list[bool] is not lowered")
-        size = _const_int(slot_size(elem), span)
+        size = _const_int(_slot_size_or_refuse(lo, node, elem, "deque"), span)
         return lo._abi_call("collections", "deque", [size], expect, "ps_deque_empty", span)
     arg = lo._expr(node.args[0])
     if _node_type_kind(arg) != "list":
@@ -42,7 +42,7 @@ def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
     typ = _class_elem("Deque", elem)
     if expect is not None and _type_name(expect) == "Deque":
         lo._expect(node, typ, expect, "deque")
-    size = _const_int(slot_size(elem), span)
+    size = _const_int(_slot_size_or_refuse(lo, node, elem, "deque"), span)
     return lo._abi_call("collections", "deque", [size, arg], typ, "ps_deque_from", span)
 
 
