@@ -1480,7 +1480,7 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 1
     # boxed:begin
-    except (embed.EmbedError, sitedeps.SiteError, onefile.OnefileError) as exc:
+    except (embed.EmbedError, sitedeps.SiteError, onefile.OnefileError, stdlibzip.StdlibError) as exc:
         # Issues #661 and #662: a bundle compile that cannot get its pack (or
         # that carries a native dependency) is a user-facing refusal, not a
         # crash: one line naming `pyscriptc embed fetch`, no traceback.
@@ -3864,6 +3864,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()
+            # Refuse before the expensive compile when the host cannot
+            # bytecompile the pack's stdlib at all (#2546).
+            stdlibzip.check_host_version(embed_version)
             trim: str = getattr(args, "embed_stdlib", None) or stdlibzip.DEFAULT_MODE
             carried = stdlibzip.carried_modules(pack_directory, embed_version, trim)
             stdlibzip.manifest_check(

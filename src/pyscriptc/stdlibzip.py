@@ -430,6 +430,33 @@ def kept_module_names(sources: list[Path], stdlib_dir: Path | None = None) -> se
     return found
 
 
+class HostVersionError(StdlibError):
+    """The compile host interpreter cannot bytecompile the embedded stdlib."""
+
+
+def check_host_version(pack_version: str) -> None:
+    """Refuse when the host interpreter mismatches the embedded pack minor.
+
+    The zip's `.pyc` bodies are bytecompiled with the running interpreter
+    (`py_compile` — #2546). A host below the pack minor cannot even parse
+    newer stdlib sources (the compile dies mid-way inside annotationlib),
+    and a host that does parse them stamps the wrong magic number into
+    every body — with `.py` files deliberately absent from the zip, the
+    bundle would ship a stdlib nothing can load. Until the bytecompile runs
+    through the pack's own interpreter, the host minor must match exactly.
+    """
+
+    host = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    if host != pack_version:
+        raise HostVersionError(
+            f"PS4303: the compile host runs python {host} but the embedded runtime "
+            f"pack is python {pack_version}; the stdlib zip is bytecompiled with the "
+            "host interpreter, so the minors must match exactly. Run the compile "
+            f"under python {pack_version} (for example `uv run --python {pack_version}` "
+            "or a pyenv/install of that minor)."
+        )
+
+
 def _pyc_bytes(source: Path, module_name: str) -> bytes:
     """The `.pyc` body of one module, compiled for the running interpreter."""
 
@@ -538,6 +565,7 @@ def stage_stdlib(lib_dir: Path, pack_directory: Path, version: str, mode: str = 
             dynload = stdlib_dir / "lib-dynload"
             dynload.mkdir(parents=True, exist_ok=True)
             return zip_path
+    check_host_version(version)
     sources = stdlib_sources(pack_stdlib if pack_stdlib.is_dir() else stdlib_dir, mode)
     write_zip(sources, pack_stdlib if pack_stdlib.is_dir() else stdlib_dir, zip_path)
 

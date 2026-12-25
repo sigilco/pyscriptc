@@ -222,3 +222,19 @@ def test_safe_trim_against_the_fetched_pack() -> None:
     kept = stdlibzip.kept_module_names(stdlibzip.safe_trim_modules(root))
     for wanted in ("json", "fractions", "logging", "datetime", "argparse", "http", "email", "xml"):
         assert wanted in kept, f"the safe trim dropped {wanted}"
+
+def test_check_host_version_refuses_a_minor_mismatch() -> None:
+    import sys as _sys
+
+    from pyscriptc import stdlibzip
+
+    host = f"{_sys.version_info[0]}.{_sys.version_info[1]}"
+    stdlibzip.check_host_version(host)  # the matching minor passes
+    other = "3.13" if host != "3.13" else "3.14"
+    try:
+        stdlibzip.check_host_version(other)
+    except stdlibzip.HostVersionError as exc:
+        assert "PS4303" in str(exc)
+        assert other in str(exc)
+    else:
+        raise AssertionError("a mismatched host minor must refuse")
