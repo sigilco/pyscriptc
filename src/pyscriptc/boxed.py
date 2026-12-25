@@ -947,7 +947,30 @@ class _PsFinder(_abc.MetaPathFinder):
         return spec
 _sys.meta_path.insert(0, _PsFinder())
 _sys.path.insert(0, _ps_rebase(%(path0)s))
-if len(_sys.argv) > 2 and _sys.argv[1] == "-m" and _sys.argv[2] in _PS_INDEX:
+def _ps_interpreter_action(args):
+    # Scan past CPython's simple interpreter flags (`-u -c` is virtualenv's
+    # seeding shape, `-I -m` the isolated-mode one). Only flags that take no
+    # argument value are skippable; `-W` consumes its own argument. Returns
+    # (kind, operand, rest) for the first -m/-c hit, or None when the
+    # arguments do not lead with interpreter usage.
+    i = 0
+    simple = ("-u", "-I", "-E", "-S", "-s", "-B", "-b", "-d", "-q", "-v", "-x", "-O", "-OO", "-P")
+    while i < len(args):
+        a = args[i]
+        if a in simple or (len(a) > 2 and a[0] == "-" and not a.startswith("--") and all(c in "uIEsSBbdqvxOP" for c in a[1:])):
+            i += 1
+            continue
+        if a == "-W" or a == "-X":
+            i += 2
+            continue
+        if a in ("-m", "-c") and i + 1 < len(args):
+            return (a, args[i + 1], args[i + 2:])
+        return None
+    return None
+
+
+_ps_action = _ps_interpreter_action(_sys.argv[1:])
+if _ps_action is not None and _ps_action[0] == "-m" and _ps_action[1] in _PS_INDEX:
     # Frozen-interpreter emulation: tools that probe the environment by
     # re-executing sys.executable with interpreter arguments (pip-audit's
     # `-m pip --version`, virtualenv's discovery scripts) expect a python,
@@ -955,8 +978,8 @@ if len(_sys.argv) > 2 and _sys.argv[1] == "-m" and _sys.argv[2] in _PS_INDEX:
     # the application's own `-m` arguments (naming anything not embedded)
     # routed to the application.
     import runpy as _rp
-    _mod = _sys.argv[2]
-    _sys.argv = [_mod] + _sys.argv[3:]
+    _mod = _ps_action[1]
+    _sys.argv = [_mod] + _ps_action[2]
     if (_mod + ".__main__") in _PS_INDEX:
         _rp.run_module(_mod, run_name="__main__", alter_sys=True)
     elif (_mod + "._main_impl") in _PS_INDEX:
@@ -975,15 +998,15 @@ def _ps_looks_like_python(text):
         return False
 
 
-if len(_sys.argv) > 2 and _sys.argv[1] == "-c" and _ps_looks_like_python(_sys.argv[2]):
+if _ps_action is not None and _ps_action[0] == "-c" and _ps_looks_like_python(_ps_action[1]):
     # Same emulation for `-c` probe scripts (virtualenv seeding, pybuilder's
     # marker introspection). The syntax guard keeps application uses of `-c`
     # (config paths and the like are not valid python) on the application
     # path. In-process exec is not a fresh interpreter - it answers
     # introspection correctly but shares module state, so multiprocessing's
     # re-exec protocol is still out of scope.
-    _probe = _sys.argv[2]
-    _sys.argv = ["-c"] + _sys.argv[3:]
+    _probe = _ps_action[1]
+    _sys.argv = ["-c"] + _ps_action[2]
     exec(compile(_probe, "<string>", "exec"), {"__name__": "__main__"})
     _sys.exit(0)
 __file__ = _ps_rebase(%(main_path)s)

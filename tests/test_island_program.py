@@ -473,6 +473,12 @@ def test_program_interpreter_emulation_answers_dash_m_and_dash_c(tmp_path: Path)
     assert dash_c.returncode == 0, dash_c.stderr
     assert dash_c.stdout.strip() == "probe-c ok"
 
+    flag_combo = subprocess.run(
+        [str(binary), "-u", "-c", "print('flag-combo ok')"], capture_output=True, text=True, timeout=60, cwd=tmp_path
+    )
+    assert flag_combo.returncode == 0, flag_combo.stderr
+    assert flag_combo.stdout.strip() == "flag-combo ok"
+
     own_args = subprocess.run(
         [str(binary), "-m", "not-a-payload-module"], capture_output=True, text=True, timeout=60, cwd=tmp_path
     )
