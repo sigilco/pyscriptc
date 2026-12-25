@@ -996,6 +996,27 @@ def _ps_venv_rebase():
         _sys.path.insert(0, site)
 
 
+def _ps_payload_script(arg):
+    # pip re-executes itself in build subprocesses as `python <runner>.py`
+    # rather than `-m pip` - the runner path sits inside the payload's own
+    # staged tree, which is the precise signal that the script is internal
+    # infrastructure and not an application argument (a user script passed
+    # to the application never lives inside the payload tree).
+    if not arg.endswith(".py"):
+        return None
+    staged = _ps_staged()
+    if staged is None:
+        return None
+    try:
+        real = _os.path.realpath(arg)
+    except OSError:
+        return None
+    root = _os.path.realpath(staged)
+    if real != root and real.startswith(root + _os.path.sep) and _os.path.isfile(real):
+        return real
+    return None
+
+
 _ps_action = _ps_interpreter_action(_sys.argv[1:])
 if _ps_action is not None:
     _ps_venv_rebase()
@@ -1038,6 +1059,15 @@ if _ps_action is not None and _ps_action[0] == "-c" and _ps_looks_like_python(_p
     _sys.argv = ["-c"] + _ps_action[2]
     exec(compile(_probe, "<string>", "exec"), {"__name__": "__main__"})
     _sys.exit(0)
+
+
+_ps_script = _ps_payload_script(_sys.argv[1]) if len(_sys.argv) > 1 else None
+if _ps_script is not None and _ps_action is None:
+    _ps_body = open(_ps_script, "rb").read().decode("utf-8")
+    if _ps_looks_like_python(_ps_body):
+        _sys.argv = [_ps_script] + _sys.argv[2:]
+        exec(compile(_ps_body, _ps_script, "exec"), {"__name__": "__main__"})
+        _sys.exit(0)
 __file__ = _ps_rebase(%(main_path)s)
 __package__ = %(package)s
 if %(package_mode)s:
