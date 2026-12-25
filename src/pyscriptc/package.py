@@ -9,8 +9,9 @@ of a class exported by another module in the tree.
 Two directory shapes exist:
 
 * A **package** directory: the tree is a library. ``__main__.py`` is the
-  ``python -m`` script and is not an importable module, so it is skipped and
-  the compile says so.
+  ``python -m`` script. Outside the whole-program island it is skipped and
+  the compile says so; the island carries it as the importable
+  ``<pkg>.__main__`` module.
 * A **program** directory: the tree has a ``__main__.py`` at its root. That
   file is the entry point, the sibling modules are imported by their plain
   names (``import util``, ``from pkg import x``) exactly as ``sys.path[0]``
@@ -2868,7 +2869,8 @@ def _discover(
     program: that file is the entry point, and every sibling module is
     reachable under its plain name. Any other directory is a package, where
     the directory name is the module root and ``__main__.py`` is the
-    ``python -m`` script, not an importable module.
+    ``python -m`` script. Outside the whole-program island it is not carried
+    as an importable module.
 
     With ``program_mode`` the caller asked for the ``python -m pkg`` shape:
     the root ``__main__.py`` is the entry even when the directory is a
@@ -2919,7 +2921,11 @@ def _discover(
             # component, since the importer splits dots as package separators.
             skipped.append(relative.as_posix())
             continue
-        if path.name == "__main__.py":
+        if path.name == "__main__.py" and (len(relative.parts) == 1 or not _boxed.force_island()):
+            # The root file is the `python -m` script rather than a sibling
+            # import. Inside a package it is also the importable console-script
+            # module `<pkg>.__main__`; the whole-program island can carry that
+            # module without lowering it as a native symbol (issue #2509).
             skipped.append(relative.as_posix())
             continue
         if path.name == "__init__.py":
