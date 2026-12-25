@@ -989,17 +989,18 @@ def _ps_venv_rebase():
     try:
         raw = open("/proc/self/cmdline", "rb").read().split(bytes([0]))[0].decode()
     except (OSError, IndexError, UnicodeDecodeError):
-        return
+        return False
     bindir = _os.path.dirname(raw)
     cfg = _os.path.join(bindir, "..", "pyvenv.cfg")
     if not _os.path.isfile(cfg):
-        return
+        return False
     venv = _os.path.normpath(_os.path.join(bindir, ".."))
     _sys.prefix = venv
     _vi = _sys.version_info
     site = _os.path.join(venv, "lib", "python" + str(_vi[0]) + "." + str(_vi[1]), "site-packages")
     if _os.path.isdir(site) and site not in _sys.path:
         _sys.path.insert(0, site)
+    return True
 
 
 def _ps_payload_script(arg):
@@ -1036,15 +1037,20 @@ except (OSError, ValueError, AttributeError):
     pass
 
 _ps_action = _ps_interpreter_action(_sys.argv[1:])
+_ps_in_venv = False
 if _ps_action is not None:
-    _ps_venv_rebase()
-if _ps_action is not None and _ps_action[0] == "-m" and _ps_action[1] in _PS_INDEX:
+    _ps_in_venv = _ps_venv_rebase()
+if _ps_action is not None and _ps_action[0] == "-m" and (_ps_action[1] in _PS_INDEX or _ps_in_venv):
     # Frozen-interpreter emulation: tools that probe the environment by
     # re-executing sys.executable with interpreter arguments (pip-audit's
     # `-m pip --version`, virtualenv's discovery scripts) expect a python,
     # not the application. The module check against the payload index keeps
     # the application's own `-m` arguments (naming anything not embedded)
-    # routed to the application.
+    # routed to the application. A venv invocation widens the gate to every
+    # module: the venv's python IS an interpreter for everything the venv
+    # carries (pip above all, which seeds into the venv rather than riding
+    # the payload), so nox-style `venv/bin/python -m pip install` must
+    # emulate even when pip never entered the compiled closure.
     import runpy as _rp
     _mod = _ps_action[1]
     _sys.argv = [_mod] + _ps_action[2]
