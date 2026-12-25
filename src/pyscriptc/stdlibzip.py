@@ -447,7 +447,8 @@ def check_host_version(pack_version: str) -> None:
     """
 
     host = f"{sys.version_info[0]}.{sys.version_info[1]}"
-    if host != pack_version:
+    pack_minor = ".".join(pack_version.split(".")[:2])
+    if host != pack_minor:
         raise HostVersionError(
             f"PS4303: the compile host runs python {host} but the embedded runtime "
             f"pack is python {pack_version}; the stdlib zip is bytecompiled with the "
