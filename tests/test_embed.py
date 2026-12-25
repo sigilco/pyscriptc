@@ -228,7 +228,7 @@ def test_stage_bundle_licenses_follow_site_packages(tmp_path: Path, monkeypatch:
     binary = tmp_path / "work" / "prog"
     binary.write_bytes(b"\xcf\xfa\xed\xfe")
 
-    def fake_stage(lib_dir: Path, version: str, roots: list[str]) -> list[str]:
+    def fake_stage(lib_dir: Path, version: str, roots: list[str], exclude=()) -> list[str]:
         dist_info = lib_dir / f"python{version}" / "site-packages" / "example_dist-1.0.dist-info"
         (dist_info / "licenses").mkdir(parents=True)
         (dist_info / "licenses" / "LICENSE.txt").write_text("example license", encoding="utf-8")
@@ -252,7 +252,7 @@ def test_stage_bundle_bytecompiles_the_dependency_payload(tmp_path: Path, monkey
     binary = tmp_path / "work" / "prog"
     binary.write_bytes(b"\xcf\xfa\xed\xfe")
 
-    def fake_stage(lib_dir: Path, version: str, roots: list[str]) -> list[str]:
+    def fake_stage(lib_dir: Path, version: str, roots: list[str], exclude=()) -> list[str]:
         package = lib_dir / f"python{version}" / "site-packages" / "example_dist"
         package.mkdir(parents=True)
         (package / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
