@@ -133,6 +133,16 @@ def test_runtime_pack_script_builds_from_a_synthetic_asset(tmp_path: Path) -> No
     assert not [name for name in names if "share" in name]
 
 
+def test_prebuilt_builder_installs_the_zig_shim_before_harvesting() -> None:
+    """The compiler subprocess installs its own zig shim; that PATH edit does
+    not propagate back to the builder parent (issue #2562)."""
+    script = (ROOT / "packaging" / "build_prebuilts.py").read_text(encoding="utf-8")
+    assert "from pyscriptc.zigshim import ensure_on_path" in script
+    shim = script.index("if not ensure_on_path():")
+    harvest = script.index("for target in TARGETS:")
+    assert shim < harvest
+
+
 def test_onefile_payload_carries_hash_vendor_inputs() -> None:
     """`ps_hash.c` includes the owned hash family by relative path (issue #2559)."""
     build = (ROOT / "packaging" / "build.sh").read_text(encoding="utf-8")
