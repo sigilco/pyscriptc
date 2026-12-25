@@ -1683,7 +1683,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.fail(node, "PS1003", f"{what} expects {len(positional)} argument(s)")
         pos_names = {tacc(param, "name") for param in positional}
         for kw in node.keywords:
-            assert kw.arg is not None
+            if kw.arg is None:
+                self.fail(kw, "PS2002", "a keyword spread with a positional spread is not lowered")
             if kw.arg in pos_names:
                 self.fail(kw, "PS2002", "a keyword over a positional parameter is not lowered in a starred call")
             if kw.arg not in {tacc(param, "name") for param in kwonly}:
