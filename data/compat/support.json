@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-25",
-  "commit": "ce3519a3cf93193e04c75dd2bbc26f7c9b0cb5a1",
+  "commit": "ac8398c5170c813bfaea47c5195c5cc575569fde",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -1051,7 +1051,7 @@
       "version": "26.3",
       "status": "🟡",
       "ratio": "246/558",
-      "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (54)",
+      "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (53)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
