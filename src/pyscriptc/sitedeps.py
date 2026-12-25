@@ -148,7 +148,7 @@ def distributions_of(root: str) -> list[str]:
     return []
 
 
-def check_pure(roots: list[str]) -> None:
+def check_pure(roots: list[str], exclude: Sequence[str] = ()) -> None:
     """Refuse (PS4302) when a dependency the program imports is native-backed.
 
     Called before anything is staged, so a native dependency costs no fetch
@@ -159,7 +159,7 @@ def check_pure(roots: list[str]) -> None:
 
     from pyscriptc import imports
 
-    for dist, dist_roots in _closure(roots).items():
+    for dist, dist_roots in _closure(roots, exclude).items():
         native, reason = imports.distribution_is_native(dist)
         if native:
             raise SiteError(
@@ -257,7 +257,7 @@ def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[s
     return staged
 
 
-def _closure(roots: list[str]) -> dict[str, list[str]]:
+def _closure(roots: list[str], exclude: Sequence[str] = ()) -> dict[str, list[str]]:
     """Distribution name to the import roots that reach it, dependencies included.
 
     The walk is over the installed metadata only (`Requires-Dist` with no
@@ -268,6 +268,8 @@ def _closure(roots: list[str]) -> dict[str, list[str]]:
 
     from importlib import metadata
 
+    excluded = {root.strip().lower().replace("-", "_") for root in exclude}
+    excluded.discard("")
     resolved: dict[str, list[str]] = {}
     queue: list[str] = list(roots)
     seen_roots: set[str] = set()
@@ -313,6 +315,11 @@ def _closure(roots: list[str]) -> dict[str, list[str]]:
                 for separator in " <>=!~[":
                     name = name.split(separator, 1)[0]
                 name = name.strip()
+                if name and name.lower().replace("-", "_") in excluded:
+                    # the caller declared this dependency extern: the walk
+                    # neither stages it nor judges its distribution, exactly
+                    # like the root-level drop in third_party_roots.
+                    continue
                 if name and name not in seen_dists:
                     queue.append(name)
     return resolved

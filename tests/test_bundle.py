@@ -91,3 +91,4 @@ def test_import_star_refused(tmp_path: Path) -> None:
     with pytest.raises(BundleError) as exc:
         bundle_project(tmp_path / "main.py")
     assert "import *" in str(exc.value)
+

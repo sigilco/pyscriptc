@@ -301,3 +301,54 @@ def test_split_pure_optional_drops_native_and_missing() -> None:
     stageable, dropped = sitedeps.split_pure_optional(["packaging", "definitely-not-here-emb660"])
     assert stageable == ["packaging"]
     assert "definitely-not-here-emb660" in dropped
+
+
+def test_closure_prunes_excluded_transitive_dependencies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An excluded dependency neither stages nor judges the walk.
+
+    `--bundle-exclude` dropped the import root already, but the metadata
+    walk still reached the distribution through another distribution's
+    `Requires-Dist` — a vendored pure rebuild of a mypyc-wheeled package
+    (charset-normalizer behind requests) refused the compile on the host
+    distribution's native payload even though the bundle was never going
+    to carry it.
+    """
+    site = _fake_site(tmp_path / "site")
+    monkeypatch.setattr("pyscriptc.imports._site_packages", lambda: [site])
+    monkeypatch.setattr(
+        "pyscriptc.sitedeps.distributions_of",
+        lambda root: {"purepkg": ["Pure_Pkg"], "nativelib": ["nativelib"]}.get(root, []),
+    )
+    from importlib import metadata
+
+    def _requires(dist):
+        return ["nativelib>=1"] if dist == "Pure_Pkg" else []
+
+    monkeypatch.setattr(metadata, "requires", _requires, raising=False)
+    resolved = sitedeps._closure(["purepkg"], exclude=["nativelib"])
+    assert "Pure_Pkg" in resolved
+    assert "nativelib" not in resolved
+
+
+def test_check_pure_tolerates_excluded_native_transitives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = _fake_site(tmp_path / "site")
+    monkeypatch.setattr("pyscriptc.imports._site_packages", lambda: [site])
+    monkeypatch.setattr(
+        "pyscriptc.sitedeps.distributions_of",
+        lambda root: {"purepkg": ["Pure_Pkg"], "nativelib": ["nativelib"]}.get(root, []),
+    )
+    from importlib import metadata
+    from pyscriptc import imports
+
+    def _requires(dist):
+        return ["nativelib>=1"] if dist == "Pure_Pkg" else []
+
+    monkeypatch.setattr(metadata, "requires", _requires, raising=False)
+    imports._installed_distributions.cache_clear()
+    native, _ = imports.distribution_is_native("nativelib")
+    assert native, "the fake site must mark nativelib native"
+    # without the exclusion the native transitive refuses; with it the
+    # check passes - the bundle never carries what the caller declared extern.
+    with pytest.raises(sitedeps.SiteError, match="PS4302"):
+        sitedeps.check_pure(["purepkg"])
+    sitedeps.check_pure(["purepkg"], exclude=["nativelib"])
