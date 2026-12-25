@@ -1685,6 +1685,7 @@ class StmtBMixin:
                     "list",
                     "dict",
                     "class",
+                    "dynval",
                 }
             ):
                 self.fail(self.comp_elt, "PS2002", f"list[{_show(elem)}] is not lowered")
@@ -3004,7 +3005,7 @@ class StmtBMixin:
         if kind != "list" or tget(tacc(source, "type"), "set"):
             self.fail(call, "PS2002", f"{what}() takes lists")
         elem = tacc(tacc(source, "type"), "elem")
-        if _type_kind(elem) not in _SCALAR | {"bool"}:
+        if _type_kind(elem) not in _SCALAR | {"bool", "dynval", "list", "dict"}:
             self.fail(call, "PS2002", f"{what}() of list[{_show(elem)}] is not lowered")
         return source, elem
 
