@@ -265,6 +265,26 @@ def _percent_conversions(fmt: dict[str, Any]) -> list[str] | None:
     return out
 
 
+def _dyn_projection_safe(typ: dict[str, Any]) -> bool:
+    """Whether a dynval cell can project shallowly into `typ` safely.
+
+    Dynamic containers always store tagged cells as their elements. A scalar
+    projection reads one payload directly, but a container projection is
+    representation-correct only when the target spells that same dynamic
+    element layout: `list[dynval]` or `dict[str, dynval]`. Projecting a
+    concrete nested type such as `list[dict[str, int]]` would reinterpret
+    the cell pointers as concrete payloads.
+    """
+    kind = _type_kind(typ)
+    if kind in {"bool", "int", "float", "str"}:
+        return True
+    if kind == "list":
+        return _type_kind(tget(typ, "elem", {})) == "dynval"
+    if kind == "dict":
+        return _type_kind(tget(typ, "key", {})) == "str" and _type_kind(tget(typ, "value", {})) == "dynval"
+    return False
+
+
 class ExprMixin(ExprCompareMixin):
     def _expr(self, node: ast.expr, expect: dict[str, Any] | None = None) -> dict[str, Any]:
         value = self._expr_any(node, expect)
@@ -293,14 +313,18 @@ class ExprMixin(ExprCompareMixin):
             # payload carries the value. A None boxes as the None arm.
             return self._dyn_box(value, span_of(node, self.filename), node)
         expect_kind = _type_kind(expect) if expect is not None else ""
-        if (
-            expect_kind in {"bool", "int", "float", "str", "list", "dict"}
-            and _type_kind(tacc(value, "type")) == "dynval"
-        ):
-            # Issue #2540: a dynamic value read into a concretely annotated
-            # position narrows to the arm the annotation names - the same
-            # projection the isinstance narrowing emits, trusting the site's
-            # proof the way the lane's read proofs always have.
+        if expect is not None and _type_kind(tacc(value, "type")) == "dynval" and expect_kind in {"list", "dict"}:
+            if not _dyn_projection_safe(expect):
+                self.fail(
+                    node,
+                    "PS1107",
+                    "a dynamic container cannot narrow to a concrete nested container type; "
+                    "read it as object or narrow one element at a time",
+                )
+        if expect is not None and _dyn_projection_safe(expect) and _type_kind(tacc(value, "type")) == "dynval":
+            # Issue #2540: a dynamic value read into a proven position narrows
+            # to the arm the proof names. Container projections are shallow
+            # only when the target itself spells the dynamic element layout.
             symbol = {
                 "bool": "ps_dyn_bool",
                 "int": "ps_dyn_int",
@@ -1313,7 +1337,12 @@ class ExprMixin(ExprCompareMixin):
             result = tacc(tacc(value, "type"), "elem")
         else:
             self.fail(node, "PS2002", "subscript is lowered for list, dict, str, bytes, and bytearray")
-        if elem_t is not None and tacc(elem_t, "kind") == "dynval" and tacc(result, "kind") != "dynval":
+        if (
+            elem_t is not None
+            and tacc(elem_t, "kind") == "dynval"
+            and tacc(result, "kind") != "dynval"
+            and _dyn_projection_safe(result)
+        ):
             # Issue #2540: the cell holds the tagged dynamic cell pointer, so
             # the subscript itself is the dynval read; a site-proven arm
             # narrows through the projection call the isinstance narrowing
@@ -1348,11 +1377,10 @@ class ExprMixin(ExprCompareMixin):
             # that proves one arm (the target's annotation, the checker
             # bridge) narrows to it; the construction site wraps the
             # subscript in the arm's projection.
-            arms = {"bool", "int", "float", "str", "list", "dict"}
-            if expect is not None and tacc(expect, "kind") in arms:
+            if expect is not None and _dyn_projection_safe(expect):
                 return expect
             proven_dyn = self._bridge_type(node)
-            if proven_dyn is not None and tacc(proven_dyn, "kind") in arms:
+            if proven_dyn is not None and _dyn_projection_safe(proven_dyn):
                 return proven_dyn
             return elem
         if tacc(elem, "kind") != "any":

@@ -168,12 +168,17 @@ _ENTRIES = (
         "PS1107",
         "unresolved Any-container element",
         (
-            "dict[K, Any] and list[Any] read their element back as a value of no "
-            "proven type. A read nothing proves fences: the IR cannot pick a slot "
-            "or a load width for it. Assign, pass or annotate the element into a "
-            "typed slot first."
+            "A container element of the unresolved `any` kind (a bare `list`/`dict`/`set` "
+            "the body never pins) reads back as a value of no proven type. A read nothing "
+            "proves fences: the IR cannot pick a slot or a load width for it. Explicitly "
+            "`Any`-spelled containers carry the tagged dynamic value instead; scalar reads "
+            "narrow, while a read into a concrete nested container type keeps this fence "
+            "because the dynamic container stores tagged cells."
         ),
-        "Annotate the read target with a concrete type, e.g. `x: int = d[k]`.",
+        (
+            "Annotate the read target with a concrete scalar type, e.g. `x: int = d[k]`, "
+            "or spell the container `dict[str, Any]`."
+        ),
     ),
     Diagnostic(
         "PS1105",
