@@ -916,6 +916,20 @@ class _PsLoader(_abc.Loader):
         return None
     def exec_module(self, module):
         exec(_ps_seed_code(module.__name__), module.__dict__)
+    def get_resource_reader(self, name):
+        # The payload's data files are real files in the staged tree (or the
+        # extracted selfpack); the module's origin already rebases there, so a
+        # plain FileReader over it gives importlib.resources full filesystem
+        # semantics. Without this the reader is None and every resource lookup
+        # degrades to the orphan-path adapter (certifi.where() et al fail).
+        entry = _PS_INDEX.get(name)
+        if entry is None:
+            return None
+        import importlib.readers as _ir
+        class _PsReaderOwner:
+            def __init__(self, path):
+                self.path = path
+        return _ir.FileReader(_PsReaderOwner(_ps_rebase(entry[0])))
 class _PsFinder(_abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
         found = _PS_INDEX.get(name)

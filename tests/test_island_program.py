@@ -369,6 +369,49 @@ def test_program_data_subdirectory_survives_relocation(tmp_path: Path) -> None:
     assert planes["moduleTopLevel"] == "native"
 
 
+def test_program_importlib_resources_reads_package_data(tmp_path: Path) -> None:
+    """`importlib.resources.files()` resolves against the staged payload.
+
+    The payload loader answers `get_resource_reader` with a `FileReader`
+    over the module's staged directory, so package data reads through the
+    modern resources API instead of degrading to the orphan-path adapter
+    (which raises `Can't open orphan path`)."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "pkg/__init__.py": "",
+            "pkg/data.txt": "resource-payload\n",
+            "__main__.py": (
+                "import io\nimport tokenize\n\n"
+                "_tokens = len(list(tokenize.generate_tokens(io.StringIO('x=1').readline)))\n\n"
+                "import importlib.resources as ir\n\n"
+                "print(ir.files('pkg').joinpath('data.txt').read_text().strip())\n"
+            ),
+        },
+    )
+    binary = tmp_path / "out" / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    want = subprocess.run([sys.executable, str(prog)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert got.stdout == want.stdout == "resource-payload\n"
+
+
 def test_relocated_run_puts_no_binary_dir_on_sys_path(tmp_path: Path) -> None:
     """The `env -i` guard (issue #665): with no `PYSC_PROGRAM_DIR` and no
     `VIRTUAL_ENV`, the `argv[0]` fallback in `ps_island.c` must not put the
