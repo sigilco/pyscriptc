@@ -1149,4 +1149,3 @@ def test_force_island_compiles_the_mixed_closure(tmp_path: Path) -> None:
         env={**os.environ, "PYTHONPATH": str(prog)},
     )
     assert ran.stdout == oracle.stdout == "sum 42\nlen 8\n"
-
