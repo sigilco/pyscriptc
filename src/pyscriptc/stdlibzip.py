@@ -40,8 +40,8 @@ import importlib.util
 import os
 import platform
 import py_compile
-import subprocess
 import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
