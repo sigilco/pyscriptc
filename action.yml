@@ -1,0 +1,69 @@
+name: pyscriptc
+description: >-
+  Compile a Python program into a single-file executable with pyscriptc.
+  The binary embeds CPython and the program's closure: no host Python,
+  no per-launch tempdir unpacking.
+author: sigilco
+branding:
+  icon: package
+  color: blue
+inputs:
+  target:
+    description: Path to the program directory (carrying __main__.py) or the vendored closure tree
+    required: true
+  output:
+    description: Where the single-file binary is written
+    required: false
+    default: dist/app
+  pyscriptc-version:
+    description: pyscriptc release to install from PyPI (empty means latest)
+    required: false
+    default: ""
+  python-version:
+    description: Python version for the compile host
+    required: false
+    default: "3.14"
+  compile-args:
+    description: Extra arguments passed to pyscriptc compile (space separated)
+    required: false
+    default: ""
+  artifact-name:
+    description: Artifact name for the uploaded binary (empty skips the upload)
+    required: false
+    default: app-binary
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install pyscriptc
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -n "${{ inputs.pyscriptc-version }}" ]; then
+          pip install "pyscriptc==${{ inputs.pyscriptc-version }}"
+        else
+          pip install pyscriptc
+        fi
+
+    - name: Compile
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$(dirname "${{ inputs.output }}")"
+        python -m pyscriptc compile "${{ inputs.target }}" \
+          --force-island --skip-check --emit bin \
+          --embed-python bundle --onefile --strip-runtime \
+          -o "${{ inputs.output }}" ${{ inputs.compile-args }}
+        chmod +x "${{ inputs.output }}" || true
+        ls -la "${{ inputs.output }}"*
+
+    - name: Upload the binary
+      if: ${{ inputs.artifact-name != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.output }}*
