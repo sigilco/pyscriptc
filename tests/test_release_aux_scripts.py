@@ -133,6 +133,16 @@ def test_runtime_pack_script_builds_from_a_synthetic_asset(tmp_path: Path) -> No
     assert not [name for name in names if "share" in name]
 
 
+def test_onefile_payload_carries_hash_vendor_inputs() -> None:
+    """`ps_hash.c` includes the owned hash family by relative path (issue #2559)."""
+    build = (ROOT / "packaging" / "build.sh").read_text(encoding="utf-8")
+    for part in (
+        "$nroot/src/pyscriptc/vendor/pyscriptc-hashes/include/*.h=pyscriptc/vendor/pyscriptc-hashes/include/",
+        "$nroot/src/pyscriptc/vendor/pyscriptc-hashes/src/*.c=pyscriptc/vendor/pyscriptc-hashes/src/",
+    ):
+        assert part in build
+
+
 def test_release_notes_script_renders_the_top_changelog_entry(tmp_path: Path) -> None:
     """The notes step only runs on a tag, so a script error would surface after PyPI publish."""
     changelog = ROOT / "CHANGELOG.md"
