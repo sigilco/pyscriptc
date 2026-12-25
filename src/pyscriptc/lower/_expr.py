@@ -292,6 +292,24 @@ class ExprMixin(ExprCompareMixin):
             # by boxing it: a heap cell whose tag names the arm and whose
             # payload carries the value. A None boxes as the None arm.
             return self._dyn_box(value, span_of(node, self.filename), node)
+        expect_kind = _type_kind(expect) if expect is not None else ""
+        if (
+            expect_kind in {"bool", "int", "float", "str", "list", "dict"}
+            and _type_kind(tacc(value, "type")) == "dynval"
+        ):
+            # Issue #2540: a dynamic value read into a concretely annotated
+            # position narrows to the arm the annotation names - the same
+            # projection the isinstance narrowing emits, trusting the site's
+            # proof the way the lane's read proofs always have.
+            symbol = {
+                "bool": "ps_dyn_bool",
+                "int": "ps_dyn_int",
+                "float": "ps_dyn_float",
+                "str": "ps_dyn_get_str",
+                "list": "ps_dyn_list",
+                "dict": "ps_dyn_dict",
+            }[expect_kind]
+            return self._abi_call("builtins", "dyn.get", [value], expect, symbol, span_of(node, self.filename))
         return value
 
     def _dyn_box(self, value: dict[str, Any], span: dict[str, Any], node: ast.AST) -> dict[str, Any]:
@@ -379,6 +397,23 @@ class ExprMixin(ExprCompareMixin):
             span,
         )
         return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_dict", span)
+
+    def _dyn_project_node(self, cell: dict[str, Any], arm_kind: str, span: dict[str, Any]) -> dict[str, Any]:
+        """The projection of an already-lowered dynamic node (issue #2540).
+
+        Same runtime helpers as `_dyn_project`, but the cell rides the
+        node itself instead of a named local - the narrowing coercion and
+        the concrete-operand narrowing both wrap their value here.
+        """
+        symbol = {
+            "bool": "ps_dyn_bool",
+            "int": "ps_dyn_int",
+            "float": "ps_dyn_float",
+            "str": "ps_dyn_get_str",
+            "list": "ps_dyn_list",
+            "dict": "ps_dyn_dict",
+        }[arm_kind]
+        return self._abi_call("builtins", "dyn.get", [cell], {"kind": arm_kind}, symbol, span)
 
     def _dyn_project(self, name: str, arm: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The narrowed read of a dynamic value (issue #1280): one runtime
@@ -783,6 +818,16 @@ class ExprMixin(ExprCompareMixin):
             right = self._expr(node.right)
         left_kind = tacc(tacc(left, "type"), "kind")
         right_kind = tacc(tacc(right, "type"), "kind")
+        if left_kind == "dynval" and right_kind in {"int", "float", "str", "bool"}:
+            # Issue #2540: a dynamic operand of a concrete operation narrows
+            # to the operation's type by projection - the migration shape of
+            # `total + x` over an Any container, trusting the homogeneous
+            # use the way the lane's read proofs do.
+            left = self._dyn_project_node(left, right_kind, span)
+            left_kind = right_kind
+        elif right_kind == "dynval" and left_kind in {"int", "float", "str", "bool"}:
+            right = self._dyn_project_node(right, left_kind, span)
+            right_kind = left_kind
         if tget(tacc(left, "type"), "island") or tget(tacc(right, "type"), "island"):
             # An island operand (a numpy array is the showcase): the operator
             # runs island-side through the operator module, which is the
@@ -1236,13 +1281,16 @@ class ExprMixin(ExprCompareMixin):
             self.fail(node, "PS2002", "a set has no subscript")
         if _nd_is_ndarray(tacc(value, "type")):
             return self._ndarray_subscript(node, value, index, span, expect)
+        elem_t: dict[str, Any] | None = None
         if kind == "list":
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a list index is int")
-            result = self._resolve_any_read(node, tacc(tacc(value, "type"), "elem"), expect)
+            elem_t = tacc(tacc(value, "type"), "elem")
+            result = self._resolve_any_read(node, elem_t, expect)
         elif kind == "dict":
             self._expect(node, tacc(index, "type"), tacc(tacc(value, "type"), "key"), "dict key")
-            result = self._resolve_any_read(node, tacc(tacc(value, "type"), "value"), expect)
+            elem_t = tacc(tacc(value, "type"), "value")
+            result = self._resolve_any_read(node, elem_t, expect)
             if tget(tacc(value, "type"), "counter") or tget(tacc(value, "type"), "defaultdict"):
                 return self._defaulted_subscript(node, value, index, span)
         elif kind == "str":
@@ -1265,6 +1313,22 @@ class ExprMixin(ExprCompareMixin):
             result = tacc(tacc(value, "type"), "elem")
         else:
             self.fail(node, "PS2002", "subscript is lowered for list, dict, str, bytes, and bytearray")
+        if elem_t is not None and tacc(elem_t, "kind") == "dynval" and tacc(result, "kind") != "dynval":
+            # Issue #2540: the cell holds the tagged dynamic cell pointer, so
+            # the subscript itself is the dynval read; a site-proven arm
+            # narrows through the projection call the isinstance narrowing
+            # uses (issue #1280), keeping the node's types honest end to end.
+            symbol = {
+                "bool": "ps_dyn_bool",
+                "int": "ps_dyn_int",
+                "float": "ps_dyn_float",
+                "str": "ps_dyn_get_str",
+                "list": "ps_dyn_list",
+                "dict": "ps_dyn_dict",
+            }[tacc(result, "kind")]
+            dyn_t: dict[str, Any] = {"kind": "dynval"}
+            cell = _subscript_node(value, index, dyn_t, span)
+            return self._abi_call("builtins", "dyn.get", [cell], result, symbol, span)
         return _subscript_node(value, index, result, span)
 
     def _resolve_any_read(self, node: ast.expr, elem: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -1278,6 +1342,19 @@ class ExprMixin(ExprCompareMixin):
         expression. A read nothing proves fences with PS1107, the code that
         names the unresolved read, instead of guessing.
         """
+        if tacc(elem, "kind") == "dynval":
+            # Issue #2540: the element is a tagged dynamic value, so the
+            # honest read is the dynval itself and never fences. A site
+            # that proves one arm (the target's annotation, the checker
+            # bridge) narrows to it; the construction site wraps the
+            # subscript in the arm's projection.
+            arms = {"bool", "int", "float", "str", "list", "dict"}
+            if expect is not None and tacc(expect, "kind") in arms:
+                return expect
+            proven_dyn = self._bridge_type(node)
+            if proven_dyn is not None and tacc(proven_dyn, "kind") in arms:
+                return proven_dyn
+            return elem
         if tacc(elem, "kind") != "any":
             return elem
         if expect is not None and tacc(expect, "kind") != "any":

@@ -99,7 +99,9 @@ def test_list_any_append(tmp_path: Path) -> None:
     assert out == "6\n0\n"
 
 
-def test_unproven_read_fences_ps1107(tmp_path: Path) -> None:
+def test_unproven_read_compiles_and_keyerrors(tmp_path: Path) -> None:
+    # Issue #2540: the unproven read is the honest dynval, so nothing fences
+    # at compile time; the missing key raises at runtime exactly like CPython.
     source = "\n".join(
         [
             "from typing import Any",
@@ -112,7 +114,8 @@ def test_unproven_read_fences_ps1107(tmp_path: Path) -> None:
     )
     path = write_case(tmp_path, "any_unproven.py", source)
     got = compile_run(tmp_path, path, "main")
-    assert "PS1107" in got.stderr
+    assert "PS1107" not in got.stderr
+    assert "KeyError" in got.stderr
 
 
 def test_bare_any_erases_to_the_dynamic_value(tmp_path: Path) -> None:
@@ -227,8 +230,10 @@ def test_dict_any_return_lowers(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "main")
 
 
-def test_dict_any_parameter_unproven_read_fences(tmp_path: Path) -> None:
-    """The dict spelling keeps the Dict spelling's PS1107 proof duty."""
+def test_dict_any_parameter_unproven_read_compiles(tmp_path: Path) -> None:
+    """Issue #2540: the proof duty is gone - the read is the tagged dynamic
+    value, the arithmetic narrows it, and the missing key raises at runtime
+    exactly like CPython."""
     source = "\n".join(
         [
             "from typing import Any",
@@ -244,7 +249,8 @@ def test_dict_any_parameter_unproven_read_fences(tmp_path: Path) -> None:
     )
     path = write_case(tmp_path, "any_dict_param_unproven.py", source)
     got = compile_run(tmp_path, path, "main")
-    assert "PS1107" in got.stderr
+    assert "PS1107" not in got.stderr
+    assert "KeyError" in got.stderr
 
 
 # Issue #483: the bare container names `list`, `dict` and `set` annotate as the

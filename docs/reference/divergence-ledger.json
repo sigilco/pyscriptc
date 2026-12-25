@@ -2217,7 +2217,7 @@
     },
     {
       "id": "D105",
-      "seam": "object and Any are not interchangeable (issue #1226): CPython treats the two as aliases for the top type and pyscriptc gives them two meanings, object lowers as the tagged dynamic value (the closed sum None | bool | int | float | str | list | dict) while Any keeps the unresolved slot with its PS1107 read fence and a bare Any annotation keeps the PS1104 fence; a value whose arm is outside the sum (bytes, a tuple, a set, a user class instance) refuses the box with PS2002 where CPython accepts everything",
+      "seam": "object and Any both erase to the tagged dynamic value (the closed sum None | bool | int | float | str | list | dict, issues #1226 #1820 #2540) while CPython treats the two as aliases for the top type; a value whose arm is outside the sum (bytes, a tuple, a set, a user class instance) refuses the box with PS2002 where CPython accepts everything",
       "listed": true,
       "docs": "docs/reference/divergences.md#105",
       "probe": "probes/divergences/d105_object_any_not_interchangeable.py",
