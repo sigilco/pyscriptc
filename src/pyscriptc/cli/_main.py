@@ -2939,7 +2939,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             over module-level state, so each pass installs its own.
             """
 
-            with island_policy(island_names, True, config.native_pinned_imports()), boxed_definitions(fallback), boxed_force_island(bool(getattr(args, 'force_island', False))):
+            with (
+                island_policy(island_names, True, config.native_pinned_imports()),
+                boxed_definitions(fallback),
+                boxed_force_island(bool(getattr(args, "force_island", False))),
+            ):
                 if script_spec is not None:
                     # A console script lowers through the same pipeline as a
                     # program directory (issue #1467): project.py resolves
