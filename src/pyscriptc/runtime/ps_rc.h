@@ -85,7 +85,15 @@ static inline unsigned ps_rc_layout(uint64_t rc) {
 /* The immortal test the incref/decref fast paths lead with: one bit
  * test, no atomic for the constants a program holds most. */
 static inline int ps_rc_is_immortal(uint64_t rc) {
-    return (rc & PS_RC_PROGRAM) != 0;
+    /* The program bit marks the compile-time immortals. A count saturated
+       at all-ones joins them dynamically: 2^32 net references to one
+       object is adversarial, never organic, and pinning the object in the
+       leak-safe direction beats both alternatives - one more increment
+       would carry out of the count bits into the layout id (a type-
+       confusion primitive on the release dispatch), and a wrap to zero
+       would free a live object. The single masked comparison covers both
+       kinds: the program bit alone already exceeds the mask. */
+    return (rc & (PS_RC_PROGRAM | PS_RC_COUNT_MASK)) >= PS_RC_COUNT_MASK;
 }
 
 /* The retain/release pair (stage 2 of #2337): memory backing a string
