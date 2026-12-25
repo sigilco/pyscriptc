@@ -56,6 +56,7 @@ from pyscriptc.restlower._shared import (
     _node_type,
     _node_type_kind,
     _node_value,
+    _slot_size_or_refuse,
     _t_leaf,
     _type_kind,
     _type_name,
@@ -133,12 +134,13 @@ def _prim_call(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
         lo.fail(node, "PS1003", "asyncio.Queue maxsize is a non-negative int")
     if expect is None or _type_name(expect) != "AsyncQueue" or not thas(expect, "elem"):
         lo.fail(node, "PS1001", "asyncio.Queue() needs a queue annotation")
-    from pyscriptc.stdmore import slot_size
-
     return lo._abi_call(
         "asyncio",
         "Queue",
-        [_const_int(maxsize, span), _const_int(slot_size(tacc(expect, "elem")), span)],
+        [
+            _const_int(maxsize, span),
+            _const_int(_slot_size_or_refuse(lo, node, tacc(expect, "elem"), "asyncio.Queue"), span),
+        ],
         expect,
         "ps_aqueue_new",
         span,

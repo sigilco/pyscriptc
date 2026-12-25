@@ -396,3 +396,20 @@ def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
     from pyscriptc.ir import types_equal
 
     return types_equal(a, b)
+
+
+def _slot_size_or_refuse(lo: Any, node: ast.Call, elem: dict[str, Any], what: str) -> int:
+    """slot_size as a refusal rather than a crash.
+
+    slot_size raises ValueError for element kinds with no lowered slot
+    (dynval the common case: an unannotated or dynamically typed deque or
+    queue). A crash there kills the whole compile where a clean refusal
+    lets the plane split route the module to the island instead.
+    """
+    from pyscriptc.stdmore import slot_size
+
+    try:
+        return slot_size(elem)
+    except ValueError:
+        lo.fail(node, "PS2002", f"{what} elements of this type are not lowered")
+    raise AssertionError("unreachable")
