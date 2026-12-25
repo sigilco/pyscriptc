@@ -2721,6 +2721,31 @@ def _entry_module_file(root: Path, module: str) -> Path:
     raise IRError(f"entry module {module} not found in {root}")
 
 
+def _importable_module_parts(parts: tuple[str, ...]) -> bool:
+    """Whether path components can name one dotted module.
+
+    The import system does not require identifiers: `importlib.import_module`
+    resolves `pkg.unicode17-0-0` by exact path lookup even though the static
+    `import` grammar cannot spell it (issue #2522). A component containing a
+    dot is different: the importer splits it as a package separator, so the
+    path cannot be named as one module.
+    """
+
+    return all(part and "." not in part for part in parts)
+
+
+def _discoverable_module_parts(parts: tuple[str, ...]) -> bool:
+    """Whether this compile may carry the module path in its import table.
+
+    Non-identifier names cannot lower as compile-native symbols, so the
+    analysis pipeline keeps the historical skip. The whole-program island
+    lowers no such symbols and its finder looks names up exactly, so there
+    they are payload modules like any other (issue #2522).
+    """
+
+    return _importable_module_parts(parts) and (all(part.isidentifier() for part in parts) or _boxed.force_island())
+
+
 def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
     """The importable sibling modules beside one script file.
 
@@ -2746,7 +2771,7 @@ def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
         if path.suffix == ".py":
             if path.resolve() == script_resolved:
                 continue
-            if not path.stem.isidentifier():
+            if not _discoverable_module_parts((path.stem,)):
                 continue
             if path.stem in ("__init__", "__main__"):
                 # Package machinery, not an importable sibling: `__init__`
@@ -2755,7 +2780,7 @@ def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
                 continue
             units.append((path.stem, path, False))
         elif (path / "__init__.py").is_file():
-            if not path.name.isidentifier():
+            if not _discoverable_module_parts((path.name,)):
                 continue
             units.extend(_discover_dep_package(path, path.name))
     return units
@@ -2783,11 +2808,11 @@ def _discover_dep_roots(roots: list[Path]) -> tuple[list[tuple[str, Path, bool]]
             if path.name.startswith(".") or path.name == "__pycache__":
                 continue
             if path.suffix == ".py":
-                if not path.stem.isidentifier():
+                if not _discoverable_module_parts((path.stem,)):
                     return [], [_dep_name_fence(path.name)]
                 units.append((path.stem, path, False))
             elif (path / "__init__.py").is_file():
-                if not path.name.isidentifier():
+                if not _discoverable_module_parts((path.name,)):
                     return [], [_dep_name_fence(path.name)]
                 units.extend(_discover_dep_package(path, path.name))
     no_dep_fences: list[dict[str, Any]] = []
@@ -2808,11 +2833,11 @@ def _discover_dep_package(package_dir: Path, name: str) -> list[tuple[str, Path,
             # package body the way CPython runs it, so the unit exists even
             # when nothing else inside it is reached.
             parts = relative.parts[:-1]
-            if parts and all(part.isidentifier() for part in parts):
+            if parts and _discoverable_module_parts(parts):
                 units.append((".".join((name, *parts)), path, True))
             continue
         stem = relative.with_suffix("")
-        if not all(part.isidentifier() for part in stem.parts):
+        if not _discoverable_module_parts(stem.parts):
             continue
         units.append((".".join((name, *stem.parts)), path, False))
     return units
@@ -2889,10 +2914,9 @@ def _discover(
             found.append(("__main__", path, False))
             continue
         stem = relative.with_suffix("")
-        if not all(part.isidentifier() for part in stem.parts):
-            # CPython cannot import it either (a dash in a name, a data file
-            # mislabeled .py, a directory that is not an identifier): skip
-            # with a note instead of refusing the tree.
+        if not _discoverable_module_parts(stem.parts):
+            # A filename stem with a dot cannot be addressed as one import
+            # component, since the importer splits dots as package separators.
             skipped.append(relative.as_posix())
             continue
         if path.name == "__main__.py":
