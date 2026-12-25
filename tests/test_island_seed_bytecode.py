@@ -179,6 +179,46 @@ def test_seed_package_wins_over_a_same_named_module(tmp_path: Path) -> None:
     assert got.stdout == want.stdout == "package\n"
 
 
+def test_seed_package_init_imports_as_a_child_module(tmp_path: Path) -> None:
+    """Issue #2524: `from .__init__ import X` loads the package init file
+    again as `<pkg>.__init__`, exactly as CPython does."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": "import pkg.mod\n",
+            "pkg/__init__.py": "print('init')\nX = 42\n",
+            "pkg/mod.py": "from .__init__ import X\nprint('mod', X)\n",
+        },
+    )
+    want = subprocess.run(
+        [sys.executable, str(prog / "__main__.py")], capture_output=True, text=True, timeout=120, cwd=tmp_path
+    )
+    assert want.returncode == 0, want.stderr
+    assert want.stdout == "init\ninit\nmod 42\n"
+
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--force-island",
+        "--allow-host-libpython",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    relocated = tmp_path / "relocated-bin"
+    binary.rename(relocated)
+    prog.rename(tmp_path / "hidden-source-tree")
+    got = subprocess.run([str(relocated)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert got.stdout == want.stdout
+
+
 def test_seed_preserves_module_semantics(tmp_path: Path) -> None:
     """`__file__`, `__spec__`, `__package__`, `sys.modules` identity and the
     import order are the same as under CPython."""

@@ -932,11 +932,29 @@ def _ps_code(name, path, source):
     return compile(source, path, "exec")
 
 
+def _ps_seed_lookup(name):
+    # `importlib.import_module("pkg.__init__")` is a real CPython shape: the
+    # importer loads the package init file a second time as a non-package
+    # submodule named `pkg.__init__` (issue #2524). The seed indexes the file
+    # only as `pkg`, so resolve that spelling back to the parent package's
+    # entry while keeping the child module's own name.
+    found = _PS_INDEX.get(name)
+    if found is not None:
+        return found, found[1]
+    if name.endswith(".__init__"):
+        parent = name[:-len(".__init__")]
+        found = _PS_INDEX.get(parent)
+        if found is not None and found[1]:
+            return found, False
+    return None, False
+
+
 def _ps_seed_code(name):
     # The module body is marshalled bytecode, deflated on its own: the body
     # blob stays in the binary's read-only pages and only the modules a run
     # imports are inflated and unmarshalled.
-    _origin, _is_pkg, _offset, _length = _PS_INDEX[name]
+    entry, _is_pkg = _ps_seed_lookup(name)
+    _origin, _entry_is_pkg, _offset, _length = entry
     _raw = bytes(_PS_BODY[_offset:_offset + _length])
     return _ma.loads(_zl.decompress(_raw))
 
@@ -956,7 +974,7 @@ class _PsLoader(_abc.Loader):
         # plain FileReader over it gives importlib.resources full filesystem
         # semantics. Without this the reader is None and every resource lookup
         # degrades to the orphan-path adapter (certifi.where() et al fail).
-        entry = _PS_INDEX.get(name)
+        entry, _is_pkg = _ps_seed_lookup(name)
         if entry is None:
             return None
         import importlib.readers as _ir
@@ -966,13 +984,13 @@ class _PsLoader(_abc.Loader):
         return _ir.FileReader(_PsReaderOwner(_ps_rebase(entry[0])))
 class _PsFinder(_abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
-        found = _PS_INDEX.get(name)
+        found, is_package = _ps_seed_lookup(name)
         if found is None:
             return None
         origin = _ps_rebase(found[0])
-        spec = _iu.spec_from_loader(name, _PsLoader(), origin=origin, is_package=found[1])
+        spec = _iu.spec_from_loader(name, _PsLoader(), origin=origin, is_package=is_package)
         spec.has_location = True
-        if found[1]:
+        if is_package:
             spec.submodule_search_locations = [_os.path.dirname(origin)]
         return spec
 _sys.meta_path.insert(0, _PsFinder())
@@ -1276,18 +1294,33 @@ def _psg_rebase(path):
     return path
 
 
+def _ps_group_lookup(name):
+    # The group finder has the same `pkg.__init__` spelling as the program
+    # seed: CPython loads the parent's init file again as a non-package child.
+    found = _PS_GROUP.get(name)
+    if found is not None:
+        return found, found[1]
+    if name.endswith(".__init__"):
+        parent = name[:-len(".__init__")]
+        found = _PS_GROUP.get(parent)
+        if found is not None and found[1]:
+            return found, False
+    return None, False
+
+
 class _PsGroupLoader(_abc.Loader):
     def create_module(self, spec):
         return None
     def exec_module(self, module):
-        path, _is_pkg, source = _PS_GROUP[module.__name__]
+        entry, _is_pkg = _ps_group_lookup(module.__name__)
+        path, _entry_is_pkg, source = entry
         exec(compile(source, path, "exec"), module.__dict__)
     def get_resource_reader(self, name):
         # Mirrors the program loader's answer: the data files are real
         # files in the staged tree, so a plain FileReader over the rebased
         # origin gives importlib.resources the filesystem semantics. The
         # orphan-path adapter otherwise fails every read.
-        entry = _PS_GROUP.get(name)
+        entry, _is_pkg = _ps_group_lookup(name)
         if entry is None:
             return None
         import importlib.readers as _ir
@@ -1299,13 +1332,13 @@ class _PsGroupLoader(_abc.Loader):
 
 class _PsGroupFinder(_abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
-        found = _PS_GROUP.get(name)
+        found, is_package = _ps_group_lookup(name)
         if found is None:
             return None
         origin = _psg_rebase(found[0])
-        spec = _iu.spec_from_loader(name, _PsGroupLoader(), origin=origin, is_package=found[1])
+        spec = _iu.spec_from_loader(name, _PsGroupLoader(), origin=origin, is_package=is_package)
         spec.has_location = True
-        if found[1]:
+        if is_package:
             spec.submodule_search_locations = [_os.path.dirname(origin)]
         return spec
 
