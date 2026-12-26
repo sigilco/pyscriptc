@@ -1240,6 +1240,160 @@
       },
       "notes": "writes the timezone string form into out.data as backing-shaped memory owned by the caller; the source timezone record is borrowed"
     },
+    "ps_argv_get": {
+      "params": {},
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "borrowed"
+      },
+      "notes": "returns the process-global argv sequence owned by the runtime; the caller borrows it and must not release it"
+    },
+    "ps_argv_init": {
+      "params": {
+        "argc": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "argv": {
+          "type": "char**",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies every process argument into runtime-owned backing stored in the global argv sequence; the C argv vector is only borrowed during initialization"
+    },
+    "ps_env_has": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int32_t",
+        "ownership": "plain"
+      },
+      "notes": "copies the borrowed name into temporary cstring storage for the lookup and retains no environment memory"
+    },
+    "ps_os_env_setdefault": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "dn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "d": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the existing or newly stored value into out.data as backing-shaped memory owned by the caller; the key and default bytes are borrowed and copied before return"
+    },
+    "ps_os_environ_copy": {
+      "params": {},
+      "return": {
+        "type": "PsMap*",
+        "ownership": "owned"
+      },
+      "notes": "returns a fresh owned str-to-str map whose copied key and value backing strings are owned by the map"
+    },
+    "ps_os_getenv": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the decoded environment value into out.data as backing-shaped memory owned by the caller; the key bytes are borrowed"
+    },
+    "ps_os_getenv_or": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "dn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "d": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the decoded environment value or the default into out.data as backing-shaped memory owned by the caller; the key and default bytes are borrowed"
+    },
+    "ps_os_setenv": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "vn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "v": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed key and value into temporary cstring storage for setenv and retains neither after the call"
+    },
     "ps_bytes_from_ints": {
       "params": {
         "seq": {
