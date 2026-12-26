@@ -1169,7 +1169,7 @@ void *ps_httpresp_new(void *req_box);
 void ps_httpresp_send_response(void *box, int64_t status);
 void ps_httpresp_send_header(void *box, int64_t n, const char *name, int64_t vlen, const char *value);
 void ps_httpresp_end_headers(void *box);
-void ps_httpresp_wfile_write(void *box, int64_t n, const char *data);
+int64_t ps_httpresp_wfile_write(void *box, int64_t n, const char *data);
 void ps_httpresp_wfile_flush(void *box);
 void *ps_httpresp_wfile(void *box);
 int64_t ps_httpresp_status(void *box);
