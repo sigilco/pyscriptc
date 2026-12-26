@@ -97,6 +97,20 @@ def test_casualty_shims_print_and_forward(probe: Path, capsys, monkeypatch) -> N
     assert "typing" in data
 
 
+def test_build_help_makes_the_wasi_invocation_discoverable(capsys) -> None:
+    """Issue #2573: the canonical build command names the WASI targets and
+    the otherwise non-obvious `--emit bin` requirement itself."""
+    with pytest.raises(SystemExit) as raised:
+        main(["build", "--help"])
+    assert raised.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "wasm32-wasi-musl" in help_text
+    assert "wasm32-wasip3" in help_text
+    assert "WASI builds use `--emit bin`" in help_text
+    assert "executable artifact; required for a runnable WASI" in help_text
+    assert "module or component" in help_text
+
+
 def test_reduce_leaves_the_help_surface(capsys) -> None:
     with pytest.raises(SystemExit) as raised:
         main(["--help"])

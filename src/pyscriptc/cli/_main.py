@@ -257,6 +257,18 @@ def build_parser() -> argparse.ArgumentParser:
     common: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
     common.add_argument("-v", "--verbose", action="store_true", help="enable DEBUG audit records")
     sub = parser.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+    emit_help = (
+        "output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
+        "bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext "
+        "(a CPython extension module); default llvm"
+    )
+    target_help = (
+        "cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: "
+        "`wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 "
+        "component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly "
+        "through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island "
+        "code, subprocesses and dynamic loading are refused (env PYSC_TARGET)"
+    )
     compile_parser: argparse.ArgumentParser = sub.add_parser("compile", help="compile a source file", parents=[common])
     compile_parser.add_argument("source", help="Python file or package directory to compile")
     compile_parser.add_argument(
@@ -270,8 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--emit",
         choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
         default="llvm",
-        help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
-        "bin, lib, binding or ext (a CPython extension module); default llvm",
+        help=emit_help,
     )
     compile_parser.add_argument(
         "--out-dir",
@@ -470,11 +481,7 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--target",
         metavar="TRIPLE",
-        help="cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; "
-        "`wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it "
-        "into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and "
-        "`wasm32-wasip3` link components directly through the pinned wasi-sdk, no "
-        "wrapper step (env PYSC_TARGET)",
+        help=target_help,
     )
     compile_parser.add_argument(
         "--linker",
@@ -1014,7 +1021,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument(
         "--driver", choices=("clang", "zig"), default=None, metavar="DRIVER", help="C toolchain driver (see compile)"
     )
-    build_parser.add_argument("--target", metavar="TRIPLE", help="cross-compilation triple for `zig cc` (see compile)")
+    build_parser.add_argument("--target", metavar="TRIPLE", help=target_help)
     build_parser.add_argument(
         "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
     )
@@ -1189,8 +1196,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--emit",
         choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
         default="llvm",
-        help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
-        "bin, lib, binding or ext (a CPython extension module); default llvm",
+        help=emit_help,
     )
     build_parser.add_argument(
         "--run",
