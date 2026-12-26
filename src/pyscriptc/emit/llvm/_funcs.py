@@ -37,8 +37,8 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import FitError, IRError
-from pyscriptc.tacc import tacc, tset
-from pyscriptc.tirserde import dict_to_node, dict_to_type
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
 class FuncsMixin(EmitterBase):
@@ -106,6 +106,119 @@ class FuncsMixin(EmitterBase):
         # block labeler never emits.
         return _safe("pv_" + name)
 
+    def _optional_cell_type(self, typ: Any) -> bool:
+        """Whether `typ` is the compiler's tagged optional heap cell."""
+        kind: str = self._type_kind(typ)
+        if kind != "class":
+            return False
+        record: Any = dict_to_type(typ)
+        flags: int = record.flags
+        return bool(flags & _ir.F_TOPT)
+
+    def _optional_context_allowed(self, parent_kind: str, key: str, parent: dict[str, Any], targets: set[str]) -> bool:
+        """Whether an optional-typed node in this parent position stays local.
+
+        Stores and reads are the safe positions: the slot machinery owns the
+        stored reference, while attribute/tag truth and comparisons only
+        borrow the cell. Anything else is treated as an escape and leaves the
+        whole function in the historical leak-safe uncounted lane.
+        """
+        if parent_kind == "assign" and key == "value":
+            target: Any = tget(parent, "target")
+            return isinstance(target, str) and target in targets
+        if parent_kind == "attr" and key == "value" and tacc(parent, "name") in {"_tag", "_val"}:
+            return True
+        if parent_kind == "compare" and key in {"left", "right"}:
+            return True
+        if parent_kind == "setattr" and key == "object":
+            return True
+        return False
+
+    def _optional_escape_scan(self, body: list[Any], targets: set[str]) -> bool:
+        """True when no optional cell in `body` escapes the local-slot lane."""
+        plain_body: Any = node_to_dict(body)
+        stack: list[tuple[Any, str, str, dict[str, Any]]] = [(plain_body, "", "", {})]
+        while stack:
+            node, parent_kind, key, parent = stack.pop()
+            if isinstance(node, list):
+                for child in node:
+                    stack.append((child, parent_kind, key, parent))
+                continue
+            if not isinstance(node, dict):
+                continue
+            kind_value: Any = tget(node, "kind")
+            kind: str = kind_value if isinstance(kind_value, str) else ""
+            if kind == "return" and _flag_of(node, "suspend"):
+                return False
+            typ: Any = tget(node, "type")
+            if isinstance(typ, dict) and self._optional_cell_type(typ):
+                if kind == "call":
+                    callee: Any = tget(node, "callee")
+                    callee_kind: Any = tget(callee, "kind") if isinstance(callee, dict) else None
+                    if callee_kind != "class":
+                        return False
+                if not self._optional_context_allowed(parent_kind, key, parent, targets):
+                    return False
+            if kind == "attr" and tget(node, "name") == "_val":
+                object_node: Any = tget(node, "value")
+                object_type: Any = tget(object_node, "type") if isinstance(object_node, dict) else None
+                if isinstance(object_type, dict) and self._optional_cell_type(object_type):
+                    # The payload borrow is sound only while the shell is
+                    # provably alive. The sqlite narrowing shape subscripts it
+                    # inside the same expression; an assignment, call boundary
+                    # or container store would let the payload outlive the
+                    # shell without its own reference.
+                    if not (parent_kind == "subscript" and key == "value"):
+                        return False
+                    parent_type: Any = tget(parent, "type")
+                    parent_kind_name: str = self._type_kind(parent_type) if isinstance(parent_type, dict) else ""
+                    if parent_kind_name not in {"bool", "int", "float", "dynval"}:
+                        return False
+            for child_key, child in node.items():
+                if child_key == "type":
+                    continue
+                if isinstance(child, (dict, list)):
+                    stack.append((child, kind, child_key, node))
+        return True
+
+    def _counted_optional_shells(self, fn: dict[str, Any]) -> set[str]:
+        """The optional-cell slots admitted to direct-emitter ownership.
+
+        The admission is deliberately conservative: optional parameters,
+        returns, closure captures and module-entry bindings stay uncounted,
+        and one escaping use anywhere in the body disables the whole
+        function. Inside the admitted lane every value is produced by a
+        constructor temporary or copied between slots, so construction
+        transfer plus retain-at-store is balanced by rebind and scope-exit
+        releases.
+        """
+        name: str = _opt_str(fn, "name")
+        if name == "__entry__" or name.endswith(".__entry__"):
+            return set()
+        if self._optional_cell_type(_return_type(fn)):
+            return set()
+        optional_names: set[str] = set()
+        for param in _items(fn, "params"):
+            if self._optional_cell_type(_type_of(param)):
+                return set()
+        for item in _items(fn, "env"):
+            if self._optional_cell_type(_type_of(item)):
+                return set()
+        boxed: set[str] = set(_name_list(fn, "boxed"))
+        for local in _items(fn, "locals"):
+            local_type: dict[str, Any] = _type_of(local)
+            if not self._optional_cell_type(local_type):
+                continue
+            local_name: str = _opt_str(local, "name")
+            if local_name in boxed:
+                return set()
+            optional_names.add(local_name)
+        if not optional_names:
+            return set()
+        if not self._optional_escape_scan(_items(fn, "body"), optional_names):
+            return set()
+        return optional_names
+
     def emit_function(self, fn: dict[str, Any]) -> None:
         return_type: dict[str, Any] = _return_type(fn)
         ret_kind: str = self._type_kind(return_type)
@@ -135,6 +248,7 @@ class FuncsMixin(EmitterBase):
         self.out.append(f"{define} {{")
         self._reset_function()
         self.block("entry")
+        self.optional_shell_slots = self._counted_optional_shells(fn)
         self._declare_params(fn)
         self.slot_order = []
         self.slot_types = {}
@@ -169,6 +283,8 @@ class FuncsMixin(EmitterBase):
                     self.line(f"store i64 0, ptr {len_z}")
                     self.line(f"{data_z} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
                     self.line(f"store ptr null, ptr {data_z}")
+                if local_name in self.optional_shell_slots:
+                    self.line(f"store ptr null, ptr {ptr}")
             tset(self.slots, local_name, (ptr, local_type))
             self.slot_order.append(local_name)
             tset(self.slot_types, local_name, local_type)
@@ -190,6 +306,7 @@ class FuncsMixin(EmitterBase):
         self.emit_body(_items(fn, "body"))
         if not self.terminated:
             if ret_kind == "none":
+                self._emit_scope_exit_decrefs(optional_only=True)
                 self.line("ret void")
             else:
                 self.line("unreachable")
@@ -586,21 +703,46 @@ class FuncsMixin(EmitterBase):
             self.emit_stmt(stmt_dict)
             self.span = saved
 
-    def _emit_scope_exit_decrefs(self) -> None:
-        """The scope-exit rule of the rc-word discipline: every owned str or
-        bytes binding decrefs in reverse binding order. Boxed and env slots
-        are excluded: their ownership lives in the closure environment, which
-        stage 3 counts. The release of a null pair is a no-op, so bindings
-        never assigned cost nothing."""
+    def _emit_scope_exit_decrefs(self, optional_only: bool = False) -> None:
+        """Release the owned locals this scope is responsible for, newest first.
+
+        Optional cells are counted only in the scanner-admitted lane; str and
+        bytes backing keeps its existing direct-emitter discipline. Boxed and
+        env slots stay excluded because their ownership lives in the closure
+        environment. Null releases are runtime no-ops, so bindings never
+        assigned cost nothing when a release is emitted."""
         if not self.slot_order:
             return
-        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        if not optional_only:
+            # Keep the direct emitter's historical ABI surface stable: a full
+            # scope exit always referenced the string release helper, even in
+            # a function whose slots turned out to hold no str or bytes
+            # backing. The optional-only fallthrough is the new narrow path
+            # and carries no such legacy declaration.
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        releases: list[tuple[str, str]] = []
         for name in reversed(self.slot_order):
             slot = self.slots.get(name)
             if slot is None:
                 continue
             ptr, typ = slot
-            if self._type_kind(typ) not in {"str", "bytes"} or not ptr:
+            if not ptr:
+                continue
+            if name in self.optional_shell_slots and self._type_kind(typ) == "class":
+                releases.append((ptr, "object"))
+                continue
+            if optional_only:
+                continue
+            if self._type_kind(typ) in {"str", "bytes"}:
+                releases.append((ptr, "string"))
+        if not releases:
+            return
+        for ptr, release_kind in releases:
+            if release_kind == "object":
+                old_obj = self.tmp()
+                self.line(f"{old_obj} = load ptr, ptr {ptr}")
+                self._abi_decl("ps_obj_release", "void", ["ptr"])
+                self.line(f"call void @ps_obj_release(ptr {old_obj})")
                 continue
             data_ptr = self.tmp()
             old = self.tmp()
@@ -659,10 +801,12 @@ class FuncsMixin(EmitterBase):
         if self.outline_depth:
             self.line("ret i32 1")
         elif self.ret_llvm is None:
+            self._emit_scope_exit_decrefs(optional_only=True)
             self.line("ret void")
         else:
             if self.ret_ptr is None:
                 raise IRError("return has no slot")
+            self._emit_scope_exit_decrefs(optional_only=True)
             value = self._load(self.ret_llvm, self.ret_ptr)
             self.line(f"ret {self.ret_llvm} {value}")
         self.terminated = True

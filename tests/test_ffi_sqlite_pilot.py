@@ -203,12 +203,6 @@ def test_use_after_close_is_refused_at_compile_time(tmp_path: Path) -> None:
     assert [fence["code"] for fence in module["fences"]] == ["PS4010"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the free discipline this tests is the post-release memory-management program, not implemented: "
-    "issue #2221 inventories the nine allocation sites (try-body env objects, growable-buffer backing stores, "
-    "the connection handle). Never green; un-xfail when the runtime frees them.",
-)
 @needs_clang
 def test_sqlite_pilot_is_leak_free_under_the_sanitizer(tmp_path: Path) -> None:
     """The connection, the rows and the strings free cleanly under ASan.

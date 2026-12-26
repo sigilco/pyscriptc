@@ -975,4 +975,6 @@ class CallsMixin(EmitterBase):
             for value in values:
                 call_args.append(value)
             self.call_function(fn, call_args)
+        if name.startswith("opt_"):
+            self.fresh_optional_values.add(mem)
         return mem

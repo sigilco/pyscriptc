@@ -465,7 +465,9 @@ def test_self_census_ballpark() -> None:
     # measures 142,032: the ceiling moves to 143k.
     # The browser-callable wasm library lane (#2666) - the preview1 archive
     # exclusions, the reactor link and the shared refusal surface - measures
-    # 143,012: the ceiling moves to 144k.
+    # 143,012. Direct optional-shell ownership (#2221) adds the scanner-admission,
+    # rebind and scope-exit machinery in the emitter and measures 143,046,
+    # so the ceiling moves to 144k.
     assert 11_000 <= census["lines"] <= 144_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
