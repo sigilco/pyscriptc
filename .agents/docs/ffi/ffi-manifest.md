@@ -30,6 +30,13 @@ format = 1                    # manifest schema version; bumps independently of 
 # framework_dirs = ["/opt/fw"]      # framework search dirs: each becomes one -F flag
 # msvc_libs = ["sqlite3"]          # MSVC libraries: each bare name becomes <name>.lib
 
+# [link.macos]                 # selected only for macOS targets
+# frameworks = ["Accelerate"]
+# [link.linux]                 # selected only for Linux targets
+# libs = ["util"]              # replaces the default libs on Linux
+# [link."aarch64-linux-gnu.2.39"]  # an exact triple wins over the family row
+# libs = ["util-2.39"]
+
 [[source]]                    # C units / archives added to the link line
 path = "vendor/sqlite3.c"     # relative to the manifest file
 # objects = ["vendor/sqlite3.o"]   # pre-built archive members instead of .c
@@ -88,6 +95,16 @@ Field rules:
   and the link; relative framework search directories resolve against the
   manifest file. All five keys are optional, and a manifest that declares
   none of them contributes nothing to the link line.
+- `[link.<target>]` is the per-target form of the same linking vocabulary.
+  The target key is an OS family (`macos`, `ios`, `linux`, `android`,
+  `windows` or `wasm`) or an exact compile triple; quote triples containing
+  dots. A row matches when the compile target (or the host target when
+  `--target` is absent) has that family or exactly that triple. `libs` in a matching row
+  replaces the default `[manifest].libs` list, with an exact-triple row
+  winning over the family row; `lib_dirs`, `frameworks`, `framework_dirs`
+  and `msvc_libs` are additive. The replacement is deliberate rather than
+  implicit arithmetic: `libs = []` is how a target says it needs none of
+  the default libraries.
 - `[[source]]` is either `path` (one C source the target cc compiles) or
   `objects` (prebuilt archives and objects that go straight on the link
   line), never both. The compiler refuses a declared unit that is not on

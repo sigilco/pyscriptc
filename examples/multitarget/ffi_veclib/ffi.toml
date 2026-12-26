@@ -1,12 +1,12 @@
-# The FFI seam against a real ecosystem library: Apple Accelerate
-# (vDSP), the vector/SIMD library the platform's ML stacks are built
-# on. This is the CPU-side sibling of a CUDA adapter: the vendor's own
-# library, the vendor's own symbols, typed py signatures.
+# The FFI seam against a real ecosystem library on macOS: Apple
+# Accelerate (vDSP), the vector/SIMD library the platform's ML stacks
+# are built on. This is the CPU-side sibling of a CUDA adapter: the
+# vendor's own library, the vendor's own symbols, typed py signatures.
 #
-# Nothing here is a stand-in: [[source]] is the marshalling glue only
-# (the runtime's PsSeq handles into the float arrays vDSP wants), and
-# the [[fn]] rows bind the library's real symbols (vDSP_vmul,
-# vDSP_sve). The compiler never learns about SIMD: the seam is the
+# On macOS nothing here is a stand-in: [[source]] is the marshalling
+# glue only (the runtime's PsSeq handles into the float arrays vDSP
+# wants), and the [[fn]] rows bind the library's real symbols
+# (vDSP_vmul, vDSP_sve). The compiler never learns about SIMD: the seam is the
 # vendor's API reached through a typed manifest, exactly the shape a
 # CUDA or TensorRT adapter has.
 #
@@ -14,6 +14,8 @@
 module = "ffi_veclib"
 ps_abi = 1
 format = 1
+
+[link.macos]
 frameworks = ["Accelerate"]
 
 [[source]]

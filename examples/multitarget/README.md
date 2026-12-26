@@ -34,15 +34,17 @@ the example links or loads the real thing.
   manifest links libsqlite3 and binds its own symbols.
 - `ffi_omp/` -- the FFI seam against the real OpenMP runtime: the
   manifest links libomp and binds its thread-pool API.
-- `ffi_veclib/` -- the same seam against Apple Accelerate's vDSP:
-  the manifest links the framework and binds the library's vector API.
+- `ffi_veclib/` -- the target-scoped vector seam: macOS links Apple
+  Accelerate's vDSP and binds the library's vector API, while other
+  platforms use the adapter's scalar fallback so the same manifest
+  passes the link there.
 
 ## What each seam does and does not prove
 
-The FFI legs link the vendor's own library and call the vendor's own
-symbols, so the library does the real work and the compiled program
-cannot pass by having invented it. The compiled artifact's load
-commands name the system library (`otool -L` shows
+The SQLite, OpenMP and macOS Accelerate FFI legs link the vendor's own
+library and call the vendor's own symbols, so the library does the real
+work and the compiled program cannot pass by having invented it. The
+compiled artifact's load commands name the system library (`otool -L` shows
 `/usr/lib/libsqlite3.dylib`), which is the receipt.
 
 The GPU leg does not make pyscriptc a GPU compiler. It proves the

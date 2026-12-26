@@ -515,6 +515,39 @@ def test_msvc_libs_must_be_a_list_of_strings() -> None:
     fails(manifest('msvc_libs = ["sqlite3", 3]\n'), "PS4005")
 
 
+# --- target-scoped link rows -----------------------------------------------
+
+
+def test_target_link_rows_select_their_target() -> None:
+    parsed = parse_manifest_text(
+        manifest(
+            'libs = ["common"]\n\n'
+            '[link.linux]\nlibs = ["linux"]\nlib_dirs = ["/linux/lib"]\n\n'
+            '[link."x86_64-linux-gnu"]\nlibs = ["exact"]\n\n'
+            '[link.macos]\nlibs = []\nframeworks = ["Accelerate"]\n'
+        )
+    )
+    assert len(parsed.target_links) == 3
+    assert parsed.link_flags("x86_64-linux-gnu") == ["-L/linux/lib", "-lexact"]
+    assert parsed.link_flags("aarch64-linux-gnu") == ["-L/linux/lib", "-llinux"]
+    assert parsed.link_flags("aarch64-apple-darwin") == ["-framework", "Accelerate"]
+    assert parsed.link_flags("wasm32-wasi-musl") == ["-lcommon"]
+    assert parsed.link_flags("aarch64-linux-android") == ["-lcommon"]
+
+
+def test_an_empty_target_libs_row_can_disable_the_default_libs() -> None:
+    parsed = parse_manifest_text(manifest('libs = ["common"]\n\n[link.linux]\nlibs = []\n'))
+    assert parsed.link_flags("x86_64-linux-gnu") == []
+    assert parsed.link_flags("aarch64-apple-darwin") == ["-lcommon"]
+
+
+def test_target_link_rows_validate_their_shape() -> None:
+    fails(manifest('[link.linux]\ninclude_dirs = ["vendor"]\n'), "PS4005")
+    fails(manifest("[link.linux]\n"), "PS4005")
+    fails(manifest('[link."bad target"]\nlibs = ["z"]\n'), "PS4005")
+    fails(manifest('[link.linux]\nlibs = ["-lz"]\n'), "PS4005")
+
+
 # --- include dirs ----------------------------------------------------------
 
 
