@@ -4,8 +4,6 @@ and exit paths, and the `functools.partial` shims.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 from pyscriptc._irnode import F_TMARK_HANDLE, F_TMARK_ISLAND
@@ -63,12 +61,6 @@ from pyscriptc.tirserde import dict_to_type
 # The symbols `_declarations` already emits when their `needed` group is
 # active. A second declaration would be an invalid LLVM redefinition.
 _PREBAKED_DECLS = list(_prebaked_declarations())
-
-
-def _island_arg_codes() -> dict[str, int]:
-    path = Path(__file__).parents[2] / "island-boundary.json"
-    rows = json.loads(path.read_text(encoding="utf-8"))["kinds"]
-    return {name: row["code"] for name, row in rows.items() if name != "handle"}
 
 
 class AbiMixin(EmitterBase):
@@ -194,9 +186,11 @@ class AbiMixin(EmitterBase):
         self.line(f"store {_llvm_type(typ)} {value}, ptr {slot}")
 
     # boxed:begin
-    # Island trampoline marshalling (issue #553). The kind codes come from
-    # the versioned boundary contract; `pad` carries the element kind for a list.
-    _ISLAND_ARG_CODES = _island_arg_codes()
+    # Island trampoline marshalling (issue #553). The kind codes are
+    # machine-checked against `island-boundary.json`; `pad` carries the
+    # element kind for a list. They stay literal here because the one-file
+    # selfpack carries Python modules, not sibling data files.
+    _ISLAND_ARG_CODES = {"none": 0, "int": 1, "float": 2, "str": 3, "bool": 4, "list": 5, "bytes": 6, "dict": 8}
 
     def _island_code(self, typ: dict[str, Any]) -> int:
         island: bool = _flag_of(typ, "island")

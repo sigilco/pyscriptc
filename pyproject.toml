@@ -103,7 +103,6 @@ pyscriptc = [
     "vendor/pyscriptc-hashes/README.md",
     "native_packages.json",
     "runtime.lock.toml",
-    "island-boundary.json",
     "delegates/*.toml",
     "target.json",
     "_pyright_stubs/*/__init__.pyi",
