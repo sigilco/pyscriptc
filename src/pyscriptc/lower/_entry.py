@@ -11,6 +11,7 @@ code that lived in `lower.__init__`, unchanged.
 from __future__ import annotations
 
 import ast
+import sys
 from typing import Any
 
 from pyscriptc.lower._core import _CMP, Fence
@@ -563,6 +564,8 @@ class EntryMixin:
     def _static_branch(self, stmt: ast.If, rebound: set[str]) -> list[ast.stmt] | None:
         held = self._version_holds(stmt.test)
         if held is None:
+            held = self._platform_holds(stmt.test, rebound)
+        if held is None:
             held = self._type_checking_value(stmt.test, rebound)
             if held is not None:
                 self._note_checking_imports(stmt.orelse if held else stmt.body)
@@ -607,6 +610,71 @@ class EntryMixin:
             if binding is not None and binding.kind == "erased" and binding.module in _ERASED_MODULES:
                 return False
         return None
+
+    def _platform_holds(self, test: ast.expr, rebound: set[str]) -> bool | None:
+        """Fold the compile-time `sys.platform` shapes platform shims use.
+
+        The fold is deliberately narrower than constant evaluation: equality
+        and inequality against a constant, `startswith` with a string prefix,
+        and the boolean combinations around them. It reads the same host
+        platform constant the compiled program would read, and refuses to
+        fold after user code rebinds `sys`.
+        """
+
+        if isinstance(test, ast.BoolOp) and test.values:
+            values = [self._platform_holds(value, rebound) for value in test.values]
+            decisive = isinstance(test.op, ast.Or)
+            if decisive in values:
+                return decisive
+            if None in values:
+                return None
+            return not decisive
+        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+            inner = self._platform_holds(test.operand, rebound)
+            return None if inner is None else not inner
+        # `sys.platform` is deliberately the compile host's constant in the
+        # current target model (docs/reference/divergences.md), so the fold
+        # uses the same value the baked constant would have read at runtime.
+        platform = sys.platform
+        if isinstance(test, ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
+            if not isinstance(test.ops[0], (ast.Eq, ast.NotEq)):
+                return None
+            left_platform = self._is_sys_platform(test.left, rebound)
+            right_platform = self._is_sys_platform(test.comparators[0], rebound)
+            constant_node: ast.expr | None = None
+            if left_platform and not right_platform:
+                constant_node = test.comparators[0]
+            elif right_platform and not left_platform:
+                constant_node = test.left
+            if constant_node is None or not isinstance(constant_node, ast.Constant):
+                return None
+            held = platform == constant_node.value
+            return held if isinstance(test.ops[0], ast.Eq) else not held
+        if isinstance(test, ast.Call) and not test.keywords and len(test.args) == 1:
+            func = test.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "startswith"
+                and self._is_sys_platform(func.value, rebound)
+                and isinstance(test.args[0], ast.Constant)
+                and isinstance(test.args[0].value, str)
+            ):
+                return platform.startswith(test.args[0].value)
+        return None
+
+    def _is_sys_platform(self, node: ast.expr, rebound: set[str]) -> bool:
+        if not isinstance(node, ast.Attribute) or node.attr != "platform" or not isinstance(node.value, ast.Name):
+            return False
+        if node.value.id in rebound:
+            return False
+        binding = self.bindings.get(node.value.id)
+        return (
+            binding is not None
+            and binding.kind == "module"
+            and binding.module == "sys"
+            and not binding.rooted
+            and not binding.queued
+        )
 
     def _version_holds(self, test: ast.expr) -> bool | None:
         if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
