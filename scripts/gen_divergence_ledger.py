@@ -1229,12 +1229,15 @@ def _oracle_prefix() -> str:
 
 def _normalize(text: str, probe: Path, workdir: Path) -> str:
     """Make recorded bytes stable: the probe path, scratch cwd and oracle
-    install root are volatile (tracebacks name stdlib files)."""
-    return (
+    install root are volatile (tracebacks name stdlib files). Stdlib frame
+    line numbers move between 3.14 patch releases, while the oracle contract
+    is the minor line, so they normalize with the install root."""
+    normalized = (
         text.replace(str(probe), _probe_name(probe))
         .replace(str(workdir), "<cwd>")
         .replace(_oracle_prefix(), "<oracle>")
     )
+    return re.sub(r'(<oracle>/lib/python3\.14/[^\n"]+\.py", line )\d+', r"\1<line>", normalized)
 
 
 def run_oracle(probe: Path, workdir: Path, args: list[str] | None = None) -> dict[str, Any]:
