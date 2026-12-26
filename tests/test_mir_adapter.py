@@ -8,12 +8,14 @@ from pathlib import Path
 import pytest
 from tests import test_mir_leaf
 
+import pyscriptc.emit._mir_in as mir_in
 from pyscriptc.debug import Debug
 from pyscriptc.emit._mir_in import last_plan, out_of_slice_reason, plan_module
 from pyscriptc.emit.llvm import emit_llvm
 from pyscriptc.lower import lower_file
-from pyscriptc.mir import MIR_INITCALL
+from pyscriptc.mir import MIR_INITCALL, MIR_W, MirBuilder, MirModule, const_ref
 from pyscriptc.miremit import emit_llvm_mir
+from pyscriptc.mirverify import CODE_USEDEF, MirVerifyError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "mir_leaf"
 FIXTURE_SAMPLES = sorted(FIXTURES.glob("*.py"))
@@ -32,6 +34,33 @@ def test_emit_llvm_mir_byte_identical_to_direct(path: str) -> None:
         return
     module, _ = lower_file(path)
     assert emit_llvm_mir(module) == emit_llvm(module)
+
+
+def test_verify_gate_rejects_malformed_mir_before_emission(monkeypatch: pytest.MonkeyPatch) -> None:
+    builder = MirBuilder("bad")
+    builder.set_result(MIR_W)
+    builder.start_block()
+    builder.emit_ret(const_ref(50))
+    malformed = MirModule("bad.py", [builder.finish()])
+    monkeypatch.setattr(mir_in, "lower_module", lambda module: malformed)
+
+    with pytest.raises(MirVerifyError) as raised:
+        plan_module({"sourceFile": "bad.py", "functions": []}, verify=True)
+
+    assert raised.value.code == CODE_USEDEF
+    assert "bad:" in str(raised.value)
+    assert "pool entry 50" in str(raised.value)
+
+
+def test_verify_gate_accepts_valid_mir(tmp_path: Path) -> None:
+    src = tmp_path / "verified.py"
+    src.write_text("def leaf(a: int) -> int:\n    return a + 1\n", encoding="utf-8")
+    module, _ = lower_file(str(src))
+    verified = emit_llvm_mir(module, verify=True)
+    plan = last_plan()
+    assert plan is not None
+    assert plan["verification"] == {"functions": 1, "errors": []}
+    assert verified == emit_llvm_mir(module)
 
 
 def test_fallback_records_carry_function_module_reason(tmp_path: Path) -> None:
@@ -143,6 +172,15 @@ def _dbg_with_emit_entry(topics: set[str]) -> Debug:
     dbg = Debug(topics, None)
     dbg.entries.append(("emit_llvm", 1.0, True))
     return dbg
+
+
+def test_debug_verify_renders_the_mir_gate() -> None:
+    dbg = Debug({"verify"}, None)
+    dbg.mir_verifications.append({"functions": 2, "errors": []})
+    out = dbg.render(None, {})
+    assert "[debug] mirverify: ok (2 functions)" in out
+    summary = dbg.summary(None, {}, "ok")
+    assert summary["verify"]["mir"] == [{"functions": 2, "errors": []}]
 
 
 def test_debug_stages_show_mir_summary_only_when_set() -> None:

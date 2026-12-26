@@ -36,6 +36,7 @@ from typing import Any, Dict
 from pyscriptc.log import emit_event
 from pyscriptc.mir import MirFunction, MirModule
 from pyscriptc.mirlower import lower_module, supported_expr, supported_fn, supported_stmt, supported_type
+from pyscriptc.mirverify import MirVerifyError, verify_function
 from pyscriptc.tacc import tacc, thas, tset
 
 # The reason walk's child tables, the same keys `scripts/mir_coverage.py`
@@ -178,7 +179,7 @@ def _fallback_record(fn: Dict[str, Any], source_file: str) -> Dict[str, Any]:
     return record
 
 
-def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
+def plan_module(module: Dict[str, Any], verify: bool = False) -> Dict[str, Any]:
     """Lower `module` through the MIR lane and record every fallback.
 
     This is the adapter's one entry point: `emit_llvm_mir` calls it once
@@ -186,9 +187,17 @@ def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
     splices (`plan["mir"]`), the fallback records sorted by function name
     (`plan["fallbacks"]`), the in-lane count (`plan["lowered"]`) and the
     module's `sourceFile` (`plan["source_file"]`); the CLI's debug surface
-    reads the same payload through `last_plan()`.
+    reads the same payload through `last_plan()`. With `verify` on, the
+    structural MIR verifier gates the exact module the emitter is about to
+    consume, so lowering drift fails as its stable `MVS` diagnostic here.
     """
     mir: MirModule = lower_module(module)
+    if verify:
+        for verify_fn in mir.functions:
+            errors = verify_function(verify_fn)
+            if errors:
+                first = errors[0]
+                raise MirVerifyError(first.code, f"{verify_fn.name}: {first.message}")
     by_name: Dict[str, MirFunction] = {}
     for mir_fn in mir.functions:
         by_name[mir_fn.name] = mir_fn
@@ -216,6 +225,8 @@ def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
     tset(plan, "fallbacks", fallbacks)
     tset(plan, "lowered", lowered)
     tset(plan, "source_file", source_file)
+    if verify:
+        tset(plan, "verification", {"functions": lowered, "errors": []})
     tset(_LAST_PLAN, "plan", plan)
     _log_plan(lowered, fallbacks)
     return plan

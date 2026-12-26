@@ -115,9 +115,10 @@ class Debug:
         self._t0 = time.perf_counter()
         self.timings_map: dict[str, float] = _TimingSink(self)
         # Verification results, recorded by the compile pipeline when the
-        # `verify` topic is on: the IR structural pass and the LLVM module
-        # verifier over the emitted text.
+        # `verify` topic is on: the IR structural pass, the MIR structural
+        # gate on the MIR lane, and the LLVM module verifier over the emitted text.
         self.ir_verifications: list[dict[str, Any]] = []
+        self.mir_verifications: list[dict[str, Any]] = []
         self.llvm_verification: dict[str, Any] | None = None
         self.binding_info: dict[str, Any] | None = None
         self.mir_plan = None
@@ -264,6 +265,12 @@ class Debug:
         if self.wants("verify"):
             for entry in self.ir_verifications:
                 lines.append(f"[debug] irverify: {entry}")
+            for mir_entry in self.mir_verifications:
+                mir_errors: list[dict[str, Any]] = tacc(mir_entry, "errors")
+                if mir_errors:
+                    lines.append(f"[debug] mirverify: {mir_errors[0]}")
+                else:
+                    lines.append(f"[debug] mirverify: ok ({tacc(mir_entry, 'functions')} functions)")
             if self.llvm_verification is not None:
                 result = self.llvm_verification
                 if tget(result, "ok"):
@@ -319,6 +326,7 @@ class Debug:
             "status": status,
             "verify": {
                 "ir": self.ir_verifications,
+                "mir": self.mir_verifications,
                 "llvm": self.llvm_verification,
             },
         }

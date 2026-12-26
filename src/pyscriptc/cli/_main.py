@@ -3408,7 +3408,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             from pyscriptc.miremit import emit_llvm_mir, mir_opt_in
 
             if mir_opt_in():
-                emit_fn, extra = emit_llvm_mir, {}
+                emit_fn, extra = emit_llvm_mir, {"verify": dbg.wants("verify")}
                 mir_lane = True
         llvm_text = emit_fn(
             module,
@@ -3433,6 +3433,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 lowered: int = tacc(plan, "lowered")
                 records: list[dict[str, Any]] = tacc(plan, "fallbacks")
                 dbg.set_mir(lowered, records)
+                verification = tget(plan, "verification")
+                if verification is not None:
+                    dbg.mir_verifications.append(verification)
         # The wasm thread refusal fires before the link, so a program that
         # cannot run threads on the target never reaches the compiler.
         refuse_unsupported_target(llvm_text, args.target)
