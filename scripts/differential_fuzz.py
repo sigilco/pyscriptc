@@ -383,6 +383,100 @@ class Gen:
                 self.emit(f"{var} -= {self.rng.randint(1, 5)}")
             self.emit(f"print({var})")
 
+    def loop_control_stmt(self) -> None:
+        """Loop break/continue shapes: the control-flow edges the object
+        model and ARC insertion must keep byte-exact."""
+        self.counters += 1
+        if self.rng.random() < 0.6:
+            var = f"lc{self.counters}"
+            item = f"lx{self.counters}"
+            vals = [1, 2, 3, 4, 5]
+            skip = self.rng.choice([2, 3])
+            stop = self.rng.choice([4, 5])
+            self.emit(f"{var}: list[int] = [{', '.join(str(v) for v in vals)}]")
+            self.emit(f"for {item} in {var}:")
+            self.ind += 1
+            self.emit(f"if {item} == {skip}:")
+            self.ind += 1
+            self.emit("continue")
+            self.ind -= 1
+            self.emit(f"if {item} == {stop}:")
+            self.ind += 1
+            self.emit("break")
+            self.ind -= 1
+            self.emit(f"print({item})")
+            self.ind -= 1
+            self.emit(f'print("end", len({var}))')
+        else:
+            var = f"lw{self.counters}"
+            skip = self.rng.choice([2, 3])
+            stop = self.rng.choice([4, 5])
+            self.emit(f"{var}: int = 0")
+            self.emit(f"while {var} < 5:")
+            self.ind += 1
+            self.emit(f"{var} += 1")
+            self.emit(f"if {var} == {skip}:")
+            self.ind += 1
+            self.emit("continue")
+            self.ind -= 1
+            self.emit(f"if {var} == {stop}:")
+            self.ind += 1
+            self.emit("break")
+            self.ind -= 1
+            self.emit(f"print({var})")
+            self.ind -= 1
+            self.emit(f'print("wend", {var})')
+
+    def tuple_stmt(self) -> None:
+        """Tuple indexing, len and homogeneous iteration."""
+        self.counters += 1
+        var = f"tp{self.counters}"
+        if self.rng.random() < 0.55:
+            vals = [self.rng.randint(0, 20) for _ in range(3)]
+            total = f"tt{self.counters}"
+            item = f"tx{self.counters}"
+            self.emit(f"{var}: tuple[int, int, int] = ({vals[0]}, {vals[1]}, {vals[2]})")
+            self.emit(f"{total}: int = 0")
+            self.emit(f"for {item} in {var}:")
+            self.ind += 1
+            self.emit(f"{total} = {total} + {item}")
+            self.ind -= 1
+            self.emit(f"print({total}, {var}[0], len({var}))")
+        else:
+            first = self.rng.randint(0, 20)
+            word = self.rng.choice(["a", "xy", "zip"])
+            last = self.rng.randint(20, 50)
+            self.emit(f'{var}: tuple[int, str, int] = ({first}, "{word}", {last})')
+            self.emit(f"print({var}[-1], {var}[1], len({var}))")
+
+    def set_stmt(self) -> None:
+        """Set membership, sorted observation and single-ownership mutation."""
+        self.counters += 1
+        var = f"st{self.counters}"
+        use_text = self.rng.random() < 0.45
+        if use_text:
+            vals = self.rng.sample(["a", "b", "c", "k"], 2)
+            extra = self.rng.choice(["d", "z"])
+            missing = self.rng.choice(["q", "zz"])
+            render = repr
+        else:
+            int_vals = self.rng.sample([1, 2, 3, 5, 8], 2)
+            vals = [str(v) for v in int_vals]
+            extra = str(self.rng.choice([4, 9]))
+            missing = str(self.rng.choice([6, 7]))
+            render = str
+        typ = "str" if use_text else "int"
+        self.emit(f"{var}: set[{typ}] = {{{', '.join(render(v) for v in vals)}}}")
+        choice = self.rng.random()
+        if choice < 0.35:
+            self.emit(f"print(len({var}), {render(vals[0])} in {var}, sorted({var}))")
+        elif choice < 0.7:
+            self.emit(f"{var}.add({render(extra)})")
+            self.emit(f"print(sorted({var}), len({var}))")
+        else:
+            self.emit(f"{var}.discard({render(vals[0])})")
+            self.emit(f"print(len({var}), sorted({var}), {render(vals[0])} in {var}, {render(missing)} in {var})")
+
     def format_stmt(self) -> None:
         """Formatting and bytes shapes, probe-verified byte-exact: str.format
         with positional/spec fields, percent formatting, f-string conversion
@@ -517,28 +611,34 @@ class Gen:
         n = self.rng.randint(4, 8)
         for _ in range(n):
             pick = self.rng.random()
-            if pick < 0.35:
+            if pick < 0.32:
                 self.print_stmt()
-            elif pick < 0.48:
+            elif pick < 0.43:
                 self.if_stmt()
-            elif pick < 0.60:
+            elif pick < 0.53:
                 self.for_range_stmt()
-            elif pick < 0.68:
+            elif pick < 0.60:
                 self.list_stmt()
-            elif pick < 0.74:
+            elif pick < 0.65:
                 self.while_stmt()
-            elif pick < 0.79:
+            elif pick < 0.69:
                 self.str_iter_stmt()
-            elif pick < 0.83:
+            elif pick < 0.73:
                 self.nested_list_stmt()
-            elif pick < 0.87:
+            elif pick < 0.77:
                 self.exception_stmt()
-            elif pick < 0.90:
+            elif pick < 0.80:
                 self.mutation_stmt()
-            elif pick < 0.93:
+            elif pick < 0.83:
                 self.format_stmt()
-            elif pick < 0.96:
+            elif pick < 0.86:
                 self.methods_stmt()
+            elif pick < 0.89:
+                self.loop_control_stmt()
+            elif pick < 0.93:
+                self.tuple_stmt()
+            elif pick < 0.97:
+                self.set_stmt()
             else:
                 self.dict_stmt()
         self.call_helper_stmt()
