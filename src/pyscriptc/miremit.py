@@ -3313,6 +3313,7 @@ class MirEmitter:
             values.append(self.operand(fn, operand))
             tags.append(otag)
         parts: list[str] = []
+        types: list[str] = []
         for position in range(len(args_i)):
             otag = tags[position]
             value = values[position]
@@ -3323,12 +3324,17 @@ class MirEmitter:
                 self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
                 parts.append(f"i64 {length}")
                 parts.append(f"ptr {ptr}")
+                types.append("i64")
+                types.append("ptr")
             elif otag == MIR_D:
                 parts.append(f"double {value}")
+                types.append("double")
             elif otag == MIR_P:
                 parts.append(f"ptr {value}")
+                types.append("ptr")
             elif otag == MIR_W:
                 parts.append(f"i64 {value}")
+                types.append("i64")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
         if symbol == "ps_dict_items":
@@ -3395,6 +3401,13 @@ class MirEmitter:
             reg: str = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)
+        elif tag == MIR_S:
+            # Str-returning runtime helpers use the `_buf_out` ABI: the
+            # output cell rides last and the widened aggregate is the value.
+            abi_params: list[str] = list(types)
+            abi_params.append("ptr")
+            self._abi_decl(symbol, "void", abi_params)
+            tset(self.reg, dst, self._buf_out(symbol, parts))
         else:
             llvm: str = _tag_llvm(tag)
             reg2: str = self.tmp_reg()

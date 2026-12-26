@@ -1081,6 +1081,20 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
     if not thas(expr, "symbol"):
         return False
     symbol: str = tacc(expr, "symbol")
+    if cmodule == "builtins" and mname == "str_repeat" and symbol == "ps_str_repeat":
+        # `"x" * n` borrows the source while the runtime copies it into one
+        # owned backing. Only the str spelling enters here: bytes has no MIR
+        # scalar tag of its own yet.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        seq_arg: Dict[str, Any] = args[0]
+        count_arg: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(seq_arg, "type")) == "str"
+            and _type_kind(tacc(count_arg, "type")) == "int"
+            and supported_expr(seq_arg)
+            and supported_expr(count_arg)
+        )
     if cmodule == "builtins" and mname == "sum":
         if symbol != "ps_sum_i64" and symbol != "ps_sum_f64":
             return False
@@ -1489,7 +1503,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol
-    if cmodule == "builtins" and mname == "repeat":
+    if cmodule == "builtins" and mname in ("repeat", "str_repeat"):
         return symbol
     if cmodule == "builtins" and mname == "concat":
         return symbol
