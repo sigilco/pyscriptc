@@ -649,6 +649,31 @@
       },
       "notes": "cell-kind-tagged sequence construction (stage 3): kind 0 no-walk scalar cells, kind 1 buf cells with backing to release, kind 2 object shells to recurse into; untagged ps_seq_new delegates with kind 0, the leak-safe default"
     },
+    "ps_layout_register": {
+      "params": {
+        "layout": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "count": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "offsets": {
+          "type": "int64_t[]",
+          "ownership": "borrowed"
+        },
+        "kinds": {
+          "type": "int32_t[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the compiler-provided parallel field arrays into a runtime-owned layout descriptor during module init; the input arrays are borrowed and the registered descriptor is process-lifetime plain memory"
+    },
     "ps_obj_retain": {
       "params": {
         "obj": {
@@ -832,7 +857,7 @@
         "type": "PsSeq*",
         "ownership": "owned"
       },
-      "notes": "shallow copy; acquires one str/bytes reference for every copied element"
+      "notes": "shallow copy; acquires one str/bytes or object-shell reference for every copied element, driven by the sequence cell kind"
     },
     "ps_copy_map": {
       "params": {
@@ -845,7 +870,28 @@
         "type": "PsMap*",
         "ownership": "owned"
       },
-      "notes": "shallow copy; acquires str/bytes key and value references for the copy"
+      "notes": "shallow copy; acquires str/bytes key and value references for the copy, plus one object-shell reference for each object-valued row"
+    },
+    "ps_copy_deep": {
+      "params": {
+        "t": {
+          "type": "PsCpType[]",
+          "ownership": "borrowed"
+        },
+        "root": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "src": {
+          "type": "void*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "owned"
+      },
+      "notes": "deep-copies a borrowed list or dict root into a fresh composite owned by the caller; str/bytes members share immutable backing only after acquiring a reference for the copy, and nested composites are newly owned shells"
     },
     "ps_seq_splice": {
       "params": {
@@ -1724,6 +1770,23 @@
         "ownership": "none"
       },
       "notes": "removes scalar payload from the borrowed sequence"
+    },
+    "ps_seq_push": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "src": {
+          "type": "element-cell",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "bitwise element-cell append over borrowed memory: the runtime neither retains nor releases through this primitive, so the caller must pre-acquire any str/bytes or object reference the stored cell is meant to own"
     },
     "ps_seq_repeat": {
       "params": {

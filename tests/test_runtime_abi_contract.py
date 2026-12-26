@@ -23,6 +23,7 @@ ZIG_DEF = re.compile(r"pub fn (ps_\w+)\s*\((.*?)\)\s*callconv", re.S)
 ROOT = Path(__file__).resolve().parents[1]
 ABI = ROOT / "src" / "pyscriptc" / "runtime" / "runtime-abi.json"
 MIRLOWER = ROOT / "src" / "pyscriptc" / "mirlower.py"
+EMIT = ROOT / "src" / "pyscriptc" / "emit"
 
 PARAM_OWNERSHIP = {"borrowed", "consumed", "plain"}
 RETURN_OWNERSHIP = {"owned", "borrowed", "plain", "none", "immortal"}
@@ -60,6 +61,27 @@ def _mirlower_runtime_symbols() -> set[str]:
     if "ps_seq_sort_" in symbols:
         symbols.remove("ps_seq_sort_")
         symbols.update({"ps_seq_sort_i64", "ps_seq_sort_f64", "ps_seq_sort_buf"})
+    return symbols
+
+
+def _direct_runtime_symbols() -> set[str]:
+    """The runtime symbols the direct LLVM emitter declares.
+
+    `_abi_decl` is always a method call in the emitter mixins, so the AST
+    walk keys on the attribute name rather than importing the compiler.
+    """
+    symbols: set[str] = set()
+    for path in sorted(EMIT.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if node.func.attr != "_abi_decl" or not node.args:
+                continue
+            first = node.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                if RUNTIME_SYMBOL.fullmatch(first.value):
+                    symbols.add(first.value)
     return symbols
 
 
@@ -130,6 +152,25 @@ def test_mir_runtime_rows_match_implementation_arity() -> None:
     symbols = _mirlower_runtime_symbols()
     missing_definitions = sorted(symbols - set(arities))
     assert not missing_definitions, "MIR runtime symbols with no runtime definition: " + ", ".join(missing_definitions)
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_object_layout_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {"ps_seq_push", "ps_copy_deep", "ps_layout_register"}
+    direct = _direct_runtime_symbols()
+    missing_from_emitter = sorted(symbols - direct)
+    assert not missing_from_emitter, "object-layout symbols absent from direct emitter: " + ", ".join(
+        missing_from_emitter
+    )
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct object-layout symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
     mismatches = [
         f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
         for name in sorted(symbols)
