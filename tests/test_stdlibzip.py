@@ -114,6 +114,21 @@ def test_manifest_check_passes_when_the_trim_keeps_the_imports(tmp_path: Path) -
     stdlibzip.manifest_check(carried, ["json", "json.encoder", "fractions", "os"])
 
 
+def test_stdlib_import_scan_omits_import_error_guarded_probes(tmp_path: Path) -> None:
+    """Issue #2528: an availability probe's guarded import is not a required
+    stdlib manifest entry; an unguarded import of the same module still is."""
+
+    from pyscriptc.cli._main import _stdlib_imports
+
+    (tmp_path / "__main__.py").write_text(
+        "try:\n    import json\nexcept ImportError:\n    pass\n",
+        encoding="utf-8",
+    )
+    assert "json" not in _stdlib_imports(tmp_path)
+    (tmp_path / "other.py").write_text("import json\n", encoding="utf-8")
+    assert "json" in _stdlib_imports(tmp_path)
+
+
 def test_manifest_check_fails_closed_with_ps4301(tmp_path: Path) -> None:
     with pytest.raises(stdlibzip.StdlibError, match=r"PS4301.*idlelib"):
         stdlibzip.manifest_check({"json"}, ["json", "idlelib"], "safe")
