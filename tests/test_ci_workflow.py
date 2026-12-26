@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Static guards for the pull-request workflow's required-check mirrors."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,3 +17,14 @@ def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
     assert "needs: [unit-shards, changes]" in CI
     assert "Download this shard's result" in CI
     assert 'echo "shard $GROUP/3: skipped (compiler lanes disabled)"' in CI
+
+
+def test_root_architecture_doc_is_in_the_documentation_bubble() -> None:
+    """Issue #2626: architecture prose must not wake the compiler matrix."""
+    match = re.search(r"^\s*bubble='([^']+)'", CI, re.MULTILINE)
+    assert match is not None
+    bubble = match.group(1)
+    assert re.match(bubble, "ARCHITECTURE.md")
+    assert re.match(bubble, "docs/guide/python-subset.md")
+    assert not re.match(bubble, "README.md")
+    assert not re.match(bubble, "src/pyscriptc/compile.py")
