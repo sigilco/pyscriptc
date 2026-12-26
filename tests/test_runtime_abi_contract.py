@@ -229,3 +229,33 @@ def test_direct_numeric_runtime_symbols_have_ownership_rows() -> None:
         if arities[name] != len(rows[name]["params"])
     ]
     assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_string_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_repr_quoted",
+        "ps_str_cmp",
+        "ps_str_counts",
+        "ps_str_expandtabs",
+        "ps_str_get",
+        "ps_str_isascii",
+        "ps_str_isidentifier",
+        "ps_str_join",
+        "ps_str_replace",
+        "ps_str_replace_count",
+        "ps_str_split_m",
+        "ps_str_strip_chars",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "string symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct string symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
