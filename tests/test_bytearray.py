@@ -10,6 +10,8 @@ discipline: negative indexes and the IndexError shape included.
 
 from __future__ import annotations
 
+import resource
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,8 +67,6 @@ def _run(tmp_path: Path, name: str, source: str) -> str:
 
 
 def _oracle(source: str) -> str:
-    import subprocess
-
     proc = subprocess.run(
         [sys.executable, "-c", source + "\nmain()\n"],
         capture_output=True,
@@ -794,3 +794,36 @@ def test_memory_flat_at_scale(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == _oracle(source)
+
+
+def _peak_capped(binary: Path, cap_mb: int) -> int:
+    def preexec() -> None:
+        cap = cap_mb * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+
+    proc = subprocess.run([str(binary)], capture_output=True, preexec_fn=preexec)
+    return proc.returncode
+
+
+def test_copy_constructor_read_memory_flat_at_scale(tmp_path: Path) -> None:
+    # Issue #2503's exact trap: the result IS read, so dead-store elision
+    # cannot hide the counting imbalance. 100k rounds of a 256-byte copy
+    # leak about 33 MB when the receiver/read positions escape the owner;
+    # the counted emission holds near 2 MB, so the 20 MB cap is decisive.
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    seed = bytearray(256)",
+            "    total = 0",
+            "    for _ in range(100000):",
+            "        ba2 = bytearray(seed)",
+            "        total += ba2[0]",
+            "    print(total)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_copy_scale.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+    assert _peak_capped(tmp_path / "main", 20) == 0
