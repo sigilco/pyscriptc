@@ -69,6 +69,7 @@ HOST_ONLY_FILES = {
     "inferrunner.py",
     "irverify.py",
     "island_engine.py",
+    "island-boundary.json",
     "licenses.py",
     "llvm.py",
     "llvverify.py",

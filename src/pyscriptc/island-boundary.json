@@ -1,0 +1,198 @@
+{
+  "$schema": "island-boundary/v1",
+  "description": "The native <-> embedded-CPython marshalling boundary. Codes are the PsArg.kind values shared by the emitter and ps_island.c; pad carries element shape for containers.",
+  "kinds": {
+    "none": {
+      "code": 0,
+      "argField": "none",
+      "cellBytes": null,
+      "cellSupported": false,
+      "topLevelInbound": true,
+      "topLevelOutbound": false,
+      "nativeToIsland": {
+        "representation": "no payload; the positional argument becomes Py_None",
+        "inputOwnership": "none",
+        "outputOwnership": "a new strong reference to the Py_None singleton owned by the island object graph",
+        "copying": "none"
+      },
+      "islandToNative": {
+        "representation": "not marshalled as a result; native None is the singleton",
+        "outputOwnership": "none",
+        "copying": "none"
+      },
+      "notes": "In kwargs, kind 0 on the key argument additionally marks a ** unpack before ordinary argument conversion."
+    },
+    "int": {
+      "code": 1,
+      "argField": "i",
+      "cellBytes": 8,
+      "cellSupported": true,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "signed i64 in PsArg.i, converted with PyLong_FromLongLong",
+        "inputOwnership": "borrowed for the duration of conversion",
+        "outputOwnership": "fresh PyLong owned by the island object graph",
+        "copying": "scalar copy"
+      },
+      "islandToNative": {
+        "representation": "signed i64 in PsArg.i after PyLong_AsLongLong; bool is rejected",
+        "outputOwnership": "plain scalar",
+        "copying": "scalar copy"
+      },
+      "notes": "CPython overflow and conversion errors propagate through the island failure path."
+    },
+    "float": {
+      "code": 2,
+      "argField": "f",
+      "cellBytes": 8,
+      "cellSupported": true,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "IEEE-754 double in PsArg.f, converted with PyFloat_FromDouble",
+        "inputOwnership": "borrowed for the duration of conversion",
+        "outputOwnership": "fresh PyFloat owned by the island object graph",
+        "copying": "scalar copy"
+      },
+      "islandToNative": {
+        "representation": "IEEE-754 double in PsArg.f after PyFloat_AsDouble; PyLong is accepted through CPython numeric conversion",
+        "outputOwnership": "plain scalar",
+        "copying": "scalar copy"
+      },
+      "notes": "NaN and infinity use the platform double representation at both ends."
+    },
+    "str": {
+      "code": 3,
+      "argField": "b",
+      "cellBytes": 16,
+      "cellSupported": true,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "PsBuf byte length plus backing pointer in PsArg.b, converted with PyUnicode_FromStringAndSize",
+        "inputOwnership": "backing borrowed for the duration of conversion",
+        "outputOwnership": "fresh PyUnicode owned by the island object graph",
+        "copying": "backing bytes copied into the Python object"
+      },
+      "islandToNative": {
+        "representation": "fresh backing-shaped PsBuf in PsArg.b after PyUnicode_AsUTF8AndSize plus ps_buf_copy",
+        "outputOwnership": "native backing owned by the receiver",
+        "copying": "backing bytes copied out of the Python object"
+      },
+      "notes": "The text is UTF-8 at the boundary; embedded NULs are carried by the explicit length."
+    },
+    "bool": {
+      "code": 4,
+      "argField": "i",
+      "cellBytes": 1,
+      "cellSupported": true,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "zero or one in PsArg.i, converted with PyBool_FromLong",
+        "inputOwnership": "borrowed for the duration of conversion",
+        "outputOwnership": "a new strong reference to Py_True or Py_False owned by the island object graph",
+        "copying": "scalar copy"
+      },
+      "islandToNative": {
+        "representation": "zero or one in PsArg.i, or one byte in a container cell; non-bool objects are rejected",
+        "outputOwnership": "plain scalar",
+        "copying": "scalar copy"
+      },
+      "notes": "Bool stays distinct from int even though both use the integer payload word in PsArg."
+    },
+    "list": {
+      "code": 5,
+      "argField": "i",
+      "cellBytes": 8,
+      "cellSupported": true,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "PsSeq pointer in PsArg.i; element cells decode through pad, recursively for nested lists",
+        "inputOwnership": "sequence and cell backing borrowed for the duration of conversion",
+        "outputOwnership": "fresh PyList and element objects owned by the island object graph",
+        "copying": "deep elementwise copy"
+      },
+      "islandToNative": {
+        "representation": "fresh PsSeq whose element stride is the pad-encoded cell size; nested lists become independently owned PsSeq objects",
+        "outputOwnership": "native sequence and copied backing members owned by the receiver",
+        "copying": "deep elementwise copy"
+      },
+      "notes": "The low pad byte is the element kind. A list element stores a pointer to the inner PsSeq and shifts the inner pad one byte lane upward."
+    },
+    "bytes": {
+      "code": 6,
+      "argField": "b",
+      "cellBytes": 16,
+      "cellSupported": true,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "PsBuf byte length plus backing pointer in PsArg.b, converted with PyBytes_FromStringAndSize",
+        "inputOwnership": "backing borrowed for the duration of conversion",
+        "outputOwnership": "fresh PyBytes owned by the island object graph",
+        "copying": "backing bytes copied into the Python object"
+      },
+      "islandToNative": {
+        "representation": "fresh backing-shaped PsBuf in PsArg.b after PyBytes_AsStringAndSize plus ps_buf_copy",
+        "outputOwnership": "native backing owned by the receiver",
+        "copying": "backing bytes copied out of the Python object"
+      },
+      "notes": "Bytes and str share the PsBuf carrier but never coerce into each other."
+    },
+    "handle": {
+      "code": 7,
+      "argField": "i",
+      "cellBytes": 8,
+      "cellSupported": false,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "raw PyObject pointer in PsArg.i with an added CPython reference during conversion",
+        "inputOwnership": "existing handle borrowed; the conversion increfs the object for the island object graph",
+        "outputOwnership": "island-owned CPython reference",
+        "copying": "none; object identity is preserved"
+      },
+      "islandToNative": {
+        "representation": "raw opaque PyObject pointer in PsArg.i",
+        "outputOwnership": "no uniform ownership: a call/getattr result transfers the new CPython reference to the native side, which ends it through ps_island_free; unmarshalling an existing handle is a borrowed alias with no new reference",
+        "copying": "none; object identity is preserved"
+      },
+      "notes": "Handles are opaque. They do not marshal as container cells, even though their pointer size is eight bytes."
+    },
+    "dict": {
+      "code": 8,
+      "argField": "i",
+      "cellBytes": null,
+      "cellSupported": false,
+      "topLevelInbound": true,
+      "topLevelOutbound": true,
+      "nativeToIsland": {
+        "representation": "PsMap pointer in PsArg.i; key and value cell shapes decode from pad high and low sixteen-bit lanes",
+        "inputOwnership": "map and cell backing borrowed for the duration of conversion",
+        "outputOwnership": "fresh PyDict plus key and value objects owned by the island object graph",
+        "copying": "deep row-wise copy"
+      },
+      "islandToNative": {
+        "representation": "fresh PsMap whose key and value strides are the pad-encoded cell sizes",
+        "outputOwnership": "native map and copied backing members owned by the receiver",
+        "copying": "deep row-wise copy"
+      },
+      "notes": "A dict is a top-level boundary kind only; container cells do not encode dict members."
+    }
+  },
+  "pad": {
+    "none": 0,
+    "scalarLaneBits": 8,
+    "nestedListShift": 8,
+    "dictKeyShift": 16,
+    "examples": {
+      "list[int]": 1,
+      "list[list[int]]": 261,
+      "dict[str, int]": 196609
+    },
+    "notes": "list[list[int]] is 5 | (1 << 8). dict[str, int] is (3 << 16) | 1. A zero pad means no container element shape."
+  }
+}
