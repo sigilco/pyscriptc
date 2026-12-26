@@ -316,3 +316,31 @@ def test_direct_regex_runtime_symbols_have_ownership_rows() -> None:
         if arities[name] != len(rows[name]["params"])
     ]
     assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_datetime_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_date_iso",
+        "ps_delta_add",
+        "ps_delta_neg",
+        "ps_dt_replace",
+        "ps_dt_replace_strip",
+        "ps_dt_replace_tz",
+        "ps_dt_str",
+        "ps_td_str",
+        "ps_tod_iso",
+        "ps_tz_str",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "datetime symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct datetime symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)

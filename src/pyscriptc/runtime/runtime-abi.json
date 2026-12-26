@@ -974,6 +974,272 @@
       },
       "notes": "acquires one str/bytes reference for every element copied into the deque"
     },
+    "ps_date_iso": {
+      "params": {
+        "d": {
+          "type": "PsDate*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the ISO calendar text into out.data as backing-shaped memory owned by the caller; the source date record is borrowed"
+    },
+    "ps_delta_add": {
+      "params": {
+        "a": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "sign": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsDelta*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the normalized scalar delta into caller storage; both source records are only read and no heap memory changes hands"
+    },
+    "ps_delta_neg": {
+      "params": {
+        "d": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsDelta*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the negated scalar delta into caller storage; the source record is only read and no heap memory changes hands"
+    },
+    "ps_dt_replace": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "y": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "m": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "dd": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "h": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mi": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "us": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsDateTime*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed datetime record into caller storage with scalar overrides applied; no heap memory changes hands"
+    },
+    "ps_dt_replace_strip": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "y": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "m": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "dd": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "h": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mi": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "us": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsDateTime*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed datetime record into caller storage, applies scalar overrides and marks the result naive; no heap memory changes hands"
+    },
+    "ps_dt_replace_tz": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "y": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "m": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "dd": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "h": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mi": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "us": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "tz": {
+          "type": "PsTimeZone*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsDateTime*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed datetime record into caller storage, applies scalar overrides and reads the borrowed timezone offset; no heap memory changes hands"
+    },
+    "ps_dt_str": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the datetime string form into out.data as backing-shaped memory owned by the caller; the source datetime record is borrowed"
+    },
+    "ps_td_str": {
+      "params": {
+        "d": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the timedelta string form into out.data as backing-shaped memory owned by the caller; the source delta record is borrowed"
+    },
+    "ps_tod_iso": {
+      "params": {
+        "t": {
+          "type": "PsTod*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the ISO time-of-day text into out.data as backing-shaped memory owned by the caller; the source time record is borrowed"
+    },
+    "ps_tz_str": {
+      "params": {
+        "tz": {
+          "type": "PsTimeZone*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the timezone string form into out.data as backing-shaped memory owned by the caller; the source timezone record is borrowed"
+    },
     "ps_bytes_from_ints": {
       "params": {
         "seq": {
