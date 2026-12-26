@@ -259,3 +259,35 @@ def test_direct_string_runtime_symbols_have_ownership_rows() -> None:
         if arities[name] != len(rows[name]["params"])
     ]
     assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_bytes_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_ba_clear",
+        "ps_ba_copy_of",
+        "ps_ba_eq",
+        "ps_ba_eq_bytes",
+        "ps_ba_extend_buf",
+        "ps_ba_get",
+        "ps_ba_hex",
+        "ps_buf_hex",
+        "ps_buf_strip",
+        "ps_buf_strip_chars",
+        "ps_bytes_encode",
+        "ps_bytes_eq_ba",
+        "ps_bytes_of_ba",
+        "ps_int_frombytes",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "bytes symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct bytes symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
