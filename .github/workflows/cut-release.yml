@@ -82,6 +82,9 @@ env:
   MINOR_MIN_FEATURES: "2"
   MINOR_MIN_DAYS: "0"
   MAX_PRE: "4"
+  PERF_SMOKE_WORKLOADS: "dict-64k,set-20k,json-64k,copyfile-128mb,sha256-8k,sum-squares,json-roundtrip"
+  PERF_SMOKE_RUNS: "5"
+  PERF_SMOKE_TIMEOUT_SECONDS: "600"
 
 jobs:
   cut:
@@ -131,6 +134,26 @@ jobs:
           enable-cache: true
           python-version: "3.14"
 
+      - name: Install clang
+        if: ${{ inputs.stage == 'prepare' }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang
+
+      - name: Install the pinned CPython oracle
+        if: ${{ inputs.stage == 'prepare' }}
+        run: uv python install 3.14.9
+
+      - name: Sync dependencies
+        if: ${{ inputs.stage == 'prepare' }}
+        run: uv sync --frozen
+
+      # The smoke runs in dry runs too. It never stops the workflow directly:
+      # continue-on-error lets the plan step turn its JSON result into the
+      # perf-smoke row of the bar, so bypass_reason keeps its usual meaning.
+      - name: Run the release perf smoke
+        if: ${{ inputs.stage == 'prepare' }}
+        continue-on-error: true
+        run: uv run python .github/scripts/release_perf_smoke.py --out /tmp/cut-release/perf-smoke.json
+
       - name: Compute version, changelog entry and release bar
         if: ${{ inputs.stage == 'prepare' }}
         id: plan
@@ -141,7 +164,7 @@ jobs:
           HOTFIX: ${{ inputs.hotfix }}
         run: |
           set -euo pipefail
-          args=(plan --bump "$BUMP" --pre-of "$PRE_OF" --pre-kind "$PRE_KIND" --repo "$GITHUB_REPOSITORY" --out-dir /tmp/cut-release --bypass-reason "$BYPASS_REASON")
+          args=(plan --bump "$BUMP" --pre-of "$PRE_OF" --pre-kind "$PRE_KIND" --repo "$GITHUB_REPOSITORY" --out-dir /tmp/cut-release --bypass-reason "$BYPASS_REASON" --perf-smoke-result /tmp/cut-release/perf-smoke.json)
           if [ "$HOTFIX" = "true" ]; then args+=(--hotfix); fi
           python3 .github/scripts/release_bar.py "${args[@]}"
 
