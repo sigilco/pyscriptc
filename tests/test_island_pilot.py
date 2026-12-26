@@ -57,7 +57,7 @@ if __name__ == "__main__":
         src.write_text(source_text, encoding="utf-8")
         binary = tmp_path / "receipt_bin"
 
-        comp = _run_cli("compile", str(src), "--emit", "bin", "-o", str(binary), "--allow-host-libpython", cwd=tmp_path)
+        comp = _run_cli("compile", str(src), "--emit", "bin", "-o", str(binary), "--embed-python=host", cwd=tmp_path)
         assert comp.returncode == 0, comp.stderr
 
         native = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
@@ -70,7 +70,7 @@ if __name__ == "__main__":
 
 
 def test_island_requests_get_zero_config_cli_flag(tmp_path: Path) -> None:
-    """--island CLI flag routes untyped PyPI packages with zero config."""
+    """--fallback=cpython CLI flag routes untyped PyPI packages with zero config."""
     with Server(threaded=False) as server:
         source_text = f"""import requests
 
@@ -89,7 +89,15 @@ if __name__ == "__main__":
         binary = tmp_path / "zero_config_bin"
 
         comp = _run_cli(
-            "compile", "--island", "--allow-host-libpython", str(src), "--emit", "bin", "-o", str(binary), cwd=tmp_path
+            "compile",
+            "--fallback=cpython",
+            "--embed-python=host",
+            str(src),
+            "--emit",
+            "bin",
+            "-o",
+            str(binary),
+            cwd=tmp_path,
         )
         assert comp.returncode == 0, comp.stderr
 
@@ -122,7 +130,15 @@ if __name__ == "__main__":
         binary = tmp_path / "bytes_case_bin"
 
         comp = _run_cli(
-            "compile", "--island", "--allow-host-libpython", str(src), "--emit", "bin", "-o", str(binary), cwd=tmp_path
+            "compile",
+            "--fallback=cpython",
+            "--embed-python=host",
+            str(src),
+            "--emit",
+            "bin",
+            "-o",
+            str(binary),
+            cwd=tmp_path,
         )
         assert comp.returncode == 0, comp.stderr
 
@@ -181,7 +197,15 @@ if __name__ == "__main__":
         binary = tmp_path / "thread_test_bin"
 
         comp = _run_cli(
-            "compile", "--island", "--allow-host-libpython", str(src), "--emit", "bin", "-o", str(binary), cwd=tmp_path
+            "compile",
+            "--fallback=cpython",
+            "--embed-python=host",
+            str(src),
+            "--emit",
+            "bin",
+            "-o",
+            str(binary),
+            cwd=tmp_path,
         )
         assert comp.returncode == 0, comp.stderr
 
@@ -219,11 +243,9 @@ def main() -> None:
 
     # The per-definition fallback tier (issue #612): main's body fences, so
     # the planner routes main to the island, where the read is plain CPython.
-    # `--island` is the alias of `--fallback=cpython`, so it compiles too.
+    # `--fallback=cpython` selects the same fallback tier explicitly, so it compiles too.
     comp_fb = _run_cli("compile", "--fallback=cpython", str(src), "--emit", "ir", cwd=tmp_path)
     assert comp_fb.returncode == 0, comp_fb.stderr
-    comp_island = _run_cli("compile", "--island", str(src), "--emit", "ir", cwd=tmp_path)
-    assert comp_island.returncode == 0, comp_island.stderr
 
 
 def test_island_runtime_resolves_local_module_in_program_dir(tmp_path: Path) -> None:
@@ -254,7 +276,15 @@ if __name__ == "__main__":
     )
     binary = tmp_path / "app_bin"
     comp = _run_cli(
-        "compile", "--island", "--allow-host-libpython", str(src), "--emit", "bin", "-o", str(binary), cwd=tmp_path
+        "compile",
+        "--fallback=cpython",
+        "--embed-python=host",
+        str(src),
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
     )
     assert comp.returncode == 0, comp.stderr
 
@@ -294,8 +324,8 @@ if __name__ == "__main__":
     binary = tmp_path / "path_test_bin"
     comp = _run_cli(
         "compile",
-        "--island",
-        "--allow-host-libpython",
+        "--fallback=cpython",
+        "--embed-python=host",
         str(src),
         "--emit",
         "bin",
@@ -338,7 +368,15 @@ if __name__ == "__main__":
     )
     binary = tmp_path / "forms_test_bin"
     comp = _run_cli(
-        "compile", "--island", "--allow-host-libpython", str(src), "--emit", "bin", "-o", str(binary), cwd=tmp_path
+        "compile",
+        "--fallback=cpython",
+        "--embed-python=host",
+        str(src),
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
     )
     assert comp.returncode == 0, comp.stderr
 
@@ -373,7 +411,7 @@ raise SystemExit(pytest.main([r"%s", "-q"]))
     comp = _run_cli(
         "compile",
         "--fallback=cpython",
-        "--allow-host-libpython",
+        "--embed-python=host",
         str(src),
         "--emit",
         "bin",
@@ -432,7 +470,7 @@ if __name__ == "__main__":
     comp = _run_cli(
         "compile",
         "--fallback=cpython",
-        "--allow-host-libpython",
+        "--embed-python=host",
         str(src),
         "--emit",
         "bin",

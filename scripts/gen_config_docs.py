@@ -37,7 +37,7 @@ DESCRIPTIONS: dict[str, str] = {
     "imports": "import lane per top-level module name",
     "typing": "typing strictness levels: `mode`, and the per-level glob lists",
     "fallback": "fallback mode settings: `definitions`, or the tier `cpython`",
-    "island": "embedded CPython settings: `embed`, `stdlib`, `engine`, `allow_host_libpython`",
+    "island": "embedded CPython settings: `embed`, `stdlib`, `engine`",
 }
 
 LANE_DESCRIPTIONS: dict[str, str] = {

@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-FALLBACK_FLAGS = ("--fallback=cpython", "--allow-host-libpython")
+FALLBACK_FLAGS = ("--fallback=cpython", "--embed-python=host")
 
 FENCING_SCRIPT = """import sys
 

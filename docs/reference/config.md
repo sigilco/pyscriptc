@@ -60,7 +60,7 @@ The accepted keys, their types and their allowed values:
 | `imports` | `table` |  | import lane per top-level module name |
 | `typing` | `table` |  | typing strictness levels: `mode`, and the per-level glob lists |
 | `fallback` | `table` or `string` or `boolean` |  | fallback mode settings: `definitions`, or the tier `cpython` |
-| `island` | `table` |  | embedded CPython settings: `embed`, `stdlib`, `engine`, `allow_host_libpython` |
+| `island` | `table` |  | embedded CPython settings: `embed`, `stdlib`, `engine` |
 
 <!-- gen:lanes -->
 | Lane | What it does |
@@ -87,7 +87,7 @@ An exact name wins over `*`; without either, the lane is `compile`, so the zero-
 
 The `refuse` lane is enforced while compiling: an import routed to `refuse` stops the compile with `PS2002`, naming the lane and the policy site.
 The other lanes are recorded in config and reported by `pyscriptc config`.
-The `island` lane is what `--fallback=cpython` (alias `--island`) acts on; see [Runtime pack](runtime-pack.md) for what a libpython-linked binary carries.
+The `island` lane is what `--fallback=cpython` acts on; see [Runtime pack](runtime-pack.md) for what a libpython-linked binary carries.
 
 ## Typing levels
 

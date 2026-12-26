@@ -81,7 +81,7 @@ def test_hostname_matches_cpython(tmp_path: Path) -> None:
     got = run_cli(
         "compile",
         str(source),
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--run",
         "--call",
         "hostname",

@@ -4,7 +4,7 @@ Every corpus program is a pair: this module (declared `island` in the
 program's `pyscriptc.toml`, so every definition in it runs on the selected
 engine across the island seam) and a thin typed entry `fractions_entry.py`
 that calls it and prints the results. The runner compiles the entry with
-`--island`, runs the binary, and byte-compares stdout, stderr and the exit
+`--fallback=cpython`, runs the binary, and byte-compares stdout, stderr and the exit
 code with CPython running the same entry.
 """
 

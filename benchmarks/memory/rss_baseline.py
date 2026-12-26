@@ -108,7 +108,7 @@ def main() -> int:
             "bin",
             "-o",
             str(probe_bin),
-            "--allow-host-libpython",
+            "--embed-python=host",
         ]
         build = subprocess.run(compile_cmd, cwd=ROOT, capture_output=True)
         if build.returncode != 0 or not probe_bin.exists():

@@ -176,7 +176,7 @@ def test_island_policy_wins_over_sibling_closure(tmp_path: Path) -> None:
         ),
     )
     out = tmp_path / "out"
-    got = compile_cli(script, "--skip-check", "--emit", "bin", "-o", str(out), "--allow-host-libpython")
+    got = compile_cli(script, "--skip-check", "--emit", "bin", "-o", str(out), "--embed-python=host")
     assert got.returncode == 0, got.stderr
     assert links_libpython(out), "an island-pinned sibling must stay on the island"
     run = subprocess.run([str(out)], capture_output=True, text=True)

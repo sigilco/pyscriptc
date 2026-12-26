@@ -125,19 +125,6 @@ class Config:
                 return str(value)
         return None
 
-    def island_allow_host_libpython(self) -> bool:
-        """True when `[tool.pyscriptc.island] allow_host_libpython` is set.
-
-        The post-link audit (issue #1247) refuses a binary that links the
-        build host's libpython; the config key is the project-level way to
-        accept that link (the CLI flag is `--allow-host-libpython`).
-        """
-        if isinstance(self.island, dict):
-            if thas(self.island, "allow_host_libpython"):
-                allowed: bool = tacc(self.island, "allow_host_libpython")
-                return bool(allowed)
-        return False
-
     def island_stdlib(self) -> str | None:
         """The `[tool.pyscriptc.island] stdlib` trim, or None when unset."""
 

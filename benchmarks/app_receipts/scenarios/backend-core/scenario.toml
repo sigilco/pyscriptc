@@ -22,7 +22,7 @@ exit_code = 0
 
 [[variants]]
 name = "native-core"
-compile = ["--skip-check", "--program", "--island", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml", "--allow-host-libpython"]
+compile = ["--skip-check", "--program", "--fallback=cpython", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml", "--embed-python=host"]
 
 [variants.planes]
 requires_libpython = true
@@ -35,7 +35,7 @@ island = ["config._data", "config.int_value", "config.str_value", "dispatch.run"
 
 [[variants]]
 name = "mixed-bundle"
-compile = ["--skip-check", "--program", "--island", "--embed-python=bundle", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml"]
+compile = ["--skip-check", "--program", "--fallback=cpython", "--embed-python=bundle", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml"]
 
 [variants.planes]
 requires_libpython = true

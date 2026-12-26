@@ -464,7 +464,7 @@ class Lowerer(
         # boxed:end
         # The boxed per-definition fallback tier (issue #612): when true, a
         # definition whose body fences is planned for the island instead of
-        # refusing the compile. Set by `--fallback=cpython` / `--island`
+        # refusing the compile. Set by `--fallback=cpython`
         # through `boxed_definitions`.
         from pyscriptc.boxed import definitions_tier
 

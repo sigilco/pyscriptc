@@ -93,11 +93,10 @@ def _compile(source: Path, target: Path, env: dict[str, str]) -> tuple[bool, str
         "compile",
         str(source),
         "--fallback=cpython",
-        "--embed-python=host",
         # The probe measures an island binary on the build machine, where
-        # the host libpython link is the point: the audit's opt-out keeps
-        # the measurement running (issue #1247).
-        "--allow-host-libpython",
+        # the host libpython link is the point: the audit's deliberate-host
+        # spelling keeps the measurement running (issue #1247).
+        "--embed-python=host",
         "--emit",
         "bin",
         "-o",

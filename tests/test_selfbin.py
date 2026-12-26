@@ -1,7 +1,7 @@
 """The self-compiled pyscriptc: a single binary that compiles programs.
 
 The binary under test is built from this checkout with
-`pyscriptc compile src/pyscriptc --program --skip-check --island --emit
+`pyscriptc compile src/pyscriptc --program --skip-check --fallback=cpython --emit
 bin --embed-python bundle --embed-headers`, so it carries its own CPython
 runtime, the C runtime sources and the package data: the host needs no
 Python, no uv and no pip to run it. What it still needs is a C toolchain
@@ -50,7 +50,7 @@ def _build_selfbinary(out: Path) -> Path:
         str(ROOT / "src" / "pyscriptc"),
         "--program",
         "--skip-check",
-        "--island",
+        "--fallback=cpython",
         "--emit",
         "bin",
         "--embed-python",
@@ -80,7 +80,7 @@ def _build_selfbinary_onefile(out: Path) -> Path:
         str(ROOT / "src" / "pyscriptc"),
         "--program",
         "--skip-check",
-        "--island",
+        "--fallback=cpython",
         "--emit",
         "bin",
         "--embed-python",
@@ -156,8 +156,8 @@ def test_selfbinary_compiles_hello_world(selfbinary: Path, tmp_path: Path) -> No
             "compile",
             str(source),
             "--skip-check",
-            "--island",
-            "--allow-host-libpython",
+            "--fallback=cpython",
+            "--embed-python=host",
             "--emit",
             "bin",
             "-o",
@@ -221,8 +221,8 @@ def test_selfbinary_onefile_compiles_hello_world(selfbinary_onefile: Path, tmp_p
             "compile",
             str(source),
             "--skip-check",
-            "--island",
-            "--allow-host-libpython",
+            "--fallback=cpython",
+            "--embed-python=host",
             "--emit",
             "bin",
             "-o",

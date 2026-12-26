@@ -7,7 +7,7 @@ venv, no `pip install` on the target.
 
 Serve it with:
 
-    pyscriptc compile examples/web/fastapi_app.py --island --embed-python host --emit bin
+    pyscriptc compile examples/web/fastapi_app.py --fallback=cpython --embed-python host --emit bin
 
 The `--embed-python host` build links the interpreter that compiled it and
 needs the framework importable at run time (`PYTHONPATH` pointing at the

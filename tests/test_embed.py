@@ -292,11 +292,11 @@ def test_default_island_link_is_the_host_libpython(tmp_path: Path) -> None:
     (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "PYSC_RUNTIME_DIR"}
     # Issue #1247: the default (auto -> host) island link now trips the
-    # post-link audit; `--allow-host-libpython` keeps the deliberate host
+    # post-link audit; `--embed-python=host` keeps the deliberate host
     # link the way through.
     done = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", "--island", str(src), "--emit", "bin", "-o", "prog"]
-        + ["--allow-host-libpython", "--debug-dir", "dbg"],
+        [sys.executable, "-m", "pyscriptc", "compile", "--fallback=cpython", str(src), "--emit", "bin", "-o", "prog"]
+        + ["--embed-python=host", "--debug-dir", "dbg"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -363,7 +363,7 @@ def test_bundle_runs_without_system_python(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(src),
             "--emit",
@@ -415,7 +415,7 @@ def test_bundle_drops_guarded_native_imports(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(src),
             "--emit",
@@ -452,7 +452,7 @@ def test_bundle_unguarded_native_import_still_refuses(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(src),
             "--emit",
@@ -520,6 +520,9 @@ def test_config_island_embed_key(tmp_path: Path) -> None:
     (tmp_path / "pyscriptc.toml").unlink()
     (tmp_path / "pyproject.toml").write_text('[tool.pyscriptc.island]\nembed = "host"\n', encoding="utf-8")
     assert load_config(tmp_path).island_embed() == "host"
+    (tmp_path / "pyproject.toml").write_text("[tool.pyscriptc.island]\nallow_host_libpython = true\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="unknown key"):
+        load_config(tmp_path)
 
 
 def test_flag_wins_over_config(tmp_path: Path) -> None:

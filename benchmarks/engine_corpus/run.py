@@ -117,11 +117,11 @@ def compile_program(program: Path, entry: str, binary: Path, engine: Path | None
         "pyscriptc",
         "compile",
         entry,
-        "--island",
+        "--fallback=cpython",
         # The matrix measures an island binary on the build machine, where
         # the host libpython link is the point: the audit's opt-out keeps
         # the measurement running (issue #1247).
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--emit",
         "bin",
         "-o",

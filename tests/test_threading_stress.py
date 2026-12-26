@@ -185,7 +185,7 @@ def test_island_call_from_four_threads(tmp_path: Path) -> None:
     # libpython - exactly the link the PS4304 audit refuses by default. The
     # test runs the binary on the same host, which is what the acceptance
     # flag exists for (the portable answer is --embed-python=bundle).
-    got = compile_run(tmp_path, path, "checklist", extra=["--allow-host-libpython"])
+    got = compile_run(tmp_path, path, "checklist", extra=["--embed-python=host"])
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "checklist")
     assert got.stdout == "0\n"
