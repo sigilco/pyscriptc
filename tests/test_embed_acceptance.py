@@ -221,19 +221,38 @@ def test_a_vendored_extension_module_runs_after_relocation(tmp_path: Path) -> No
     )
     assert built_ext.returncode == 0, built_ext.stderr
 
+    source = "import nativeprobe\n\nprint(nativeprobe.crc32(b'abc'))\n"
     entry = prog / "__main__.py"
-    entry.write_text("import nativeprobe\n\nprint(nativeprobe.crc32(b'abc'))\n", encoding="utf-8")
+    entry.write_text(source, encoding="utf-8")
     reference = _reference(entry, cwd=prog)
     assert reference.stdout == "891568578\n"
+
+    scriptdir = tmp_path / "scriptdir"
+    packprobe = scriptdir / "packprobe"
+    packprobe.mkdir(parents=True)
+    shutil.copy2(libmix, packprobe / libmix.name)
+    shutil.copy2(extension, packprobe / extension.name)
+    (packprobe / "__init__.py").write_text("from . import nativeprobe\n\ncrc32 = nativeprobe.crc32\n", encoding="utf-8")
+    script = scriptdir / "main.py"
+    script.write_text("import packprobe\n\nprint(packprobe.crc32(b'abc'))\n", encoding="utf-8")
 
     bundle = _compile(prog, tmp_path / "out" / "prog", "--program", "--island", "--fallback=cpython")
     staged = bundle / "bin" / "pyscriptc-data" / "prog"
     assert (staged / extension.name).is_file()
     assert (staged / "libmix.so").is_file()
 
+    script_bundle = _compile(script, tmp_path / "out" / "script", "--island", "--fallback=cpython")
+    script_staged = script_bundle / "bin" / "pyscriptc-data" / "scriptdir"
+    assert (script_staged / "packprobe" / extension.name).is_file()
+    assert (script_staged / "packprobe" / "libmix.so").is_file()
+    assert (script_staged / "packprobe" / "__init__.py").is_file()
+
     hidden = tmp_path / "hidden-source"
     prog.rename(hidden)
+    script_hidden = tmp_path / "hidden-script-source"
+    scriptdir.rename(script_hidden)
     _assert_same_as_cpython(_run(bundle / "bin" / "prog"), reference)
+    _assert_same_as_cpython(_run(script_bundle / "bin" / "script"), reference)
 
 
 def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:

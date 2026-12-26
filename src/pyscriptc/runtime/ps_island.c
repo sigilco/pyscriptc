@@ -289,7 +289,7 @@ static int ps_island_insert_program_data(PyObject *sys, const char *image_path) 
                 PyErr_Clear();
                 continue;
             }
-            if (name[0] == '\0' || name[0] == '.') {
+            if (name[0] == '\0' || name[0] == '.' || strcmp(name, "packaging") == 0) {
                 continue;
             }
             char child[PATH_MAX];
