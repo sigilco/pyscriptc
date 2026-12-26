@@ -1,6 +1,6 @@
 {
-  "commit": "949fbbb0cb4ceac8c9809a1c6c7e935a8f2a50a6",
-  "generated": "2026-11-28",
+  "commit": "e7ca2d51e85e742a5fbe91f8b5f9eeb7f8d2465f",
+  "generated": "2026-12-26",
   "host": {
     "system": "Linux x86_64",
     "zig": "0.16.0"
@@ -164,7 +164,7 @@
     {
       "arch": "x86_64",
       "built": 5,
-      "matched": 5,
+      "matched": 4,
       "method": "native",
       "probes": [
         {
@@ -176,10 +176,10 @@
         },
         {
           "built": true,
-          "detail": "",
+          "detail": "the run timed out",
           "id": "float_math",
-          "match": true,
-          "ran": true
+          "match": false,
+          "ran": false
         },
         {
           "built": true,
@@ -203,7 +203,7 @@
           "ran": true
         }
       ],
-      "ran": 5,
+      "ran": 4,
       "runner": "native",
       "skip_reason": "",
       "system": "linux",
@@ -215,7 +215,7 @@
     {
       "arch": "aarch64",
       "built": 5,
-      "matched": 5,
+      "matched": 4,
       "method": "qemu",
       "probes": [
         {
@@ -227,10 +227,10 @@
         },
         {
           "built": true,
-          "detail": "",
+          "detail": "the run timed out",
           "id": "float_math",
-          "match": true,
-          "ran": true
+          "match": false,
+          "ran": false
         },
         {
           "built": true,
@@ -254,7 +254,7 @@
           "ran": true
         }
       ],
-      "ran": 5,
+      "ran": 4,
       "runner": "qemu-aarch64-static",
       "skip_reason": "",
       "system": "linux",
