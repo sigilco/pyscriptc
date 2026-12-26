@@ -21,6 +21,9 @@ def test_measure_command_reports_time_and_rss() -> None:
     assert sample.stdout.startswith("20000000")
     assert sample.elapsed_ms > 0
     assert sample.rss_kb > 15_000
+    fast = measure_command(["/bin/true"])
+    assert fast.returncode == 0
+    assert fast.rss_kb > 0
 
 
 def test_compare_flags_time_and_rss_regressions() -> None:
@@ -292,3 +295,49 @@ def test_island_benches_compile_with_allow_host_libpython(monkeypatch: pytest.Mo
         workload = next(w for w in catalog["workloads"] if w["name"] == name)
         baseline_run._run_workload(tmp_path, workload, runs=1)
         assert seen["allow_host_libpython"] is (workload.get("group") == "island"), name
+
+
+DATA_WORKLOADS = ("dict-64k", "set-20k", "json-64k", "copyfile-128mb", "sha256-8k")
+
+
+def test_data_workloads_are_catalogued_in_the_suite_and_reference() -> None:
+    catalog = json.loads((ROOT / "benchmarks" / "runtime" / "workloads.json").read_text(encoding="utf-8"))
+    suite = json.loads((ROOT / "benchmarks" / "baseline" / "suite.json").read_text(encoding="utf-8"))
+    reference = json.loads((ROOT / "benchmarks" / "baseline" / "reference.json").read_text(encoding="utf-8"))
+    by_name = {row["name"]: row for row in catalog["workloads"]}
+    reference_rows = {row["name"]: row for row in reference["workloads"]}
+    for name in DATA_WORKLOADS:
+        assert name in by_name
+        assert by_name[name]["group"] == "data"
+        assert name in suite["workloads"]
+        row = reference_rows[name]
+        assert row["status"] == "ok"
+        assert row["time_ratio"] > 0
+        assert row["rss_ratio"] > 0
+        assert row["samples"] == reference["runs"]
+    assert "data" in reference["group_geomeans"]
+
+
+def test_nightly_wires_the_baseline_gate_into_failure_reporting() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
+    assert "baseline:\n    name: baseline performance gate" in workflow
+    assert "uv run python -m benchmarks.baseline.run --check" in workflow
+    report = workflow.split("report-failure:")[-1]
+    assert "needs: [visible-score, boxed-ledger, embed-acceptance, r0-lane, scaling, baseline]" in report
+    assert "needs.baseline.outputs.failed == 'true'" in report
+    assert "Baseline: %s" in report
+
+
+def test_compare_flags_a_slowed_data_workload() -> None:
+    reference = {
+        "workloads": [
+            {"name": "dict-64k", "status": "ok", "time_ratio": 0.20, "rss_ratio": 0.30},
+        ]
+    }
+    current = {
+        "workloads": [
+            {"name": "dict-64k", "status": "ok", "time_ratio": 0.50, "rss_ratio": 0.30},
+        ]
+    }
+    failures = compare_reports(current, reference)
+    assert any("dict-64k" in failure and "time" in failure for failure in failures)
