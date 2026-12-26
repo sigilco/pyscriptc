@@ -1,9 +1,9 @@
 ---
-// Gains row: the four headline wins. The speed, leanness and binary-size
-// numbers are computed from benchmarks/baseline/reference.json at build
-// time; the copy is paraglide messages.
-import { m, useI18n } from "../../i18n";
-import { landingBench } from "../../lib/benchmarks";
+// Gains row: the packaging headline wins. The warm-start and tempdir
+// numbers are the launch comparison's ranges across hello-cli,
+// sqlite-utils and yt-dlp; the native row points at the typed subset
+// without making its microbenchmarks the packaging story.
+import { useI18n } from "../../i18n";
 
 const i18n = useI18n();
 
@@ -15,22 +15,22 @@ const items = [
     desc: i18n.landing.gainOneFileDesc,
   },
   {
-    value: `${landingBench.speedupX.toFixed(0)}x`,
-    unit: i18n.landing.gainSpeedUnit,
+    value: "1.7-2.9x",
+    unit: i18n.landing.gainWarmUnit,
     metric: true,
-    desc: i18n.landing.gainSpeedDesc,
+    desc: i18n.landing.gainWarmDesc,
   },
   {
-    value: `${landingBench.leanX.toFixed(1)}x`,
-    unit: i18n.landing.gainLeanUnit,
+    value: "0",
+    unit: i18n.landing.gainZeroUnit,
     metric: true,
-    desc: m.landing_gain_lean_desc({ kb: landingBench.binaryKB }),
+    desc: i18n.landing.gainZeroDesc,
   },
   {
-    value: i18n.landing.gainFallbackTitle,
-    unit: "",
+    value: "Native",
+    unit: i18n.landing.gainNativeUnit,
     metric: false,
-    desc: i18n.landing.gainFallbackDesc,
+    desc: i18n.landing.gainNativeDesc,
   },
 ];
 ---
