@@ -245,17 +245,9 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-class _ArgumentParser(argparse.ArgumentParser):
-    """Exact long options only: a retired spelling must not abbreviate a newer one."""
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        kwargs.setdefault("allow_abbrev", False)
-        super().__init__(*args, **kwargs)
-
-
 def build_parser() -> argparse.ArgumentParser:
     pkg_version: str = pyscriptc.__version__
-    parser = _ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="pyscriptc",
         description="Compile a typed Python subset to native code through LLVM.",
     )
@@ -280,7 +272,9 @@ def build_parser() -> argparse.ArgumentParser:
         "through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island "
         "code, subprocesses and dynamic loading are refused (env PYSC_TARGET)"
     )
-    compile_parser: argparse.ArgumentParser = sub.add_parser("compile", help="compile a source file", parents=[common])
+    compile_parser: argparse.ArgumentParser = sub.add_parser(
+        "compile", help="compile a source file", parents=[common], allow_abbrev=False
+    )
     compile_parser.add_argument("source", help="Python file or package directory to compile")
     compile_parser.add_argument(
         "--program",
@@ -759,6 +753,7 @@ def build_parser() -> argparse.ArgumentParser:
         "assess",
         help="assess any script, library or app for native gains and fallback routes",
         parents=[common],
+        allow_abbrev=False,
     )
     assess_parser.add_argument("source", help="script, package directory or app")
     assess_parser.add_argument("--json", action="store_true", help="print the assessment report as JSON")
@@ -942,7 +937,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="the raw fence line; the entry's message-keyed triggers pick the exact recipe",
     )
     imports_parser: argparse.ArgumentParser = sub.add_parser(
-        "imports", help="classify every import of a file or package tree into a compat lane", parents=[common]
+        "imports",
+        help="classify every import of a file or package tree into a compat lane",
+        parents=[common],
+        allow_abbrev=False,
     )
     imports_parser.add_argument("source", help="Python file or package directory to classify")
     imports_parser.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -982,7 +980,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     reduce_parser.add_argument("--json", action="store_true", help="print the removal log as JSON")
     build_parser: argparse.ArgumentParser = sub.add_parser(
-        "build", help="project mode: one binary per [project.scripts] entry point", parents=[common]
+        "build",
+        help="project mode: one binary per [project.scripts] entry point",
+        parents=[common],
+        allow_abbrev=False,
     )
     build_parser.add_argument(
         "directory",
