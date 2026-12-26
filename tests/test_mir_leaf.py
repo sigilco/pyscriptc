@@ -670,6 +670,33 @@ class TestMapSlice:
         main_fn = by_name["main"]
         assert MIR_MAP_LEN in main_fn.ops
 
+    def test_tuple_key_map_functions_in_slice(self, tmp_path: Path) -> None:
+        src = tmp_path / "tuplekeymap.py"
+        src.write_text(
+            "def probe() -> int:\n"
+            "    table: dict[tuple[int, str], int] = {}\n"
+            "    table[1, 'a'] = 10\n"
+            "    value = table[1, 'a']\n"
+            "    present = (1, 'a') in table\n"
+            "    del table[1, 'a']\n"
+            "    if present:\n"
+            "        return value\n"
+            "    return 0\n",
+            encoding="utf-8",
+        )
+        module, _ = lower_file(str(src))
+        mir = lower_module(module)
+        assert mir.skipped == []
+        by_name = {fn.name: fn for fn in mir.functions}
+        probe_fn = by_name["probe"]
+        assert MIR_MAP_PUT in probe_fn.ops
+        assert MIR_MAP_GET in probe_fn.ops
+        assert MIR_MAP_HAS in probe_fn.ops
+        assert "rt:ps_map_del_owning" in probe_fn.callees.values()
+        markers = [marker for marker in probe_fn.helpers.values() if marker.startswith("key ")]
+        assert markers == ["key tuple_2_int_str"] * 4
+        assert verify_function(probe_fn) == []
+
 
 class TestShortCircuitSlice:
     """The short-circuit slice (A6): `and`/`or` and the ternary fold
