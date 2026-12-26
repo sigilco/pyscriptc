@@ -1576,6 +1576,11 @@ def stage_data_files(
         if root.exists():
             shutil.rmtree(str(root))
         return root
+    # Bundle outputs are directory trees materialized after the link, so a
+    # nested `-o out/app` does not imply that `out` exists yet. The scratch
+    # directory must still be the staged root's same-directory sibling for
+    # the atomic replace below.
+    root.parent.mkdir(parents=True, exist_ok=True)
     tmp = _make_temp_dir(root.parent)
     try:
         for _wheel, files in data:

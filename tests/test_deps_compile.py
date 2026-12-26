@@ -444,6 +444,16 @@ def test_data_files_picks_the_non_code_members(monkeypatch: pytest.MonkeyPatch, 
     assert dict(nested)["pkgx/sub/data.bin"] == bytes(range(256))
 
 
+def test_stage_data_files_creates_a_missing_bundle_output_parent(tmp_path: Path) -> None:
+    """Issue #2581: a nested bundle output path does not exist before the
+    link, and dependency-data staging still has to complete beside it."""
+
+    binary = tmp_path / "missing" / "bin"
+    root = deps.stage_data_files([("wheel", [("pkg/data.bin", b"x")])], binary)
+    assert root == tmp_path / "missing" / "bin-data"
+    assert (root / "pkg" / "data.bin").read_bytes() == b"x"
+
+
 def test_a_wheel_without_data_files_stages_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert deps.data_files(PURE_WHEEL) == []
     _data_fake(monkeypatch, tmp_path, {"tinydep": PURE_WHEEL})
