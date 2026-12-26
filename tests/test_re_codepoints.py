@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The regex engine reads str as code points, and scans on after an empty match.
 
-The committed differential probes are `probes/differential/re_codepoints.py`
-and `re_empty_matches.py`; the tests here replay the smallest
-shapes that used to split a UTF-8 sequence or drop a match.
+The committed differential probes are `probes/differential/re_codepoints.py`,
+`re_empty_matches.py` and `re_fullmatch_backtrack.py`; the tests here replay
+the smallest shapes that used to split a UTF-8 sequence or drop a match.
 """
 
 from __future__ import annotations
@@ -60,5 +60,18 @@ def test_scan_goes_on_after_an_empty_match(tmp_path: Path) -> None:
             "print(re.findall(r'|a', 'ab'))",
             "print(re.split(r'x*', 'axbc'))",
             "print(re.sub(r'\\b|\\w+', '-', 'a b'))",
+        ],
+    )
+
+
+@pytest.mark.linux_container
+def test_fullmatch_backtracks_to_the_end(tmp_path: Path) -> None:
+    _matches_cpython(
+        tmp_path,
+        "full.py",
+        [
+            "print(re.fullmatch(r'a|ab', 'ab') is not None)",
+            "print(re.fullmatch(r'a*?', 'aaa') is not None)",
+            "print(re.fullmatch(r'a|ab', 'abc') is not None)",
         ],
     )

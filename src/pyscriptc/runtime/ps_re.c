@@ -155,6 +155,7 @@ typedef struct Eng {
     int64_t ce[32];
     int64_t end;
     int64_t noempty;
+    int full;
     Frame *stack;
     int64_t top;
     int64_t scap;
@@ -1381,7 +1382,7 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             e->end = sp;
             return 1;
         case OP_MATCH:
-            if (sp == e->noempty) {
+            if (sp == e->noempty || (e->full && sp != e->tlen)) {
                 if (!eng_pop(e, &pc, &sp)) {
                     return 0;
                 }
@@ -1649,8 +1650,9 @@ static void comp_close(Comp *c) {
 }
 
 /* One engine run. anchor 0 scans like re.search, 1 runs only position 0
-(re.match), and 2 also requires the end (re.fullmatch). On a hit the
-capture array stays live in eng for the caller to read. */
+(re.match), and 2 also requires the end (re.fullmatch): the engine refuses
+a shorter match and backtracks. On a hit the capture array stays live in
+eng for the caller to read. */
 static int re_once(Comp *comp, Eng *eng, const char *text, int64_t tn, int anchor) {
     eng_init(eng, comp, text, tn);
     if (anchor == 0) {
@@ -1659,10 +1661,8 @@ static int re_once(Comp *comp, Eng *eng, const char *text, int64_t tn, int ancho
         return eng_search(eng, 0, &a, &b);
     }
     eng_clear(eng);
+    eng->full = anchor == 2;
     if (!eng_run(eng, 0, 0)) {
-        return 0;
-    }
-    if (anchor == 2 && eng->end != tn) {
         return 0;
     }
     eng->cs[0] = 0;
