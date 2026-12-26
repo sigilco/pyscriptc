@@ -344,3 +344,29 @@ def test_direct_datetime_runtime_symbols_have_ownership_rows() -> None:
         if arities[name] != len(rows[name]["params"])
     ]
     assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_process_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_argv_get",
+        "ps_argv_init",
+        "ps_env_has",
+        "ps_os_env_setdefault",
+        "ps_os_environ_copy",
+        "ps_os_getenv",
+        "ps_os_getenv_or",
+        "ps_os_setenv",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "process symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct process symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
