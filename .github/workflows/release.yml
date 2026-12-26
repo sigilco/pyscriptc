@@ -47,9 +47,12 @@ concurrency:
 
 env:
   TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+  PERF_SMOKE_WORKLOADS: "dict-64k,set-20k,json-64k,copyfile-128mb,sha256-8k,sum-squares,json-roundtrip"
+  PERF_SMOKE_RUNS: "5"
+  PERF_SMOKE_TIMEOUT_SECONDS: "600"
 
 jobs:
-  # Cheap gate (about a minute): the release-only steps (version stamp, runtime
+  # Cheap gate: the perf smoke and release-only steps (version stamp, runtime
   # pack builder) run against synthetic inputs before the 20 minute matrix
   # starts, so a break in one of them fails here instead of after the builds.
   preflight:
@@ -67,6 +70,14 @@ jobs:
           version: ">=0.13.4"
           enable-cache: true
           python-version: "3.14"
+      - name: Install clang
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang
+      - run: uv python install 3.14.9
+      - run: uv sync --frozen
+      # A red smoke fails this preflight, so a rehearsal never succeeds with
+      # a data-path regression beyond the committed reference margins.
+      - name: Perf smoke
+        run: uv run python .github/scripts/release_perf_smoke.py --out /tmp/release-perf-smoke.json
       - run: uv run pytest tests/test_release_aux_scripts.py -q -p no:cacheprovider
 
   build:
