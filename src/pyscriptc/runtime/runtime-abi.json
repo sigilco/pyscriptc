@@ -452,7 +452,7 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "the lookup key is borrowed; the removed row's owned str/bytes key/value references end"
+      "notes": "the lookup key is borrowed for scalar shapes; a tuple-key probe is freshly packed and consumed even on the raising path, while the removed row's owned key/value references end"
     },
     "ps_map_put_owning": {
       "params": {
@@ -651,7 +651,7 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "generic incref for rc-first objects (stage 3): no layout dispatch needed because the incref shape is identical for every rc-first object; EMIT-GATED \u2014 only sound for operands whose static type is a shell type, since tuple-key records carry no rc word"
+      "notes": "generic incref for rc-first objects (stage 3): no layout dispatch needed because the incref shape is identical for every rc-first object, including runtime tuple-key records; EMIT-GATED \u2014 only sound for operands whose static type is a shell type or a known rc-first runtime record"
     },
     "ps_obj_release": {
       "params": {
@@ -664,7 +664,7 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "generic decref with layout-id dispatch for member recursion (stage 3): reads the layout bits out of the rc word and recurses into the matching teardown (currently PS_LAYOUT_LIST only); object members are shells, backing memory is never a direct object member"
+      "notes": "generic decref with layout-id dispatch for member recursion (stage 3): reads the layout bits out of the rc word and recurses into the matching teardown; object members are shells, backing memory is never a direct object member"
     },
     "ps_seq_release_objects": {
       "params": {

@@ -36,6 +36,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* The field kinds. The values are part of the compiler's ABI: the packer
    writes them into the record's kind array. */
@@ -48,11 +49,12 @@
 #define PS_TK_OPT_FLOAT 7
 #define PS_TK_OPT_BOOL 8
 
-/* The record: the field count, the per-field kinds and the flat payload
-   buffer. The kinds array and the payload buffer are one allocation each
-   and the record itself is a third; nothing is freed (the runtime never
-   frees its heap objects: the exit registry anchors them). */
+/* The record: the object rc word first, then the field count, the
+   per-field kinds and the flat payload buffer. The kinds array and the
+   payload buffer are one allocation each; the record shell joins the
+   runtime object's PS_LAYOUT_TUPLE family. */
 struct PsTupleKey {
+    uint64_t rc;
     int64_t n;
     int32_t *kinds;
     uint8_t *data;
@@ -106,11 +108,13 @@ void *ps_tuple_key_new(int64_t n, int32_t *kinds) {
     if (n < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    struct PsTupleKey *k = calloc(1, sizeof *k);
+    struct PsTupleKey *k = ps_alloc(sizeof *k);
     if (k == NULL) {
         abort();
     }
+    memset(k, 0, sizeof *k);
     ps_own(k);
+    k->rc = ps_rc_new(PS_LAYOUT_TUPLE_KEY);
     k->n = n;
     k->kinds = calloc((size_t)(n > 0 ? n : 1), sizeof(int32_t));
     if (k->kinds == NULL) {
@@ -127,6 +131,51 @@ void *ps_tuple_key_new(int64_t n, int32_t *kinds) {
         abort();
     }
     return k;
+}
+
+/* Release one record reference. The str payloads are backing references
+   the packer retained for the record, so the zero-count walk releases them
+   before the payload bytes disappear. Numeric fields need no walk. */
+void ps_tuple_key_release(void *key) {
+    if (key == NULL) {
+        return;
+    }
+    struct PsTupleKey *k = key;
+    if (ps_rc_is_immortal(k->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&k->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(k->rc);
+        if (count > 1) {
+            k->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead tuple key\n", 26);
+            abort();
+        }
+    }
+    int64_t off = 0;
+    for (int64_t i = 0; i < k->n; i++) {
+        int32_t kind = k->kinds[i];
+        int32_t arm = ps_tk_arm(kind);
+        if (arm == PS_TK_STR) {
+            PsBuf b;
+            int64_t at = off + (kind == PS_TK_OPT_STR ? 1 : 0);
+            memcpy(&b, k->data + at, 16);
+            ps_rt_str_release(b.data);
+        }
+        off += ps_tk_size(kind);
+    }
+    free(k->data);
+    free(k->kinds);
+    ps_disown(k);
+    ps_free(k);
 }
 
 /* The payload buffer of the record: the compiler writes the fields into

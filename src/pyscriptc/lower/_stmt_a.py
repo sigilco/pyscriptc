@@ -625,9 +625,11 @@ class StmtAMixin:
                     index = self._expr(target.slice)
                     self._expect(stmt, tacc(index, "type"), tacc(tacc(container, "type"), "key"), "dict key")
                     dtype = tacc(container, "type")
-                    counted = _type_kind(tacc(dtype, "key")) in {"str", "bytes"} or _type_kind(
-                        tacc(dtype, "value")
-                    ) in {"str", "bytes", "list", "dict", "set"}
+                    counted = (
+                        _type_kind(tacc(dtype, "key")) in {"str", "bytes"}
+                        or self._is_tuple_annotation(tacc(dtype, "key"))
+                        or _type_kind(tacc(dtype, "value")) in {"str", "bytes", "list", "dict", "set"}
+                    )
                     call = self._abi_call(
                         "builtins",
                         "dict.delitem",

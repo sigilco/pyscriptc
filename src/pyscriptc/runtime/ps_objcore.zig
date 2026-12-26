@@ -546,6 +546,10 @@ fn mapWalk(obj: ?*anyopaque) callconv(.c) void {
     ps_map_release_objects(@ptrCast(@alignCast(obj)));
 }
 
+fn tupleKeyWalk(obj: ?*anyopaque) callconv(.c) void {
+    ps.ps_tuple_key_release(obj);
+}
+
 const PS_LAYOUT_TABLE_SIZE = 64;
 var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
     var table: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = @splat(.{ .custom = null, .desc = null });
@@ -555,6 +559,7 @@ var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
     // walker is its teardown verbatim.
     table[ps.PS_LAYOUT_BYTEARRAY] = .{ .custom = seqWalk, .desc = null };
     table[ps.PS_LAYOUT_DICT] = .{ .custom = mapWalk, .desc = null };
+    table[ps.PS_LAYOUT_TUPLE_KEY] = .{ .custom = tupleKeyWalk, .desc = null };
     table[ps.PS_LAYOUT_ITER] = .{ .custom = null, .desc = &ps_iter_desc };
     break :blk table;
 };

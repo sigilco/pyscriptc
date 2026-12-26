@@ -104,8 +104,10 @@ pub const PS_KEY: i32 = 20;
 
 pub const PS_LAYOUT_LIST: u32 = 4;
 pub const PS_LAYOUT_DICT: u32 = 5;
+pub const PS_LAYOUT_TUPLE: u32 = 7;
 pub const PS_LAYOUT_ITER: u32 = 10;
 pub const PS_LAYOUT_BYTEARRAY: u32 = 11;
+pub const PS_LAYOUT_TUPLE_KEY: u32 = 12;
 pub const PS_LAYOUT_USER_BASE: u32 = 16;
 
 pub const RC_COUNT_MASK: u64 = 0xFFFFFFFF;
@@ -167,6 +169,7 @@ pub extern fn ps_grow_finish(g: *PsGrow, out: *PsBuf) void;
 pub extern fn ps_tuple_key_hash(key: ?*anyopaque) i64;
 pub extern fn ps_tuple_key_eq(a: ?*anyopaque, b: ?*anyopaque) i32;
 pub extern fn ps_tuple_key_repr(key: ?*anyopaque, out: *PsBuf) void;
+pub extern fn ps_tuple_key_release(key: ?*anyopaque) void;
 
 // Both allocation worlds the container cores use: ps_alloc/ps_free for the
 // counted shells, the system pair for the dense arrays.
