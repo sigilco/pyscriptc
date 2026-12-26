@@ -4,17 +4,20 @@ ps_re_findall is the one-group form. Two to four groups go through
 ps_re_findall_groups, which returns pointers to rows of PsBuf. A dynamic
 pattern that actually has two or more groups still raises ValueError here.
 
-Regex flavor: byte-oriented, no POSIX regcomp. Literal chars, '.',
+Regex flavor: a str is UTF-8 and the engine steps over code points, so
+every offset it stores is a byte offset on a code point boundary. There
+is no POSIX regcomp. Literal chars, '.',
 classes with ranges and negation, alternation, groups (capturing and
 '(?:)'), '*', '+', '?', '{m,n}' with a lazy suffix, anchors '^', '$',
 '\b', '\B', absolute anchors '\A\Z\z', lookahead and fixed-width
 lookbehind assertions, class escapes '\d\D\w\W\s\S',
-'\n\t\r\b', hex escapes '\xNN', octal escapes, backreferences '\1'-'\9',
-and escaped punctuation. CPython flag ints are honored the
-way a byte engine can: I folds ASCII case, M lets '^'/'$' see line
-bounds, S lets '.' match '\n', X strips whitespace and '#' comments
-outside classes, and A/U are no-ops on the ASCII alphabet. L, T,
-DEBUG, and unknown bits raise ValueError at the call. */
+'\n\t\r\b', hex escapes '\xNN', '\uNNNN' and '\UNNNNNNNN', octal
+escapes, backreferences '\1'-'\9', and escaped punctuation. The class
+escapes and I follow the Unicode tables the way CPython's str patterns
+do; A narrows both to ASCII. M lets '^'/'$' see line bounds, S lets '.'
+match '\n', X strips whitespace and '#' comments outside classes, and U
+is the default. L, T, DEBUG, and unknown bits raise ValueError at the
+call. */
 
 #include "ps_rt.h"
 #include "ps_rc.h"
@@ -50,10 +53,32 @@ typedef struct Op {
     int c;
 } Op;
 
-typedef struct Bits {
-    unsigned char b[32];
+typedef struct Range {
+    uint32_t lo;
+    uint32_t hi;
+} Range;
+
+/* The class escapes a set carries, tested by property at match time. */
+enum {
+    CAT_D = 1,
+    CAT_ND = 2,
+    CAT_W = 4,
+    CAT_NW = 8,
+    CAT_S = 16,
+    CAT_NS = 32
+};
+
+/* One character set: the ranges at [first, first + count) of the
+   program's range pool plus the class escapes. `ascii` is the finished
+   answer for the code points below 0x80, negation and folding included,
+   so ASCII text never reaches the tables. */
+typedef struct Class {
+    unsigned char ascii[16];
     int negate;
-} Bits;
+    int cats;
+    int first;
+    int count;
+} Class;
 
 enum {
     RE_T = 1,
@@ -77,8 +102,11 @@ typedef struct Comp {
     Op *ops;
     int64_t len;
     int64_t cap;
-    Bits *bits;
-    int nbits;
+    Class *classes;
+    int nclasses;
+    Range *ranges;
+    int nranges;
+    int caprange;
     int groups;
     const char *err;
     int shared;
@@ -91,7 +119,7 @@ typedef struct Comp {
    follow-up). Strings are immutable and the cache retains every pattern
    it keys, so a pattern pointer identifies one byte sequence for the life
    of the program and pointer equality is a sound key. A hit shares the ops and
-   bit tables read-only across engines; a miss publishes the freshly
+   class tables read-only across engines; a miss publishes the freshly
    compiled program and never frees it, matching the runtime's arena
    discipline. Thirty-two entries cover the constant patterns a program
    spells; past that the compile simply runs uncached. */
@@ -119,7 +147,8 @@ typedef struct Eng {
     const char *text;
     int64_t tlen;
     Op *ops;
-    Bits *bits;
+    Class *classes;
+    Range *ranges;
     int64_t flags;
     int64_t fuel;
     int64_t cs[32];
@@ -154,19 +183,229 @@ static int emit(Comp *c, Op op) {
     return (int)c->len++;
 }
 
-static void bit_set(Bits *bits, int ch) { bits->b[ch >> 3] |= (unsigned char)(1u << (ch & 7)); }
-
-static int bit_has(const Bits *bits, int ch) { return (bits->b[ch >> 3] >> (ch & 7)) & 1; }
-
-static int is_word(int ch) {
-    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_';
+/* Free a program this call owns; a cached one stays with the cache. */
+static void comp_free_program(Comp *c) {
+    if (!c->shared) {
+        free(c->ops);
+        free(c->classes);
+        free(c->ranges);
+    }
+    c->ops = NULL;
+    c->classes = NULL;
+    c->ranges = NULL;
 }
 
-static int fold(int ch) {
-    if (ch >= 'A' && ch <= 'Z') {
-        return ch + ('a' - 'A');
+static int is_cont(char ch) { return ((unsigned char)ch & 0xC0) == 0x80; }
+
+/* The code point at p[i] and its width in bytes. A str is valid UTF-8, so
+   the only guard is the one that keeps a read inside the buffer. */
+static uint32_t cp_at(const char *p, int64_t n, int64_t i, int *width) {
+    unsigned char lead = (unsigned char)p[i];
+    if (lead < 0x80) {
+        *width = 1;
+        return lead;
     }
-    return ch;
+    int w = ps_utf8_len(lead);
+    if (w < 2 || i + w > n) {
+        *width = 1;
+        return lead;
+    }
+    uint32_t cp = lead & (0x7Fu >> w);
+    for (int k = 1; k < w; k++) {
+        cp = (cp << 6) | ((unsigned char)p[i + k] & 0x3Fu);
+    }
+    *width = w;
+    return cp;
+}
+
+/* The byte offset of the code point that ends at i (i > 0). */
+static int64_t cp_prev(const char *p, int64_t i) {
+    i--;
+    while (i > 0 && is_cont(p[i])) {
+        i--;
+    }
+    return i;
+}
+
+/* The byte offset after the code point at i, for the scans that step past
+   an empty match. */
+static int64_t cp_next(const char *p, int64_t n, int64_t i) {
+    i++;
+    while (i < n && is_cont(p[i])) {
+        i++;
+    }
+    return i;
+}
+
+static int is_digit(uint32_t cp, int64_t flags) {
+    if (cp < 0x80) {
+        return cp >= '0' && cp <= '9';
+    }
+    return !(flags & RE_A) && ps_unicode_in_decimal(cp);
+}
+
+/* str.isalnum() or the underscore, CPython's definition. */
+static int is_word(uint32_t cp, int64_t flags) {
+    if (cp < 0x80) {
+        return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9') || cp == '_';
+    }
+    if (flags & RE_A) {
+        return 0;
+    }
+    int group = ps_unicode_cat_packed(cp) >> 8;
+    return group == 'L' || group == 'N';
+}
+
+/* str.isspace(), which counts the four ASCII separators 0x1C-0x1F; under
+   re.A only the six C spaces. */
+static int is_space(uint32_t cp, int64_t flags) {
+    if (cp < 0x80) {
+        return cp == ' ' || (cp >= '\t' && cp <= '\r') || (!(flags & RE_A) && cp >= 0x1C && cp <= 0x1F);
+    }
+    return !(flags & RE_A) && (cp == 0x85 || (ps_unicode_cat_packed(cp) >> 8) == 'Z');
+}
+
+/* The lower-case letters CPython's re treats as equal although neither is
+   the other's lower(): re._casefix, keyed to the smallest of each set. */
+static const Range re_same_case[] = {
+    {0xB5, 0xB5},     {0x131, 0x69},    {0x17F, 0x73},    {0x345, 0x345},   {0x390, 0x390},   {0x3B0, 0x3B0},
+    {0x3B2, 0x3B2},   {0x3B5, 0x3B5},   {0x3B8, 0x3B8},   {0x3B9, 0x345},   {0x3BA, 0x3BA},   {0x3BC, 0xB5},
+    {0x3C0, 0x3C0},   {0x3C1, 0x3C1},   {0x3C2, 0x3C2},   {0x3C3, 0x3C2},   {0x3C6, 0x3C6},   {0x3D0, 0x3B2},
+    {0x3D1, 0x3B8},   {0x3D5, 0x3C6},   {0x3D6, 0x3C0},   {0x3F0, 0x3BA},   {0x3F1, 0x3C1},   {0x3F5, 0x3B5},
+    {0x432, 0x432},   {0x434, 0x434},   {0x43E, 0x43E},   {0x441, 0x441},   {0x442, 0x442},   {0x44A, 0x44A},
+    {0x463, 0x463},   {0x1C80, 0x432},  {0x1C81, 0x434},  {0x1C82, 0x43E},  {0x1C83, 0x441},  {0x1C84, 0x442},
+    {0x1C85, 0x442},  {0x1C86, 0x44A},  {0x1C87, 0x463},  {0x1C88, 0x1C88}, {0x1E61, 0x1E61}, {0x1E9B, 0x1E61},
+    {0x1FBE, 0x345},  {0x1FD3, 0x390},  {0x1FE3, 0x3B0},  {0xA64B, 0x1C88}, {0xFB05, 0xFB05}, {0xFB06, 0xFB05},
+};
+
+#define RE_SAME_CASE_N ((int)(sizeof re_same_case / sizeof re_same_case[0]))
+
+static uint32_t lower_cp(uint32_t cp, int64_t flags) {
+    if (cp < 0x80) {
+        return cp >= 'A' && cp <= 'Z' ? cp + ('a' - 'A') : cp;
+    }
+    return flags & RE_A ? cp : ps_str_lower_cp(cp);
+}
+
+/* The one code point that stands for every case variant of cp under I. */
+static uint32_t fold(uint32_t cp, int64_t flags) {
+    cp = lower_cp(cp, flags);
+    if (cp < 0x80 || (flags & RE_A)) {
+        return cp;
+    }
+    for (int k = 0; k < RE_SAME_CASE_N && re_same_case[k].lo <= cp; k++) {
+        if (re_same_case[k].lo == cp) {
+            return re_same_case[k].hi;
+        }
+    }
+    return cp;
+}
+
+static int cats_have(int cats, uint32_t cp, int64_t flags) {
+    if (cats == 0) {
+        return 0;
+    }
+    return ((cats & (CAT_D | CAT_ND)) && (cats & (is_digit(cp, flags) ? CAT_D : CAT_ND))) ||
+           ((cats & (CAT_W | CAT_NW)) && (cats & (is_word(cp, flags) ? CAT_W : CAT_NW))) ||
+           ((cats & (CAT_S | CAT_NS)) && (cats & (is_space(cp, flags) ? CAT_S : CAT_NS)));
+}
+
+static int ranges_have(const Range *ranges, int count, uint32_t cp) {
+    for (int k = 0; k < count; k++) {
+        if (cp >= ranges[k].lo && cp <= ranges[k].hi) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int class_test(const Class *cls, const Range *ranges, uint32_t cp, int64_t flags) {
+    uint32_t low = flags & RE_I ? lower_cp(cp, flags) : cp;
+    uint32_t key = flags & RE_I ? fold(cp, flags) : cp;
+    int has = ranges_have(ranges + cls->first, cls->count, key) || cats_have(cls->cats, low, flags);
+    return cls->negate ? !has : has;
+}
+
+static int class_has(const Class *cls, const Range *ranges, uint32_t cp, int64_t flags) {
+    if (cp < 0x80) {
+        return (cls->ascii[cp >> 3] >> (cp & 7)) & 1;
+    }
+    return class_test(cls, ranges, cp, flags);
+}
+
+static void class_add(Comp *c, Class *cls, uint32_t lo, uint32_t hi) {
+    if (cls->count > 0) {
+        Range *last = &c->ranges[c->nranges - 1];
+        if (lo == last->hi + 1) {
+            last->hi = hi;
+            return;
+        }
+    }
+    if (c->nranges == c->caprange) {
+        c->caprange = c->caprange == 0 ? 8 : c->caprange * 2;
+        c->ranges = realloc(c->ranges, (size_t)c->caprange * sizeof(Range));
+        if (c->ranges == NULL) {
+            abort();
+        }
+    }
+    c->ranges[c->nranges++] = (Range){lo, hi};
+    cls->count++;
+}
+
+/* Under I the text side is folded before the range test, so the set also
+   needs the folded form of every member. */
+static void class_fold(Comp *c, Class *cls) {
+    int spelled = cls->count;
+    for (int k = 0; k < spelled; k++) {
+        Range range = c->ranges[cls->first + k];
+        int64_t cp = range.lo;
+        while ((cp = ps_str_next_lower_move((uint32_t)cp)) >= 0 && cp <= (int64_t)range.hi) {
+            if (!(c->flags & RE_A) || cp < 0x80) {
+                uint32_t to = fold((uint32_t)cp, c->flags);
+                if (!ranges_have(c->ranges + cls->first, cls->count, to)) {
+                    class_add(c, cls, to, to);
+                }
+            }
+            cp++;
+        }
+        if (c->flags & RE_A) {
+            continue;
+        }
+        for (int j = 0; j < RE_SAME_CASE_N; j++) {
+            if (re_same_case[j].lo >= range.lo && re_same_case[j].lo <= range.hi &&
+                !ranges_have(c->ranges + cls->first, cls->count, re_same_case[j].hi)) {
+                class_add(c, cls, re_same_case[j].hi, re_same_case[j].hi);
+            }
+        }
+    }
+}
+
+static void class_begin(Comp *c, Class *cls) {
+    memset(cls, 0, sizeof *cls);
+    cls->first = c->nranges;
+}
+
+/* Fold, fill the ASCII answers and emit the set as one OP_CLASS. */
+static void class_emit(Comp *c, Class *cls) {
+    if (c->flags & RE_I) {
+        class_fold(c, cls);
+    }
+    for (uint32_t cp = 0; cp < 0x80; cp++) {
+        if (class_test(cls, c->ranges, cp, c->flags)) {
+            cls->ascii[cp >> 3] |= (unsigned char)(1u << (cp & 7));
+        }
+    }
+    c->classes = realloc(c->classes, (size_t)(c->nclasses + 1) * sizeof(Class));
+    if (c->classes == NULL) {
+        abort();
+    }
+    c->classes[c->nclasses] = *cls;
+    emit(c, (Op){OP_CLASS, c->nclasses, 0, 0});
+    c->nclasses++;
+}
+
+static void emit_char(Comp *c, uint32_t cp) {
+    emit(c, (Op){OP_CHAR, 0, 0, (int)(c->flags & RE_I ? fold(cp, c->flags) : cp)});
 }
 
 static int starts_atom(Comp *c) {
@@ -251,38 +490,42 @@ static int hex_value(char ch) {
 
 /* c->i is just after the escape letter. Return 1 for a decoded escape,
 0 when the letter does not start this escape form, and -1 after an error. */
-static int decode_hex_escape(Comp *c, char e, int *out) {
-    if (e != 'x') {
+static int decode_hex_escape(Comp *c, char e, uint32_t *out) {
+    int digits = e == 'x' ? 2 : e == 'u' ? 4 : e == 'U' ? 8 : 0;
+    if (digits == 0) {
         return 0;
     }
-    if (c->i + 1 >= c->n) {
+    uint32_t value = 0;
+    for (int k = 0; k < digits; k++) {
+        int digit = c->i < c->n ? hex_value(c->p[c->i]) : -1;
+        if (digit < 0) {
+            re_err(c, "bad escape");
+            return -1;
+        }
+        value = value * 16 + (uint32_t)digit;
+        c->i++;
+    }
+    if (value > 0x10FFFF) {
         re_err(c, "bad escape");
         return -1;
     }
-    int hi = hex_value(c->p[c->i]);
-    int lo = hex_value(c->p[c->i + 1]);
-    if (hi < 0 || lo < 0) {
-        re_err(c, "bad escape");
-        return -1;
-    }
-    *out = hi * 16 + lo;
-    c->i += 2;
+    *out = value;
     return 1;
 }
 
-static int decode_octal_escape(Comp *c, char e, int *out) {
-    int value;
+static int decode_octal_escape(Comp *c, char e, uint32_t *out) {
+    uint32_t value;
     if (e == '0') {
         value = 0;
     } else if (e >= '1' && e <= '7' && c->i + 1 < c->n && is_oct_digit(c->p[c->i]) &&
                is_oct_digit(c->p[c->i + 1])) {
-        value = e - '0';
+        value = (uint32_t)(e - '0');
     } else {
         return 0;
     }
     int digits = 1;
     while (digits < 3 && c->i < c->n && is_oct_digit(c->p[c->i])) {
-        value = value * 8 + (c->p[c->i] - '0');
+        value = value * 8 + (uint32_t)(c->p[c->i] - '0');
         c->i++;
         digits++;
     }
@@ -294,7 +537,7 @@ static int decode_octal_escape(Comp *c, char e, int *out) {
     return 1;
 }
 
-static int decode_single_escape(Comp *c, char e, int *out) {
+static int decode_single_escape(Comp *c, char e, uint32_t *out) {
     int rc = decode_hex_escape(c, e, out);
     if (rc != 0) {
         return rc > 0;
@@ -323,17 +566,21 @@ static int decode_single_escape(Comp *c, char e, int *out) {
         re_err(c, "bad escape");
         return 0;
     }
-    *out = (unsigned char)e;
+    int width;
+    *out = cp_at(c->p, c->n, c->i - 1, &width);
+    c->i += width - 1;
     return 1;
 }
 
-static int read_class_char(Comp *c, int *out) {
+static int read_class_char(Comp *c, uint32_t *out) {
     if (c->i >= c->n) {
         re_err(c, "unterminated character set");
         return 0;
     }
     if (c->p[c->i] != '\\') {
-        *out = (unsigned char)c->p[c->i++];
+        int width;
+        *out = cp_at(c->p, c->n, c->i, &width);
+        c->i += width;
         return 1;
     }
     if (c->i + 1 >= c->n) {
@@ -345,59 +592,31 @@ static int read_class_char(Comp *c, int *out) {
     return decode_single_escape(c, e, out);
 }
 
-static void add_class_escape(Bits *bits, char e) {
-    if (e == 'd') {
-        for (int ch = '0'; ch <= '9'; ch++) {
-            bit_set(bits, ch);
-        }
-        return;
-    }
-    if (e == 'D') {
-        for (int ch = 0; ch < 256; ch++) {
-            if (ch < '0' || ch > '9') {
-                bit_set(bits, ch);
-            }
-        }
-        return;
-    }
-    if (e == 'w') {
-        for (int ch = 0; ch < 256; ch++) {
-            if (is_word(ch)) {
-                bit_set(bits, ch);
-            }
-        }
-        return;
-    }
-    if (e == 'W') {
-        for (int ch = 0; ch < 256; ch++) {
-            if (!is_word(ch)) {
-                bit_set(bits, ch);
-            }
-        }
-        return;
-    }
-    if (e == 's') {
-        bit_set(bits, ' ');
-        bit_set(bits, '\t');
-        bit_set(bits, '\n');
-        bit_set(bits, '\r');
-        bit_set(bits, '\f');
-        bit_set(bits, '\v');
-        return;
-    }
-    for (int ch = 0; ch < 256; ch++) {
-        if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f' && ch != '\v') {
-            bit_set(bits, ch);
-        }
+static int class_escape(char e) {
+    switch (e) {
+    case 'd':
+        return CAT_D;
+    case 'D':
+        return CAT_ND;
+    case 'w':
+        return CAT_W;
+    case 'W':
+        return CAT_NW;
+    case 's':
+        return CAT_S;
+    case 'S':
+        return CAT_NS;
+    default:
+        return 0;
     }
 }
 
 static void compile_class(Comp *c) {
     c->i++;
-    Bits bits;
-    memset(&bits, 0, sizeof bits);
+    Class cls;
+    class_begin(c, &cls);
     if (c->i < c->n && c->p[c->i] == '^') {
-        bits.negate = 1;
+        cls.negate = 1;
         c->i++;
     }
     int first = 1;
@@ -408,30 +627,24 @@ static void compile_class(Comp *c) {
     while (c->i < c->n && !(c->p[c->i] == ']' && !first)) {
         first = 0;
         if (c->p[c->i] == '\\' && c->i + 1 < c->n) {
-            char e = c->p[c->i + 1];
-            if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
+            int cat = class_escape(c->p[c->i + 1]);
+            if (cat != 0) {
                 c->i += 2;
-                add_class_escape(&bits, e);
-                if (c->err) {
-                    return;
-                }
+                cls.cats |= cat;
                 continue;
             }
         }
-        int ch;
+        uint32_t ch;
         if (!read_class_char(c, &ch)) {
             return;
         }
         if (c->i + 1 < c->n && c->p[c->i] == '-' && c->p[c->i + 1] != ']') {
             c->i++;
-            if (c->p[c->i] == '\\' && c->i + 1 < c->n) {
-                char e = c->p[c->i + 1];
-                if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
-                    re_err(c, "unsupported class range");
-                    return;
-                }
+            if (c->p[c->i] == '\\' && c->i + 1 < c->n && class_escape(c->p[c->i + 1]) != 0) {
+                re_err(c, "unsupported class range");
+                return;
             }
-            int end;
+            uint32_t end;
             if (!read_class_char(c, &end)) {
                 return;
             }
@@ -439,11 +652,9 @@ static void compile_class(Comp *c) {
                 re_err(c, "bad character range");
                 return;
             }
-            for (int k = ch; k <= end; k++) {
-                bit_set(&bits, k);
-            }
+            class_add(c, &cls, ch, end);
         } else {
-            bit_set(&bits, ch);
+            class_add(c, &cls, ch, ch);
         }
     }
     if (c->i >= c->n || c->p[c->i] != ']') {
@@ -451,26 +662,7 @@ static void compile_class(Comp *c) {
         return;
     }
     c->i++;
-    if (c->flags & RE_I) {
-        for (int ch = 'a'; ch <= 'z'; ch++) {
-            int up = ch + 'A' - 'a';
-            if (bit_has(&bits, ch) || bit_has(&bits, up)) {
-                bit_set(&bits, ch);
-                bit_set(&bits, up);
-            }
-        }
-    }
-    if (c->nbits == 0) {
-        c->bits = NULL;
-    }
-    c->bits = realloc(c->bits, (size_t)(c->nbits + 1) * sizeof(Bits));
-    if (c->bits == NULL) {
-        abort();
-    }
-    c->bits[c->nbits] = bits;
-    Op op = {OP_CLASS, c->nbits, 0, 0};
-    c->nbits++;
-    emit(c, op);
+    class_emit(c, &cls);
 }
 
 static void compile_escape(Comp *c) {
@@ -491,14 +683,13 @@ static void compile_escape(Comp *c) {
         return;
     }
     if (e == '0' || (e >= '1' && e <= '9')) {
-        int ch;
+        uint32_t ch;
         int rc = decode_octal_escape(c, e, &ch);
         if (rc < 0) {
             return;
         }
         if (rc > 0) {
-            Op op = {OP_CHAR, 0, 0, ch};
-            emit(c, op);
+            emit_char(c, ch);
             return;
         }
         if (e >= '1' && e <= '9') {
@@ -508,18 +699,12 @@ static void compile_escape(Comp *c) {
             return;
         }
     }
-    if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
-        Bits bits;
-        memset(&bits, 0, sizeof bits);
-        add_class_escape(&bits, e);
-        c->bits = realloc(c->bits, (size_t)(c->nbits + 1) * sizeof(Bits));
-        if (c->bits == NULL) {
-            abort();
-        }
-        c->bits[c->nbits] = bits;
-        Op op = {OP_CLASS, c->nbits, 0, 0};
-        c->nbits++;
-        emit(c, op);
+    int cat = class_escape(e);
+    if (cat != 0) {
+        Class cls;
+        class_begin(c, &cls);
+        cls.cats = cat;
+        class_emit(c, &cls);
         return;
     }
     if (e == 'b') {
@@ -532,12 +717,11 @@ static void compile_escape(Comp *c) {
         emit(c, op);
         return;
     }
-    int ch;
+    uint32_t ch;
     if (!decode_single_escape(c, e, &ch)) {
         return;
     }
-    Op op = {OP_CHAR, 0, 0, ch};
-    emit(c, op);
+    emit_char(c, ch);
 }
 
 static int look_width_range(Op *ops, int endpc, int pc, unsigned char *state, int *mins, int *maxs, int *lo, int *hi) {
@@ -734,9 +918,10 @@ static void compile_atom(Comp *c) {
         compile_escape(c);
         return;
     }
-    c->i++;
-    Op op = {OP_CHAR, 0, 0, (unsigned char)ch};
-    emit(c, op);
+    int width;
+    uint32_t cp = cp_at(c->p, c->n, c->i, &width);
+    c->i += width;
+    emit_char(c, cp);
 }
 
 static void relocate(Op *ops, int count, int delta) {
@@ -956,10 +1141,7 @@ static void eng_fail(Eng *e, int code, const char *msg) {
     free(e->stack);
     e->stack = NULL;
     if (e->pool) {
-        free(e->pool->ops);
-        free(e->pool->bits);
-        e->pool->ops = NULL;
-        e->pool->bits = NULL;
+        comp_free_program(e->pool);
     }
     ps_raise_cstr(code, msg);
 }
@@ -1000,7 +1182,8 @@ static int word_at(Eng *e, int64_t sp) {
     if (sp < 0 || sp >= e->tlen) {
         return 0;
     }
-    return is_word((unsigned char)e->text[sp]);
+    int width;
+    return is_word(cp_at(e->text, e->tlen, sp, &width), e->flags);
 }
 
 static int eng_run(Eng *e, int pc, int64_t sp);
@@ -1036,8 +1219,14 @@ static int look_test(Eng *e, int pc, int64_t sp, int positive, int ahead, int wi
         return positive ? hit : !hit;
     }
     int hit = 0;
-    if (sp >= width) {
-        hit = look_submatch(e, pc, sp - width, &end, cs, ce) && end == sp;
+    int64_t from = sp;
+    int left = width;
+    while (left > 0 && from > 0) {
+        from = cp_prev(e->text, from);
+        left--;
+    }
+    if (left == 0) {
+        hit = look_submatch(e, pc, from, &end, cs, ce) && end == sp;
     }
     if (positive && hit) {
         memcpy(e->cs, cs, sizeof e->cs);
@@ -1054,36 +1243,23 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
         Op op = e->ops[pc];
         switch (op.op) {
         case OP_CHAR:
-            if (sp < e->tlen &&
-                ((unsigned char)e->text[sp] == (unsigned char)op.c ||
-                 ((e->flags & RE_I) && fold((unsigned char)e->text[sp]) == fold((unsigned char)op.c)))) {
-                pc++;
-                sp++;
-                break;
-            }
-            if (!eng_pop(e, &pc, &sp)) {
-                return 0;
-            }
-            break;
         case OP_ANY:
-            if (sp < e->tlen && ((e->flags & RE_S) || e->text[sp] != '\n')) {
-                pc++;
-                sp++;
-                break;
-            }
-            if (!eng_pop(e, &pc, &sp)) {
-                return 0;
-            }
-            break;
         case OP_CLASS: {
             int ok = 0;
+            int width = 1;
             if (sp < e->tlen) {
-                int has = bit_has(&e->bits[op.a], (unsigned char)e->text[sp]);
-                ok = e->bits[op.a].negate ? !has : has;
+                uint32_t cp = cp_at(e->text, e->tlen, sp, &width);
+                if (op.op == OP_CHAR) {
+                    ok = cp == (uint32_t)op.c || ((e->flags & RE_I) && fold(cp, e->flags) == (uint32_t)op.c);
+                } else if (op.op == OP_ANY) {
+                    ok = cp != '\n' || (e->flags & RE_S);
+                } else {
+                    ok = class_has(&e->classes[op.a], e->ranges, cp, e->flags);
+                }
             }
             if (ok) {
                 pc++;
-                sp++;
+                sp += width;
                 break;
             }
             if (!eng_pop(e, &pc, &sp)) {
@@ -1129,7 +1305,7 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             break;
         case OP_WB:
         case OP_NWB: {
-            int bound = word_at(e, sp - 1) != word_at(e, sp);
+            int bound = word_at(e, sp > 0 ? cp_prev(e->text, sp) : -1) != word_at(e, sp);
             int ok = op.op == OP_WB ? bound : !bound;
             if (ok) {
                 pc++;
@@ -1150,19 +1326,22 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             }
             int64_t n = e->ce[g] - e->cs[g];
             int same = 0;
-            if (sp + n <= e->tlen) {
-                if (e->flags & RE_I) {
-                    same = 1;
-                    for (int64_t k = 0; k < n; k++) {
-                        if (fold((unsigned char)e->text[sp + k]) !=
-                            fold((unsigned char)e->text[e->cs[g] + k])) {
-                            same = 0;
-                            break;
-                        }
-                    }
-                } else {
-                    same = n == 0 || memcmp(e->text + sp, e->text + e->cs[g], (size_t)n) == 0;
+            if (e->flags & RE_I) {
+                /* Case variants differ in width, so both sides step. */
+                int64_t from = e->cs[g];
+                int64_t at = sp;
+                same = 1;
+                while (same && from < e->ce[g]) {
+                    int fw = 1;
+                    int aw = 1;
+                    same = at < e->tlen && lower_cp(cp_at(e->text, e->tlen, from, &fw), e->flags) ==
+                                               lower_cp(cp_at(e->text, e->tlen, at, &aw), e->flags);
+                    from += fw;
+                    at += aw;
                 }
+                n = at - sp;
+            } else if (sp + n <= e->tlen) {
+                same = n == 0 || memcmp(e->text + sp, e->text + e->cs[g], (size_t)n) == 0;
             }
             if (same) {
                 sp += n;
@@ -1219,7 +1398,7 @@ static void eng_clear(Eng *e) {
 }
 
 static int eng_search(Eng *e, int64_t pos, int64_t *start, int64_t *end) {
-    for (int64_t i = pos; i <= e->tlen; i++) {
+    for (int64_t i = pos; i <= e->tlen; i = cp_next(e->text, e->tlen, i)) {
         eng_clear(e);
         if (eng_run(e, 0, i)) {
             *start = i;
@@ -1239,10 +1418,7 @@ static void compile_or_raise(Comp *c) {
     compile_pattern(c);
     if (c->err) {
         const char *msg = c->err;
-        free(c->ops);
-        free(c->bits);
-        c->ops = NULL;
-        c->bits = NULL;
+        comp_free_program(c);
         ps_raise_cstr(PS_VALUE, msg);
     }
     pthread_mutex_lock(&re_cache_mu);
@@ -1267,7 +1443,8 @@ static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
     e->text = text;
     e->tlen = tlen;
     e->ops = c->ops;
-    e->bits = c->bits;
+    e->classes = c->classes;
+    e->ranges = c->ranges;
     e->flags = c->flags;
     /* The budget scales with the scan: every position costs a few steps
        per pattern op even when the match fails at once, so a fixed
@@ -1283,10 +1460,7 @@ static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
 
 static void eng_free(Eng *e) {
     free(e->stack);
-    if (!e->pool->shared) {
-        free(e->pool->ops);
-        free(e->pool->bits);
-    }
+    comp_free_program(e->pool);
 }
 
 static PsBuf slice_of(const char *text, int64_t a, int64_t b) {
@@ -1516,26 +1690,62 @@ typedef struct PsSubN {
     int64_t n;
 } PsSubN;
 
-/* Re-runs the match after *_hit reported one and copies the capture
-offsets into a flat i64 PsSeq, -1 for a group that did not take part.
-Layout matches %cls.Match: a %ps.str text and a spans pointer. */
+/* A byte offset and the code point offset it stands for. */
+typedef struct Mark {
+    int64_t byte;
+    int64_t cp;
+} Mark;
+
+static int64_t mark_cp(const char *text, const Mark *mark, int64_t byte) {
+    int64_t cp = mark->cp;
+    for (int64_t i = mark->byte; i < byte; i++) {
+        cp += !is_cont(text[i]);
+    }
+    for (int64_t i = byte; i < mark->byte; i++) {
+        cp -= !is_cont(text[i]);
+    }
+    return cp;
+}
+
+/* The captures as a flat i64 PsSeq, -1 for a group that did not take part:
+the (start, end) byte offsets of every group, which slice the text, then
+the same pairs in code points, which start(), end() and span() answer. The
+mark moves to the end of the match, so a scan counts each byte once. */
+static PsSeq *span_seq(Eng *eng, int groups, Mark *mark) {
+    PsSeq *seq = ps_seq_new(8, 0);
+    for (int g = 0; g <= groups; g++) {
+        ps_seq_push(seq, &eng->cs[g]);
+        ps_seq_push(seq, &eng->ce[g]);
+    }
+    *mark = (Mark){eng->cs[0], mark_cp(eng->text, mark, eng->cs[0])};
+    for (int g = 0; g <= groups; g++) {
+        int64_t start = eng->cs[g] < 0 ? -1 : mark_cp(eng->text, mark, eng->cs[g]);
+        int64_t end = eng->ce[g] < 0 ? -1 : mark_cp(eng->text, mark, eng->ce[g]);
+        ps_seq_push(seq, &start);
+        ps_seq_push(seq, &end);
+    }
+    *mark = (Mark){eng->ce[0], mark_cp(eng->text, mark, eng->ce[0])};
+    return seq;
+}
+
+/* Re-runs the match after *_hit reported one. Layout matches %cls.Match: a
+%ps.str text and a spans pointer. */
 static void re_make(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags, int anchor,
                     PsMatch *out) {
     Comp comp;
     comp_open(&comp, pn, pat, flags);
     compile_or_raise(&comp);
     Eng eng;
-    PsSeq *seq = ps_seq_new(8, 0);
+    PsSeq *seq;
     if (re_once(&comp, &eng, text, tn, anchor)) {
         /* A match object keeps its subject alive in CPython. The text field
            is a view, so the record acquires the backing it points into. */
         ps_rt_str_retain(text);
         ps_buf_view(&out->text, text, tn);
-        for (int g = 0; g <= comp.groups; g++) {
-            ps_seq_push(seq, &eng.cs[g]);
-            ps_seq_push(seq, &eng.ce[g]);
-        }
+        Mark mark = {0, 0};
+        seq = span_seq(&eng, comp.groups, &mark);
     } else {
+        seq = ps_seq_new(8, 0);
         ps_buf_copy(&out->text, "", 0);
     }
     out->spans = seq;
@@ -1555,8 +1765,12 @@ void ps_re_fullmatch_make(int64_t pn, char *pat, int64_t tn, char *text, int64_t
     re_make(pn, pat, tn, text, flags, 2, out);
 }
 
+static int64_t match_groups(PsMatch *m) { return m->spans == NULL ? 0 : m->spans->len / 4; }
+
+/* The byte pair of group g; the code point pair sits match_groups() pairs
+further on. */
 static int64_t *match_span(PsMatch *m, int64_t g) {
-    if (m->spans == NULL || g < 0 || 2 * g + 1 >= m->spans->len) {
+    if (g < 0 || g >= match_groups(m)) {
         ps_raise_cstr(PS_INDEX, "no such group");
     }
     return (int64_t *)m->spans->data + 2 * g;
@@ -1573,9 +1787,9 @@ void ps_match_group(PsMatch *m, int64_t g, PsBuf *out) {
     ps_buf_copy(out, m->text.data + sp[0], sp[1] - sp[0]);
 }
 
-int64_t ps_match_start(PsMatch *m, int64_t g) { return match_span(m, g)[0]; }
+int64_t ps_match_start(PsMatch *m, int64_t g) { return match_span(m, g)[2 * match_groups(m)]; }
 
-int64_t ps_match_end(PsMatch *m, int64_t g) { return match_span(m, g)[1]; }
+int64_t ps_match_end(PsMatch *m, int64_t g) { return match_span(m, g)[2 * match_groups(m) + 1]; }
 
 /* finditer materializes every match the scan finds, one PsMatch cell per
    hit, in the order the positions advance. The laziness of CPython's
@@ -1589,6 +1803,7 @@ PsSeq *ps_re_finditer(int64_t pn, char *pat, int64_t tn, char *text, int64_t fla
     Eng eng;
     eng_init(&eng, &comp, text, tn);
     PsSeq *out = ps_seq_new(8, 0);
+    Mark mark = {0, 0};
     int64_t pos = 0;
     while (pos <= tn) {
         int64_t a = 0;
@@ -1599,19 +1814,14 @@ PsSeq *ps_re_finditer(int64_t pn, char *pat, int64_t tn, char *text, int64_t fla
         PsMatch *m = ps_alloc((int64_t)sizeof(PsMatch));
         ps_rt_str_retain(text);
         ps_buf_view(&m->text, text, tn);
-        PsSeq *seq = ps_seq_new(8, 0);
-        for (int g = 0; g <= comp.groups; g++) {
-            ps_seq_push(seq, &eng.cs[g]);
-            ps_seq_push(seq, &eng.ce[g]);
-        }
-        m->spans = seq;
+        m->spans = span_seq(&eng, comp.groups, &mark);
         ps_seq_push(out, &m);
         if (b > a) {
             pos = b;
         } else if (b == tn) {
             break;
         } else {
-            pos = b + 1;
+            pos = cp_next(text, tn, b);
         }
     }
     eng_free(&eng);
@@ -1624,8 +1834,7 @@ PsSeq *ps_re_findall(int64_t pn, char *pat, int64_t tn, char *text, int64_t flag
     comp_open(&comp, pn, pat, flags);
     compile_or_raise(&comp);
     if (comp.groups >= 2) {
-        free(comp.ops);
-        free(comp.bits);
+        comp_free_program(&comp);
         ps_raise_cstr(PS_VALUE, "re.findall with multiple capturing groups returns tuples");
     }
     Eng eng;
@@ -1650,7 +1859,7 @@ PsSeq *ps_re_findall(int64_t pn, char *pat, int64_t tn, char *text, int64_t flag
         } else if (b == tn) {
             break;
         } else {
-            pos = b + 1;
+            pos = cp_next(text, tn, b);
         }
     }
     eng_free(&eng);
@@ -1664,8 +1873,7 @@ PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64
     comp_open(&comp, pn, pat, flags);
     compile_or_raise(&comp);
     if (comp.groups < 2 || comp.groups > 4) {
-        free(comp.ops);
-        free(comp.bits);
+        comp_free_program(&comp);
         ps_raise_cstr(PS_VALUE, "re.findall group count is not 2 to 4");
     }
     Eng eng;
@@ -1703,7 +1911,7 @@ PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64
         } else if (b == tn) {
             break;
         } else {
-            pos = b + 1;
+            pos = cp_next(text, tn, b);
         }
     }
     eng_free(&eng);
@@ -1779,8 +1987,8 @@ static void sub_core(int64_t pn, char *pat, int64_t rn, char *repl, int64_t tn, 
         } else if (b == tn) {
             break;
         } else {
-            ps_grow_add(&g, text + b, 1);
-            pos = b + 1;
+            pos = cp_next(text, tn, b);
+            ps_grow_add(&g, text + b, pos - b);
         }
     }
     eng_free(&eng);
@@ -1834,7 +2042,7 @@ PsSeq *ps_re_split(int64_t pn, char *pat, int64_t tn, char *text, int64_t maxspl
             break;
         } else {
             last = b;
-            pos = b + 1;
+            pos = cp_next(text, tn, b);
         }
     }
     eng_free(&eng);
@@ -1842,16 +2050,16 @@ PsSeq *ps_re_split(int64_t pn, char *pat, int64_t tn, char *text, int64_t maxspl
     return seq;
 }
 
+/* CPython escapes the pattern metacharacters and whitespace, nothing else. */
 void ps_re_escape(int64_t n, char *p, PsBuf *out) {
+    static const char special[] = "()[]{}?*+-|^$\\.&~# \t\n\r\v\f";
     PsGrow g;
     ps_grow_init(&g);
     for (int64_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)p[i];
-        int plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-        if (!plain) {
+        if (memchr(special, p[i], sizeof special - 1) != NULL) {
             ps_grow_byte(&g, '\\');
         }
-        ps_grow_byte(&g, c);
+        ps_grow_byte(&g, (unsigned char)p[i]);
     }
     ps_grow_finish_str(&g, out);
 }

@@ -717,6 +717,8 @@ int ps_unicode_in_lower(uint32_t cp);
    for the is* family. */
 int ps_str_upper_moves(uint32_t cp);
 int ps_str_lower_moves(uint32_t cp);
+uint32_t ps_str_lower_cp(uint32_t cp);
+int64_t ps_str_next_lower_move(uint32_t from);
 
 void ps_grow_init(PsGrow *g);
 void ps_grow_add(PsGrow *g, const char *p, int64_t n);

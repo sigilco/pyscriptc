@@ -1029,6 +1029,34 @@ int ps_str_lower_moves(uint32_t cp) {
     return rec != NULL && rec->lo != cp;
 }
 
+/* The one-character lower mapping re.I compares with. U+0130 is the only
+   code point whose full lower() expands; its first character is 'i'. */
+uint32_t ps_str_lower_cp(uint32_t cp) {
+    const PsCaseRec *rec = ps_case_find(cp);
+    if (rec == NULL) {
+        return cp;
+    }
+    return rec->lo == PS_CASE_EXP ? 'i' : rec->lo;
+}
+
+/* The first code point at or after `from` that lower() changes, or -1. */
+int64_t ps_str_next_lower_move(uint32_t from) {
+    int64_t lo = 0;
+    int64_t hi = PS_CASE_MAP_N;
+    while (lo < hi) {
+        int64_t mid = lo + (hi - lo) / 2;
+        if (ps_case_map[mid].cp < from) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    while (lo < PS_CASE_MAP_N && ps_case_map[lo].lo == ps_case_map[lo].cp) {
+        lo++;
+    }
+    return lo < PS_CASE_MAP_N ? (int64_t)ps_case_map[lo].cp : -1;
+}
+
 static int ps_case_ignorable(uint32_t cp) {
     if (cp < 0x80) {
         return cp == 0x27 || cp == 0x2E || cp == 0x3A || cp == 0x5E || cp == 0x60;
