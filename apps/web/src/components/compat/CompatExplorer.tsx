@@ -1,9 +1,12 @@
 import { Fragment, useMemo, useState } from "react";
 import { COMPAT_ICONS } from "../../lib/compat-icons";
 import {
+  getHeatRows,
   KIND_CELL_LABEL,
   KIND_FILTER_LABEL,
+  KIND_LABEL,
   VERDICT_LABEL,
+  VERDICT_ORDER,
   type CompatEntry,
   type CompatKind,
   type CompatVerdict,
@@ -13,6 +16,8 @@ interface Props {
   entries: CompatEntry[];
   repo: string;
   commit: string;
+  generated: string;
+  docs: string;
 }
 
 type StatusFilter = "all" | CompatVerdict;
@@ -116,13 +121,31 @@ function Detail({ entry, repo, commit }: { entry: CompatEntry; repo: string; com
   );
 }
 
-export default function CompatExplorer({ entries, repo, commit }: Props) {
+export default function CompatExplorer({ entries, repo, commit, generated, docs }: Props) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const heat = useMemo(() => getHeatRows(entries), [entries]);
+
+  const verdictCounts = useMemo(() => {
+    const counts: Record<CompatVerdict, number> = { native: 0, partly: 0, blocked: 0 };
+    for (const entry of entries) counts[entry.verdict] += 1;
+    return counts;
+  }, [entries]);
+
+  const kindCounts = useMemo(() => {
+    const counts: Partial<Record<CompatKind, number>> = {};
+    for (const entry of entries) counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
+    return counts;
+  }, [entries]);
 
   const filtered = useMemo(() => {
+    if (selected !== null) {
+      return entries.filter((entry) => entry.id === selected);
+    }
     const q = query.trim().toLowerCase();
     return entries.filter((entry) => {
       if (status !== "all" && entry.verdict !== status) return false;
@@ -130,9 +153,9 @@ export default function CompatExplorer({ entries, repo, commit }: Props) {
       if (q && !entry.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [entries, query, status, kind]);
+  }, [entries, query, status, kind, selected]);
 
-  const active = query !== "" || status !== "all" || kind !== "all";
+  const active = query !== "" || status !== "all" || kind !== "all" || selected !== null;
 
   const toggle = (id: string) => {
     setOpen((prev) => {
@@ -143,42 +166,122 @@ export default function CompatExplorer({ entries, repo, commit }: Props) {
     });
   };
 
+  // A heat square selects its entry: the table narrows to the one row,
+  // expanded. Clicking the square again (or Reset) releases the selection.
+  const select = (id: string) => {
+    setSelected((prev) => {
+      const next = prev === id ? null : id;
+      setOpen(next === null ? new Set() : new Set([next]));
+      return next;
+    });
+  };
+
+  const toggleKind = (next: CompatKind) => {
+    setSelected(null);
+    setKind((prev) => (prev === next ? "all" : next));
+  };
+
   const reset = () => {
     setQuery("");
     setStatus("all");
     setKind("all");
+    setSelected(null);
   };
+
+  const commitShort = commit.slice(0, 7);
 
   return (
     <div className="compat-explorer">
+      <section className="heat" aria-label="Support by category">
+        {heat.map((row) => (
+          <div className="heat-row" key={row.kind}>
+            <button
+              type="button"
+              className={`heat-label heat-label-btn ${kind === row.kind ? "heat-label-active" : ""}`}
+              onClick={() => toggleKind(row.kind)}
+              title={`Filter the table to ${KIND_LABEL[row.kind]}`}
+            >
+              <Icon name={row.kind} size={15} />
+              {row.label}
+            </button>
+            <span className="heat-squares">
+              {row.squares.map((square) => (
+                <button
+                  key={square.id}
+                  type="button"
+                  className={`heat-square v-${square.verdict} ${selected === square.id ? "heat-square-selected" : ""}`}
+                  title={square.name}
+                  aria-label={`${square.name}: ${VERDICT_LABEL[square.verdict]}`}
+                  onClick={() => select(square.id)}
+                />
+              ))}
+            </span>
+            <span className="heat-count">
+              {row.ok}/{row.total}
+            </span>
+          </div>
+        ))}
+      </section>
+
+      <div className="legend">
+        {VERDICT_ORDER.map((verdict) => (
+          <span className={`legend-item v-${verdict}`} key={verdict}>
+            <Icon name={verdict} size={14} />
+            {VERDICT_LABEL[verdict]}
+          </span>
+        ))}
+        <span className="legend-meta">
+          Data {generated} ·{" "}
+          <a href={`${repo}/commit/${commit}`}>commit {commitShort}</a> ·{" "}
+          <a href={`${docs}project/method-and-data/`}>Method and data</a>
+        </span>
+      </div>
+
       <div className="explorer-controls">
         <label className="field field-search">
           <Icon name="search" size={14} />
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setSelected(null);
+              setQuery(e.target.value);
+            }}
             placeholder="Search a library, module or error code"
             aria-label="Search a library, module or error code"
           />
         </label>
         <label className="field">
           <span className="sr-only">Status</span>
-          <select value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} aria-label="Status">
-            <option value="all">Status: all</option>
-            <option value="native">Status: Native</option>
-            <option value="partly">Status: Partly</option>
-            <option value="blocked">Status: Mostly blocked</option>
+          <select
+            value={status}
+            onChange={(e) => {
+              setSelected(null);
+              setStatus(e.target.value as StatusFilter);
+            }}
+            aria-label="Status"
+          >
+            <option value="all">Status: all ({entries.length})</option>
+            <option value="native">Native ({verdictCounts.native})</option>
+            <option value="partly">Partly ({verdictCounts.partly})</option>
+            <option value="blocked">Mostly blocked ({verdictCounts.blocked})</option>
           </select>
         </label>
         <label className="field">
           <span className="sr-only">Kind</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as KindFilter)} aria-label="Kind">
-            <option value="all">Kind: all</option>
-            <option value="library">Kind: {KIND_FILTER_LABEL.library}</option>
-            <option value="stdlib">Kind: {KIND_FILTER_LABEL.stdlib}</option>
-            <option value="builtin">Kind: {KIND_FILTER_LABEL.builtin}</option>
-            <option value="language">Kind: {KIND_FILTER_LABEL.language}</option>
+          <select
+            value={kind}
+            onChange={(e) => {
+              setSelected(null);
+              setKind(e.target.value as KindFilter);
+            }}
+            aria-label="Kind"
+          >
+            <option value="all">Kind: all ({entries.length})</option>
+            <option value="library">Kind: {KIND_FILTER_LABEL.library} ({kindCounts.library ?? 0})</option>
+            <option value="stdlib">Kind: {KIND_FILTER_LABEL.stdlib} ({kindCounts.stdlib ?? 0})</option>
+            <option value="builtin">Kind: {KIND_FILTER_LABEL.builtin} ({kindCounts.builtin ?? 0})</option>
+            <option value="language">Kind: {KIND_FILTER_LABEL.language} ({kindCounts.language ?? 0})</option>
           </select>
         </label>
         <button type="button" className="field field-reset" onClick={reset} disabled={!active}>
