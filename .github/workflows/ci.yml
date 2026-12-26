@@ -180,10 +180,11 @@ jobs:
           #   data/              tests/test_compat_site.py and
           #                       test_compat_json.py read data/compat/
           #
-          # Only the prose under .agents/ (notes/, plans/) and the probe
-          # scripts under .agents/probes/ are free: no test reads them.
-          # The probes are Python, so they land in the lint lane below.
-          bubble='^(docs/|apps/web/|\.agents/(notes|plans|probes)/|pnpm-lock\.yaml|\.github/(ISSUE_TEMPLATE|pull_request_template)|LICENSE|NOTICE|\.gitignore)'
+          # Only the prose under .agents/ (notes/, plans/), the probe
+          # scripts under .agents/probes/ and the root architecture document
+          # are free: no test reads them. The probes are Python, so they land
+          # in the lint lane below.
+          bubble='^(docs/|apps/web/|\.agents/(notes|plans|probes)/|pnpm-lock\.yaml|\.github/(ISSUE_TEMPLATE|pull_request_template)|LICENSE|NOTICE|ARCHITECTURE\.md|\.gitignore)'
           if [ -z "$changed" ]; then
             # Empty commit: nothing to test, nothing to lint.
             compiler=false python=false
