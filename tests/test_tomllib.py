@@ -69,13 +69,13 @@ def multiline() -> str:
 
 def temporal() -> str:
     d: dict[str, str] = tomllib.loads(
-        "date = 1979-05-27\n"
-        "time = 07:32:00.123456789\n"
-        "zero = 07:32:00.000\n"
-        "dt = 1979-05-27T07:32:00Z\n"
-        "offset = 1979-05-27 07:32:00+01:30\n"
+        "date = 1979-05-27\\n"
+        "time = 07:32:00.123456789\\n"
+        "zero = 07:32:00.000\\n"
+        "dt = 1979-05-27T07:32:00Z\\n"
+        "offset = 1979-05-27 07:32:00+01:30\\n"
     )
-    return d["date"] + "|" + d["time"] + "|" + d["zero"] + "|" + d["dt"] + "|" + d["offset"]
+    return str(d["date"]) + "|" + str(d["time"]) + "|" + str(d["zero"]) + "|" + str(d["dt"]) + "|" + str(d["offset"])
 
 
 def dottedkeys() -> int:
