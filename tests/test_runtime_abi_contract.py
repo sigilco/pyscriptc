@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ABI = ROOT / "src" / "pyscriptc" / "runtime" / "runtime-abi.json"
 MIRLOWER = ROOT / "src" / "pyscriptc" / "mirlower.py"
 EMIT = ROOT / "src" / "pyscriptc" / "emit"
+LOWER = ROOT / "src" / "pyscriptc" / "lower"
 
 PARAM_OWNERSHIP = {"borrowed", "consumed", "plain"}
 RETURN_OWNERSHIP = {"owned", "borrowed", "plain", "none", "immortal"}
@@ -71,17 +72,25 @@ def _direct_runtime_symbols() -> set[str]:
     walk keys on the attribute name rather than importing the compiler.
     """
     symbols: set[str] = set()
+
+    def add_constant(node: ast.AST, index: int) -> None:
+        if not isinstance(node, ast.Call) or len(node.args) <= index:
+            return
+        value = node.args[index]
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            if RUNTIME_SYMBOL.fullmatch(value.value):
+                symbols.add(value.value)
+
     for path in sorted(EMIT.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
-                continue
-            if node.func.attr != "_abi_decl" or not node.args:
-                continue
-            first = node.args[0]
-            if isinstance(first, ast.Constant) and isinstance(first.value, str):
-                if RUNTIME_SYMBOL.fullmatch(first.value):
-                    symbols.add(first.value)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_abi_decl":
+                add_constant(node, 0)
+    for path in sorted(LOWER.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_abi_call":
+                add_constant(node, 4)
     return symbols
 
 
@@ -170,6 +179,21 @@ def test_direct_object_layout_runtime_symbols_have_ownership_rows() -> None:
     rows = _table()
     missing = sorted(symbols - set(rows))
     assert not missing, "direct object-layout symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_island_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {name for name in _direct_runtime_symbols() if name.startswith("ps_island_")}
+    assert len(symbols) >= 19, f"the island audit should see the trampoline family, found {len(symbols)}"
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct island symbols missing runtime-abi ownership rows: " + ", ".join(missing)
     arities = _runtime_arities()
     mismatches = [
         f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
