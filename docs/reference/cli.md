@@ -18,7 +18,7 @@ pyscriptc compile SOURCE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
@@ -47,7 +47,7 @@ pyscriptc compile SOURCE [options]
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver; zig means `zig cc` (preferred, required for --target); env PYSC_CC, defaults to zig if found, else clang |
-| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step (env PYSC_TARGET) |
+| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island code, subprocesses and dynamic loading are refused (env PYSC_TARGET) |
 | `--linker LINKER` | `clang\|zig` | deprecated override of --driver for the final link step (issue #2369: zig cc drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver |
 | `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code, e.g. address,undefined (env PYSC_SANITIZE); needs a binary, so --emit bin only |
 | `--debug-info` |  | emit DWARF debug metadata (source file and line per function and statement) so lldb/gdb can step in the Python source (env PYSC_DEBUG_INFO) |
@@ -68,7 +68,7 @@ pyscriptc check SOURCE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
@@ -97,7 +97,7 @@ pyscriptc check SOURCE [options]
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver; zig means `zig cc` (preferred, required for --target); env PYSC_CC, defaults to zig if found, else clang |
-| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step (env PYSC_TARGET) |
+| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island code, subprocesses and dynamic loading are refused (env PYSC_TARGET) |
 | `--linker LINKER` | `clang\|zig` | deprecated override of --driver for the final link step (issue #2369: zig cc drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver |
 | `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code, e.g. address,undefined (env PYSC_SANITIZE); needs a binary, so --emit bin only |
 | `--debug-info` |  | emit DWARF debug metadata (source file and line per function and statement) so lldb/gdb can step in the Python source (env PYSC_DEBUG_INFO) |
@@ -305,7 +305,7 @@ pyscriptc build FILE|DIR [options]
 | `--script SCRIPT` |  | build only this console script; default every script |
 | `--out-dir DIR` | `DIR` | write the binaries to DIR instead of <project>/build |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver (see compile) |
-| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc` (see compile) |
+| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island code, subprocesses and dynamic loading are refused (env PYSC_TARGET) |
 | `--linker DRIVER` | `clang\|zig` | link driver (see compile) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable (see compile --ffi) |
 | `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact (see compile --allow-read); repeatable |
@@ -335,7 +335,7 @@ pyscriptc build FILE|DIR [options]
 | `--skip-check` |  | skip the type-checker preflight |
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--print PRINT_WHAT` | `diagnostics` | print JSON instead of compiling: diagnostics is the coverage report; exit 3 on a refusal |
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |

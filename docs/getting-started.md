@@ -148,6 +148,19 @@ pyscriptc build sum_squares.py --run --call sum_squares --args '[10]' -o /tmp/su
 
 `--call` names the function to run and prints its return value, `--args` passes a Python list of arguments, and `-o` names the output binary. Every subcommand and flag is listed in the [CLI reference](reference/cli.md).
 
+## Build a WASI module
+
+The native lane can also produce a WASI artifact. Pass `--emit bin` explicitly because the default emission is LLVM IR:
+
+```sh
+pyscriptc build sum_squares.py --emit bin --target wasm32-wasi-musl -o sum_squares.wasm
+wasmtime sum_squares.wasm
+```
+
+`wasm32-wasi-musl` produces a WASI preview1 command module. `wasm32-wasi-p2` produces a WASI 0.2 component through `wasm-tools`; `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk.
+
+A WASI build is native-only: code that needs the embedded CPython island, subprocesses, dynamic loading, sockets or extra threads is refused rather than silently producing a partial artifact. The output is a WASI module or component for a runtime such as `wasmtime`, not a browser-ready JavaScript plus wasm bundle.
+
 ## When a compile stops
 
 If a file cannot be compiled, pyscriptc prints a table naming each construct and a code such as `PS2003`, and exits with a status that says what happened:
