@@ -291,3 +291,28 @@ def test_direct_bytes_runtime_symbols_have_ownership_rows() -> None:
         if arities[name] != len(rows[name]["params"])
     ]
     assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_regex_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_match_end",
+        "ps_match_group",
+        "ps_match_group_hit",
+        "ps_match_start",
+        "ps_re_findall_groups",
+        "ps_re_search_hit",
+        "ps_re_subn",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "regex symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct regex symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
