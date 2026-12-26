@@ -1994,6 +1994,296 @@
       },
       "notes": "writes the formatted result into out.data as backing-shaped memory owned by the caller; the format byte run and argument array are borrowed for the call"
     },
+    "ps_ba_clear": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "mutates the borrowed bytearray in place; byte cells are scalar storage, so no object ownership transfers"
+    },
+    "ps_ba_copy_of": {
+      "params": {
+        "len": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "copies borrowed source bytes into a fresh bytearray sequence owned by the caller"
+    },
+    "ps_ba_eq": {
+      "params": {
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "compares two borrowed bytearray sequences without consuming or retaining either one"
+    },
+    "ps_ba_eq_bytes": {
+      "params": {
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "bn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "compares a borrowed bytearray with borrowed immutable bytes without consuming either input"
+    },
+    "ps_ba_extend_buf": {
+      "params": {
+        "dst": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "len": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies borrowed bytes into the borrowed destination bytearray; the runtime retains no reference to the source memory"
+    },
+    "ps_ba_get": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "reads one scalar byte from a borrowed bytearray; no memory crosses the boundary"
+    },
+    "ps_ba_hex": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytearray is borrowed"
+    },
+    "ps_buf_hex": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_buf_strip": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "which": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the stripped bytes into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_buf_strip_chars": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "cn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "cp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "which": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the stripped bytes into out.data as backing-shaped memory owned by the caller; source and strip-set bytes are borrowed"
+    },
+    "ps_bytes_encode": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies borrowed bytes into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_bytes_eq_ba": {
+      "params": {
+        "bn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "compares borrowed immutable bytes with a borrowed bytearray without consuming either input"
+    },
+    "ps_bytes_of_ba": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "freezes a borrowed bytearray into out.data as backing-shaped memory owned by the caller, so later mutation cannot reach the immutable copy"
+    },
+    "ps_int_frombytes": {
+      "params": {
+        "blen": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "b": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "olen": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "order": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sgn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "parses borrowed bytes into a plain integer result; the byteorder spelling is borrowed and no memory escapes"
+    },
     "ps_repr_quoted": {
       "params": {
         "n": {
