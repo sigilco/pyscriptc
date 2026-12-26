@@ -189,6 +189,7 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rows.int": (0,),
     "wide.int": (0,),
     "rt:ps_seq_slice": (0,),
+    "rt:ps_str_chars": (0,),
     "rt:ps_copy_map": (0,),
     "rt:ps_sorted_i64": (0,),
     "rt:ps_sorted_f64": (0,),
@@ -1130,6 +1131,7 @@ class MirEmitter:
                     "rt:ps_dict_items",
                     "dict.items",
                     "rt:ps_seq_slice",
+                    "rt:ps_str_chars",
                     "rt:ps_seq_concat",
                     "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
@@ -1619,6 +1621,7 @@ class MirEmitter:
                     "rt:ps_dict_items",
                     "dict.items",
                     "rt:ps_seq_slice",
+                    "rt:ps_str_chars",
                     "rt:ps_seq_concat",
                     "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
@@ -2686,6 +2689,7 @@ class MirEmitter:
             "rt:ps_ba_from_ints",
             "rt:ps_ba_copy_ba",
             "rt:ps_seq_pop_obj",
+            "rt:ps_str_chars",
             "str.split",
             "str.rsplit",
             "str.splitlines",
@@ -2759,6 +2763,7 @@ class MirEmitter:
             "rt:ps_dict_keys",
             "rt:ps_dict_values",
             "rt:ps_seq_slice",
+            "rt:ps_str_chars",
             "rt:ps_copy_map",
             "rt:ps_iter_new",
             "rt:ps_sorted_i64",
@@ -3192,6 +3197,10 @@ class MirEmitter:
         length, ptr = self._buf_parts(seq)
         self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
         tset(self.reg, dst, self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"]))
+        # The runtime borrow ends once the one-character answer is copied:
+        # the evaluation reference of the source dies here, exactly like the
+        # generic ABI call walk's str arguments.
+        self._release_str_value(seq)
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None) -> None:
         """The direct `_print_fmt`'s stdout spelling (the slice prints to stdout only)."""

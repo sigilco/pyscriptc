@@ -1081,6 +1081,13 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
     if not thas(expr, "symbol"):
         return False
     symbol: str = tacc(expr, "symbol")
+    if cmodule == "builtins" and mname == "list" and symbol == "ps_str_chars":
+        # `list(s)` materializes through the pre-sized runtime expansion:
+        # the input is a borrowed str, the result is one owned list[str].
+        if len(args) != 1 or not _is_supported_list(tacc(expr, "type")):
+            return False
+        chars_arg: Dict[str, Any] = args[0]
+        return _type_kind(tacc(chars_arg, "type")) == "str" and supported_expr(chars_arg)
     if cmodule == "builtins" and mname == "sum":
         if symbol != "ps_sum_i64" and symbol != "ps_sum_f64":
             return False

@@ -347,6 +347,23 @@
       },
       "notes": "the backing-object allocation primitive: rc word at the return minus 8"
     },
+    "ps_str_chars": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "owned"
+      },
+      "notes": "list(str) expansion: copies every code point into fresh backing owned by the pre-sized list[str] result; the input is borrowed for the scan"
+    },
     "ps_str_release": {
       "params": {
         "data": {

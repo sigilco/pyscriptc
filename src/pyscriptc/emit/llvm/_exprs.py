@@ -548,11 +548,15 @@ class ExprsMixin(EmitterBase):
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
             self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
-            return self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            out = self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            self._release_str_value(value)
+            return out
         if kind == "bytes":
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
-            return self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            out = self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            self._release_str_value(value)
+            return out
         if kind == "bytearray":
             # The packed byte read (issue #2477): the runtime op carries the
             # normalization and bounds, the byte widens into the int lane.

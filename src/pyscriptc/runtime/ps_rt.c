@@ -2564,6 +2564,33 @@ static void ps_push_view(PsSeq *seq, const char *p, int64_t n) {
     ps_seq_push(seq, &piece);
 }
 
+PsSeq *ps_str_chars(int64_t n, const char *p) {
+    /* `list(s)`: materialize every code point as its one-character str in
+       one pass. The sequence is pre-sized, so the expansion pays no append
+       growth or iterator shell; every cell is fresh backing owned by the
+       result, matching the comprehension spelling exactly. */
+    int ascii = ps_all_ascii(n, p);
+    int64_t count = ascii ? n : ps_str_nchars(n, p);
+    PsSeq *out = ps_seq_new_k((int64_t)sizeof(PsBuf), count, 1);
+    if (count == 0) {
+        return out;
+    }
+    PsBuf *cells = (PsBuf *)out->data;
+    if (ascii) {
+        for (int64_t i = 0; i < count; i++) {
+            ps_buf_copy(&cells[i], p + i, 1);
+        }
+        return out;
+    }
+    int64_t at = 0;
+    for (int64_t i = 0; i < count; i++) {
+        int64_t width = ps_str_char_len(n, p, at);
+        ps_buf_copy(&cells[i], p + at, width);
+        at += width;
+    }
+    return out;
+}
+
 PsSeq *ps_str_split(int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode) {
     /* The members are fresh copies owned by their cells (ps_push_view moves
        a ps_buf_copy product into the sequence), so the result carries the
