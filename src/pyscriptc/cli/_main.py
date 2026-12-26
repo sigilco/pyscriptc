@@ -3708,6 +3708,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 "--strict for a fully enforced artifact (compile-audit/permissions)",
                 file=sys.stderr,
             )
+        if args.target and args.target.startswith("wasm32") and binary.suffix != ".wasm":
+            # The wasm driver has always written this artifact under the
+            # `.wasm` name; resolve that name before the link so the path the
+            # CLI verifies, prints and runs is the artifact that exists.
+            binary = binary.with_suffix(".wasm")
         link_binary(
             ll_path,
             binary,
@@ -3735,6 +3740,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             # boxed:end
             perm_manifest=perm_manifest,
         )
+        if not binary.is_file():
+            # Emission must never report success without the artifact it
+            # promised (issue #2513). A silent linker/backend hole is an
+            # internal compile error, not a successful outcome with a missing
+            # output.
+            raise IRError(f"compile completed without producing the requested binary {binary}")
         # boxed:begin
         # Issue #1247: an island link whose embed mode resolves to `host`
         # links the build host's libpython by absolute path: the binary runs
@@ -3915,7 +3926,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(outputs, "bin", str(staged))
             binary = staged
         # boxed:end
-        tset(state, "binary_bytes", binary.stat().st_size if binary.is_file() else None)
+        if not binary.is_file():
+            # Bundle staging and onefile packing rewrite the binary path; the
+            # success contract is still that the final artifact exists.
+            raise IRError(f"compile completed without producing the requested binary {binary}")
+        tset(state, "binary_bytes", binary.stat().st_size)
         log.info("link.binary", output=str(binary), driver=args.driver, target=args.target)
         if not args.run:
             print(str(binary))
