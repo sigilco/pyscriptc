@@ -67,6 +67,17 @@ def multiline() -> str:
     return d["a"] + "|" + d["b"] + "|" + d["c"]
 
 
+def temporal() -> str:
+    d: dict[str, str] = tomllib.loads(
+        "date = 1979-05-27\n"
+        "time = 07:32:00.123456789\n"
+        "zero = 07:32:00.000\n"
+        "dt = 1979-05-27T07:32:00Z\n"
+        "offset = 1979-05-27 07:32:00+01:30\n"
+    )
+    return d["date"] + "|" + d["time"] + "|" + d["zero"] + "|" + d["dt"] + "|" + d["offset"]
+
+
 def dottedkeys() -> int:
     d: dict[str, dict[str, int]] = tomllib.loads("a.b = 1\\na.c = 2\\n")
     return d["a"]["b"] * 10 + d["a"]["c"]
@@ -82,6 +93,7 @@ FUNCS = [
     "aot",
     "inline",
     "multiline",
+    "temporal",
     "dottedkeys",
 ]
 
@@ -98,8 +110,11 @@ def test_tomllib_matches_cpython(tmp_path: Path, func: str) -> None:
 BAD_DOCS = [
     "a = 1\na = 2\n",
     "[t]\n[t]\n",
-    "a = 1979-05-27\n",
-    "a = 07:32:00\n",
+    "a = 0000-01-01\n",
+    "a = 2023-02-29\n",
+    "a = 24:00:00\n",
+    "a = 07:32\n",
+    "a = 1979-05-27T07:32:00+24:00\n",
     'a = "open\n',
     "a = 01\n",
     "a = \n",
@@ -141,6 +156,23 @@ def test_tomllib_load_matches_the_cpython_oracle(tmp_path: Path) -> None:
         '    return d["name"] + d["host"]\n'
     )
     path = write_case(tmp_path, "loadfile.py", source)
+    args = repr([str(doc)])
+    got = compile_run(tmp_path, path, "f", args)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f", args)
+
+
+def test_tomllib_load_temporal_matches_the_cpython_print_shape(tmp_path: Path) -> None:
+    doc = tmp_path / "cfg.toml"
+    doc.write_text("stamp = 1979-05-27T07:32:00Z\n", encoding="utf-8")
+    source = (
+        "import tomllib\n\n\n"
+        "def f(path: str) -> str:\n"
+        '    with open(path, "rb") as fh:\n'
+        "        d: dict[str, str] = tomllib.load(fh)\n"
+        '    return str(d["stamp"])\n'
+    )
+    path = write_case(tmp_path, "loadtemporal.py", source)
     args = repr([str(doc)])
     got = compile_run(tmp_path, path, "f", args)
     assert got.returncode == 0, got.stderr

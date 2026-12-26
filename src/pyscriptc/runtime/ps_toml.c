@@ -6,8 +6,9 @@ json ones (int, float, bool, str, Optional, list, dict[str, ...]).
 Covered: bare, quoted and dotted keys; basic, literal and multi-line strings;
 decimal, hex, octal and binary integers with underscores; floats including
 inf and nan; booleans; arrays; inline tables; [table] and [[array of tables]]
-headers; comments. Date and time values raise ValueError (they have no JSON
-form). Errors raise ValueError, the base class of tomllib.TOMLDecodeError. */
+headers; comments. Date and time values are represented as their CPython
+`str()` ISO text (the documented tomllib representation in the compile-native
+type system). Errors raise ValueError, the base class of tomllib.TOMLDecodeError. */
 
 #include "ps_rt.h"
 
@@ -429,6 +430,132 @@ static TNode *t_walk(TParse *t, TNode *cur, const TKey *parts, int count) {
 
 static TNode *t_value(TParse *t);
 
+static int t_digit(char c) { return c >= '0' && c <= '9'; }
+
+static int t_digits(const char *s, int64_t n) {
+    for (int64_t i = 0; i < n; i++) {
+        if (!t_digit(s[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int t_num2(const char *s) { return (s[0] - '0') * 10 + (s[1] - '0'); }
+
+static int t_num4(const char *s) { return (s[0] - '0') * 1000 + (s[1] - '0') * 100 + (s[2] - '0') * 10 + (s[3] - '0'); }
+
+static int t_leap(int year) { return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0); }
+
+static int t_valid_date(int year, int month, int day) {
+    static const int days[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (year < 1 || year > 9999 || month < 1 || month > 12) {
+        return 0;
+    }
+    int maxday = days[month] + (month == 2 && t_leap(year));
+    return day >= 1 && day <= maxday;
+}
+
+/* Validate one TOML date/time token and normalize it to the text CPython's
+   `str(date/time/datetime)` prints. That keeps the common receipt byte-exact
+   while the compile-native representation stays `str`. */
+static int64_t t_temporal_text(TParse *t, const char *raw, int64_t len, char out[96]) {
+    int64_t pos = 0;
+    int year = 0;
+    int has_date = len >= 5 && raw[4] == '-';
+    if (has_date) {
+        if (len < 10 || !t_digits(raw, 4) || raw[4] != '-' || !t_digits(raw + 5, 2) || raw[7] != '-' ||
+            !t_digits(raw + 8, 2)) {
+            t_fail(t, "TOML: bad date or datetime");
+        }
+        year = t_num4(raw);
+        int month = t_num2(raw + 5);
+        int day = t_num2(raw + 8);
+        if (!t_valid_date(year, month, day)) {
+            t_fail(t, "TOML: bad date or datetime");
+        }
+        memcpy(out, raw, 10);
+        pos = 10;
+        if (pos == len) {
+            out[pos] = 0;
+            return pos;
+        }
+        if (raw[pos] != 'T' && raw[pos] != 't' && raw[pos] != ' ') {
+            t_fail(t, "TOML: bad date or datetime");
+        }
+        out[pos++] = ' ';
+    }
+
+    int64_t tend = pos;
+    if (len - pos < 8 || !t_digits(raw + pos, 2) || raw[pos + 2] != ':' || !t_digits(raw + pos + 3, 2) ||
+        raw[pos + 5] != ':' || !t_digits(raw + pos + 6, 2)) {
+        t_fail(t, has_date ? "TOML: bad date or datetime" : "TOML: bad time");
+    }
+    int hour = t_num2(raw + pos);
+    int minute = t_num2(raw + pos + 3);
+    int second = t_num2(raw + pos + 6);
+    if (hour > 23 || minute > 59 || second > 59) {
+        t_fail(t, has_date ? "TOML: bad date or datetime" : "TOML: bad time");
+    }
+    memcpy(out + pos, raw + pos, 8);
+    pos += 8;
+    tend = pos;
+
+    if (pos < len && raw[pos] == '.') {
+        int64_t f0 = ++pos;
+        while (pos < len && t_digit(raw[pos])) {
+            pos++;
+        }
+        int64_t digits = pos - f0;
+        if (digits == 0) {
+            t_fail(t, has_date ? "TOML: bad date or datetime" : "TOML: bad time");
+        }
+        int micro = 0;
+        for (int i = 0; i < 6; i++) {
+            micro = micro * 10 + (i < digits ? raw[f0 + i] - '0' : 0);
+        }
+        if (micro != 0) {
+            int w = snprintf(out + tend, 24, ".%06d", micro);
+            tend += w;
+        }
+    }
+
+    if (has_date && pos < len) {
+        int nonzero_offset = 0;
+        if (raw[pos] == 'Z' || raw[pos] == 'z') {
+            pos++;
+        } else if (raw[pos] == '+' || raw[pos] == '-') {
+            char sign = raw[pos++];
+            if (len - pos < 5 || !t_digits(raw + pos, 2) || raw[pos + 2] != ':' || !t_digits(raw + pos + 3, 2)) {
+                t_fail(t, "TOML: bad date or datetime");
+            }
+            int ohour = t_num2(raw + pos);
+            int ominute = t_num2(raw + pos + 3);
+            if (ohour > 23 || ominute > 59) {
+                t_fail(t, "TOML: bad date or datetime");
+            }
+            if (ohour != 0 || ominute != 0) {
+                int w = snprintf(out + tend, 24, "%c%02d:%02d", sign, ohour, ominute);
+                tend += w;
+                nonzero_offset = 1;
+            }
+            pos += 5;
+        } else {
+            t_fail(t, "TOML: bad date or datetime");
+        }
+        if (!nonzero_offset) {
+            int w = snprintf(out + tend, 24, "+00:00");
+            tend += w;
+        }
+    }
+
+    if (pos != len) {
+        t_fail(t, has_date ? "TOML: bad date or datetime" : "TOML: bad time");
+    }
+    out[tend] = 0;
+    return tend;
+}
+
 static void t_num_text(TParse *t, TNode *x, const char *s, int64_t n) {
     TBytes b = {NULL, 0, 0};
     b_add(t, &b, s, n);
@@ -440,6 +567,12 @@ static TNode *t_number(TParse *t) {
     int64_t a = t->i;
     while (t->i < t->n) {
         char c = t->p[t->i];
+        if (c == ' ' && t->i - a == 10 && t->n - t->i > 3 && t->p[a + 4] == '-' && t_digit(t->p[t->i + 1]) &&
+            t_digit(t->p[t->i + 2]) && t->p[t->i + 3] == ':') {
+            /* TOML also permits one space as the date-time separator. */
+            t->i++;
+            continue;
+        }
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',' || c == ']' || c == '}' || c == '#') {
             break;
         }
@@ -455,7 +588,11 @@ static TNode *t_number(TParse *t) {
     const char *raw = t->p + a;
     /* A date or time has a '-' after four digits or ':' after two. */
     if ((len >= 5 && raw[4] == '-' && raw[0] >= '0' && raw[0] <= '9') || (len >= 3 && raw[2] == ':')) {
-        t_fail(t, "TOML: date and time values are not lowered");
+        TNode *x = t_node(t, TK_STR);
+        char temporal[96];
+        int64_t tn = t_temporal_text(t, raw, len, temporal);
+        t_num_text(t, x, temporal, tn);
+        return x;
     }
     for (int64_t i = 0; i < len; i++) {
         if (raw[i] == '_') {
