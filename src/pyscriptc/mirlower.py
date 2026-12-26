@@ -357,7 +357,8 @@ def supported_type(typ: Dict[str, Any]) -> bool:
         key: Dict[str, Any] = tacc(typ, "key")
         value: Dict[str, Any] = tacc(typ, "value")
         kkind: str = tacc(key, "kind")
-        return kkind in ("int", "str") and supported_type(value)
+        tuple_key = kkind == "class" and tacc(key, "name").startswith("tuple_")
+        return (kkind in ("int", "str") or tuple_key) and supported_type(value)
     if kind == "iter":
         # The iterator shell rides MIR_P exactly like the sequence it
         # wraps: the cursor state is the runtime record's business, mir
@@ -395,6 +396,35 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
         name: str = tacc(elem, "name")
         return name.startswith("tuple_")
     return False
+
+
+def _tuple_key_name(typ: Dict[str, Any]) -> str:
+    """The synthetic class name when one type is a tuple-key shape."""
+    if tacc(typ, "kind") != "class":
+        return ""
+    name: str = tacc(typ, "name")
+    if name.startswith("tuple_"):
+        return name
+    return ""
+
+
+def _map_key_kind(typ: Dict[str, Any]) -> int:
+    """The runtime map key kind of a supported key type."""
+    kind: str = tacc(typ, "kind")
+    if kind == "int":
+        return 1
+    if kind == "str":
+        return 2
+    if _tuple_key_name(typ) != "":
+        return 4
+    return 0
+
+
+def _mark_tuple_key(fn: MirFunction, index: int, key_type: Dict[str, Any]) -> None:
+    """Carry the tuple-key class shape across the type-erased MIR op."""
+    name: str = _tuple_key_name(key_type)
+    if name != "":
+        fn.helpers[index] = "key " + name
 
 
 def _is_supported_list(typ: Dict[str, Any]) -> bool:
@@ -2547,7 +2577,9 @@ class _FnLowerer:
             index = self.emit_expr(tacc(stmt, "index"))
             item = self.emit_expr(tacc(stmt, "value"))
             if _type_kind(tacc(tacc(stmt, "container"), "type")) == "dict":
-                self.builder.emit(MIR_MAP_PUT, -1, container, index, item)
+                op_index: int = self.builder.emit(MIR_MAP_PUT, -1, container, index, item)
+                container_type: Dict[str, Any] = tacc(tacc(stmt, "container"), "type")
+                _mark_tuple_key(self.builder.fn, op_index, tacc(container_type, "key"))
                 return
             self.builder.emit(MIR_SEQSET, -1, container, index, item)
             return
@@ -3108,6 +3140,9 @@ class _FnLowerer:
                     rtag = _param_tag(rkind)
                 rt_vid: int = self.builder.add_callee("rt:" + rt_symbol)
                 dst: int = self.builder.emit_call(rt_vid, rargs, rtag)
+                if rt_symbol in {"ps_map_del", "ps_map_del_owning"} and len(args) == 2:
+                    del_type: Dict[str, Any] = tacc(tacc(args[0], "type"), "key")
+                    _mark_tuple_key(self.builder.fn, len(self.builder.fn.ops) - 1, del_type)
                 if rt_symbol == "ps_dict_items":
                     # The emission needs the element tuple class's layout:
                     # the byte offsets are compile-time constants of the
@@ -3269,7 +3304,7 @@ class _FnLowerer:
         typ: Dict[str, Any] = tacc(expr, "type")
         key_t: Dict[str, Any] = tacc(typ, "key")
         val_t: Dict[str, Any] = tacc(typ, "value")
-        key_kind: int = 1 if _type_kind(key_t) == "int" else 2
+        key_kind: int = _map_key_kind(key_t)
         val_kind: int = 0
         vkind: str = _type_kind(val_t)
         if vkind == "str" or vkind == "bytes":
@@ -3280,7 +3315,8 @@ class _FnLowerer:
             val_kind = 2
         reg: int = self._map_new(key_kind, _elem_size(key_t), _elem_size(val_t), len(keys), val_kind)
         for index in range(len(keys)):
-            self.builder.emit(MIR_MAP_PUT, -1, reg, keys[index], vals[index])
+            op_index: int = self.builder.emit(MIR_MAP_PUT, -1, reg, keys[index], vals[index])
+            _mark_tuple_key(self.builder.fn, op_index, key_t)
         return reg
 
     def _map_new(self, key_kind: int, key_size: int, val_size: int, count: int, val_kind: int = 0) -> int:
@@ -3328,7 +3364,10 @@ class _FnLowerer:
         rkind: str = tacc(result_type, "kind")
         tag: int = _param_tag(rkind)
         if _type_kind(tacc(tacc(expr, "value"), "type")) == "dict":
-            return self.builder.emit_val3(MIR_MAP_GET, value, index, tag, tag)
+            dst: int = self.builder.emit_val3(MIR_MAP_GET, value, index, tag, tag)
+            value_type: Dict[str, Any] = tacc(tacc(expr, "value"), "type")
+            _mark_tuple_key(self.builder.fn, len(self.builder.fn.ops) - 1, tacc(value_type, "key"))
+            return dst
         return self.builder.emit_val3(MIR_SEQGET, value, index, tag, tag)
 
     def emit_print(self, expr: Dict[str, Any]) -> int:
@@ -3664,13 +3703,14 @@ class _FnLowerer:
             # A dict membership test: `MIR_MAP_HAS` reads (hay, needle)
             # and produces the bool flag; `not in` folds through
             # `MIR_NOTB`, the direct path's `xor i1` tail.
-            return self._emit_map_contains(hay, needle, negated)
+            hay_type: Dict[str, Any] = tacc(tacc(expr, "hay"), "type")
+            return self._emit_map_contains(hay, needle, negated, tacc(hay_type, "key"))
         if hay_kind == "list":
             return self._emit_seq_contains(expr, hay, needle, negated)
         helper: str = "str_ncontains" if negated else "str_contains"
         return self.emit_helper(helper, MIR_B, hay, needle)
 
-    def _emit_map_contains(self, hay: int, needle: int, negated: bool) -> int:
+    def _emit_map_contains(self, hay: int, needle: int, negated: bool, key_type: Dict[str, Any]) -> int:
         """A dict `in`/`not in`: `MIR_MAP_HAS` plus the `not` fold.
 
         The direct path emits `ps_map_has` then `icmp ne` for `in`, and
@@ -3678,6 +3718,7 @@ class _FnLowerer:
         produces the un-negated flag and a `MIR_NOTB` folds the
         negation, rendering the same `xor i1 flag, true` line."""
         flag: int = self.builder.emit_val(MIR_MAP_HAS, hay, needle, MIR_B)
+        _mark_tuple_key(self.builder.fn, len(self.builder.fn.ops) - 1, key_type)
         if not negated:
             return flag
         return self.builder.emit_val(MIR_NOTB, flag, -1, MIR_B)

@@ -54,6 +54,7 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit._mir_in import plan_module
 from pyscriptc.emit.llvm._driver import Emitter
+from pyscriptc.emit.llvm._tupkey import TupleKeyMixin
 from pyscriptc.errors import IRError
 from pyscriptc.ir import assert_same_cpython
 from pyscriptc.mir import (
@@ -417,6 +418,11 @@ def _param_borrow_summary(
                     map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                     if (seq_container or map_container) and operand == fn.arg1[i]:
                         continue
+                    if op in (MIR_MAP_GET, MIR_MAP_HAS, MIR_MAP_PUT) and operand == fn.arg2[i]:
+                        # A tuple key is packed field-wise before the map
+                        # operation; packing borrows the object rather than
+                        # moving it into the row.
+                        continue
                     if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
                         # The object position of an attribute op is a pure
                         # use of the parameter, the same shape the escape
@@ -772,7 +778,7 @@ def _direct_lane_borrow_summary(module: Dict[str, Any], mir_names: set) -> Dict[
     return out
 
 
-class MirEmitter:
+class MirEmitter(TupleKeyMixin):
     """One module's MIR-to-LLVM walk. The MIR was verified before this runs.
 
     The field table is spelled as class-level bare annotations: the census
@@ -871,6 +877,7 @@ class MirEmitter:
         self._flow_reg = None
         self._ir_fn_cache = {}
         self._dst_index = {}
+        self.class_index = {_opt_str(cls, "name"): cls for cls in _items(module, "classes")}
         self._spans = []
         self._instr_block = []
         self._used_vids_cache: Dict[str, set[int]] = {}
@@ -1842,6 +1849,11 @@ class MirEmitter:
                 map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                 if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
                     continue
+                if op in (MIR_MAP_GET, MIR_MAP_HAS, MIR_MAP_PUT) and operand == fn.arg2[i]:
+                    # The key position borrows the tuple object: emission
+                    # packs a separate runtime record field-wise, so the
+                    # object itself never moves into the map.
+                    continue
                 if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
                     # The object position of an attribute op is a pure use:
                     # the read borrows the record and the write borrows it
@@ -1865,9 +1877,8 @@ class MirEmitter:
                     # position the callee's summary proves borrow-only
                     # cannot outlive the call, so the escape is benign.
                     # Everything else stays disqualifying - a direct-lane
-                    # callee counts nothing, and even inside the lane tuple
-                    # packing and attribute stores are not yet proven
-                    # retaining.
+                    # callee counts nothing, and attribute stores are not
+                    # yet proven retaining.
                     callee = fn.callees.get(fn.arg1[i])
                     positions = [k for k, v in enumerate(fn.call_args.get(i, [])) if v == operand]
                     borrows = getattr(self, "_param_borrows", {}).get(callee or "", set())
@@ -2285,7 +2296,7 @@ class MirEmitter:
             self.needed = needed
             key_tag = self._operand_tag(fn, a2)
             key = self.operand(fn, a2)
-            key_slot = self._own_stash_cell_tag(key_tag, key)
+            key_slot = self._stash_map_key_tag(fn, i, a2, key_tag, key, True)
             val_tag = self._operand_tag(fn, a3)
             val = self.operand(fn, a3)
             val_slot = self._own_stash_cell_tag(val_tag, val)
@@ -2312,10 +2323,10 @@ class MirEmitter:
                 self._release_obj_value(val)
             return
         if op == MIR_MAP_GET:
-            self._emit_map_get(fn, dst, a1, a2, a3)
+            self._emit_map_get(fn, i, dst, a1, a2, a3)
             return
         if op == MIR_MAP_HAS:
-            self._emit_map_has(fn, dst, a1, a2)
+            self._emit_map_has(fn, i, dst, a1, a2)
             return
         if op == MIR_MAP_LEN:
             needed = self.needed
@@ -3365,7 +3376,7 @@ class MirEmitter:
             tset(self.reg, dst, reg_items)
             return
         if symbol in {"ps_map_del", "ps_map_del_owning"}:
-            key_slot = self._stash_cell_tag(tags[1], values[1])
+            key_slot = self._stash_map_key_tag(fn, i, args_i[1], tags[1], values[1], False)
             self._abi_decl(symbol, "void", ["ptr", "ptr"])
             self.line(f"call void @{symbol}(ptr {values[0]}, ptr {key_slot})")
             if tags[1] == MIR_S:
@@ -3409,7 +3420,7 @@ class MirEmitter:
                 # retaining callee (ps_seq_insert_obj) counted its own store.
                 self._release_obj_value(values[position])
 
-    def _emit_map_get(self, fn: MirFunction, dst: int, a1: int, a2: int, a3: int) -> None:
+    def _emit_map_get(self, fn: MirFunction, i: int, dst: int, a1: int, a2: int, a3: int) -> None:
         """`MIR_MAP_GET`: the direct `emit_subscript` dict arm.
 
         The key stashes into its runtime cell first, then the result
@@ -3422,7 +3433,7 @@ class MirEmitter:
         self.needed = needed
         key_tag: int = self._operand_tag(fn, a2)
         key = self.operand(fn, a2)
-        key_slot: str = self._stash_cell_tag(key_tag, key)
+        key_slot: str = self._stash_map_key_tag(fn, i, a2, key_tag, key, False)
         out_slot: str = self._mir_alloca(_mem_llvm(a3))
         self.line(f"call void @ps_map_get(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {out_slot})")
         if key_tag == MIR_S:
@@ -3435,7 +3446,7 @@ class MirEmitter:
         self.line(f"{reg} = load {llvm}, ptr {out_slot}")
         tset(self.reg, dst, reg)
 
-    def _emit_map_has(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
+    def _emit_map_has(self, fn: MirFunction, i: int, dst: int, a1: int, a2: int) -> None:
         """`MIR_MAP_HAS`: the direct `emit_contains` dict arm.
 
         The key stashes into its runtime cell, `ps_map_has` answers i32,
@@ -3446,7 +3457,7 @@ class MirEmitter:
         self.needed = needed
         key_tag: int = self._operand_tag(fn, a2)
         key = self.operand(fn, a2)
-        key_slot: str = self._stash_cell_tag(key_tag, key)
+        key_slot: str = self._stash_map_key_tag(fn, i, a2, key_tag, key, False)
         raw: str = self.tmp_reg()
         self.line(f"{raw} = call i32 @ps_map_has(ptr {self.operand(fn, a1)}, ptr {key_slot})")
         if key_tag == MIR_S:
@@ -3813,6 +3824,34 @@ class MirEmitter:
         piece: str = "i64" if tag == MIR_W else "double"
         self.line(f"{slot} = getelementptr %ps.arg, ptr {base}, i32 0, i32 {field}")
         self.line(f"store {piece} {value}, ptr {slot}")
+
+    def tmp(self) -> str:
+        """The direct emitter spelling the tuple-key mixin uses."""
+        return self.tmp_reg()
+
+    def _alloca(self, llvm_type: str) -> str:
+        """The tuple-key mixin's alloca adapter."""
+        return self._mir_alloca(llvm_type)
+
+    def _load(self, llvm_type: str, slot: str) -> str:
+        """The tuple-key mixin's typed-load adapter."""
+        reg: str = self.tmp_reg()
+        self.line(f"{reg} = load {llvm_type}, ptr {slot}")
+        return reg
+
+    def _field(self, class_name: str, name: str) -> Dict[str, Any]:
+        """The tuple-key mixin's field adapter, with the direct index key."""
+        field, index = self._mir_field(class_name, name)
+        merged: Dict[str, Any] = dict(field)
+        tset(merged, "index", index)
+        return merged
+
+    def _field_ptr(self, class_name: str, obj: str, field: Dict[str, Any]) -> str:
+        """The tuple-key mixin's field-address adapter."""
+        reg: str = self.tmp_reg()
+        index: int = tacc(field, "index")
+        self.line(f"{reg} = getelementptr %cls.{class_name}, ptr {obj}, i32 0, i32 {index + 1}")
+        return reg
 
     def _mir_class(self, name: str) -> Dict[str, Any]:
         """The module's class record for `name`, or an `IRError`."""
@@ -4184,6 +4223,34 @@ class MirEmitter:
         if operand in self.slot_vid_set:
             return self._slot_tag(operand)
         return self._def_tag(operand)
+
+    def _tuple_key_marker(self, fn: MirFunction, index: int) -> str:
+        """The tuple-key class name a marked map op carries, or empty."""
+        marker: str = fn.helpers.get(index, "")
+        if marker.startswith("key "):
+            return marker[len("key ") :]
+        return ""
+
+    def _stash_map_key_tag(self, fn: MirFunction, index: int, vid: int, tag: int, value: str, owning: bool) -> str:
+        """Stash one map key, packing tuple keys into their runtime record.
+
+        Packing borrows the tuple object: the record copies scalar fields
+        and retains backing fields it copies. A consumable tuple temporary
+        therefore dies immediately after packing, before the map operation
+        can raise; a slot-owned tuple stays for the lane's ordinary scope
+        teardown. The packed record itself is the runtime operation's
+        ownership problem: stores transfer it into the row and probes are
+        consumed inside the runtime, including raising paths.
+        """
+        class_name: str = self._tuple_key_marker(fn, index)
+        if class_name != "":
+            rec: str = self._pack_tuple_key(class_name, value)
+            if vid in self._obj_consumable:
+                self._release_obj_value(value)
+            return self._stash_cell_tag(MIR_P, rec)
+        if owning:
+            return self._own_stash_cell_tag(tag, value)
+        return self._stash_cell_tag(tag, value)
 
     def _stash_cell_tag(self, tag: int, value: str) -> str:
         """Stash one scalar/pointer value into a runtime cell, the direct
