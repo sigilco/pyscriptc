@@ -675,6 +675,151 @@
       "rss_ratio": 1.1804306350504226,
       "binary_bytes": 148232,
       "samples": 5
+    },
+    {
+      "name": "dict-64k",
+      "call": "bench",
+      "args": [
+        64000
+      ],
+      "group": "data",
+      "module": "dict",
+      "status": "ok",
+      "compile_ms": 1090.001,
+      "native_median_ms": 21.993,
+      "cpython_median_ms": 44.723,
+      "time_ratio": 0.49176039174473984,
+      "native_ms_spread": {
+        "p25_ms": 19.097,
+        "p75_ms": 24.42,
+        "iqr_over_median": 0.242
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 44.189,
+        "p75_ms": 48.373,
+        "iqr_over_median": 0.0936
+      },
+      "native_rss_kb": 5004,
+      "cpython_rss_kb": 18880,
+      "rss_ratio": 0.26504237288135596,
+      "binary_bytes": 3105416,
+      "samples": 5
+    },
+    {
+      "name": "set-20k",
+      "call": "bench",
+      "args": [
+        20000
+      ],
+      "group": "data",
+      "module": "set",
+      "status": "ok",
+      "compile_ms": 729.489,
+      "native_median_ms": 7.54,
+      "cpython_median_ms": 28.497,
+      "time_ratio": 0.26458925500929925,
+      "native_ms_spread": {
+        "p25_ms": 7.151,
+        "p75_ms": 8.081,
+        "iqr_over_median": 0.1233
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 25.951,
+        "p75_ms": 33.509,
+        "iqr_over_median": 0.2652
+      },
+      "native_rss_kb": 3564,
+      "cpython_rss_kb": 15012,
+      "rss_ratio": 0.23741007194244604,
+      "binary_bytes": 3105448,
+      "samples": 5
+    },
+    {
+      "name": "json-64k",
+      "call": "bench",
+      "args": [
+        64000
+      ],
+      "group": "data",
+      "module": "json",
+      "status": "ok",
+      "compile_ms": 721.342,
+      "native_median_ms": 30.582,
+      "cpython_median_ms": 82.115,
+      "time_ratio": 0.3724289106740547,
+      "native_ms_spread": {
+        "p25_ms": 24.16,
+        "p75_ms": 34.473,
+        "iqr_over_median": 0.3372
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 64.85,
+        "p75_ms": 91.134,
+        "iqr_over_median": 0.3201
+      },
+      "native_rss_kb": 12136,
+      "cpython_rss_kb": 30476,
+      "rss_ratio": 0.3982149888436803,
+      "binary_bytes": 3120760,
+      "samples": 5
+    },
+    {
+      "name": "copyfile-128mb",
+      "call": "bench",
+      "args": [
+        134217728
+      ],
+      "group": "data",
+      "module": "shutil",
+      "status": "ok",
+      "compile_ms": 776.609,
+      "native_median_ms": 843.541,
+      "cpython_median_ms": 460.866,
+      "time_ratio": 1.8303389705467534,
+      "native_ms_spread": {
+        "p25_ms": 664.742,
+        "p75_ms": 907.23,
+        "iqr_over_median": 0.2875
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 405.832,
+        "p75_ms": 471.898,
+        "iqr_over_median": 0.1434
+      },
+      "native_rss_kb": 133112,
+      "cpython_rss_kb": 145344,
+      "rss_ratio": 0.9158410391897842,
+      "binary_bytes": 3121416,
+      "samples": 5
+    },
+    {
+      "name": "sha256-8k",
+      "call": "bench",
+      "args": [
+        8192
+      ],
+      "group": "data",
+      "module": "hashlib",
+      "status": "ok",
+      "compile_ms": 1053.978,
+      "native_median_ms": 24.824,
+      "cpython_median_ms": 32.632,
+      "time_ratio": 0.7607256680558961,
+      "native_ms_spread": {
+        "p25_ms": 17.149,
+        "p75_ms": 26.434,
+        "iqr_over_median": 0.374
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 29.047,
+        "p75_ms": 35.306,
+        "iqr_over_median": 0.1918
+      },
+      "native_rss_kb": 2524,
+      "cpython_rss_kb": 13972,
+      "rss_ratio": 0.18064700830231892,
+      "binary_bytes": 3120216,
+      "samples": 5
     }
   ],
   "geomean_group": "kernel",
@@ -692,6 +837,10 @@
     "island": {
       "geomean_time_ratio": 0.8491521804722248,
       "geomean_rss_ratio": 1.1816813098242638
+    },
+    "data": {
+      "geomean_time_ratio": 0.5832110536752398,
+      "geomean_rss_ratio": 0.33382325350451564
     }
   },
   "role": "reference"
