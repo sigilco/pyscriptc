@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -172,6 +173,67 @@ def test_linux_bundle_target_reaches_the_locked_glibc_floor(tmp_path: Path) -> N
     assert versions
     assert max(versions) <= (2, 17), sorted(versions)
     _assert_same_as_cpython(_run(binary), _reference(STDLIB_PROGRAM))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the probe builds a linux extension")
+@pytest.mark.skipif(shutil.which("clang") is None, reason="clang builds the extension probe")
+def test_a_vendored_extension_module_runs_after_relocation(tmp_path: Path) -> None:
+    """#2510: a `PyInit_*` payload and its private shared library execute island-side."""
+    pack = embed.lock_pack()
+    host_minor = ".".join(str(part) for part in sys.version_info[:2])
+    if not pack.cpython.startswith(f"{host_minor}."):
+        pytest.skip(f"the host CPython {host_minor} cannot build a cp{pack.cpython} probe")
+    include = sysconfig.get_path("include")
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
+    if not include or not suffix or not (Path(include) / "Python.h").is_file():
+        pytest.skip("the host CPython has no extension build headers")
+
+    native = ROOT / "benchmarks" / "native"
+    prog = tmp_path / "prog"
+    prog.mkdir()
+    libmix = prog / "libmix.so"
+    extension = prog / f"nativeprobe{suffix}"
+
+    built_lib = subprocess.run(
+        ["clang", "-shared", "-fPIC", "-O2", "-o", str(libmix), str(native / "mix.c")],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert built_lib.returncode == 0, built_lib.stderr
+    built_ext = subprocess.run(
+        [
+            "clang",
+            "-shared",
+            "-fPIC",
+            "-O2",
+            f"-I{include}",
+            "-o",
+            str(extension),
+            str(native / "nativeprobe.c"),
+            f"-L{prog}",
+            "-lmix",
+            "-Wl,-rpath,$ORIGIN",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert built_ext.returncode == 0, built_ext.stderr
+
+    entry = prog / "__main__.py"
+    entry.write_text("import nativeprobe\n\nprint(nativeprobe.crc32(b'abc'))\n", encoding="utf-8")
+    reference = _reference(entry, cwd=prog)
+    assert reference.stdout == "891568578\n"
+
+    bundle = _compile(prog, tmp_path / "out" / "prog", "--program", "--island", "--fallback=cpython")
+    staged = bundle / "bin" / "pyscriptc-data" / "prog"
+    assert (staged / extension.name).is_file()
+    assert (staged / "libmix.so").is_file()
+
+    hidden = tmp_path / "hidden-source"
+    prog.rename(hidden)
+    _assert_same_as_cpython(_run(bundle / "bin" / "prog"), reference)
 
 
 def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:

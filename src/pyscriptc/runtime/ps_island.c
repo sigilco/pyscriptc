@@ -230,6 +230,94 @@ static void ps_island_run_exitfuncs(void) {
    is verbose (1) so a missing stdlib reports itself instead of leaving
    the island to fail later with no message. */
 
+/* Insert the staged program-payload directories adjacent to the running
+   image. Program data stages at `<image dir>/pyscriptc-data/<program>/`;
+   the native-to-island seam otherwise only puts `<image dir>` itself on
+   sys.path, so a vendored `PyInit_*` module beside its private shared
+   library is invisible after relocation (issue #2510). One compile carries
+   one program directory; the loop is tolerant of the directory simply not
+   existing (the common single-script case). */
+static int ps_island_insert_program_data(PyObject *sys, const char *image_path) {
+    int inserted = 0;
+    char data_parent[PATH_MAX];
+    const char *slash = strrchr(image_path, '/');
+#ifdef _WIN32
+    const char *bslash = strrchr(image_path, '\\');
+    if (bslash != NULL && (slash == NULL || bslash > slash)) {
+        slash = bslash;
+    }
+#endif
+    if (slash == NULL) {
+        return 0;
+    }
+    size_t bin_len = (size_t)(slash - image_path);
+    if (bin_len == 0) {
+        return 0;
+    }
+#ifdef _WIN32
+    snprintf(data_parent, sizeof data_parent, "%.*s\\pyscriptc-data", (int)bin_len, image_path);
+#else
+    snprintf(data_parent, sizeof data_parent, "%.*s/pyscriptc-data", (int)bin_len, image_path);
+#endif
+    struct stat parent_st;
+    if (stat(data_parent, &parent_st) != 0 || !S_ISDIR(parent_st.st_mode)) {
+        return 0;
+    }
+
+    PyObject *sys_path = PyObject_GetAttrString(sys, "path");
+    if (sys_path == NULL || !PyList_Check(sys_path)) {
+        Py_XDECREF(sys_path);
+        PyErr_Clear();
+        return 0;
+    }
+    PyObject *os = PyImport_ImportModule("os");
+    if (os == NULL) {
+        Py_DECREF(sys_path);
+        PyErr_Clear();
+        return 0;
+    }
+    PyObject *entries = PyObject_CallMethod(os, "listdir", "s", data_parent);
+    if (entries != NULL && PyList_Check(entries)) {
+        Py_ssize_t count = PyList_Size(entries);
+        for (Py_ssize_t index = 0; index < count; index++) {
+            PyObject *item = PyList_GetItem(entries, index);
+            if (item == NULL || !PyUnicode_Check(item)) {
+                continue;
+            }
+            const char *name = PyUnicode_AsUTF8(item);
+            if (name == NULL) {
+                PyErr_Clear();
+                continue;
+            }
+            if (name[0] == '\0' || name[0] == '.') {
+                continue;
+            }
+            char child[PATH_MAX];
+#ifdef _WIN32
+            snprintf(child, sizeof child, "%s\\%s", data_parent, name);
+#else
+            snprintf(child, sizeof child, "%s/%s", data_parent, name);
+#endif
+            struct stat child_st;
+            if (stat(child, &child_st) != 0 || !S_ISDIR(child_st.st_mode)) {
+                continue;
+            }
+            PyObject *pdir = PyUnicode_DecodeFSDefault(child);
+            if (pdir != NULL) {
+                if (PyList_Insert(sys_path, 0, pdir) == 0) {
+                    inserted = 1;
+                }
+                Py_DECREF(pdir);
+            }
+        }
+    }
+    Py_XDECREF(entries);
+    Py_DECREF(os);
+    Py_DECREF(sys_path);
+    PyErr_Clear();
+    return inserted;
+}
+
 static void ps_island_init(void) {
 #ifdef PS_ENGINE_PYPY
     rpython_startup_code();
@@ -249,6 +337,7 @@ static void ps_island_init(void) {
     atexit(ps_island_run_exitfuncs);
     PyObject *site = PyImport_ImportModule("site");
     PyObject *sys = PyImport_ImportModule("sys");
+    int staged_program_path = 0;
     if (sys != NULL) {
         /* Issue #688: `Py_InitializeEx(0)` leaves `sys.executable` empty, and
            every `multiprocessing` helper spawn (the resource tracker, the
@@ -398,7 +487,9 @@ static void ps_island_init(void) {
                 }
             }
         }
-        Py_DECREF(sys);
+        if (image_path[0] != '\0') {
+            staged_program_path = ps_island_insert_program_data(sys, image_path);
+        }
         PyErr_Clear();
     }
     const char *venv = getenv("VIRTUAL_ENV");
@@ -437,10 +528,12 @@ static void ps_island_init(void) {
     if (sys != NULL) {
         PyObject *sys_path = PyObject_GetAttrString(sys, "path");
         if (sys_path != NULL && PyList_Check(sys_path)) {
-            PyObject *dot = PyUnicode_FromString("");
-            if (dot != NULL) {
-                PyList_Insert(sys_path, 0, dot);
-                Py_DECREF(dot);
+            if (!staged_program_path) {
+                PyObject *dot = PyUnicode_FromString("");
+                if (dot != NULL) {
+                    PyList_Insert(sys_path, 0, dot);
+                    Py_DECREF(dot);
+                }
             }
             const char *prog_dir = getenv("PYSC_PROGRAM_DIR");
             if (prog_dir != NULL && prog_dir[0] != '\0') {
@@ -493,7 +586,7 @@ static void ps_island_init(void) {
                             }
 #endif
                             struct stat st;
-                            if (absolute && stat(buf, &st) == 0 && S_ISDIR(st.st_mode)) {
+                            if (!staged_program_path && absolute && stat(buf, &st) == 0 && S_ISDIR(st.st_mode)) {
                                 if (site != NULL) {
                                     PyObject *res = PyObject_CallMethod(site, "addsitedir", "s", buf);
                                     Py_XDECREF(res);
