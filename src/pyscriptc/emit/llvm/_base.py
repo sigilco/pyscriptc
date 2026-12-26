@@ -118,7 +118,7 @@ class EmitterBase:
     def _call_void(self, name: str, args: list[str]) -> None:
         raise NotImplementedError
 
-    def _flag(self, raw: str) -> str:
+    def _flag(self, raw: str, width: str = "i32") -> str:
         raise NotImplementedError
 
     def _alloc_class(self, name: str) -> str:

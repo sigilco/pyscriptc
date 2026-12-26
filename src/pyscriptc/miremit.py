@@ -3470,11 +3470,11 @@ class MirEmitter:
             llvm_num = "i64" if rk == "int" else "double"
             if mname == "is_integer":
                 sym_num = f"ps_{rk}_is_integer"
-                self._abi_decl(sym_num, "i32", [llvm_num])
+                self._abi_decl(sym_num, "i64", [llvm_num])
                 raw_num = self.tmp_reg()
-                self.line(f"{raw_num} = call i32 @{sym_num}({llvm_num} {num})")
+                self.line(f"{raw_num} = call i64 @{sym_num}({llvm_num} {num})")
                 reg_num = self.tmp_reg()
-                self.line(f"{reg_num} = icmp ne i32 {raw_num}, 0")
+                self.line(f"{reg_num} = icmp ne i64 {raw_num}, 0")
                 tset(self.reg, dst, reg_num)
                 return
             sym_num = f"ps_{rk}_{mname}"

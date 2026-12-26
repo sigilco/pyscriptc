@@ -779,9 +779,9 @@ class AbiMixin(EmitterBase):
     def _call_void(self, name: str, args: list[str]) -> None:
         self.line(f"call void @{name}({', '.join(args)})")
 
-    def _flag(self, raw: str) -> str:
+    def _flag(self, raw: str, width: str = "i32") -> str:
         reg = self.tmp()
-        self.line(f"{reg} = icmp ne i32 {raw}, 0")
+        self.line(f"{reg} = icmp ne {width} {raw}, 0")
         return reg
 
     def _alloc_class(self, name: str) -> str:
@@ -947,8 +947,9 @@ class AbiMixin(EmitterBase):
             self._abi_decl(symbol, "double", types)
             return finish(self._call_ret("double", symbol, rendered))
         if kind == "bool":
-            self._abi_decl(symbol, "i32", types)
-            return finish(self._flag(self._call_ret("i32", symbol, rendered)))
+            width: str = "i64" if symbol in {"ps_server_is_serving", "ps_task_cancel"} else "i32"
+            self._abi_decl(symbol, width, types)
+            return finish(self._flag(self._call_ret(width, symbol, rendered), width))
         if kind == "none":
             self._abi_decl(symbol, "void", types)
             self._call_void(symbol, rendered)

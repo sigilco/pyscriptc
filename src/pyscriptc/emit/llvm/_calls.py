@@ -687,8 +687,8 @@ class CallsMixin(EmitterBase):
                 self._abi_decl(isym, "i64", ["i64"])
                 return self._call_ret("i64", isym, [f"i64 {values[0]}"])
             if name == "is_integer":
-                self._abi_decl("ps_int_is_integer", "i32", ["i64"])
-                return self._flag(self._call_ret("i32", "ps_int_is_integer", [f"i64 {values[0]}"]))
+                self._abi_decl("ps_int_is_integer", "i64", ["i64"])
+                return self._flag(self._call_ret("i64", "ps_int_is_integer", [f"i64 {values[0]}"]), "i64")
             if name == "as_integer_ratio":
                 mem = self._alloc_class(tuple_name)
                 self._abi_decl("ps_int_ratio", "void", ["i64", "ptr"])
@@ -712,8 +712,8 @@ class CallsMixin(EmitterBase):
             self._abi_decl("ps_float_hex", "void", ["double", "ptr"])
             return self._buf_out("ps_float_hex", [f"double {values[0]}"])
         if receiver == "float" and name == "is_integer":
-            self._abi_decl("ps_float_is_integer", "i32", ["double"])
-            return self._flag(self._call_ret("i32", "ps_float_is_integer", [f"double {values[0]}"]))
+            self._abi_decl("ps_float_is_integer", "i64", ["double"])
+            return self._flag(self._call_ret("i64", "ps_float_is_integer", [f"double {values[0]}"]), "i64")
         needed: set[str] = self.needed
         needed.add("str")
         parts6: tuple[str, str] = self._buf_parts(values[0])
@@ -770,14 +770,14 @@ class CallsMixin(EmitterBase):
             # in CPython, so the kinds gate in builtins.py fences them on
             # bytes before this dispatch sees them.
             psym: str = f"ps_buf_{name}" if kind == "bytes" else f"ps_str_{name}"
-            self._abi_decl(psym, "i32", ["i64", "ptr"])
-            return self._flag(self._call_ret("i32", psym, [f"i64 {length}", f"ptr {ptr}"]))
+            self._abi_decl(psym, "i64", ["i64", "ptr"])
+            return self._flag(self._call_ret("i64", psym, [f"i64 {length}", f"ptr {ptr}"]), "i64")
         if name == "isidentifier":
-            self._abi_decl("ps_str_isidentifier", "i32", ["i64", "ptr"])
-            return self._flag(self._call_ret("i32", "ps_str_isidentifier", [f"i64 {length}", f"ptr {ptr}"]))
+            self._abi_decl("ps_str_isidentifier", "i64", ["i64", "ptr"])
+            return self._flag(self._call_ret("i64", "ps_str_isidentifier", [f"i64 {length}", f"ptr {ptr}"]), "i64")
         if name == "isascii":
-            self._abi_decl("ps_str_isascii", "i32", ["i64", "ptr"])
-            return self._flag(self._call_ret("i32", "ps_str_isascii", [f"i64 {length}", f"ptr {ptr}"]))
+            self._abi_decl("ps_str_isascii", "i64", ["i64", "ptr"])
+            return self._flag(self._call_ret("i64", "ps_str_isascii", [f"i64 {length}", f"ptr {ptr}"]), "i64")
         if name in {"encode", "encode_latin1", "encode_ascii"}:
             enc_sym: str = "ps_utf8_encode"
             if name == "encode_latin1":
