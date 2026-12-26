@@ -12,7 +12,7 @@ from pyscriptc import _irnode as _ir
 from pyscriptc.coro import _lift_nested
 from pyscriptc.errors import span_of
 from pyscriptc.ir import types_equal
-from pyscriptc.lower._core import Fence, _assign, _mk_span, _mk_type, _name
+from pyscriptc.lower._core import Fence, _assign, _has_typevar, _mk_span, _mk_type, _name
 from pyscriptc.lower._stmt import _always_returns
 from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node
@@ -92,6 +92,14 @@ class ClosuresMixin:
         if lifted is not None:
             return self._nested_generator_def(fn, span)
         params, ret = self._signature(fn, None, "static")
+        if _has_typevar(ret) or any(_has_typevar(tacc(param, "type")) for param in params):
+            # A nested generic def has no call-site monomorphization pass:
+            # lowering it once would carry the placeholder into IR validation
+            # (PS0001), while CPython simply closes over the generic function
+            # object. Under the fallback plane the enclosing definition joins
+            # the island floor; strict compilation keeps the honest concrete-
+            # type fence here instead of emitting a partial native closure.
+            self.fail(fn, "PS1001", f"nested function {fn.name} needs concrete parameter and return types")
         ftype = _func_type([tacc(param, "type") for param in params], ret)
         # Bind the name before building the env so the def can capture itself
         # (self-recursion reads its own stack slot through the env pointer).
