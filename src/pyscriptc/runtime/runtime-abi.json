@@ -1994,6 +1994,334 @@
       },
       "notes": "writes the formatted result into out.data as backing-shaped memory owned by the caller; the format byte run and argument array are borrowed for the call"
     },
+    "ps_repr_quoted": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the quoted representation into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_str_cmp": {
+      "params": {
+        "an": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "ap": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "bn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "compares two borrowed byte runs without consuming or retaining either input"
+    },
+    "ps_str_counts": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nchars": {
+          "type": "int64_t*",
+          "ownership": "plain"
+        },
+        "flags": {
+          "type": "int32_t*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "scans borrowed UTF-8 bytes and writes only scalar counts through caller-owned output cells"
+    },
+    "ps_str_expandtabs": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tabsize": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the expanded string into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_str_get": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the selected code point into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_str_isascii": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain predicate over borrowed UTF-8 bytes; no memory crosses the boundary"
+    },
+    "ps_str_isidentifier": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain identifier predicate over borrowed UTF-8 bytes; no memory crosses the boundary"
+    },
+    "ps_str_join": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sep": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "parts": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed separator and sequence elements into one backing-shaped result owned by the caller; neither the sequence nor its elements are consumed"
+    },
+    "ps_str_replace": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "on": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "op": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "np": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the replacement result into out.data as backing-shaped memory owned by the caller; all three input byte runs are borrowed"
+    },
+    "ps_str_replace_count": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "on": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "op": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "np": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "maxcount": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the bounded replacement result into out.data as backing-shaped memory owned by the caller; all three input byte runs are borrowed"
+    },
+    "ps_str_split_m": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "mode": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "maxsplit": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "right": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "returns a fresh sequence owned by the caller whose string elements have their own backing copies; the source and separator bytes are borrowed"
+    },
+    "ps_str_strip_chars": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "cn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "cp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "which": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the stripped string into out.data as backing-shaped memory owned by the caller; the source and strip-set bytes are borrowed"
+    },
     "ps_i64_str": {
       "params": {
         "v": {
