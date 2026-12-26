@@ -47,6 +47,35 @@ The compiled server row reads `pending` with a pointer at #227-230.
 when one exists, so the compiled row slots in without touching the
 runner again.
 
+## Nightly reference and regression margin
+
+The hard-regression reference is recorded in `reference.json` and checked
+by `benchmarks.net.check`. It was measured by hand on 2026-12-26 on a
+Linux x86_64 cloud VM under CPython 3.14.11. Machine-independent client
+rows use the native/CPython per-request CPU ratio; server rows are
+loopback throughput and p99 latency.
+
+| row | reference |
+| --- | ---: |
+| single seq-get CPU ratio | 1.459 |
+| single seq-post CPU ratio | 1.877 |
+| single thread-get CPU ratio | 0.791 |
+| single thread-post CPU ratio | 0.554 |
+| threaded seq-get CPU ratio | 1.308 |
+| threaded seq-post CPU ratio | 1.232 |
+| threaded thread-get CPU ratio | 1.191 |
+| threaded thread-post CPU ratio | 1.223 |
+| single server GET / POST | 2887.3 / 2424.4 req/s |
+| threaded server GET / POST | 2497.9 / 2171.5 req/s |
+| single server GET p99 | 4.725 ms |
+| threaded server GET p99 | 6.739 ms |
+
+The nightly lane is a hard-regression receipt, not a noise gate. It fails
+when a client row's native/CPython CPU ratio is more than 2x its reference
+ratio, when server throughput drops below 1/4 of its reference, or when
+server GET p99 latency is more than 4x its reference. Movement inside
+those margins is noise and stays report-only.
+
 ## Notes
 
 - The load client prints one latency line per request in seconds, and
