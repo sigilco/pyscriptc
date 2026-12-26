@@ -158,22 +158,28 @@ _ENTRIES = (
         "PS1104",
         "dynamic or structural annotation",
         (
-            "object, Any, Protocol, TypeVar, Generic, Callable and ABC bases name "
-            "dynamic shapes the IR has no slot for. Typing names are annotation-only: "
-            "they steer compilation, they are never runtime values."
+            "Protocol, TypeVar, Generic, Callable and ABC bases name structural "
+            "shapes the IR has no slot for. object and Any compile as the tagged "
+            "dynamic value. Typing names are annotation-only: they steer "
+            "compilation, they are never runtime values."
         ),
-        "Annotate with the concrete type the function really takes.",
+        (
+            "Annotate with the concrete type the function really takes, or carry "
+            "the closed dynamic sum through Any/object."
+        ),
     ),
     Diagnostic(
         "PS1107",
-        "unresolved Any-container element",
+        "unresolved bare-container element",
         (
-            "dict[K, Any] and list[Any] read their element back as a value of no "
-            "proven type. A read nothing proves fences: the IR cannot pick a slot "
-            "or a load width for it. Assign, pass or annotate the element into a "
-            "typed slot first."
+            "A bare list/dict/set element whose type the body never pins reads back "
+            "as a value of no proven type. The IR cannot pick a slot or a load "
+            "width for it. Assign, pass or annotate the element into a typed slot first."
         ),
-        "Annotate the read target with a concrete type, e.g. `x: int = d[k]`.",
+        (
+            "Annotate the read target with a concrete type, e.g. `x: int = d[k]`, "
+            "or write dict[K, Any]/list[Any] for the tagged dynamic value."
+        ),
     ),
     Diagnostic(
         "PS1105",

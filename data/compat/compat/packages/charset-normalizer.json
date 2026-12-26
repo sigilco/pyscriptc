@@ -6,14 +6,14 @@
   "island": "unmeasured",
   "plane": {
     "definitions": 148,
-    "native": 96,
+    "native": 97,
     "island": 0,
-    "blocked": 52
+    "blocked": 51
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 178,
+  "fences": 177,
   "definitions": 148,
-  "fenced_definitions": 49,
+  "fenced_definitions": 48,
   "top_families": [
     {
       "family": "construct-other",
@@ -25,21 +25,21 @@
     },
     {
       "family": "type-mismatch",
-      "count": 15
+      "count": 14
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 72
+      "count": 73
     },
     {
       "code": "PS2001",
-      "count": 36
+      "count": 35
     },
     {
       "code": "PS1003",
-      "count": 15
+      "count": 14
     }
   ],
   "pypi": "https://pypi.org/project/charset-normalizer/"

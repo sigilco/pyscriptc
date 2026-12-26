@@ -481,6 +481,13 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#130",
     ),
     _row(
+        "D131",
+        "a concrete typed read out of the dynamic value enforces its annotation at runtime: a payload in "
+        "the wrong arm raises TypeError where CPython binds it because annotations do not enforce types",
+        "d131_dyn_checked_projection.py",
+        docs=f"{DOC}#131",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
@@ -1051,17 +1058,14 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D105",
-        "object and Any are not interchangeable (issue #1226): CPython treats the two as aliases for the top "
-        "type and pyscriptc gives them two meanings, object lowers as the tagged dynamic value (the closed "
-        "sum None | bool | int | float | str | list | dict) while Any keeps the unresolved slot with its "
-        "PS1107 read fence and a bare Any annotation keeps the PS1104 fence; a value whose arm is outside "
-        "the sum (bytes, a tuple, a set, a user class instance) refuses the box with PS2002 where CPython "
-        "accepts everything",
+        "Any and object share the tagged dynamic representation (issues #1226 and #2540): the closed sum "
+        "None | bool | int | float | str | list | dict. A value whose arm is outside the sum (bytes, "
+        "a tuple, a set, a user class instance) refuses the box with PS2002 where CPython accepts everything",
         "d105_object_any_not_interchangeable.py",
         docs=f"{DOC}#105",
         note="the running surface (the container reads, the isinstance narrowing, the class attribute and "
-        "the JSON round trip in the probe) is byte-identical; the seams are the compile-time fences, so "
-        "the probe runs the compiling side and the fences are reviewed in the prose",
+        "the JSON round trip in the probe) is byte-identical; the seams are the compile-time fences and "
+        "the checked projection of divergence 131",
     ),
     _row(
         "D107",
@@ -1160,9 +1164,10 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D115",
-        "a concrete container boxes into the dynamic value sum by copy (issue #1611): the runtime walks "
-        "the concrete layout at the static stride and builds a container of dynval cells, so a mutation "
-        "of the original after the box is invisible through the cell where CPython's shared object shows it",
+        "a concrete container boxes or converts into dynamic element layout by copy (issues #1611 and "
+        "#2540): the runtime walks the concrete layout at the static stride and builds a container of "
+        "dynval cells, so a mutation of the original after the conversion is invisible through the cell "
+        "where CPython's shared object shows it",
         "d115_dyn_copybox_identity.py",
         docs=f"{DOC}#115",
     ),

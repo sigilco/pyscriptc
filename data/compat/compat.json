@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-26",
-  "commit": "012e132791fd01fac8bce05a377ccb7a2be94541",
+  "commit": "e7ca2d51e85e742a5fbe91f8b5f9eeb7f8d2465f",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-26",
-    "commit": "012e132791fd01fac8bce05a377ccb7a2be94541",
+    "commit": "e7ca2d51e85e742a5fbe91f8b5f9eeb7f8d2465f",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 1985.5,
-    "fences": 3321
+    "fences": 3314
   },
   "builtins": [
     {
@@ -1658,7 +1658,7 @@
       "status": "partial",
       "count": 2,
       "unsupported": [
-        "Any annotation, bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read"
+        "bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read"
       ],
       "fences": [
         "PS1003",
@@ -1720,14 +1720,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 148,
-        "native": 96,
+        "native": 97,
         "island": 0,
-        "blocked": 52
+        "blocked": 51
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 178,
+      "fences": 177,
       "definitions": 148,
-      "fenced_definitions": 49,
+      "fenced_definitions": 48,
       "top_families": [
         {
           "family": "construct-other",
@@ -1739,21 +1739,21 @@
         },
         {
           "family": "type-mismatch",
-          "count": 15
+          "count": 14
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 72
+          "count": 73
         },
         {
           "code": "PS2001",
-          "count": 36
+          "count": 35
         },
         {
           "code": "PS1003",
-          "count": 15
+          "count": 14
         }
       ],
       "pypi": "https://pypi.org/project/charset-normalizer/"
@@ -2077,7 +2077,7 @@
         "blocked": 48
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 79,
+      "fences": 80,
       "definitions": 171,
       "fenced_definitions": 41,
       "top_families": [
@@ -2164,32 +2164,32 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 296,
+        "native": 297,
         "island": 0,
-        "blocked": 262
+        "blocked": 261
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 490,
+      "fences": 489,
       "definitions": 558,
-      "fenced_definitions": 247,
+      "fenced_definitions": 246,
       "top_families": [
         {
           "family": "unlowered-type-name",
           "count": 84
         },
         {
-          "family": "construct-other",
+          "family": "generic-alias",
           "count": 55
         },
         {
-          "family": "generic-alias",
-          "count": 55
+          "family": "construct-other",
+          "count": 53
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 177
+          "count": 175
         },
         {
           "code": "PS1106",
@@ -2348,14 +2348,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 319,
-        "native": 209,
+        "native": 210,
         "island": 0,
-        "blocked": 110
+        "blocked": 109
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 310,
+      "fences": 308,
       "definitions": 319,
-      "fenced_definitions": 105,
+      "fenced_definitions": 104,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2363,7 +2363,7 @@
         },
         {
           "family": "construct-other",
-          "count": 27
+          "count": 26
         },
         {
           "family": "unlowered-call",
@@ -2381,7 +2381,7 @@
         },
         {
           "code": "PS2001",
-          "count": 33
+          "count": 32
         }
       ],
       "pypi": "https://pypi.org/project/requests/"
@@ -2485,7 +2485,7 @@
         "blocked": 222
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 523,
+      "fences": 519,
       "definitions": 617,
       "fenced_definitions": 207,
       "top_families": [
@@ -2505,7 +2505,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 314
+          "count": 313
         },
         {
           "code": "PS1106",
@@ -2838,13 +2838,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1676,
+      "count": 1674,
       "packages": 17
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 411,
+      "count": 409,
       "packages": 17
     },
     {
@@ -2868,7 +2868,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 126,
+      "count": 124,
       "packages": 12
     },
     {
@@ -2880,13 +2880,13 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 60,
+      "count": 57,
       "packages": 12
     },
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 34,
+      "count": 36,
       "packages": 10
     },
     {
@@ -3022,12 +3022,12 @@
     },
     {
       "date": "2026-12-26",
-      "commit": "012e132791fd01fac8bce05a377ccb7a2be94541",
+      "commit": "e7ca2d51e85e742a5fbe91f8b5f9eeb7f8d2465f",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
       "packages_none": 8,
-      "fences": 3321
+      "fences": 3314
     }
   ]
 }

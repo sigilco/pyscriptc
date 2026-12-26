@@ -618,11 +618,11 @@ class MiscEmitMixin:
         self.prelude.append(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span)))
         return _attr(obj, "_val", tacc(typ, "elem"), span)
 
-    def _bool_cond_of(self, node: ast.expr, want: dict[str, Any]) -> dict[str, Any]:
-        """A condition whose expected type rides down (the `__getattr__` hook)."""
+    def _bool_cond_of(self, node: ast.expr) -> dict[str, Any]:
+        """A condition through the `__getattr__` hook path."""
         if isinstance(node, ast.BoolOp):
             return self._bool_cond(node)
-        cond = self._expr(node, want)
+        cond = self._expr(node)
         kind = _node_type_kind(cond)
         if kind == "bool":
             return cond
