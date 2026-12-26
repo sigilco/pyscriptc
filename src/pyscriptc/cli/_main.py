@@ -2882,7 +2882,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             or bool(getattr(args, "force_island", False))
             or config.fallback_definitions()
         )
-        island_default: bool = fallback or config.wildcard_island()
         # N2 (issue #1308): the default island routing is on, so an import
         # outside the closed table routes to the island with no flag. A
         # named policy lane (`compile`, `replace`, `extern`) pins that
@@ -2893,15 +2892,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # One resolution feeds the module roots and the data staging.
         dep_report = deps.compile_report(source_path)
         dep_roots, checker_roots, dep_lanes = (
-            _dependency_roots(source_path, config, island_default=island_default, report=dep_report)
-            if dep_report is not None
-            else ([], [], {})
+            _dependency_roots(source_path, config, report=dep_report) if dep_report is not None else ([], [], {})
         )
         binary: Path = Path(args.output) if args.output else _artifact_base(args, source_path)
         if ((args.target and thas(args.target, "windows")) or sys.platform == "win32") and not binary.suffix:
             binary = binary.with_suffix(".exe")
         data_root = (
-            _stage_dependency_data(source_path, config, args, binary, island_default=island_default, report=dep_report)
+            _stage_dependency_data(source_path, config, args, binary, report=dep_report)
             if dep_report is not None
             else None
         )
@@ -3996,7 +3993,7 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
 
 def _dependency_roots(
-    source_path: Path, config: Config, island_default: bool = False, report: dict[str, Any] | None = None
+    source_path: Path, config: Config, report: dict[str, Any] | None = None
 ) -> tuple[list[Path], list[Path], dict[str, dict[str, str]]]:
     """The dependency source roots the compile may import (issue #398).
 
@@ -4042,7 +4039,7 @@ def _dependency_roots(
         # dependency off the compile lane, not put a native one on it.
         lane = tacc(package, "lane")
         hint = tget(package, "hint", "")
-        policy = _dependency_lane(distribution, config, island_default=island_default)
+        policy = _dependency_lane(distribution, config)
         if policy != "compile":
             lane = policy
             hint = deps.POLICY_HINTS.get(policy, hint)
@@ -4115,7 +4112,6 @@ def _stage_dependency_data(
     config: Config,
     args: argparse.Namespace,
     binary: Path,
-    island_default: bool = False,
     report: dict[str, Any] | None = None,
 ) -> Path | None:
     """Stage the pure wheels' data files beside the emitted binary (issue #410).
@@ -4140,7 +4136,7 @@ def _stage_dependency_data(
         return None
     collected: list[tuple[str, list[tuple[str, bytes]]]] = []
     for package in tacc(report, "packages"):
-        policy = _dependency_lane(tacc(package, "name"), config, island_default=island_default)
+        policy = _dependency_lane(tacc(package, "name"), config)
         if policy != "compile" or tacc(package, "lane") != "pure":
             continue
         root = tget(package, "source_root")
@@ -4157,7 +4153,7 @@ def _stage_dependency_data(
     return stage_data_files(collected, binary)
 
 
-def _dependency_lane(distribution: str, config: Config, island_default: bool = False) -> str:
+def _dependency_lane(distribution: str, config: Config) -> str:
     """The `[imports]` policy lane of one distribution, `compile` by default."""
     from pyscriptc.config import requirement_name
 
@@ -4166,15 +4162,7 @@ def _dependency_lane(distribution: str, config: Config, island_default: bool = F
     for key in (name, name.lower(), module, distribution):
         if key in config.imports:
             policy = config.imports[key]
-            # boxed:begin
-            if policy == "compile" and island_default:
-                return "island"
-            # boxed:end
             return policy
-    # boxed:begin
-    if island_default:
-        return "island"
-    # boxed:end
     star = tget(config.imports, "*")
     if star is not None and star != "compile":
         return star
