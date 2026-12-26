@@ -10,6 +10,8 @@ function is not a value, and a `none` field cannot instantiate.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 from tests.test_gates import compile_run, oracle, run_cli, write_case
@@ -415,3 +417,84 @@ def test_t2_isinstance_on_generic_alias_fenced(tmp_path: Path) -> None:
     got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "t2_isinstance"))
     assert got.returncode == 3
     assert "PS" in got.stderr
+
+
+def test_t2_unresolved_nested_typevar_islands_instead_of_crashing_validation(tmp_path: Path) -> None:
+    """Issue #2514: a nested generic def is not monomorphized, so the
+    enclosing unit rides the island lane rather than leaking `typevar` into
+    IR validation."""
+    path = write_case(
+        tmp_path,
+        "t2_nested_typevar.py",
+        "\n".join(
+            [
+                "from typing import TypeVar",
+                "",
+                "U = TypeVar('U')",
+                "",
+                "class X:",
+                "    def __init__(self, item: int) -> None:",
+                "        def final(value: U) -> U:",
+                "            return value",
+                "",
+                "        print(final(item))",
+                "",
+                "X(1)",
+                "",
+            ]
+        ),
+    )
+    binary = tmp_path / "nested-typevar"
+    comp = run_cli(
+        "build",
+        str(path),
+        "--skip-check",
+        "--no-strict",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
+    want = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60)
+    assert (got.returncode, got.stdout, got.stderr) == (want.returncode, want.stdout, want.stderr)
+    assert got.stdout == "1\n"
+
+
+def test_t2_unresolved_nested_typevar_is_a_concrete_type_fence_under_strict(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "t2_nested_typevar_strict.py",
+        "\n".join(
+            [
+                "from typing import TypeVar",
+                "",
+                "U = TypeVar('U')",
+                "",
+                "def outer(item: int) -> int:",
+                "    def final(value: U) -> U:",
+                "        return value",
+                "",
+                "    return final(item)",
+                "",
+                "print(outer(1))",
+                "",
+            ]
+        ),
+    )
+    comp = run_cli(
+        "build",
+        str(path),
+        "--skip-check",
+        "--strict",
+        "--emit",
+        "ir",
+        "-o",
+        str(tmp_path / "strict.ir.json"),
+    )
+    assert comp.returncode != 0
+    assert "PS1001: nested function final needs concrete parameter and return types" in comp.stderr
+    assert "unknown type kind 'typevar'" not in comp.stderr
+    assert "PS0001" not in comp.stderr
