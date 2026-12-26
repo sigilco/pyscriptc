@@ -2120,20 +2120,14 @@ static void ps_island_top_seed_common(PyObject *text, int64_t path_n, const char
     }
     /* sys.argv mirrors the process argv the native runtime already holds
        (ps_argv_init), so `len(sys.argv) != 2` and friends behave as under
-       CPython. argv[0] is the source path when the compiler recorded one
-       (issue #711): CPython records the script path for `python SCRIPT`,
-       and argparse's default `prog` is its basename — the emitted binary's
-       basename would lose the `.py` suffix. A `python -m pkg` program
-       (package_mode, issue #765) skips the override: CPython records the
-       entry file path for `-m`, and the bootstrap's exec'd `__main__`
-       already set `__file__` to that path, so the mirrored argv[0] — the
-       emitted binary's path — differs and the override would hide the
-       real `-m` value from argparse's default `prog` derivation. A `-c`
-       child instead gets CPython's `-c` argv: `['-c']` plus the tail
-       after the payload (`--multiprocessing-fork`, or the forkserver's
-       sys.argv). */
-    ps_island_seed_argv(c_arg >= 0 ? "-c" : (package_mode ? NULL : path),
-                        c_arg >= 0 ? c_arg : 0);
+       CPython. argv[0] is the invocation path (issue #2512): the compiled
+       artifact is the program a shell executed, so argparse, symlinks and
+       multicall dispatch observe its runtime name rather than the source
+       tree's build-time path. A `-c` child instead gets CPython's `-c`
+       argv: `['-c']` plus the tail after the payload
+       (`--multiprocessing-fork`, or the forkserver's sys.argv). */
+    (void)package_mode;
+    ps_island_seed_argv(c_arg >= 0 ? "-c" : NULL, c_arg >= 0 ? c_arg : 0);
     result = PyRun_String(PyUnicode_AsUTF8(text) != NULL ? PyUnicode_AsUTF8(text) : "",
                           Py_file_input, ps_island_ns, ps_island_ns);
     Py_DECREF(text);
