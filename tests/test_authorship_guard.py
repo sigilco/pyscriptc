@@ -33,3 +33,10 @@ def test_pr_disclosure_forms():
     assert g.check_pr("owner", "Body\n", m)
     assert g.check_pr("owner", "AI Assisted; model x\nmore text", m)
     assert g.check_pr("devin-ai-integration[bot]", "AI Assisted: no", m)
+
+
+def test_workflow_reads_the_current_pr_body():
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/authorship.yml").read_text()
+    assert "pull-requests: read" in workflow
+    assert "github.event.pull_request.body" not in workflow
+    assert "gh api" in workflow

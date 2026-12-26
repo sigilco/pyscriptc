@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   authorship:
@@ -27,7 +28,7 @@ jobs:
       - name: PR author is a maintainer and the body discloses AI assistance
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
-          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          printf '%s' "$BODY" > "$RUNNER_TEMP/pr_body.md"
+          gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .body > "$RUNNER_TEMP/pr_body.md"
           python3 .github/scripts/authorship_guard.py pr --author "$AUTHOR" --body-file "$RUNNER_TEMP/pr_body.md"
