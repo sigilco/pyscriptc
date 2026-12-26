@@ -971,6 +971,26 @@
       "status": "divergent"
     },
     {
+      "id": "D131",
+      "seam": "tomllib date/time scalars are str values normalized to CPython's str() text; equality and type-sensitive operations expose the representation",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#131",
+      "probe": "probes/divergences/d131_tomllib_temporal_representation.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "False\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "True\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
