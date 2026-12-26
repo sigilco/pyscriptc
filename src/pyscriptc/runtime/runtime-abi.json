@@ -1994,6 +1994,188 @@
       },
       "notes": "writes the formatted result into out.data as backing-shaped memory owned by the caller; the format byte run and argument array are borrowed for the call"
     },
+    "ps_i64_str": {
+      "params": {
+        "v": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the decimal representation into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_f64_str": {
+      "params": {
+        "v": {
+          "type": "double",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the shortest-round-trip representation into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_float_from_str": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "parses a borrowed byte run into a plain float result; no memory escapes"
+    },
+    "ps_float_hex": {
+      "params": {
+        "x": {
+          "type": "double",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the exact hexadecimal float representation into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_float_is_integer": {
+      "params": {
+        "x": {
+          "type": "double",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain float predicate; no memory crosses the boundary"
+    },
+    "ps_float_ratio": {
+      "params": {
+        "x": {
+          "type": "double",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "ratio-record*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the numerator and denominator cells of the caller-owned synthetic ratio tuple; the record memory and rc word stay the caller's responsibility"
+    },
+    "ps_i64_lex": {
+      "params": {
+        "a": {
+          "type": "i64-record*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "i64-record*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "compares borrowed rc-first integer-field records without consuming or retaining either record"
+    },
+    "ps_int_is_integer": {
+      "params": {
+        "v": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain integer predicate; no memory crosses the boundary"
+    },
+    "ps_int_ratio": {
+      "params": {
+        "v": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "ratio-record*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes v and 1 into the numerator and denominator cells of the caller-owned synthetic ratio tuple"
+    },
+    "ps_int_to_bytes": {
+      "params": {
+        "value": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "length": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "blen": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sgn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the integer bytes into out.data as backing-shaped memory owned by the caller; the byteorder spelling is borrowed"
+    },
     "ps_island_call": {
       "params": {
         "handle": {
