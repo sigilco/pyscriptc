@@ -615,6 +615,13 @@ class BoxedResolveMixin:
                 segment = ast.get_source_segment(self.source, stmt)
                 if segment:
                     segments.append(segment)
+        class_names = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+        referenced_classes: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in island:
+                referenced_classes.update(
+                    child.id for child in ast.walk(node) if isinstance(child, ast.Name) and child.id in class_names
+                )
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name in island:
                 segment = self._boxed_definition_source(node)
@@ -622,7 +629,13 @@ class BoxedResolveMixin:
                     segments.append(segment)
             # Issue #628: an island class definition joins the seed too, in
             # source order beside the island functions that instantiate it.
-            elif isinstance(node, ast.ClassDef) and node.name in self.island_classes:
+            # Issue #2493: so does a native class an island function names:
+            # the class object has no island-to-native constructor seam, so
+            # the seed re-executes its definition and the island call sees
+            # the same source-level class shape instead of a NameError.
+            elif isinstance(node, ast.ClassDef) and (
+                node.name in self.island_classes or node.name in referenced_classes
+            ):
                 segment = self._boxed_definition_source(node)
                 if segment:
                     segments.append(segment)
