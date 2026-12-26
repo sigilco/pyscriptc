@@ -1994,6 +1994,609 @@
       },
       "notes": "writes the formatted result into out.data as backing-shaped memory owned by the caller; the format byte run and argument array are borrowed for the call"
     },
+    "ps_island_call": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "calls a method on a borrowed island handle after copying the argument cells into CPython objects; the result is a new CPython reference owned by the native caller and ended through ps_island_free unless it is carried onward as a handle"
+    },
+    "ps_island_call_value": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "calls through a borrowed island handle and marshals the new result into out; a handle output owns that new reference, while scalar and container outputs are copies and the runtime ends the temporary CPython reference"
+    },
+    "ps_island_getattr": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reads an attribute from a borrowed island handle; a handle output owns the new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_getitem": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "key": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reads an item from a borrowed island handle; a handle output owns the new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_unmarshal": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reads a borrowed handle without creating a CPython reference; scalar and container outputs are owned native copies, while a handle output is only a borrowed alias of the input handle"
+    },
+    "ps_island_free": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "ends one owned island-handle CPython reference; the caller must not use the handle afterwards"
+    },
+    "ps_island_fn_seed": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies and decodes the borrowed program source before executing it in the island namespace"
+    },
+    "ps_island_mod_seed": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "src_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "path_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "path": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "root_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "root": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "prog_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "prog": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies and decodes the borrowed module source and path strings before executing the module in its island namespace"
+    },
+    "ps_island_fn_invoke": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "invokes a top-level island function after copying the argument cells into CPython objects; the result is a new CPython reference owned by the native caller"
+    },
+    "ps_island_fn_invoke_value": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "invokes a top-level island function and marshals the new result into out; a handle output owns that new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_def_handle": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "returns a top-level island definition as a new CPython reference owned by the caller and ended through ps_island_free"
+    },
+    "ps_island_mod_fn_invoke": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "invokes a module island function after copying the argument cells into CPython objects; the result is a new CPython reference owned by the native caller"
+    },
+    "ps_island_mod_fn_invoke_value": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "invokes a module island function and marshals the new result into out; a handle output owns that new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_import": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "imports the named module and returns it as a new CPython reference owned by the caller and ended through ps_island_free"
+    },
+    "ps_island_mod_def_handle": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "returns a module island definition as a new CPython reference owned by the caller and ended through ps_island_free"
+    },
+    "ps_island_codecache": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "blob": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed compressed code-cache blob into a CPython bytes object owned by the seedcache module"
+    },
+    "ps_island_top_seed": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "path_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "path": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "package_mode": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies and decodes the borrowed top-level source and path before executing the program seed"
+    },
+    "ps_island_top_seed_payload": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "path_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "path": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "index_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "index": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "body_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "body": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "package_mode": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the source and index byte runs, but exposes body through a borrowed read-only memoryview; body must be static storage valid for the process lifetime"
+    },
+    "ps_island_top_global": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies one annotated island global into the native process-global slot; the name is borrowed and no island reference escapes"
+    },
     "ps_sum_f64": {
       "params": {
         "seq": {
