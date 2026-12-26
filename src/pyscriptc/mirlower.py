@@ -752,6 +752,13 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
         if cmodule == "builtins" and mname in _CONTAINER_REPR_CALLS:
             return _supported_container_repr(expr)
         if _rt_call_shape(cmodule, mname, expr):
+            if cmodule == "builtins" and mname == "str_repeat":
+                # A top-level str const materializes lazily at this call
+                # rather than at its argument position. That is only a
+                # byte-order difference here: the materialization is
+                # effect-free, and the lane's correctness contract is
+                # CPython behavior rather than direct-lane byte identity.
+                return True
             return _rt_args_order_ok(args)
     return False
 
@@ -1081,6 +1088,20 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
     if not thas(expr, "symbol"):
         return False
     symbol: str = tacc(expr, "symbol")
+    if cmodule == "builtins" and mname == "str_repeat" and symbol == "ps_str_repeat":
+        # `"x" * n` borrows the source while the runtime copies it into one
+        # owned backing. Only the str spelling enters here: bytes has no MIR
+        # scalar tag of its own yet.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        seq_arg: Dict[str, Any] = args[0]
+        count_arg: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(seq_arg, "type")) == "str"
+            and _type_kind(tacc(count_arg, "type")) == "int"
+            and supported_expr(seq_arg)
+            and supported_expr(count_arg)
+        )
     if cmodule == "builtins" and mname == "sum":
         if symbol != "ps_sum_i64" and symbol != "ps_sum_f64":
             return False
@@ -1489,7 +1510,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol
-    if cmodule == "builtins" and mname == "repeat":
+    if cmodule == "builtins" and mname in ("repeat", "str_repeat"):
         return symbol
     if cmodule == "builtins" and mname == "concat":
         return symbol
