@@ -37,7 +37,7 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import FitError, IRError
-from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tacc import tacc, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
@@ -106,16 +106,17 @@ class FuncsMixin(EmitterBase):
         # block labeler never emits.
         return _safe("pv_" + name)
 
-    def _optional_cell_type(self, typ: Any) -> bool:
+    def _optional_cell_type(self, typ: dict[str, Any]) -> bool:
         """Whether `typ` is the compiler's tagged optional heap cell."""
-        kind: str = self._type_kind(typ)
-        if kind != "class":
+        kind_value: Any = typ["kind"]
+        if not isinstance(kind_value, str) or kind_value != "class":
             return False
-        record: Any = dict_to_type(typ)
-        flags: int = record.flags
-        return bool(flags & _ir.F_TOPT)
+        if "optional" not in typ:
+            return False
+        optional_value: Any = typ["optional"]
+        return isinstance(optional_value, bool) and optional_value
 
-    def _optional_context_allowed(self, parent_kind: str, key: str, parent: dict[str, Any], targets: set[str]) -> bool:
+    def _optional_context_allowed(self, parent_kind: str, key: str, parent: Any, targets: set[str]) -> bool:
         """Whether an optional-typed node in this parent position stays local.
 
         Stores and reads are the safe positions: the slot machinery owns the
@@ -123,63 +124,128 @@ class FuncsMixin(EmitterBase):
         borrow the cell. Anything else is treated as an escape and leaves the
         whole function in the historical leak-safe uncounted lane.
         """
+        if not isinstance(parent, dict):
+            return False
         if parent_kind == "assign" and key == "value":
-            target: Any = tget(parent, "target")
-            return isinstance(target, str) and target in targets
-        if parent_kind == "attr" and key == "value" and tacc(parent, "name") in {"_tag", "_val"}:
-            return True
+            target: Any = parent["target"]
+            if not isinstance(target, str):
+                return False
+            return target in targets
+        if parent_kind == "attr" and key == "value":
+            name: Any = parent["name"]
+            return isinstance(name, str) and name in {"_tag", "_val"}
         if parent_kind == "compare" and key in {"left", "right"}:
             return True
         if parent_kind == "setattr" and key == "object":
             return True
         return False
 
-    def _optional_escape_scan(self, body: list[Any], targets: set[str]) -> bool:
-        """True when no optional cell in `body` escapes the local-slot lane."""
-        plain_body: Any = node_to_dict(body)
-        stack: list[tuple[Any, str, str, dict[str, Any]]] = [(plain_body, "", "", {})]
-        while stack:
-            node, parent_kind, key, parent = stack.pop()
-            if isinstance(node, list):
-                for child in node:
-                    stack.append((child, parent_kind, key, parent))
-                continue
-            if not isinstance(node, dict):
-                continue
-            kind_value: Any = tget(node, "kind")
-            kind: str = kind_value if isinstance(kind_value, str) else ""
-            if kind == "return" and _flag_of(node, "suspend"):
+    def _optional_call_borrow_mode(self, node: Any) -> str:
+        """How a call treats its arguments: terminal borrow, transparent borrow, or neither."""
+        if not isinstance(node, dict):
+            return ""
+        callee: Any = node["callee"]
+        if not isinstance(callee, dict):
+            return ""
+        callee_kind: Any = callee["kind"]
+        callee_name: Any = callee["name"]
+        if not isinstance(callee_kind, str) or not isinstance(callee_name, str):
+            return ""
+        if callee_kind == "builtin" and callee_name == "print":
+            return "terminal"
+        if callee_kind != "module":
+            return ""
+        if callee_name == "dyn.str":
+            return "transparent"
+        if callee_name == "dyn.eq" or callee_name == "dyn.bool":
+            return "terminal"
+        return ""
+
+    def _optional_escape_node(
+        self, node: Any, parent_kind: str, key: str, parent: Any, targets: set[str], borrow_context: str
+    ) -> bool:
+        """Whether one node keeps every optional cell in the local-slot lane."""
+        if isinstance(node, list):
+            for child in node:
+                if not self._optional_escape_node(child, parent_kind, key, parent, targets, borrow_context):
+                    return False
+            return True
+        if not isinstance(node, dict):
+            return True
+        kind: str = ""
+        if "kind" in node:
+            kind_value: Any = node["kind"]
+            if isinstance(kind_value, str):
+                kind = kind_value
+        if kind == "return" and "suspend" in node:
+            suspend_value: Any = node["suspend"]
+            if isinstance(suspend_value, bool) and suspend_value:
                 return False
-            typ: Any = tget(node, "type")
+        if "type" in node:
+            typ: Any = node["type"]
             if isinstance(typ, dict) and self._optional_cell_type(typ):
                 if kind == "call":
-                    callee: Any = tget(node, "callee")
-                    callee_kind: Any = tget(callee, "kind") if isinstance(callee, dict) else None
+                    if "callee" not in node:
+                        return False
+                    callee: Any = node["callee"]
+                    callee_kind: str = ""
+                    if isinstance(callee, dict) and "kind" in callee:
+                        callee_kind_value: Any = callee["kind"]
+                        if isinstance(callee_kind_value, str):
+                            callee_kind = callee_kind_value
                     if callee_kind != "class":
                         return False
                 if not self._optional_context_allowed(parent_kind, key, parent, targets):
                     return False
-            if kind == "attr" and tget(node, "name") == "_val":
-                object_node: Any = tget(node, "value")
-                object_type: Any = tget(object_node, "type") if isinstance(object_node, dict) else None
-                if isinstance(object_type, dict) and self._optional_cell_type(object_type):
-                    # The payload borrow is sound only while the shell is
-                    # provably alive. The sqlite narrowing shape subscripts it
-                    # inside the same expression; an assignment, call boundary
-                    # or container store would let the payload outlive the
-                    # shell without its own reference.
-                    if not (parent_kind == "subscript" and key == "value"):
-                        return False
-                    parent_type: Any = tget(parent, "type")
-                    parent_kind_name: str = self._type_kind(parent_type) if isinstance(parent_type, dict) else ""
-                    if parent_kind_name not in {"bool", "int", "float", "dynval"}:
-                        return False
-            for child_key, child in node.items():
-                if child_key == "type":
-                    continue
-                if isinstance(child, (dict, list)):
-                    stack.append((child, kind, child_key, node))
+        if kind == "attr" and "name" in node:
+            attr_name_value: Any = node["name"]
+            if isinstance(attr_name_value, str) and attr_name_value == "_val" and "value" in node:
+                object_node: Any = node["value"]
+                if isinstance(object_node, dict) and "type" in object_node:
+                    object_type: Any = object_node["type"]
+                    if isinstance(object_type, dict) and self._optional_cell_type(object_type):
+                        # The payload borrow is sound only while the shell is
+                        # provably alive. The sqlite narrowing shape subscripts it
+                        # inside the same expression; an assignment, call boundary
+                        # or container store would let the payload outlive the
+                        # shell without its own reference.
+                        if not (parent_kind == "subscript" and key == "value"):
+                            return False
+                        if not isinstance(parent, dict):
+                            return False
+                        if "type" not in parent:
+                            return False
+                        parent_type: Any = parent["type"]
+                        parent_kind_name: str = ""
+                        if isinstance(parent_type, dict) and "kind" in parent_type:
+                            parent_kind_value: Any = parent_type["kind"]
+                            if isinstance(parent_kind_value, str):
+                                parent_kind_name = parent_kind_value
+                        if parent_kind_name in {"bool", "int", "float"}:
+                            pass
+                        elif parent_kind_name != "dynval" or borrow_context != "borrowed":
+                            return False
+        for child_key, child in node.items():
+            if child_key == "type":
+                continue
+            child_borrow_context: str = ""
+            if kind == "call" and child_key == "args":
+                borrow_mode: str = self._optional_call_borrow_mode(node)
+                if borrow_mode == "terminal":
+                    child_borrow_context = "borrowed"
+                elif borrow_mode == "transparent" and borrow_context == "borrowed":
+                    child_borrow_context = "borrowed"
+            elif kind == "subscript" and child_key == "value" and borrow_context == "borrowed":
+                child_borrow_context = "borrowed"
+            if isinstance(child, (dict, list)):
+                if not self._optional_escape_node(child, kind, child_key, node, targets, child_borrow_context):
+                    return False
         return True
+
+    def _optional_escape_scan(self, body: Any, targets: set[str]) -> bool:
+        """True when no optional cell in `body` escapes the local-slot lane."""
+        plain_body: Any = node_to_dict(body)
+        return self._optional_escape_node(plain_body, "", "", {}, targets, "")
 
     def _counted_optional_shells(self, fn: dict[str, Any]) -> set[str]:
         """The optional-cell slots admitted to direct-emitter ownership.
@@ -215,8 +281,10 @@ class FuncsMixin(EmitterBase):
             optional_names.add(local_name)
         if not optional_names:
             return set()
-        if not self._optional_escape_scan(_items(fn, "body"), optional_names):
-            return set()
+        if "body" in fn:
+            body_value: Any = fn["body"]
+            if not self._optional_escape_scan(body_value, optional_names):
+                return set()
         return optional_names
 
     def emit_function(self, fn: dict[str, Any]) -> None:
@@ -703,6 +771,20 @@ class FuncsMixin(EmitterBase):
             self.emit_stmt(stmt_dict)
             self.span = saved
 
+    def _emit_scope_release(self, ptr: str, object_release: bool) -> None:
+        """Emit one scope-exit release for a string backing or an object shell."""
+        if object_release:
+            old_obj = self.tmp()
+            self.line(f"{old_obj} = load ptr, ptr {ptr}")
+            self._abi_decl("ps_obj_release", "void", ["ptr"])
+            self.line(f"call void @ps_obj_release(ptr {old_obj})")
+            return
+        data_ptr = self.tmp()
+        old = self.tmp()
+        self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
+        self.line(f"{old} = load ptr, ptr {data_ptr}")
+        self.line(f"call void @ps_rt_str_release(ptr {old})")
+
     def _emit_scope_exit_decrefs(self, optional_only: bool = False) -> None:
         """Release the owned locals this scope is responsible for, newest first.
 
@@ -720,35 +802,26 @@ class FuncsMixin(EmitterBase):
             # backing. The optional-only fallthrough is the new narrow path
             # and carries no such legacy declaration.
             self._abi_decl("ps_rt_str_release", "void", ["ptr"])
-        releases: list[tuple[str, str]] = []
         for name in reversed(self.slot_order):
-            slot = self.slots.get(name)
-            if slot is None:
+            if name not in self.slots:
                 continue
-            ptr, typ = slot
-            if not ptr:
+            ptr, typ = self.slots[name]
+            # Slot order carries storage-bearing slots; an outlined None slot
+            # reaches this loop as a null pointer value rather than "".
+            type_kind: str = self._type_kind(typ)
+            release_object: bool = False
+            if name in self.optional_shell_slots:
+                if type_kind == "class":
+                    release_object = True
+            release: bool = release_object
+            if not release and not optional_only:
+                if type_kind == "str":
+                    release = True
+                if type_kind == "bytes":
+                    release = True
+            if not release:
                 continue
-            if name in self.optional_shell_slots and self._type_kind(typ) == "class":
-                releases.append((ptr, "object"))
-                continue
-            if optional_only:
-                continue
-            if self._type_kind(typ) in {"str", "bytes"}:
-                releases.append((ptr, "string"))
-        if not releases:
-            return
-        for ptr, release_kind in releases:
-            if release_kind == "object":
-                old_obj = self.tmp()
-                self.line(f"{old_obj} = load ptr, ptr {ptr}")
-                self._abi_decl("ps_obj_release", "void", ["ptr"])
-                self.line(f"call void @ps_obj_release(ptr {old_obj})")
-                continue
-            data_ptr = self.tmp()
-            old = self.tmp()
-            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
-            self.line(f"{old} = load ptr, ptr {data_ptr}")
-            self.line(f"call void @ps_rt_str_release(ptr {old})")
+            self._emit_scope_release(ptr, release_object)
 
     def _emit_return(self, stmt: dict[str, Any]) -> None:
         node: Any = dict_to_node(stmt)

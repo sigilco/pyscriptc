@@ -204,6 +204,34 @@ def test_use_after_close_is_refused_at_compile_time(tmp_path: Path) -> None:
 
 
 @needs_clang
+def test_optional_payload_escape_stays_in_the_leak_safe_lane() -> None:
+    """A borrowed dynval payload may feed an immediate print/compare, never an assignment."""
+    template = """import sqlite3
+
+
+def main() -> None:
+    db: sqlite3.Connection = sqlite3.connect(':memory:')
+    cur = db.execute('SELECT 1')
+    row = cur.fetchone()
+    if row is not None:
+        {read}
+    db.close()
+
+
+main()
+"""
+
+    def counted(read: str) -> bool:
+        module, _manifest = _lower(template.format(read=read))
+        assert module["fences"] == [], [fence["message"] for fence in module["fences"]]
+        return "ps_obj_release_rebind" in emit_llvm(module, standalone=True)
+
+    assert counted("print(row[0])")
+    assert counted('if row[0] == "ada":\n            print("yes")')
+    assert not counted("value = row[0]\n        print(value)")
+    assert not counted("value = str(row[0])\n        print(value)")
+
+
 def test_sqlite_pilot_is_leak_free_under_the_sanitizer(tmp_path: Path) -> None:
     """The connection, the rows and the strings free cleanly under ASan.
 
