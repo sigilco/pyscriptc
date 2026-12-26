@@ -235,7 +235,7 @@ def _write(source: str, tmp_path: Path, name: str = "demo.py") -> str:
 
 @pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 @pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
-def test_wasm_output_matches_native(tmp_path: Path) -> None:
+def test_wasm_output_matches_native(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The wasm exit criterion: byte-identical stdout against the same program native."""
     src = _write(DEMO, tmp_path)
     from pyscriptc.cli import main
@@ -247,6 +247,8 @@ def test_wasm_output_matches_native(tmp_path: Path) -> None:
         main(["compile", str(src), "--emit", "bin", "--skip-check", "--target", "wasm32-wasi-musl", "-o", str(wasm)])
         == 0
     )
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[-1] == str(wasm) + ".wasm"
     ran_native = subprocess.run([str(native)], capture_output=True, text=True)
     ran_wasm = subprocess.run([_wasmtime(), str(wasm) + ".wasm"], capture_output=True, text=True)
     assert ran_native.returncode == 0, ran_native.stderr

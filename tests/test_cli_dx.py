@@ -68,6 +68,39 @@ def test_coverage_fail_on(tmp_path: Path, source: str, mode: str | None, code: i
     assert run_cli("coverage", str(path), *extra).returncode == code
 
 
+@needs_clang
+def test_compile_without_the_requested_binary_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #2513: emission never exits successfully when the linker left
+    no artifact, even when the hole itself was silent."""
+
+    import pyscriptc.cli._main as mainmod
+
+    mainmod._load_compiler()
+    monkeypatch.setattr(mainmod, "link_binary", lambda *args, **kwargs: None)
+    path = write_case(tmp_path, "ok.py", CLEAN)
+    binary = tmp_path / "okbin"
+    rc = mainmod.main(
+        [
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "--call",
+            "f",
+            "--args",
+            "[1]",
+            "-o",
+            str(binary),
+        ]
+    )
+    assert rc != 0
+    assert "without producing the requested binary" in capsys.readouterr().err
+    assert not binary.exists() or not binary.stat().st_mode & 0o111
+
+
 def test_compile_single_fence_output_unchanged(tmp_path: Path) -> None:
     path = write_case(tmp_path, "single.py", "def f(x: int | str | None) -> int:\n    return 1\n")
     got = run_cli("compile", str(path), "--skip-check")
