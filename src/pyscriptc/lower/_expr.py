@@ -272,6 +272,22 @@ class ExprMixin(ExprCompareMixin):
         if expect is not None and not tget(expect, "island") and tget(tacc(value, "type"), "island"):
             return self._island_unmarshal(value, expect, span_of(node, self.filename), node)
         # boxed:end
+        conversion_expect = tacc(expect, "elem") if expect is not None and tget(expect, "optional") else expect
+        if conversion_expect is not None and self._dyn_container_conversion(tacc(value, "type"), conversion_expect):
+            # A concrete scalar container crossing into an Any-valued
+            # container parameter needs the dynamic element layout, not just
+            # the outer container type. Copy it through the same runtime
+            # conversion the dynamic-sum box uses; identity and later
+            # mutation sharing are the copy-box seam of divergence 115.
+            value_type = tacc(value, "type")
+            if _type_kind(conversion_expect) == "list":
+                value = self._dyn_copy_container(
+                    value, _type_kind(tacc(value_type, "elem")), "seq", conversion_expect, span_of(node, self.filename)
+                )
+            else:
+                value = self._dyn_copy_container(
+                    value, _type_kind(tacc(value_type, "value")), "map", conversion_expect, span_of(node, self.filename)
+                )
         if expect is not None and tget(expect, "optional") and not tget(tacc(value, "type"), "optional"):
             # `T | None` takes a bare T or None by boxing it: heap value with a
             # `_tag` flag and a `_val` field, allocated zeroed (tag false).
@@ -292,6 +308,8 @@ class ExprMixin(ExprCompareMixin):
             # by boxing it: a heap cell whose tag names the arm and whose
             # payload carries the value. A None boxes as the None arm.
             return self._dyn_box(value, span_of(node, self.filename), node)
+        if expect is not None:
+            return self._dyn_checked_read(value, expect, span_of(node, self.filename))
         return value
 
     def _dyn_box(self, value: dict[str, Any], span: dict[str, Any], node: ast.AST) -> dict[str, Any]:
@@ -344,6 +362,50 @@ class ExprMixin(ExprCompareMixin):
         args = [] if kind == "none" else [value]
         return self._abi_call("builtins", "dyn.new", args, typ, symbol, span)
 
+    def _dyn_container_conversion(self, value_type: dict[str, Any], expect: dict[str, Any]) -> bool:
+        """True when a concrete container must copy into an Any element layout."""
+        if _type_kind(value_type) != _type_kind(expect):
+            return False
+        kind = _type_kind(expect)
+        if kind == "list":
+            return (
+                not tget(value_type, "set")
+                and not tget(expect, "set")
+                and _type_kind(tacc(expect, "elem")) == "dynval"
+                and _type_kind(tacc(value_type, "elem")) in {"bool", "int", "float", "str"}
+            )
+        if kind == "dict":
+            return (
+                types_equal(tacc(value_type, "key"), tacc(expect, "key"))
+                and _type_kind(tacc(expect, "value")) == "dynval"
+                and _type_kind(tacc(value_type, "value")) in {"bool", "int", "float", "str"}
+            )
+        return False
+
+    def _dyn_copy_container(
+        self, value: dict[str, Any], elem_kind: str, shape: str, typ: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Copy one concrete scalar container into dynamic-element layout."""
+        tag = {"bool": 1, "int": 2, "float": 3, "str": 4}[elem_kind]
+        stride = {"bool": 1, "int": 8, "float": 8, "str": 16}[elem_kind]
+        if shape == "seq":
+            return self._abi_call(
+                "builtins",
+                "dyn.copyseq",
+                [value, _const_int(tag, span), _const_int(stride, span)],
+                typ,
+                "ps_dyn_copy_seq",
+                span,
+            )
+        return self._abi_call(
+            "builtins",
+            "dyn.copymap",
+            [value, _const_int(tag, span), _const_int(stride, span)],
+            typ,
+            "ps_dyn_copy_map",
+            span,
+        )
+
     def _dyn_copybox(
         self, value: dict[str, Any], elem_kind: str, shape: str, typ: dict[str, Any], span: dict[str, Any]
     ) -> dict[str, Any]:
@@ -356,28 +418,12 @@ class ExprMixin(ExprCompareMixin):
         data) prefix for a str. Nested concrete containers stay fenced, so
         the element kind is always a scalar or str here.
         """
-        tag = {"bool": 1, "int": 2, "float": 3, "str": 4}[elem_kind]
-        stride = {"bool": 1, "int": 8, "float": 8, "str": 16}[elem_kind]
         if shape == "seq":
             inner_typ: dict[str, Any] = {"kind": "list", "elem": {"kind": "dynval"}}
-            copied = self._abi_call(
-                "builtins",
-                "dyn.copyseq",
-                [value, _const_int(tag, span), _const_int(stride, span)],
-                inner_typ,
-                "ps_dyn_copy_seq",
-                span,
-            )
+            copied = self._dyn_copy_container(value, elem_kind, shape, inner_typ, span)
             return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_list", span)
         inner_typ = {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "dynval"}}
-        copied = self._abi_call(
-            "builtins",
-            "dyn.copymap",
-            [value, _const_int(tag, span), _const_int(stride, span)],
-            inner_typ,
-            "ps_dyn_copy_map",
-            span,
-        )
+        copied = self._dyn_copy_container(value, elem_kind, shape, inner_typ, span)
         return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_dict", span)
 
     def _dyn_project(self, name: str, arm: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -400,6 +446,41 @@ class ExprMixin(ExprCompareMixin):
             # carries only the 16-byte prefix), so the result type is str.
             return self._abi_call("builtins", "dyn.get", [cell], {"kind": "str"}, symbol, span)
         return self._abi_call("builtins", "dyn.get", [cell], arm, symbol, span)
+
+    def _dyn_checked_read(self, value: dict[str, Any], arm: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """Project a dynamic container element at a typed read site.
+
+        `Any` inside a container is the tagged dynamic representation: the
+        write boxes and the concrete read has to prove the arm before the
+        payload load. The typed read site is the proof spelling the old
+        unresolved-`any` slot used (`v: int = d[k]`, or a concrete call
+        parameter), but the proof is now a runtime tag test rather than a
+        representationless reinterpretation. A wrong payload raises
+        TypeError instead of reading one arm as another.
+        """
+        if _type_kind(tacc(value, "type")) != "dynval" or tget(arm, "optional") or tget(arm, "union"):
+            return value
+        kind = _type_kind(arm)
+        tag = {"bool": 1, "int": 2, "float": 3, "str": 4, "list": 5, "dict": 6}.get(kind)
+        if tag is None:
+            return value
+        if kind == "list" and _type_kind(tacc(arm, "elem")) != "dynval":
+            # The cell's list arm stores dynamic element pointers; projecting
+            # it as a concrete-element list would reinterpret every slot.
+            return value
+        if kind == "dict" and _type_kind(tacc(arm, "value")) != "dynval":
+            return value
+        temp = self._temp("dynread")
+        dyn_t = {"kind": "dynval"}
+        tset(self.locals, temp, dyn_t)
+        self.prelude.append(_assign(temp, value, span))
+        cell = _name(temp, dyn_t, span)
+        hit = self._abi_call("builtins", "dyn.is", [cell], {"kind": "bool"}, f"ps_dyn_is:{tag}", span)
+        miss = _ir.unary("not", dict_to_node(hit), _ir.t_leaf("bool"), _mk_span(span))
+        message = _const_str(f"dynamic value is not {kind}", span)
+        raised = _ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message))
+        self.prelude.append(_ir.if_stmt(miss, [dict_to_node(raised)], [], _mk_span(span)))
+        return self._dyn_project(temp, arm, span)
 
     def _union_arm_index(self, union: dict[str, Any], value_type: dict[str, Any]) -> int | None:
         """The arm index a value type boxes into, or None when it is no arm (issue #1677)."""
@@ -1265,7 +1346,10 @@ class ExprMixin(ExprCompareMixin):
             result = tacc(tacc(value, "type"), "elem")
         else:
             self.fail(node, "PS2002", "subscript is lowered for list, dict, str, bytes, and bytearray")
-        return _subscript_node(value, index, result, span)
+        read = _subscript_node(value, index, result, span)
+        if expect is not None:
+            return self._dyn_checked_read(read, expect, span)
+        return read
 
     def _resolve_any_read(self, node: ast.expr, elem: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         """The value type of a read out of an Any container (issue #781).

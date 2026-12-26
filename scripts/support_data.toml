@@ -1096,7 +1096,6 @@ y: int = p.x''',
   'v: typing.Literal["a"] = "a"',
 ]
 no = [
-  ["Any annotation", 'y: typing.Any = n', "PS1104"],
   ["bare Callable", 'y: typing.Callable = None', "PS1104"],
   ["optional of a multi-arm union", 'y: typing.Union[int, str, None] = n', "PS1102"],
   ["multi-arm union as a later arm's value", '''def take(x: int | str) -> int:

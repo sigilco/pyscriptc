@@ -212,7 +212,7 @@
         "stage": "run",
         "exit": 1,
         "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d11_shutil_samefile.py\", line 5, in <module>\n    shutil.copyfile(p, p)\n    ~~~~~~~~~~~~~~~^^^^^^\n  File \"<oracle>/lib/python3.14/shutil.py\", line 293, in copyfile\n    raise SameFileError(\"{!r} and {!r} are the same file\".format(src, dst))\nshutil.SameFileError: 'same.txt' and 'same.txt' are the same file\n"
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d11_shutil_samefile.py\", line 5, in <module>\n    shutil.copyfile(p, p)\n    ~~~~~~~~~~~~~~~^^^^^^\n  File \"<oracle>/lib/python3.14/shutil.py\", line <line>, in copyfile\n    raise SameFileError(\"{!r} and {!r} are the same file\".format(src, dst))\nshutil.SameFileError: 'same.txt' and 'same.txt' are the same file\n"
       },
       "pyscriptc": {
         "stage": "run",
@@ -465,7 +465,7 @@
         "stage": "run",
         "exit": 1,
         "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 1483, in open_local_file\n    stats = os.stat(localfile)\nFileNotFoundError: [Errno 2] No such file or directory: '/nonexistent-path'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"probes/divergences/d27_urlretrieve.py\", line 3, in <module>\n    urllib.request.urlretrieve(\"file:///nonexistent-path\", \"out.bin\")\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 212, in urlretrieve\n    with contextlib.closing(urlopen(url, data)) as fp:\n                            ~~~~~~~^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 187, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 487, in open\n    response = self._open(req, data)\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 504, in _open\n    result = self._call_chain(self.handle_open, protocol, protocol +\n                              '_open', req)\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 464, in _call_chain\n    result = func(*args)\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line 1493, in open_local_file\n    raise URLError(exp, exp.filename)\nurllib.error.URLError: <urlopen error [Errno 2] No such file or directory: '/nonexistent-path'>\n"
+        "stderr": "Traceback (most recent call last):\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in open_local_file\n    stats = os.stat(localfile)\nFileNotFoundError: [Errno 2] No such file or directory: '/nonexistent-path'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"probes/divergences/d27_urlretrieve.py\", line 3, in <module>\n    urllib.request.urlretrieve(\"file:///nonexistent-path\", \"out.bin\")\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in urlretrieve\n    with contextlib.closing(urlopen(url, data)) as fp:\n                            ~~~~~~~^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in open\n    response = self._open(req, data)\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in _open\n    result = self._call_chain(self.handle_open, protocol, protocol +\n                              '_open', req)\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in _call_chain\n    result = func(*args)\n  File \"<oracle>/lib/python3.14/urllib/request.py\", line <line>, in open_local_file\n    raise URLError(exp, exp.filename)\nurllib.error.URLError: <urlopen error [Errno 2] No such file or directory: '/nonexistent-path'>\n"
       },
       "pyscriptc": {
         "stage": "compile",
@@ -672,7 +672,7 @@
         "stage": "run",
         "exit": 1,
         "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d40_subprocess.py\", line 3, in <module>\n    subprocess.run([\"false\"], capture_output=True, check=True)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/subprocess.py\", line 578, in run\n    raise CalledProcessError(retcode, process.args,\n                             output=stdout, stderr=stderr)\nsubprocess.CalledProcessError: Command '['false']' returned non-zero exit status 1.\n"
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d40_subprocess.py\", line 3, in <module>\n    subprocess.run([\"false\"], capture_output=True, check=True)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<oracle>/lib/python3.14/subprocess.py\", line <line>, in run\n    raise CalledProcessError(retcode, process.args,\n                             output=stdout, stderr=stderr)\nsubprocess.CalledProcessError: Command '['false']' returned non-zero exit status 1.\n"
       },
       "pyscriptc": {
         "stage": "run",
@@ -967,6 +967,26 @@
         "exit": 0,
         "stdout": "[0, 1, 2, 3, 4]\n[5, 6, 7, 8, 9]\n",
         "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
+      "id": "D131",
+      "seam": "a concrete typed read out of the dynamic value enforces its annotation at runtime: a payload in the wrong arm raises TypeError where CPython binds it because annotations do not enforce types",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#131",
+      "probe": "probes/divergences/d131_dyn_checked_projection.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "xy\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "TypeError: dynamic value is not int\n"
       },
       "status": "divergent"
     },
@@ -2217,11 +2237,11 @@
     },
     {
       "id": "D105",
-      "seam": "object and Any are not interchangeable (issue #1226): CPython treats the two as aliases for the top type and pyscriptc gives them two meanings, object lowers as the tagged dynamic value (the closed sum None | bool | int | float | str | list | dict) while Any keeps the unresolved slot with its PS1107 read fence and a bare Any annotation keeps the PS1104 fence; a value whose arm is outside the sum (bytes, a tuple, a set, a user class instance) refuses the box with PS2002 where CPython accepts everything",
+      "seam": "Any and object share the tagged dynamic representation (issues #1226 and #2540): the closed sum None | bool | int | float | str | list | dict. A value whose arm is outside the sum (bytes, a tuple, a set, a user class instance) refuses the box with PS2002 where CPython accepts everything",
       "listed": true,
       "docs": "docs/reference/divergences.md#105",
       "probe": "probes/divergences/d105_object_any_not_interchangeable.py",
-      "note": "the running surface (the container reads, the isinstance narrowing, the class attribute and the JSON round trip in the probe) is byte-identical; the seams are the compile-time fences, so the probe runs the compiling side and the fences are reviewed in the prose",
+      "note": "the running surface (the container reads, the isinstance narrowing, the class attribute and the JSON round trip in the probe) is byte-identical; the seams are the compile-time fences and the checked projection of divergence 131",
       "cpython": {
         "stage": "run",
         "exit": 0,
@@ -2395,7 +2415,7 @@
     },
     {
       "id": "D115",
-      "seam": "a concrete container boxes into the dynamic value sum by copy (issue #1611): the runtime walks the concrete layout at the static stride and builds a container of dynval cells, so a mutation of the original after the box is invisible through the cell where CPython's shared object shows it",
+      "seam": "a concrete container boxes or converts into dynamic element layout by copy (issues #1611 and #2540): the runtime walks the concrete layout at the static stride and builds a container of dynval cells, so a mutation of the original after the conversion is invisible through the cell where CPython's shared object shows it",
       "listed": true,
       "docs": "docs/reference/divergences.md#115",
       "probe": "probes/divergences/d115_dyn_copybox_identity.py",

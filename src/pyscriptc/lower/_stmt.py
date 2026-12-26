@@ -492,7 +492,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             # structural: a walrus target inside it (`if (n := len(x)) > 3:`)
             # binds for both arms because the binding exists by the time
             # either body lowers.
-            cond = self._bool_cond_of(stmt.test, {"kind": "bool"})
+            cond = self._bool_cond(stmt.test)
             then_body = self._narrowed(
                 when_true,
                 stmt.body,

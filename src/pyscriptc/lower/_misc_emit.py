@@ -1,8 +1,8 @@
 """Small emit helpers, split verbatim from `lower.__init__`.
 
 `MiscEmitMixin` holds the small statement and expression emit helpers that
-do not belong to a larger family: subscript and attribute stores, the bool
-condition coercions, set displays, comprehensions, tuple constants, the
+do not belong to a larger family: subscript and attribute stores, set
+displays, comprehensions, tuple constants, the
 `is None` compare, the global-slot read-name probe, tuple materialization,
 and the temp counter. `Lowerer` composes it, so every method stays reachable
 as `self._setitem(...)` and friends. Every body below is the code that lived
@@ -15,13 +15,10 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc.errors import span_of
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
-    _TRUTHY,
     _assign,
     _attr,
-    _const_bool,
     _const_none,
     _const_str,
     _dotted,
@@ -617,24 +614,6 @@ class MiscEmitMixin:
         raised = _ir.raise_stmt("AttributeError", _mk_span(span), -1, dict_to_node(_const_str(message, span)))
         self.prelude.append(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span)))
         return _attr(obj, "_val", tacc(typ, "elem"), span)
-
-    def _bool_cond_of(self, node: ast.expr, want: dict[str, Any]) -> dict[str, Any]:
-        """A condition whose expected type rides down (the `__getattr__` hook)."""
-        if isinstance(node, ast.BoolOp):
-            return self._bool_cond(node)
-        cond = self._expr(node, want)
-        kind = _node_type_kind(cond)
-        if kind == "bool":
-            return cond
-        if kind == "class" and not tget(tacc(cond, "type"), "optional") and not tget(tacc(cond, "type"), "island"):
-            dispatched = self._truthy_dispatch(node, cond, span_of(node, self.filename))
-            if dispatched is not None:
-                return dispatched
-            return _const_bool(True, span_of(node, self.filename))
-        if kind in _TRUTHY or kind == "dynval" or tget(tacc(cond, "type"), "optional"):
-            return self._truthy(cond, span_of(node, self.filename))
-        self.fail(node, "PS2004", "condition must be a bool, not a truthy value")
-        raise AssertionError("unreachable")
 
     def _set_display(self, node: ast.Set, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if not node.elts:

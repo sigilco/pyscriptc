@@ -551,6 +551,11 @@ def test_self_census_ballpark() -> None:
     # The dependency-payload byte compilation (#2408): embed.py's local
     # compileall import and directory walk add one dynamic row in a boxed-only
     # module: embed 31 -> 32.
+    # The tagged Any-container representation (#2540): explicit Any inside a
+    # container lowers as dynval, typed reads carry the runtime tag proof and
+    # concrete scalar containers copy into the dynamic element layout: the
+    # self-host census moves 7921 -> 6347 fences (2989 -> 2673 fenced
+    # definitions, 2186 -> 2504 native definitions).
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.

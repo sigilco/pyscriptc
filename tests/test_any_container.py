@@ -1,12 +1,10 @@
-"""Bridge-resolved Any containers (issue #782, option B).
+"""Tagged Any containers.
 
-`dict[str, Any]` and `list[Any]` annotations compile: the container shape
-is known, the element slot is the unresolved `any` kind. A read out of the
-container must prove its element type at the read site, from the read's
-expected type (an annotated assignment target, a call parameter) or the
-checker bridge; a read nothing proves fences with PS1107. A concrete
-initializer satisfies the annotation without changing the element slot.
-Bare `Any` and `object` in a non-container position still fence PS1104.
+`dict[str, Any]` and `list[Any]` annotations compile with the element slot
+in the tagged dynamic-value representation: writes box, dynamic uses such as
+`print` read the tag, and a concrete read projects through a runtime tag
+check. Operations that need one concrete type prove it with `isinstance`;
+the compiler does not reinterpret an unknown payload from context.
 """
 
 from __future__ import annotations
@@ -69,6 +67,128 @@ def test_dict_any_concrete_init(tmp_path: Path) -> None:
     assert out == "1\n0\n"
 
 
+def test_dict_any_heterogeneous_writes_box_soundly(tmp_path: Path) -> None:
+    """The #2540 memory-safety repro: mixed writes agree with mixed reads."""
+    out = _case(
+        tmp_path,
+        "any_dict_heterogeneous.py",
+        [
+            "d: dict[str, Any] = {}",
+            "d['a'] = 1",
+            "d['b'] = 'xy'",
+            "x: Any = d['a']",
+            "print(x)",
+            "v: int = d['a']",
+            "print(v)",
+        ],
+    )
+    assert out == "1\n1\n0\n"
+
+
+def test_dict_any_boxed_into_dynamic_position(tmp_path: Path) -> None:
+    out = _case(
+        tmp_path,
+        "any_dict_boxed.py",
+        [
+            "d: dict[str, Any] = {'a': 1, 'b': 'xy'}",
+            "x: Any = d",
+            "print(x)",
+        ],
+    )
+    assert out == "{'a': 1, 'b': 'xy'}\n0\n"
+
+
+def test_dict_any_parameter_accepts_concrete_dict_by_copy(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def get(d: dict[str, Any], k: str) -> int:",
+            "    v: int = d[k]",
+            "    return v",
+            "",
+            "def main() -> int:",
+            "    d: dict[str, int] = {'n': 4}",
+            "    return get(d, 'n')",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_dict_concrete_param.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
+def test_dict_any_optional_return_accepts_concrete_dict_by_copy(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def make() -> dict[str, Any] | None:",
+            "    d: dict[str, str] = {'a': 'x'}",
+            "    return d",
+            "",
+            "def main() -> int:",
+            "    x = make()",
+            "    if x is not None:",
+            "        v: str = x['a']",
+            "        print(v)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_dict_optional_copy.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
+def test_dynamic_return_projects_at_the_concrete_assignment(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def read(d: dict[str, Any], key: str) -> Any:",
+            "    return d[key]",
+            "",
+            "def main() -> int:",
+            "    row: dict[str, Any] = {'message': 'ok'}",
+            "    message: str = read(row, 'message')",
+            "    print(message)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_dynamic_return_project.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
+def test_wrong_arm_raises_type_error(tmp_path: Path) -> None:
+    """The runtime tag test never reinterprets one payload arm as another."""
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def read(d: dict[str, Any]) -> Any:",
+            "    return d['a']",
+            "",
+            "def main() -> int:",
+            "    d: dict[str, Any] = {}",
+            "    d['a'] = 'xy'",
+            "    x: int = read(d)",
+            "    print(x)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_wrong_arm.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 1
+    assert got.stderr == "TypeError: dynamic value is not int\n"
+
+
 def test_list_any_loop(tmp_path: Path) -> None:
     out = _case(
         tmp_path,
@@ -77,7 +197,8 @@ def test_list_any_loop(tmp_path: Path) -> None:
             "xs: list[Any] = [1, 2, 3]",
             "total = 0",
             "for x in xs:",
-            "    total = total + x",
+            "    if isinstance(x, int):",
+            "        total = total + x",
             "print(total)",
         ],
     )
@@ -99,20 +220,23 @@ def test_list_any_append(tmp_path: Path) -> None:
     assert out == "6\n0\n"
 
 
-def test_unproven_read_fences_ps1107(tmp_path: Path) -> None:
+def test_unproven_print_reads_the_dynamic_tag(tmp_path: Path) -> None:
     source = "\n".join(
         [
             "from typing import Any",
             "",
-            "def main() -> None:",
+            "def main() -> int:",
             "    d: dict[str, Any] = {}",
+            "    d['k'] = 7",
             "    print(d['k'])",
+            "    return 0",
             "",
         ]
     )
     path = write_case(tmp_path, "any_unproven.py", source)
     got = compile_run(tmp_path, path, "main")
-    assert "PS1107" in got.stderr
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
 
 
 def test_bare_any_erases_to_the_dynamic_value(tmp_path: Path) -> None:
@@ -165,7 +289,7 @@ def test_object_erases_to_the_dynamic_value(tmp_path: Path) -> None:
 
     The value is a runtime cell, so a parameter takes it and passes it on.
     `Any` erases the same way since issue #1820; inside containers its read
-    sites keep proving the type through the unresolved slot.
+    sites project through the same tagged representation since issue #2540.
     """
     source = "\n".join(
         [
@@ -206,6 +330,28 @@ def test_dict_any_parameter_lowers(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "main")
 
 
+def test_dict_any_parameter_passes_dynamic_layout_without_copy(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def mutate(d: dict[str, Any]) -> None:",
+            "    d['x'] = 3",
+            "",
+            "def main() -> int:",
+            "    d: dict[str, Any] = {}",
+            "    mutate(d)",
+            "    print(d)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_dict_zero_copy.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
 def test_dict_any_return_lowers(tmp_path: Path) -> None:
     source = "\n".join(
         [
@@ -227,8 +373,8 @@ def test_dict_any_return_lowers(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "main")
 
 
-def test_dict_any_parameter_unproven_read_fences(tmp_path: Path) -> None:
-    """The dict spelling keeps the Dict spelling's PS1107 proof duty."""
+def test_dict_any_parameter_unproven_operation_fences(tmp_path: Path) -> None:
+    """An arithmetic read with no arm proof keeps its honest operation fence."""
     source = "\n".join(
         [
             "from typing import Any",
@@ -244,7 +390,7 @@ def test_dict_any_parameter_unproven_read_fences(tmp_path: Path) -> None:
     )
     path = write_case(tmp_path, "any_dict_param_unproven.py", source)
     got = compile_run(tmp_path, path, "main")
-    assert "PS1107" in got.stderr
+    assert "PS2004" in got.stderr
 
 
 # Issue #483: the bare container names `list`, `dict` and `set` annotate as the
