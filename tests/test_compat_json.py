@@ -227,20 +227,31 @@ def _fresh_shard_tree() -> dict[str, str]:
     """The shard tree of a fresh measurement, skipping what cannot reproduce.
 
     A committed tree the nightly built carries the scorer output; rebuild over
-    the same score so the comparison is like with like. When the score file is
-    not on disk the measurement cannot be reproduced and the test skips.
+    the same score so the comparison is like with like. The score file is part
+    of the snapshot contract: when it is absent the measurement cannot be
+    reproduced and the test fails.
     """
     committed = committed_tree("compat")
     if not committed:
         pytest.skip("the compat shard tree is not built yet")
     recorded = json.loads(committed["_meta.json"]).get("sources", {}).get("score", "")
     score_path = ROOT / recorded if recorded else None
-    if score_path is not None and not score_path.exists():
-        pytest.skip(f"the committed tree was built over {recorded}, which is not on disk")
+    if score_path is not None:
+        assert score_path.exists(), (
+            f"the committed tree was built over {recorded}, which is not on disk; "
+            "commit the score input with the snapshot"
+        )
     document = build(previous_path=None, score_path=score_path)
     return {
         rel: content for rel, content in split_to_strings("compat", document).items() if not rel.startswith("history/")
     }
+
+
+def test_fresh_shard_tree_fails_when_the_score_input_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    committed = {"_meta.json": json.dumps({"sources": {"score": "nightly/missing-score.json"}})}
+    monkeypatch.setitem(globals(), "committed_tree", lambda _name: committed)
+    with pytest.raises(AssertionError, match="commit the score input"):
+        _fresh_shard_tree()
 
 
 def test_no_shard_row_is_missing() -> None:

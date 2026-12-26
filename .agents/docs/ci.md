@@ -38,6 +38,25 @@ reason: a matrix job cannot report the bare `tests without linux_container
 unrendered `${{ matrix.* }}` names. Do not rename these jobs or the
 aggregators; a renamed context blocks every merge.
 
+## Failure triage
+
+Treat environment drift as a conclusion, not a hypothesis. Before attributing a
+repeated shard or compat failure to the host:
+
+1. Reproduce the exact failure on clean master; a branch-only red is not a
+   systemic incident.
+2. Rebuild the failing artifact locally with the inputs recorded in its
+   metadata, then diff the fresh output against the committed output.
+3. Verify every recorded input path exists in the checkout and is tracked in
+   git. A generated artifact and the input it was built from land in the same
+   commit.
+4. For `test_no_shard_row_is_stale`, split probe-derived row shards from
+   score-derived language rollups. If rows reproduce byte-exact and rollups do
+   not, inspect `nightly/visible-score.json` and `_meta.json` before blaming
+   the runner.
+5. Only then classify the failure as host-sensitive, and name the concrete
+   host difference proved by the A/B run.
+
 ## Path gating
 
 A `classify paths` job diffs the PR and sets three outputs. Jobs gated on
