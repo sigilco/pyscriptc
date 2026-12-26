@@ -98,6 +98,24 @@ def main() -> None:
 main()
 """
 
+TASK_BOOLS = """\
+import asyncio
+
+
+async def child() -> int:
+    return 1
+
+
+async def main() -> None:
+    task: asyncio.Task[int] = asyncio.create_task(child())
+    print("before", task.done())
+    await task
+    print("after", task.done(), task.cancelled(), task.cancel())
+
+
+asyncio.run(main())
+"""
+
 
 def _ir_type(param: str) -> str:
     if "*" in param or "[" in param:
@@ -152,12 +170,33 @@ def test_predicate_ir_declares_match_the_header_types(tmp_path: Path) -> None:
     assert not _type_mismatches(emit_llvm(module, standalone=True, wasm=True))
 
 
+def test_task_bool_ir_declares_match_the_header_types(tmp_path: Path) -> None:
+    path = tmp_path / "task_bools.py"
+    path.write_text(TASK_BOOLS, encoding="utf-8")
+    module, _ = lower_file(str(path))
+    assert not _type_mismatches(emit_llvm(module, standalone=True, wasm=True))
+
+
 @pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 @pytest.mark.skipif(shutil.which(WASMTIME) is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
 def test_predicates_run_on_wasm(tmp_path: Path) -> None:
     path = tmp_path / "predicates.py"
     path.write_text(PREDICATES, encoding="utf-8")
     out = tmp_path / "predicates.wasm"
+    argv = ["compile", str(path), "--emit", "bin", "--skip-check", "--target", "wasm32-wasi-musl", "-o", str(out)]
+    assert main(argv) == 0
+    ran = subprocess.run([WASMTIME, str(out)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    oracle = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, check=True)
+    assert ran.stdout == oracle.stdout
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+@pytest.mark.skipif(shutil.which(WASMTIME) is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
+def test_task_bools_run_on_wasm(tmp_path: Path) -> None:
+    path = tmp_path / "task_bools.py"
+    path.write_text(TASK_BOOLS, encoding="utf-8")
+    out = tmp_path / "task_bools.wasm"
     argv = ["compile", str(path), "--emit", "bin", "--skip-check", "--target", "wasm32-wasi-musl", "-o", str(out)]
     assert main(argv) == 0
     ran = subprocess.run([WASMTIME, str(out)], capture_output=True, text=True)

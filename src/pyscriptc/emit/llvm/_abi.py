@@ -947,7 +947,11 @@ class AbiMixin(EmitterBase):
             self._abi_decl(symbol, "double", types)
             return finish(self._call_ret("double", symbol, rendered))
         if kind == "bool":
-            width: str = "i64" if symbol in {"ps_server_is_serving", "ps_task_cancel"} else "i32"
+            width: str = (
+                "i64"
+                if symbol in {"ps_server_is_serving", "ps_task_done", "ps_task_cancel", "ps_task_cancelled"}
+                else "i32"
+            )
             self._abi_decl(symbol, width, types)
             return finish(self._flag(self._call_ret(width, symbol, rendered), width))
         if kind == "none":
