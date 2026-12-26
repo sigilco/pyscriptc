@@ -13,10 +13,11 @@
     "    borrowed  - the callee reads the object, never releases it; the caller keeps its reference",
     "    consumed  - the callee takes the caller's reference (no incref); the caller must not use it after",
     "    plain     - memory outside the object system (cstrings, scratch); pairing is malloc/free per module",
-    "  return.ownership: owned | borrowed | plain | none",
+    "  return.ownership: owned | borrowed | plain | none | immortal",
     "    owned     - a fresh reference the caller must release (or store into a longer-lived owner)",
     "    borrowed  - a reference owned by something else; valid while the owner lives",
     "    plain     - system memory or static memory outside the object system",
+    "    immortal  - a permanently live object reference; retain/release are no-ops",
     "",
     "backing-shape notes: where a module keeps an internal plain-memory economy the boundary",
     "copies through ps_buf_copy, so every value escaping to emitted code is backing-shaped."
@@ -312,14 +313,14 @@
       "params": {
         "data": {
           "type": "backing-or-null",
-          "ownership": "owned"
+          "ownership": "consumed"
         }
       },
       "return": {
         "type": "none",
         "ownership": "none"
       },
-      "notes": "the emitted-program entry point of the release half: decrefs the count word and frees at zero unless immortal or null; the canary aborts on memory that was never backing-shaped"
+      "notes": "the emitted-program entry point of the release half: decrefs the count word and frees at zero unless immortal or null; the canary aborts on memory that was never backing-shaped; the caller gives up this reference and must not use the data afterwards"
     },
     "ps_rt_str_retain": {
       "params": {
@@ -390,13 +391,21 @@
         "csize": {
           "type": "int",
           "ownership": "plain"
+        },
+        "koff": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "rcword": {
+          "type": "int",
+          "ownership": "plain"
         }
       },
       "return": {
         "type": "PsSeq*",
         "ownership": "owned"
       },
-      "notes": "materializes item tuples; str/bytes key and value references are retained for the tuple owners even though tuple-object destruction is stage 3"
+      "notes": "materializes item tuples as counted objects under the supplied tuple-class rc word; str/bytes and object members are retained for the row owners, and the result sequence owns the rows"
     },
     "ps_dict_keys": {
       "params": {
@@ -1102,19 +1111,851 @@
     "ps_cmp_int_float": {
       "params": {
         "a": {
-          "ownership": "plain"
+          "ownership": "plain",
+          "type": "int"
         },
         "f": {
-          "ownership": "plain"
+          "ownership": "plain",
+          "type": "float"
         },
         "op": {
+          "ownership": "plain",
+          "type": "int"
+        }
+      },
+      "return": {
+        "ownership": "plain",
+        "type": "int"
+      },
+      "notes": "exact int/float comparison - the direct path's _emit_int_float_compare algorithm; scalar-only, no object traffic"
+    },
+    "ps_ba_append": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "v": {
+          "type": "int",
           "ownership": "plain"
         }
       },
       "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "mutates the caller's bytearray shell in place; the appended byte is scalar and no object reference crosses"
+    },
+    "ps_ba_copy_ba": {
+      "params": {
+        "src": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh bytearray shell owned by the caller; the byte payload copies as scalar data"
+    },
+    "ps_ba_from_ints": {
+      "params": {
+        "src": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh bytearray shell owned by the caller; integer elements narrow to scalar byte payload"
+    },
+    "ps_ba_set": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "v": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "mutates the caller's bytearray shell in place; index and byte are scalar"
+    },
+    "ps_ba_zero": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh zero-filled bytearray shell owned by the caller"
+    },
+    "ps_global_get_i64": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
         "ownership": "plain"
       },
-      "note": "exact int/float comparison - the direct path's _emit_int_float_compare algorithm; scalar-only, no object traffic"
+      "notes": "scalar module-global read; the key bytes are borrowed for the lookup only"
+    },
+    "ps_global_get_ptr": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "borrowed"
+      },
+      "notes": "pointer module-global read: the answer is borrowed from the program-lifetime global slot and must not be released by the caller"
+    },
+    "ps_int_from_base": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "base": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar parse; the input bytes are borrowed for the duration of the call"
+    },
+    "ps_int_from_bytes": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar parse; the input bytes are borrowed for the duration of the call"
+    },
+    "ps_iter_idx": {
+      "params": {
+        "it": {
+          "type": "PsIter*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar cursor read; the iterator shell is borrowed"
+    },
+    "ps_iter_new": {
+      "params": {
+        "seq": {
+          "type": "void*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsIter*",
+        "ownership": "owned"
+      },
+      "notes": "fresh iterator shell owned by the caller; the source object is borrowed at the boundary while the shell retains its own reference"
+    },
+    "ps_iter_seq": {
+      "params": {
+        "it": {
+          "type": "PsIter*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "borrowed"
+      },
+      "notes": "answers the source object owned by the iterator shell; the caller must not release this borrowed reference"
+    },
+    "ps_iter_set_idx": {
+      "params": {
+        "it": {
+          "type": "PsIter*",
+          "ownership": "borrowed"
+        },
+        "idx": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "mutates the caller's iterator cursor in place; no object reference crosses"
+    },
+    "ps_map_del": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "key": {
+          "type": "key-cell",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "legacy non-owning delete: the probe key cell is borrowed and row reference release is the owning-delete variant's contract"
+    },
+    "ps_map_repr": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "spec_len": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "spec": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the repr into out.data as backing-shaped memory owned by the caller; the map and spec are borrowed"
+    },
+    "ps_math_sqrt": {
+      "params": {
+        "x": {
+          "type": "float",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "scalar libm call; no object traffic"
+    },
+    "ps_max_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "scalar reduction over a borrowed sequence; no element reference escapes"
+    },
+    "ps_max_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar reduction over a borrowed sequence; no element reference escapes"
+    },
+    "ps_min_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "scalar reduction over a borrowed sequence; no element reference escapes"
+    },
+    "ps_min_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar reduction over a borrowed sequence; no element reference escapes"
+    },
+    "ps_seq_concat": {
+      "params": {
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh concatenated sequence owned by the caller; copied str/bytes or object members are retained for the result composite"
+    },
+    "ps_seq_count_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "float",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar count over a borrowed sequence"
+    },
+    "ps_seq_count_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar count over a borrowed sequence"
+    },
+    "ps_seq_del": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "legacy scalar-element delete: mutates the borrowed sequence in place; counted object-element deletion uses the object/str variants"
+    },
+    "ps_seq_extend": {
+      "params": {
+        "dst": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "src": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "appends into the borrowed destination; copied str/bytes or object members are retained for the destination composite while both caller references remain with the caller"
+    },
+    "ps_seq_has_buf": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "membership probe; the sequence and probe bytes are borrowed"
+    },
+    "ps_seq_has_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "float",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "membership probe over a borrowed sequence"
+    },
+    "ps_seq_has_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "membership probe over a borrowed sequence"
+    },
+    "ps_seq_index_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "float",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar index probe over a borrowed sequence"
+    },
+    "ps_seq_index_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar index probe over a borrowed sequence"
+    },
+    "ps_seq_insert_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "v": {
+          "type": "float",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "inserts scalar payload into the borrowed sequence"
+    },
+    "ps_seq_insert_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "v": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "inserts scalar payload into the borrowed sequence"
+    },
+    "ps_seq_pop_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "removes scalar payload from the borrowed sequence and answers it by value"
+    },
+    "ps_seq_pop_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "removes scalar payload from the borrowed sequence and answers it by value"
+    },
+    "ps_seq_remove_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "float",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "removes scalar payload from the borrowed sequence"
+    },
+    "ps_seq_remove_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "needle": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "removes scalar payload from the borrowed sequence"
+    },
+    "ps_seq_repeat": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh repeated sequence owned by the caller; copied str/bytes or object members are retained for the result composite"
+    },
+    "ps_seq_repr": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "spec_len": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "spec": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "is_set": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the repr into out.data as backing-shaped memory owned by the caller; the sequence and spec are borrowed"
+    },
+    "ps_seq_reverse": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reorders the borrowed sequence in place; permutation moves no ownership out of the composite"
+    },
+    "ps_seq_slice": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "start": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "stop": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "has_start": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "has_stop": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "step": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh sliced sequence owned by the caller; copied str/bytes or object members are retained for the result composite"
+    },
+    "ps_seq_sort_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "desc": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "sorts the borrowed sequence in place; permutation moves no ownership out of the composite"
+    },
+    "ps_seq_sort_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "desc": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "sorts the borrowed sequence in place; permutation moves no ownership out of the composite"
+    },
+    "ps_seq_sort_buf": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "desc": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "sorts the borrowed sequence in place; permutation moves no ownership out of the composite"
+    },
+    "ps_sorted_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh sorted sequence owned by the caller; scalar elements copy by value"
+    },
+    "ps_sorted_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "fresh sorted sequence owned by the caller; scalar elements copy by value"
+    },
+    "ps_str_format": {
+      "params": {
+        "fn": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "f": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "args": {
+          "type": "PsArg*",
+          "ownership": "borrowed"
+        },
+        "an": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "nkw": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "style": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the formatted result into out.data as backing-shaped memory owned by the caller; the format byte run and argument array are borrowed for the call"
+    },
+    "ps_sum_f64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "scalar sum over a borrowed sequence"
+    },
+    "ps_sum_i64": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar sum over a borrowed sequence"
     }
   },
   "module_economies": {
