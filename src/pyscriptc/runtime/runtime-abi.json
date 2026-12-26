@@ -1013,6 +1013,193 @@
       },
       "notes": "out.data is backing-shaped from birth and owned by the caller; decode-error paths release the partial backing before raising"
     },
+    "ps_match_end": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int64_t",
+        "ownership": "plain"
+      },
+      "notes": "reads one capture end offset from the borrowed match record; an out-of-range group raises"
+    },
+    "ps_match_group": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the capture out of the borrowed match subject; out.data is backing-shaped memory owned by the caller, including the empty no-participation result"
+    },
+    "ps_match_group_hit": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int32_t",
+        "ownership": "plain"
+      },
+      "notes": "capture-participation probe over a borrowed match record"
+    },
+    "ps_match_start": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int64_t",
+        "ownership": "plain"
+      },
+      "notes": "reads one capture start offset from the borrowed match record; an out-of-range group raises"
+    },
+    "ps_re_findall_groups": {
+      "params": {
+        "pn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "pat": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "text": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "flags": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "csize": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "foff": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "rcword": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "returns a fresh sequence owned by the caller; every row is a counted tuple record owned by that sequence, with group text copied into backing-shaped memory owned by the row"
+    },
+    "ps_re_search_hit": {
+      "params": {
+        "pn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "pat": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "text": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "flags": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int32_t",
+        "ownership": "plain"
+      },
+      "notes": "match probe only; the pattern and subject bytes are borrowed for the scan and no capture state is retained"
+    },
+    "ps_re_subn": {
+      "params": {
+        "pn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "pat": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "rn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "repl": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "text": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "count": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "flags": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsSubN*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the substitution count and a backing-shaped result string into caller storage; out.s.data is owned by the caller while the pattern, replacement and subject stay borrowed"
+    },
     "ps_re_match_make": {
       "params": {
         "pattern": {
