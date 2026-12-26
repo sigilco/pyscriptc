@@ -8,6 +8,7 @@ that are fetched are built here and served through the `deps._urlopen` seam.
 from __future__ import annotations
 
 import base64
+import copy
 import dataclasses
 import hashlib
 import io
@@ -19,6 +20,7 @@ from typing import Any
 
 import packaging.markers
 import pytest
+from scripts.validate_schema import validate_document
 
 from pyscriptc import bundleartifacts, deps, embed
 from pyscriptc.bundleartifacts import ArtifactError, select_wheels
@@ -437,7 +439,8 @@ def test_manifest_schema(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
         native_unpacked = sum(member.file_size for member in archive.infolist())
     with zipfile.ZipFile(io.BytesIO(PURE)) as archive:
         pure_unpacked = sum(member.file_size for member in archive.infolist())
-    assert json.loads(manifest.to_json()) == {
+    document = json.loads(manifest.to_json())
+    assert document == {
         "schema": "pyscriptc.bundle-artifacts",
         "schemaVersion": 1,
         "target": {
@@ -481,6 +484,15 @@ def test_manifest_schema(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
         ],
     }
     assert "files.example" not in manifest.to_json()
+    schema = Path(__file__).resolve().parents[1] / "schema" / "bundle-artifacts.schema.json"
+    assert validate_document(schema, document) == []
+
+    missing_target_key = copy.deepcopy(document)
+    del missing_target_key["target"]["abi"]
+    wrong_type = copy.deepcopy(document)
+    wrong_type["artifacts"][0]["size"] = str(wrong_type["artifacts"][0]["size"])
+    assert validate_document(schema, missing_target_key)
+    assert validate_document(schema, wrong_type)
 
 
 def test_populated_cache_needs_no_network(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
