@@ -551,6 +551,9 @@ def test_self_census_ballpark() -> None:
     # The dependency-payload byte compilation (#2408): embed.py's local
     # compileall import and directory walk add one dynamic row in a boxed-only
     # module: embed 31 -> 32.
+    # The mechanical return-annotation pass (#2295): the annotated SDK parser
+    # factory drops sdk 57 -> 51; coro's `_own_nodes` retires the last
+    # critical-path missing-return fence without moving its module ceiling.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.
