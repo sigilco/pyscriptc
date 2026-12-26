@@ -24,6 +24,7 @@ const ps = @import("ziginc.zig");
 // targets keep the full diagnostic handler.
 pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
 const builtin = @import("builtin");
+const std = @import("std");
 
 // The window reservation needs POSIX mmap semantics. Windows and WASI
 // keep the system-malloc fallback for the whole allocator in v1, exactly
@@ -144,9 +145,57 @@ inline fn saClassSize(c: usize) usize {
     return (c + 1 - SA_FINE_MAX / 16) * 16;
 }
 
+// The free-list link, safe-linked glibc-style (PROTECT_PTR): the stored
+// value is the raw next pointer xored with this block's own address
+// shifted right 12. An attacker overwriting the link with a chosen target
+// cannot know the mangling key without a separate read primitive, and a
+// linear heap overflow that tramples the link produces a misaligned or
+// wild unmangled value, which the reveal path refuses with an abort
+// instead of following. The head pointers live in thread-local and static
+// memory outside the pool, so the in-block links are the whole forgeable
+// surface. Cost is one shift and one xor per link write and per link
+// read, all on paths already dominated by the memory access itself.
 const PsSaBlock = extern struct {
-    next: ?*PsSaBlock,
+    next: usize,
 };
+
+inline fn slKey(pos: *const PsSaBlock) usize {
+    return @intFromPtr(pos) >> 12;
+}
+
+inline fn slProtect(pos: *const PsSaBlock, ptr: ?*PsSaBlock) usize {
+    const raw: usize = if (ptr) |p| @intFromPtr(p) else 0;
+    return slKey(pos) ^ raw;
+}
+
+inline fn slReveal(pos: *const PsSaBlock, mangled: usize) ?*PsSaBlock {
+    const raw = slKey(pos) ^ mangled;
+    if (raw == 0) {
+        return null;
+    }
+    // Every pool block is 8-aligned: chunks are chunk-aligned and class
+    // sizes are multiples of 8, so a link unmangling to a misaligned
+    // value is corruption - either the link bytes were overwritten or the
+    // block itself never was a live free-list member (double-free of a
+    // reallocated block is the common case). Refusing loudly here converts
+    // the free-list-overwrite exploit primitive into a crash.
+    if (raw & 7 != 0) {
+        ps.abort();
+    }
+    return @ptrFromInt(raw);
+}
+
+// Double-free detection on the owning thread's push: the block being
+// pushed is already the head of its class list. The interleaved shapes
+// the head comparison cannot see are caught instead by the reveal path's
+// alignment refusal when the corruption is followed.
+inline fn slDoubleFree(head: ?*PsSaBlock, blk: *PsSaBlock) void {
+    if (head) |h| {
+        if (h == blk) {
+            ps.abort();
+        }
+    }
+}
 
 // The window: one process-wide reservation handed out in 4 MiB chunks.
 // The chunk table records each chunk's owner as (tag << 0) | class in one
@@ -223,6 +272,7 @@ fn saMapFixed(at: usize, span: usize) ?[*]u8 {
 }
 
 fn saWindowReserve() bool {
+    censusMaybeRegister();
     if (@atomicLoad(?[*]u8, &sa_window, .acquire) != null) {
         return true;
     }
@@ -387,14 +437,14 @@ fn saRefill(c: usize, sz: usize) ?*anyopaque {
             const off = (@intFromPtr(blk) -% @intFromPtr(w.?)) >> SA_CHUNK_SHIFT;
             const bc: usize = sa_chunks[off] & 0xff;
             vgDefined(blk, saClassSize(bc));
-            const next = blk.next;
-            blk.next = sa.free[bc];
+            const next = slReveal(blk, blk.next);
+            blk.next = slProtect(blk, sa.free[bc]);
             sa.free[bc] = blk;
             inbox = next;
         }
         if (sa.free[c]) |head| {
             vgDefined(head, sz);
-            sa.free[c] = head.next;
+            sa.free[c] = slReveal(head, head.next);
             _ = memset(head, 0, sz);
             return head;
         }
@@ -421,7 +471,7 @@ inline fn saAllocSmall(n: usize, zeroed: bool) ?*anyopaque {
     const sz = saClassSize(c);
     if (sa.free[c]) |head| {
         vgDefined(head, sz);
-        sa.free[c] = head.next;
+        sa.free[c] = slReveal(head, head.next);
         if (zeroed) {
             _ = memset(head, 0, sz);
         }
@@ -470,7 +520,7 @@ fn saFreeForeign(p: ?*anyopaque, entry: u32) void {
         const blk: *PsSaBlock = @ptrCast(@alignCast(p));
         while (true) {
             const head = @atomicLoad(?*PsSaBlock, &r.head, .unordered);
-            blk.next = head;
+            blk.next = slProtect(blk, head);
             if (@cmpxchgStrong(?*PsSaBlock, &r.head, head, blk, .release, .monotonic) == null) {
                 break;
             }
@@ -497,7 +547,8 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
     var c: u32 = 0;
     if (saOwn(p, &c)) {
         const blk: *PsSaBlock = @ptrCast(@alignCast(p));
-        blk.next = sa.free[c];
+        slDoubleFree(sa.free[c], blk);
+        blk.next = slProtect(blk, sa.free[c]);
         sa.free[c] = blk;
         vgNoaccess(blk, saClassSize(c));
         return;
@@ -510,7 +561,8 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
         const x = entry ^ @as(u32, @intCast(sa.tag & 0xffffffff));
         if (x < 256) {
             const blk: *PsSaBlock = @ptrCast(@alignCast(p));
-            blk.next = sa.free[x];
+            slDoubleFree(sa.free[x], blk);
+            blk.next = slProtect(blk, sa.free[x]);
             sa.free[x] = blk;
             vgNoaccess(blk, saClassSize(x));
             return;
@@ -523,6 +575,162 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
 // failure. Memory from ps_alloc must be freed with ps_free - never the
 // system free - and memory from the system malloc must never reach
 // ps_free.
+// The heap census: a debug observability surface, armed by the
+// PS_HEAP_CENSUS environment variable. At process exit the walker scans
+// every small-object chunk, classifies each block by its first word, and
+// reports per-layout live object counts and bytes on stderr. Live means
+// carved and not on any free list the walker can see - the exiting
+// thread's own plus the remote inboxes, which covers single-threaded
+// programs exactly (the leak-debugging case) and multi-threaded ones
+// modulo the other threads' local lists. Blocks whose first word does
+// not parse as a sane refcount word - raw index arrays, hash tables,
+// never-carved zero memory - are tallied apart rather than attributed,
+// so a leak report reads as objects by layout, not as noise. Program-
+// lifetime immortals are not leaks and are excluded.
+extern fn getenv(name: [*:0]const u8) ?[*:0]u8;
+extern fn atexit(func: *const fn () callconv(.c) void) c_int;
+
+var census_checked: bool = false;
+
+fn censusMaybeRegister() void {
+    if (census_checked) {
+        return;
+    }
+    census_checked = true;
+    const v = getenv("PS_HEAP_CENSUS") orelse return;
+    if (v[0] == '1') {
+        _ = atexit(psHeapCensus);
+    }
+}
+
+// The free-set: a sorted dynamic array of every free-list block address,
+// grown with the system allocator - the census must never touch the pool
+// it inspects. Binary search answers membership.
+var census_free_addrs: ?[*]usize = null;
+var census_free_len: usize = 0;
+var census_free_cap: usize = 0;
+
+fn censusFreeNote(addr: usize) void {
+    if (census_free_len == census_free_cap) {
+        const cap = if (census_free_cap == 0) 4096 else census_free_cap * 2;
+        const p = ps.calloc(cap, @sizeOf(usize));
+        if (p == null) {
+            return;
+        }
+        const arr: [*]usize = @ptrCast(@alignCast(p));
+        if (census_free_addrs) |old_arr| {
+            @memcpy(arr[0..census_free_len], old_arr[0..census_free_len]);
+            ps.free(old_arr);
+        }
+        census_free_addrs = arr;
+        census_free_cap = cap;
+    }
+    census_free_addrs.?[census_free_len] = addr;
+    census_free_len += 1;
+}
+
+fn censusSort() void {
+    const arr = census_free_addrs orelse return;
+    std.mem.sort(usize, arr[0..census_free_len], {}, std.sort.asc(usize));
+}
+
+fn censusIsFree(addr: usize) bool {
+    const arr = census_free_addrs orelse return false;
+    var lo: usize = 0;
+    var hi: usize = census_free_len;
+    while (lo < hi) {
+        const mid = (lo + hi) / 2;
+        const v = arr[mid];
+        if (v == addr) {
+            return true;
+        }
+        if (v < addr) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return false;
+}
+
+fn censusCollectList(head_in: ?*PsSaBlock) void {
+    var blk = head_in;
+    while (blk) |b| {
+        censusFreeNote(@intFromPtr(b));
+        blk = slReveal(b, b.next);
+    }
+}
+
+fn censusOut(comptime fmt: []const u8, args: anytype) void {
+    var buf: [160]u8 = undefined;
+    const s = std.fmt.bufPrint(&buf, fmt, args) catch return;
+    _ = ps.write(2, s.ptr, s.len);
+}
+
+fn psHeapCensus() callconv(.c) void {
+    if (!SA_SUPPORTED) {
+        return;
+    }
+    const w = @atomicLoad(?[*]u8, &sa_window, .acquire) orelse return;
+    // The free-set: this thread's class lists plus every remote inbox.
+    var c: usize = 0;
+    while (c < SA_NCLASS) : (c += 1) {
+        censusCollectList(sa.free[c]);
+    }
+    var ai: usize = 0;
+    while (ai < SA_MAX_ARENAS) : (ai += 1) {
+        censusCollectList(@atomicLoad(?*PsSaBlock, &sa_remotes[ai].head, .unordered));
+    }
+    censusSort();
+    var per_layout: [64]usize = @splat(0);
+    var per_layout_bytes: [64]usize = @splat(0);
+    var raw_blocks: usize = 0;
+    var raw_bytes: usize = 0;
+    const top = @atomicLoad(usize, &sa_window_top, .unordered);
+    var i: usize = 0;
+    while (i < top and i < sa_window_chunks) : (i += 1) {
+        const entry = sa_chunks[i];
+        if (entry == 0) {
+            continue;
+        }
+        const class: usize = entry & 0xff;
+        if (class >= SA_NCLASS) {
+            continue;
+        }
+        const sz = saClassSize(class);
+        const base = @intFromPtr(w) + (i << SA_CHUNK_SHIFT);
+        var off: usize = 0;
+        while (off + sz <= SA_CHUNK) : (off += sz) {
+            const addr = base + off;
+            const word = @as(*align(1) u64, @ptrFromInt(addr)).*;
+            if (censusIsFree(addr)) {
+                continue;
+            }
+            if (word == 0) {
+                continue;
+            }
+            const count = word & 0xffffffff;
+            const layout = (word >> 32) & 0x3fffffff;
+            const program = (word >> 63) != 0;
+            if (!program and count >= 1 and count < 0xffffffff and layout >= 1 and layout < 64) {
+                per_layout[layout] += 1;
+                per_layout_bytes[layout] += sz;
+            } else {
+                raw_blocks += 1;
+                raw_bytes += sz;
+            }
+        }
+    }
+    censusOut("heap census: live objects by layout\n", .{});
+    var li: usize = 0;
+    while (li < 64) : (li += 1) {
+        if (per_layout[li] != 0) {
+            censusOut("  layout {d}: {d} objects, {d} bytes\n", .{ li, per_layout[li], per_layout_bytes[li] });
+        }
+    }
+    censusOut("  unattributed: {d} blocks, {d} bytes\n", .{ raw_blocks, raw_bytes });
+}
+
 pub fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
     var size: i64 = n;
     if (size < 1) {
