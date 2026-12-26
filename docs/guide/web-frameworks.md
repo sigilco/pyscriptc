@@ -19,8 +19,8 @@ The receipts are statements about one machine and one framework version, not gua
 `examples/web/fastapi_app.py` serves the same two paths plus the generated `/docs` through FastAPI 0.162 with uvicorn.
 
 ```bash
-uv run pyscriptc compile examples/web/flask_app.py --island --embed-python host --emit bin -o flask_bin
-uv run pyscriptc compile examples/web/fastapi_app.py --island --embed-python host --emit bin -o fastapi_bin
+uv run pyscriptc compile examples/web/flask_app.py --fallback=cpython --embed-python host --emit bin -o flask_bin
+uv run pyscriptc compile examples/web/fastapi_app.py --fallback=cpython --embed-python host --emit bin -o fastapi_bin
 ```
 
 `--emit bin` is explicit because `--emit` defaults to `llvm` (the textual IR), which is what the compiler's own pipelines want.

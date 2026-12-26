@@ -50,7 +50,7 @@ def _both_worlds(tmp_path: Path, source: str, name: str = "app") -> None:
     src = tmp_path / f"{name}.py"
     src.write_text(source, encoding="utf-8")
     binary = tmp_path / f"{name}_bin"
-    comp = _run_cli("compile", str(src), "--emit", "bin", "--allow-host-libpython", "-o", str(binary), cwd=tmp_path)
+    comp = _run_cli("compile", str(src), "--emit", "bin", "--embed-python=host", "-o", str(binary), cwd=tmp_path)
     assert comp.returncode == 0, comp.stderr
 
     native = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path, env=_island_env())

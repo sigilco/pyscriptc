@@ -626,7 +626,7 @@ _ENTRIES = (
         ),
         (
             "Rebuild with `--embed-python=bundle` to ship the pinned runtime next to the "
-            "binary (relocatable), or pass `--allow-host-libpython` to accept the host link "
+            "binary (relocatable), or pass `--embed-python=host` to accept the host link "
             "on purpose."
         ),
     ),

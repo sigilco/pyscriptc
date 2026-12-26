@@ -210,7 +210,7 @@ def test_host_island_link_fails_with_the_dylib_path(tmp_path: Path) -> None:
     src = tmp_path / "prog.py"
     src.write_text(ISLAND_SRC, encoding="utf-8")
     (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
-    done = _compile(src, tmp_path, ["--island"])
+    done = _compile(src, tmp_path, ["--fallback=cpython"])
     if done.returncode == 0:
         # The audit missed this host link: dump the artifact's load commands
         # so the failure carries the exact shape (the rpath layout differs
@@ -230,13 +230,13 @@ def test_host_island_link_fails_with_the_dylib_path(tmp_path: Path) -> None:
 
 @needs_clang
 @needs_host_libpython
-def test_allow_host_libpython_warns_but_links(tmp_path: Path) -> None:
-    """`--allow-host-libpython` keeps the deliberate host link a way through:
-    a named warning with the dylib path, the compile still succeeds."""
+def test_embed_python_host_warns_but_links(tmp_path: Path) -> None:
+    """`--embed-python host` is the acceptance itself: the deliberate host
+    link warns and succeeds without a separate acceptance flag."""
     src = tmp_path / "prog.py"
     src.write_text(ISLAND_SRC, encoding="utf-8")
     (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
-    done = _compile(src, tmp_path, ["--island", "--embed-python=host", "--allow-host-libpython"])
+    done = _compile(src, tmp_path, ["--fallback=cpython", "--embed-python=host"])
     assert done.returncode == 0, done.stderr
     assert "warning" in done.stderr
     assert "libpython" in done.stderr
@@ -245,14 +245,14 @@ def test_allow_host_libpython_warns_but_links(tmp_path: Path) -> None:
 
 @needs_clang
 @needs_host_libpython
-def test_embed_python_host_warns_but_links(tmp_path: Path) -> None:
-    """`--embed-python host` IS the acceptance since issue #2369: no
-    `--allow-host-libpython` needed, the deliberate host link warns and
-    succeeds."""
+def test_config_embed_host_warns_but_links(tmp_path: Path) -> None:
+    """The project spelling of the same surface accepts the host link too."""
     src = tmp_path / "prog.py"
     src.write_text(ISLAND_SRC, encoding="utf-8")
-    (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
-    done = _compile(src, tmp_path, ["--island", "--embed-python=host"])
+    (tmp_path / "pyscriptc.toml").write_text(
+        '[imports]\nfractions = "island"\n\n[pyscriptc.island]\nembed = "host"\n', encoding="utf-8"
+    )
+    done = _compile(src, tmp_path, ["--fallback=cpython"])
     assert done.returncode == 0, done.stderr
     assert "warning" in done.stderr
     assert "libpython" in done.stderr
@@ -270,7 +270,7 @@ def test_a_bundle_link_carries_no_host_load_command(tmp_path: Path) -> None:
     """
     src = tmp_path / "prog.py"
     src.write_text(ISLAND_SRC, encoding="utf-8")
-    done = _compile(src, tmp_path, ["--island", "--embed-python=bundle", "-o", "out"])
+    done = _compile(src, tmp_path, ["--fallback=cpython", "--embed-python=bundle", "-o", "out"])
     assert done.returncode == 0, done.stderr
     binary = tmp_path / "out" / "bin" / "out"
     assert binary.is_file()

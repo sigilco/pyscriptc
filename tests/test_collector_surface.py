@@ -353,7 +353,7 @@ def test_os_walk_island_unchanged(tmp_path: Path) -> None:
                 "compile",
                 str(src),
                 "--fallback=cpython",
-                "--allow-host-libpython",
+                "--embed-python=host",
                 "--emit",
                 "bin",
                 "--skip-check",

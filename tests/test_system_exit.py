@@ -261,7 +261,7 @@ def test_island_system_exit_matches_cpython(tmp_path: Path, name: str, source: s
                 "compile",
                 str(src),
                 "--fallback=cpython",
-                "--allow-host-libpython",
+                "--embed-python=host",
                 "--emit",
                 "bin",
                 "--skip-check",

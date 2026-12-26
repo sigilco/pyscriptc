@@ -9,7 +9,7 @@ the terminal.
 The stream emits on every outcome:
 
 - a clean compile carries `notes: []`;
-- an island-mode compile (`--fallback=cpython` / `--island`) carries one
+- an island-mode compile (`--fallback=cpython`) carries one
   note per routed fence and one plane note per islanded unit no fence
   names, so every unit on the island plane is named exactly once;
 - a strict compile that refuses (exit 3) still writes the report, with

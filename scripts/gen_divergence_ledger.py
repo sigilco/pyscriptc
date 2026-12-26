@@ -629,7 +629,7 @@ ROWS: list[dict[str, Any]] = [
     _row(
         "D67",
         "an island binary that links the build host's libpython refuses the compile (PS4304) "
-        "unless --allow-host-libpython accepts it",
+        "unless --embed-python=host accepts it",
         None,
         docs=f"{DOC}#67",
         note="needs a toolchain and the host's shared libpython; otool/readelf read the artifact after the link",

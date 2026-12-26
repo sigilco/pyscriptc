@@ -126,13 +126,12 @@ def test_acceptance_matrix_runs_in_an_empty_environment(tmp_path: Path) -> None:
     fresh = tmp_path / "fresh"
     fresh.mkdir()
 
-    stdlib_bundle = _compile(STDLIB_PROGRAM, work / "stdlib" / "prog", "--island")
-    dependency_bundle = _compile(DEPENDENCY_PROGRAM, work / "sitedep" / "depprog", "--island")
+    stdlib_bundle = _compile(STDLIB_PROGRAM, work / "stdlib" / "prog", "--fallback=cpython")
+    dependency_bundle = _compile(DEPENDENCY_PROGRAM, work / "sitedep" / "depprog", "--fallback=cpython")
     data_bundle = _compile(
         DATA_PROGRAM,
         work / "datafile" / "prog",
         "--program",
-        "--island",
         "--fallback=cpython",
     )
 
@@ -161,7 +160,7 @@ def test_linux_bundle_target_reaches_the_locked_glibc_floor(tmp_path: Path) -> N
     bundle = _compile(
         STDLIB_PROGRAM,
         tmp_path / "out" / "prog",
-        "--island",
+        "--fallback=cpython",
         "--driver",
         "zig",
         "--target",
@@ -176,7 +175,7 @@ def test_linux_bundle_target_reaches_the_locked_glibc_floor(tmp_path: Path) -> N
 
 def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:
     """No absolute path into the build tree survives in the image."""
-    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--island")
+    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--fallback=cpython")
     binary = bundle / "bin" / "prog"
     if sys.platform == "darwin":
         listed = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True, timeout=60)
@@ -198,7 +197,7 @@ def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:
 
 def test_the_bundle_stays_inside_the_size_gate(tmp_path: Path) -> None:
     """macOS 40 MB, Linux 60 MB, uncompressed."""
-    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--island")
+    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--fallback=cpython")
     # lstat, not stat: `libpython3.14.so` is a symlink to the real library
     # (issue #885) and must be counted once, the way `du -sk` measures the
     # CI gate.
@@ -217,7 +216,7 @@ def test_a_missing_pack_is_refused_without_a_traceback(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(STDLIB_PROGRAM),
             "--emit",

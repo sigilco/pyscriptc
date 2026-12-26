@@ -43,7 +43,7 @@ Live per-module and per-library support status: the [compat site](https://pyscri
 How pyscriptc compares with the bundlers, the other Python compilers and PyPy: the [comparison page](https://pyscriptc.dev/compare/).
 
 
-pyscriptc is experimental, aims for CPython compatibility, and supports a subset of Python, its builtins and standard library, and selected PyPI packages. Code outside the subset stops the build with a diagnostic code (`PSxxxx`) that names the exact line, or runs through embedded CPython (fallback mode) when you opt in with `--island` or `--fallback=cpython`. Fallback mode links against the host CPython: it is not bundled, and a Python installation is expected on the machine.
+pyscriptc is experimental, aims for CPython compatibility, and supports a subset of Python, its builtins and standard library, and selected PyPI packages. Code outside the subset stops the build with a diagnostic code (`PSxxxx`) that names the exact line, or runs through embedded CPython (fallback mode) when you opt in with `--fallback=cpython`. Fallback mode links against the host CPython: it is not bundled, and a Python installation is expected on the machine.
 
 These pages describe master, which is ahead of the newest released wheel. `uv tool install pyscriptc` installs the release; `uv pip install git+https://github.com/sigilco/pyscriptc` installs master. `pyscriptc doctor` prints the installed version.
 
@@ -244,7 +244,7 @@ Everything in this section was hit by running the [trial](#try-it-in-five-minute
 
 ## What it does not do yet
 
-Code outside the supported subset stops the build with a `PSxxxx` diagnostic that names the exact line. A binary with no island in it carries no interpreter, so dynamic patterns that need one do not run in it; a binary built with `--island` runs them on the embedded CPython, at interpreter speed and with a marshalling cost on every call that crosses the boundary. The concrete fences and their causes are in [Diagnostics](https://pyscriptc.dev/reference/diagnostics/), the behavior differences from CPython are in [Divergences from CPython](https://pyscriptc.dev/reference/divergences/), and the live per-module and per-library status is on the [compat site](https://pyscriptc.dev/compat/).
+Code outside the supported subset stops the build with a `PSxxxx` diagnostic that names the exact line. A binary with no island in it carries no interpreter, so dynamic patterns that need one do not run in it; a binary built with `--fallback=cpython` runs them on the embedded CPython, at interpreter speed and with a marshalling cost on every call that crosses the boundary. The concrete fences and their causes are in [Diagnostics](https://pyscriptc.dev/reference/diagnostics/), the behavior differences from CPython are in [Divergences from CPython](https://pyscriptc.dev/reference/divergences/), and the live per-module and per-library status is on the [compat site](https://pyscriptc.dev/compat/).
 
 ## Using PyPI packages
 

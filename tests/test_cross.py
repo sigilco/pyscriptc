@@ -148,28 +148,27 @@ def test_apply_env_defaults_resolution_hierarchy(monkeypatch: pytest.MonkeyPatch
     _zig_works(monkeypatch)
     monkeypatch.delenv("PYSC_CC", raising=False)
     monkeypatch.delenv("PYSC_TARGET", raising=False)
-    monkeypatch.delenv("PYSC_LINKER", raising=False)
 
     # 1. Default with zig on PATH: resolves to zig
-    args = argparse.Namespace(driver=None, linker=None, target=None)
+    args = argparse.Namespace(driver=None, target=None)
     _apply_env_defaults(args)
     assert args.driver == "zig"
 
     # 2. PYSC_CC env var overrides default
     monkeypatch.setenv("PYSC_CC", "clang")
-    args = argparse.Namespace(driver=None, linker=None, target=None)
+    args = argparse.Namespace(driver=None, target=None)
     _apply_env_defaults(args)
     assert args.driver == "clang"
 
     # 3. Explicit --driver flag wins over PYSC_CC
-    args = argparse.Namespace(driver="zig", linker=None, target=None)
+    args = argparse.Namespace(driver="zig", target=None)
     _apply_env_defaults(args)
     assert args.driver == "zig"
 
     # 4. Target from PYSC_TARGET sets target and prefers zig
     monkeypatch.delenv("PYSC_CC", raising=False)
     monkeypatch.setenv("PYSC_TARGET", "x86_64-windows")
-    args = argparse.Namespace(driver=None, linker=None, target=None)
+    args = argparse.Namespace(driver=None, target=None)
     _apply_env_defaults(args)
     assert args.target == "x86_64-windows"
     assert args.driver == "zig"

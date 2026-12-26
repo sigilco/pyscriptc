@@ -72,7 +72,7 @@ if __name__ == "__main__":
         "compile",
         str(src),
         "--fallback=cpython",
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--emit",
         "bin",
         "-o",
@@ -105,13 +105,11 @@ def test_fallback_fstring_placeholder_island_call_matches_oracle(tmp_path: Path)
         "compile",
         str(src),
         "--fallback=cpython",
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--emit",
         "bin",
         "-o",
         str(binary),
-        "--embed-python",
-        "host",
         cwd=tmp_path,
     )
     assert comp.returncode == 0, comp.stderr

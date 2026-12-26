@@ -1,6 +1,6 @@
 """A module-level name bound to an island value adopts the island's object.
 
-With `--island`, the Stage 2 seed execs the module's island-lane imports and
+With `--fallback=cpython`, the Stage 2 seed execs the module's island-lane imports and
 its literal or deterministic module assignments island-side, and every
 definition the planner routed to the island defines itself there. A module
 assignment like `app = Flask()` therefore ran twice: once island-side in the
@@ -101,8 +101,8 @@ def test_module_island_value_binary_matches_cpython(tmp_path: Path) -> None:
             "pyscriptc",
             "compile",
             str(tmp_path / "main.py"),
-            "--island",
-            "--allow-host-libpython",
+            "--fallback=cpython",
+            "--embed-python=host",
             "--emit",
             "bin",
             "-o",

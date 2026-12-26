@@ -38,7 +38,7 @@ def _both_worlds(tmp_path: Path, source_text: str) -> None:
     src = tmp_path / "receipt.py"
     src.write_text(source_text, encoding="utf-8")
     binary = tmp_path / "receipt_bin"
-    comp = _run_cli("compile", str(src), "--emit", "bin", "-o", str(binary), "--allow-host-libpython", cwd=tmp_path)
+    comp = _run_cli("compile", str(src), "--emit", "bin", "-o", str(binary), "--embed-python=host", cwd=tmp_path)
     assert comp.returncode == 0, comp.stderr
     # The embedded interpreter wires sys.path from PYTHONPATH, so both
     # sides run with the host site-packages visible (numpy included).
