@@ -38,6 +38,7 @@ pyscriptc compile SOURCE [options]
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links: host (the compiler interpreter), bundle (the pinned runtime pack, relocatable output) or auto (host when this interpreter has a shared libpython, bundle otherwise; the default). Also read from the `embed` key of [tool.pyscriptc.island] |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle: safe (the default; everything except test, idlelib, tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island] |
 | `--bundle-exclude ROOT` | `ROOT` | import root a bundle does not carry: the host must provide it (an optional or native-backed dependency); repeatable |
+| `--no-host-deps` |  | skip compiler-host dependency staging in a bundle; locked wheels still stage, and imports without a carried module fail at run time |
 | `--island-engine ENGINE` | `ENGINE` | island engine descriptor to use (a TOML path, a name searched in PYSC_ISLAND_ENGINES, or cpython for the built-in embedded-CPython engine); resolved, validated and recorded in the debug summary. Also read from the `engine` key of [tool.pyscriptc.island] |
 | `--embed-headers` |  | stage the runtime pack's CPython headers into a bundle: a bundle that is itself a compiler (the self-compiled pyscriptc) needs Python.h to compile island programs at run time |
 | `--onefile` |  | write the bundle as one executable: the payload travels appended to a small stub, which extracts it into the cache (keyed by the payload's sha256) on the first run and execs it on every run. Needs --embed-python=bundle |
@@ -88,6 +89,7 @@ pyscriptc check SOURCE [options]
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links: host (the compiler interpreter), bundle (the pinned runtime pack, relocatable output) or auto (host when this interpreter has a shared libpython, bundle otherwise; the default). Also read from the `embed` key of [tool.pyscriptc.island] |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle: safe (the default; everything except test, idlelib, tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island] |
 | `--bundle-exclude ROOT` | `ROOT` | import root a bundle does not carry: the host must provide it (an optional or native-backed dependency); repeatable |
+| `--no-host-deps` |  | skip compiler-host dependency staging in a bundle; locked wheels still stage, and imports without a carried module fail at run time |
 | `--island-engine ENGINE` | `ENGINE` | island engine descriptor to use (a TOML path, a name searched in PYSC_ISLAND_ENGINES, or cpython for the built-in embedded-CPython engine); resolved, validated and recorded in the debug summary. Also read from the `engine` key of [tool.pyscriptc.island] |
 | `--embed-headers` |  | stage the runtime pack's CPython headers into a bundle: a bundle that is itself a compiler (the self-compiled pyscriptc) needs Python.h to compile island programs at run time |
 | `--onefile` |  | write the bundle as one executable: the payload travels appended to a small stub, which extracts it into the cache (keyed by the payload's sha256) on the first run and execs it on every run. Needs --embed-python=bundle |
@@ -322,6 +324,7 @@ pyscriptc build FILE|DIR [options]
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links (see compile --embed-python) |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle (see compile --embed-stdlib) |
 | `--bundle-exclude ROOT` | `ROOT` | import root a bundle does not carry; repeatable (see compile --bundle-exclude) |
+| `--no-host-deps` |  | skip compiler-host dependency staging in a bundle (see compile --no-host-deps) |
 | `--island-engine ENGINE` | `ENGINE` | island engine descriptor to use (see compile --island-engine) |
 | `--embed-headers` |  | stage the runtime pack's CPython headers into a bundle (see compile --embed-headers) |
 | `--onefile` |  | write each bundle as one executable; needs --embed-python=bundle (see compile --onefile) |

@@ -432,6 +432,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="import root a bundle does not carry: the host must provide it "
         "(an optional or native-backed dependency); repeatable",
     )
+    bundling.add_argument(
+        "--no-host-deps",
+        action="store_true",
+        help="skip compiler-host dependency staging in a bundle; locked wheels still stage, "
+        "and imports without a carried module fail at run time",
+    )
     compile_parser.add_argument(
         "--island-engine",
         default=None,
@@ -1138,6 +1144,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="ROOT",
         help="import root a bundle does not carry; repeatable (see compile --bundle-exclude)",
+    )
+    build_parser.add_argument(
+        "--no-host-deps",
+        action="store_true",
+        help="skip compiler-host dependency staging in a bundle (see compile --no-host-deps)",
     )
     build_parser.add_argument(
         "--island-engine",
@@ -2756,6 +2767,24 @@ def _bundle_artifact_manifest(source_path: Path, dep_roots: list[str], excluded_
     return bundlestaging.exclude_artifacts(staged, excluded_roots)
 
 
+def _bundle_host_roots(
+    dep_roots: list[str], provided: set[str], has_dependency_source: bool, no_host_deps: bool
+) -> tuple[list[str], list[str]]:
+    """Split the host-scan candidates from the roots `--no-host-deps` drops.
+
+    Locked wheels are not host dependencies: they stage through the artifact
+    manifest either way. The host scan is only the fallback for roots no lock
+    provides, or for every root when the compile has no dependency source.
+    """
+
+    candidates = (
+        [root for root in dep_roots if root.lower() not in provided] if has_dependency_source else list(dep_roots)
+    )
+    if no_host_deps:
+        return [], candidates
+    return candidates, []
+
+
 def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
     try:
         dbg = resolve(args.debug, args.debug_dir, getattr(args, "timings", False))
@@ -3846,6 +3875,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         artifact_manifest: Any | None = None
         host_roots: list[str] = []
         if resolved_embed == "bundle":
+            provided: set[str] = set()
             if dep_report is not None:
                 from pyscriptc import bundlestaging
 
@@ -3853,8 +3883,21 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     source_path, dep_roots, getattr(args, "bundle_exclude", []) or []
                 )
                 provided = bundlestaging.provided_names(artifact_manifest)
-                host_roots = [root for root in dep_roots if root.lower() not in provided]
-                if host_roots:
+            host_roots, skipped_host_roots = _bundle_host_roots(
+                dep_roots,
+                provided,
+                has_dependency_source=dep_report is not None,
+                no_host_deps=bool(getattr(args, "no_host_deps", False)),
+            )
+            if skipped_host_roots:
+                print(
+                    "note: --no-host-deps skips compiler-host dependency staging for "
+                    + ", ".join(skipped_host_roots)
+                    + "; locked wheels still stage, and imports without a carried module fail at run time",
+                    file=sys.stderr,
+                )
+            elif host_roots:
+                if dep_report is not None:
                     print(
                         "warning: "
                         + ", ".join(host_roots)
@@ -3863,14 +3906,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                         "--bundle-exclude the root if the host supplies it or the import is dead)",
                         file=sys.stderr,
                     )
-            elif dep_roots:
-                host_roots = dep_roots
-                print(
-                    "warning: staging dependencies from the compiler host's site-packages "
-                    "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
-                    "locked wheels stage instead",
-                    file=sys.stderr,
-                )
+                else:
+                    print(
+                        "warning: staging dependencies from the compiler host's site-packages "
+                        "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
+                        "locked wheels stage instead",
+                        file=sys.stderr,
+                    )
         if resolved_embed == "bundle":
             # Absence-tolerated imports (try/except ImportError guards,
             # TYPE_CHECKING, the availability-check idiom) cannot hard-refuse:

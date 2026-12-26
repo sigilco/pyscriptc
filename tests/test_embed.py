@@ -470,6 +470,40 @@ def test_bundle_unguarded_native_import_still_refuses(tmp_path: Path) -> None:
     assert "PS4302" in done.stderr
 
 
+@pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
+def test_no_host_deps_compiles_without_the_host_dependency(tmp_path: Path) -> None:
+    """The self-contained-closure escape skips even a required native-backed
+    host import; the missing module is then a runtime ImportError, exactly as
+    on a host without the distribution."""
+    src = tmp_path / "prog.py"
+    src.write_text("import mypy\nprint('never')\n", encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            "--island",
+            "--embed-python=bundle",
+            "--no-host-deps",
+            str(src),
+            "--emit",
+            "bin",
+            "-o",
+            "bundle/prog",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYSC_RUNTIME_DIR": os.environ["PYSC_EMBED_POC_PREFIX"]},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "--no-host-deps skips compiler-host dependency staging for mypy" in done.stderr
+    assert "PS4302" not in done.stderr
+    assert not list((tmp_path / "bundle" / "prog").rglob("mypy*"))
+
+
 def test_run_refuses_bundle_mode(tmp_path: Path) -> None:
     src = tmp_path / "p.py"
     src.write_text("print(1)\n", encoding="utf-8")
