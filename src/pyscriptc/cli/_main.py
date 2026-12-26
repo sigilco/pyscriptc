@@ -2912,12 +2912,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         from pyscriptc import package as _package
 
         staged_data: list[tuple[Path, bytes]] = []
+        staged_program_name = source_path.resolve().name
         if source_path.is_dir() and (fallback or args.program):
             # Issue #665: a program-island compile stages the program
-            # directory's non-Python files beside the binary (under the same
-            # relative paths), so a relocated run resolves sibling data files
-            # against the copy instead of the compile-time tree. Non-directory
-            # sources keep today's behavior (divergence 46).
+            # directory's files beside the binary (under the same relative
+            # paths), so a relocated run resolves sibling data files against
+            # the copy instead of the compile-time tree.
             staged_data = _collect_program_data(source_path)
             # The selfpack (issue #678 follow-up): when the program IS the
             # pyscriptc package under the island tier, its data files ride the
@@ -2931,9 +2931,17 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 staged_names = {rel.as_posix() for rel, _body in staged_data}
                 if all(name in staged_names for name in _sp_files):
                     staged_data = []
+        elif source_path.is_file() and fallback:
+            # Issue #2510: a script compile's import surface is its sibling
+            # directory, but only the import-artifact shape becomes payload.
+            # Arbitrary sibling data keeps divergence 46 exactly as before.
+            staged_data = _collect_script_payload_data(source_path)
+            staged_program_name = source_path.resolve().parent.name
         _package._STAGED_DATA_TARGET = (
-            binary.parent / "pyscriptc-data" / source_path.resolve().name if staged_data and fallback else None
+            binary.parent / "pyscriptc-data" / staged_program_name if staged_data and fallback else None
         )
+        if source_path.is_file() and staged_data and fallback:
+            _package.stage_program_data(source_path.parent, staged_data)
 
         # boxed:end
         def lower_once(with_bridge: Any) -> tuple[dict[str, Any] | None, str]:
@@ -2996,6 +3004,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                         dep_lane_report=dep_lanes,
                         resource_root=str(data_root) if data_root else "",
                         config=config,
+                        staged_data=staged_data,
                         bridged=with_bridge is not None,
                     )
                     return lowered_file[0], lowered_file[1]
@@ -4122,6 +4131,78 @@ def _collect_program_data(source_path: Path) -> list[tuple[Path, bytes]]:
             files.append((relative, path.read_bytes()))
         except OSError:
             continue
+    return files
+
+
+def _collect_script_payload_data(source_path: Path) -> list[tuple[Path, bytes]]:
+    """The vendored payload beside one script, relative to the script directory.
+
+    Single-file compiles close over importable sibling modules, but an
+    island-routed extension module is not a `.py` unit: it executes through
+    the embedded interpreter's ordinary file importer, so the binary has to
+    carry the bytes. A wholesale copy of the script directory would turn
+    every unrelated generated artifact into payload, so the staging rule is
+    the import-closure shape instead: sibling Python sources, regular and
+    namespace packages, importable extension modules, wheel metadata
+    (`*.dist-info`) and their private-library directories (`*.libs`).
+    """
+
+    from pyscriptc.deps import EXTENSION_SUFFIXES
+
+    root = source_path.resolve().parent
+    files: list[tuple[Path, bytes]] = []
+    seen: set[Path] = set()
+
+    def add_file(path: Path) -> None:
+        try:
+            relative = path.relative_to(root)
+            if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
+                return
+            if relative in seen or not path.is_file():
+                return
+            files.append((relative, path.read_bytes()))
+            seen.add(relative)
+        except OSError:
+            return
+
+    def scan_tree(directory: Path) -> tuple[list[Path], bool]:
+        tree_files: list[Path] = []
+        import_tree = False
+        for path in sorted(directory.rglob("*")):
+            try:
+                relative = path.relative_to(root)
+            except ValueError:
+                continue
+            if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
+                continue
+            if not path.is_file():
+                continue
+            tree_files.append(path)
+            if path.suffix == ".py" or any(path.name.endswith(suffix) for suffix in EXTENSION_SUFFIXES):
+                import_tree = True
+        return tree_files, import_tree
+
+    try:
+        entries = sorted(root.iterdir())
+    except OSError:
+        return files
+    for path in entries:
+        if path.name.startswith(".") or path.name == "__pycache__":
+            continue
+        if path.is_file() and (
+            path.suffix == ".py" or any(path.name.endswith(suffix) for suffix in EXTENSION_SUFFIXES)
+        ):
+            add_file(path)
+        elif path.is_dir():
+            tree_files, import_tree = scan_tree(path)
+            if (
+                (path / "__init__.py").is_file()
+                or path.name.endswith(".dist-info")
+                or path.name.endswith(".libs")
+                or import_tree
+            ):
+                for tree_file in tree_files:
+                    add_file(tree_file)
     return files
 
 

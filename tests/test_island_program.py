@@ -667,6 +667,43 @@ def test_relocated_run_puts_no_binary_dir_on_sys_path(tmp_path: Path) -> None:
     assert str(relocated / "bin") not in entries
 
 
+def test_script_payload_collection_selects_import_artifacts(tmp_path: Path) -> None:
+    """Single-file staging carries the import closure, not arbitrary sibling junk (#2510)."""
+    from pyscriptc.cli._main import _collect_script_payload_data
+
+    root = tmp_path / "scriptdir"
+    _write(
+        root,
+        {
+            "main.py": "print('x')\n",
+            "helper.py": "X = 1\n",
+            "nativeprobe.cpython-314-x86_64-linux-gnu.so": "elf\n",
+            "artifact.txt": "not payload\n",
+            "pkg/__init__.py": "X = 1\n",
+            "pkg/data.bin": "payload\n",
+            "pkg/mod.py": "Y = 2\n",
+            "pkg.libs/libprivate.so": "private\n",
+            "pkg-1.0.dist-info/METADATA": "Name: pkg\n",
+            "namespacepkg/mod.py": "Z = 3\n",
+            "plaindir/blob.bin": "not payload\n",
+            ".hidden/hidden.py": "not payload\n",
+        },
+    )
+
+    names = {rel.as_posix() for rel, _body in _collect_script_payload_data(root / "main.py")}
+    assert names == {
+        "main.py",
+        "helper.py",
+        "nativeprobe.cpython-314-x86_64-linux-gnu.so",
+        "pkg/__init__.py",
+        "pkg/data.bin",
+        "pkg/mod.py",
+        "pkg.libs/libprivate.so",
+        "pkg-1.0.dist-info/METADATA",
+        "namespacepkg/mod.py",
+    }
+
+
 def test_unstaged_data_lookup_is_a_numbered_divergence(tmp_path: Path) -> None:
     """The divergence 46 pin: a program whose data files were NOT staged
     (here: the module reads through a path that leaves the program root, so
