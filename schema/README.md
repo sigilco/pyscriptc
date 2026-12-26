@@ -13,6 +13,9 @@ drift, they will; the binding is what prevents it.
   audit notes stream.
 - `analysis-reports.schema.json` — the `--json` envelopes of the analysis
   command family (coverage, assess, imports, config, verify).
+- `bundle-artifacts.schema.json` — the compiler-to-artifact manifest of the
+  locked dependency wheels a bundle carries, including the optional staged
+  size accounting of `dependency-manifest.json`.
 
 ## The discipline
 

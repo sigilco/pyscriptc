@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from scripts.validate_schema import validate_document
 
 from pyscriptc import bundlestaging, embed
 from pyscriptc.bundleartifacts import Artifact, ArtifactManifest
@@ -237,6 +238,8 @@ def test_manifest_lands_with_hashes_and_sizes(tmp_path: Path) -> None:
     site = bundlestaging.stage_artifacts(manifest(*entries), cache, lib, VERSION)
     path = bundlestaging.write_manifest(staging, manifest(*entries), site)
     document = json.loads(path.read_text())
+    schema = Path(__file__).resolve().parents[1] / "schema" / "bundle-artifacts.schema.json"
+    assert validate_document(schema, document) == []
     assert document["schema"] == "pyscriptc.bundle-artifacts"
     assert {a["filename"] for a in document["artifacts"]} == {
         PURE_A.filename,

@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pyscriptc.dev/schema/bundle-artifacts.schema.json",
+  "title": "pyscriptc bundle dependency artifact manifest",
+  "description": "The compiler-to-artifact contract for the locked dependency wheels a bundle carries (`pyscriptc.bundle-artifacts`, schema version 1). The deterministic manifest names the target, the lock it was selected from and every verified wheel; `dependency-manifest.json` may add the staged size accounting extension.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "pyscriptc.bundle-artifacts",
+      "description": "The manifest document family."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "The manifest schema version. Consumers pin behavior on this number, never on the absence of keys."
+    },
+    "target": { "$ref": "#/$defs/target" },
+    "lockSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase sha256 of the UTF-8 lock text the artifacts were selected from."
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" },
+      "description": "One row per verified wheel, sorted by distribution in the deterministic text form."
+    },
+    "sizes": { "$ref": "#/$defs/sizes" }
+  },
+  "required": ["schema", "schemaVersion", "target", "lockSha256", "artifacts"],
+  "additionalProperties": true,
+  "$defs": {
+    "target": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "description": "The pyscriptc platform key, for example macos-arm64 or linux-x86_64."
+        },
+        "implementation": {
+          "type": "string",
+          "const": "cpython",
+          "description": "The runtime implementation the bundle embeds."
+        },
+        "pythonVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "The full CPython version of the embedded runtime."
+        },
+        "abi": {
+          "type": "string",
+          "pattern": "^cp[0-9]+t?$",
+          "description": "The CPython ABI tag, with the trailing t marking a free-threaded runtime."
+        },
+        "freeThreaded": { "type": "boolean" },
+        "system": {
+          "type": "string",
+          "enum": ["macos", "linux"],
+          "description": "The target operating system family the runtime lock describes."
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["arm64", "x86_64"],
+          "description": "The target machine architecture the runtime lock describes."
+        },
+        "macosFloor": {
+          "type": ["string", "null"],
+          "description": "Oldest macOS version the runtime pack requires, or null outside macOS."
+        },
+        "libc": {
+          "type": ["string", "null"],
+          "description": "The Linux libc family, or null outside Linux."
+        },
+        "libcFloor": {
+          "type": ["string", "null"],
+          "description": "Oldest libc version the runtime pack requires, or null where no libc floor applies."
+        }
+      },
+      "required": [
+        "platform",
+        "implementation",
+        "pythonVersion",
+        "abi",
+        "freeThreaded",
+        "system",
+        "arch",
+        "macosFloor",
+        "libc",
+        "libcFloor"
+      ],
+      "additionalProperties": true
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "distribution": {
+          "type": "string",
+          "description": "The normalized project distribution name."
+        },
+        "version": { "type": "string" },
+        "filename": {
+          "type": "string",
+          "pattern": "^.*\\.whl$",
+          "description": "The locked wheel filename."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase sha256 of the verified wheel bytes."
+        },
+        "tag": {
+          "type": "string",
+          "description": "The best wheel tag the target loads."
+        },
+        "marker": {
+          "type": ["string", "null"],
+          "description": "The lock package marker after target evaluation, or null when the lock carries none."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The wheel byte count."
+        },
+        "uncompressedSize": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The sum of the wheel member sizes."
+        },
+        "importNames": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Verified top-level import names, empty when unknown."
+        },
+        "pure": {
+          "type": "boolean",
+          "description": "True for a purelib wheel with no extension module."
+        }
+      },
+      "required": [
+        "distribution",
+        "version",
+        "filename",
+        "sha256",
+        "tag",
+        "marker",
+        "size",
+        "uncompressedSize",
+        "importNames",
+        "pure"
+      ],
+      "additionalProperties": true
+    },
+    "sizes": {
+      "type": "object",
+      "description": "Optional staged-payload accounting written only into dependency-manifest.json.",
+      "properties": {
+        "dependencyBytes": { "type": "integer", "minimum": 0 },
+        "dependencyFiles": { "type": "integer", "minimum": 0 },
+        "runtimeBytes": { "type": "integer", "minimum": 0 },
+        "runtimeFiles": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["dependencyBytes", "dependencyFiles", "runtimeBytes", "runtimeFiles"],
+      "additionalProperties": true
+    }
+  }
+}
