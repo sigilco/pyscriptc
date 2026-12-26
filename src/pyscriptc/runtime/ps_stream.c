@@ -605,7 +605,7 @@ void ps_server_close(void *box) {
 
 /* `server.is_serving()`: CPython answers True while the server takes
    peers; the closed flag is that answer here. */
-int64_t ps_server_is_serving(void *box) {
+int32_t ps_server_is_serving(void *box) {
     PsServer *srv = ps_server_of(box);
     return srv->closed ? 0 : 1;
 }
@@ -738,7 +738,7 @@ void ps_server_close(void *box) {
     (void)box;
 }
 
-int64_t ps_server_is_serving(void *box) {
+int32_t ps_server_is_serving(void *box) {
     (void)box;
     return 0;
 }

@@ -517,14 +517,14 @@ pub fn ps_zip_strict_verify(lens: *ps.PsSeq, flag: i64) callconv(.c) void {
     }
 }
 
-pub fn ps_int_is_integer(v: i64) callconv(.c) i64 {
+pub fn ps_int_is_integer(v: i64) callconv(.c) i32 {
     _ = v;
     return 1;
 }
 
 // float.is_integer answers false for inf and nan; past 2^53 every double
 // is integral by construction, and below it the truncation decides.
-pub fn ps_float_is_integer(x: f64) callconv(.c) i64 {
+pub fn ps_float_is_integer(x: f64) callconv(.c) i32 {
     if (x != x or x == std.math.inf(f64) or x == -std.math.inf(f64)) {
         return 0;
     }
@@ -889,7 +889,7 @@ fn ps_pred_space_step(cp: u32) callconv(.c) i64 {
 // The shared body of the six predicates: empty is False, every code point
 // must satisfy the family, and at least one must be cased where the
 // predicate demands it.
-fn ps_pred_run(n: i64, p: ?[*]const u8, step: *const fn (u32) callconv(.c) i64, need_cased: bool) i64 {
+fn ps_pred_run(n: i64, p: ?[*]const u8, step: *const fn (u32) callconv(.c) i64, need_cased: bool) i32 {
     if (n == 0) {
         return 0;
     }
@@ -916,15 +916,15 @@ fn ps_pred_run(n: i64, p: ?[*]const u8, step: *const fn (u32) callconv(.c) i64, 
     return 1;
 }
 
-pub fn ps_str_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_pred_run(n, p, ps_pred_digit_step, false);
 }
 
-pub fn ps_str_isdecimal(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isdecimal(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_pred_run(n, p, ps_pred_decimal_step, false);
 }
 
-pub fn ps_str_isnumeric(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isnumeric(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_pred_run(n, p, ps_pred_numeric_step, false);
 }
 
@@ -942,7 +942,7 @@ fn ps_pred_printable_step(cp: u32) callconv(.c) i64 {
     return if (group == 'C' or group == 'Z') 0 else 1;
 }
 
-pub fn ps_str_isprintable(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isprintable(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     if (n == 0) {
         return 1;
     }
@@ -953,7 +953,7 @@ pub fn ps_str_isprintable(n: i64, p: ?[*]const u8) callconv(.c) i64 {
 // Titlecase is a positional question: an uppercase or titlecase letter
 // must start a word, a lowercase letter must continue one, and at least
 // one cased code point must appear at all.
-pub fn ps_str_istitle(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_istitle(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     var previous_is_cased = false;
     var cased = false;
     var i: i64 = 0;
@@ -983,19 +983,19 @@ pub fn ps_str_istitle(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return @intFromBool(cased);
 }
 
-pub fn ps_str_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_pred_run(n, p, ps_pred_alpha_step, false);
 }
 
-pub fn ps_str_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_pred_run(n, p, ps_pred_alnum_step, false);
 }
 
-pub fn ps_str_isspace(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isspace(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_pred_run(n, p, ps_pred_space_step, false);
 }
 
-pub fn ps_str_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isupper(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     var cased = false;
     var i: i64 = 0;
     while (i < n) {
@@ -1012,7 +1012,7 @@ pub fn ps_str_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return @intFromBool(cased);
 }
 
-pub fn ps_str_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_islower(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     var cased = false;
     var i: i64 = 0;
     while (i < n) {
@@ -1029,7 +1029,7 @@ pub fn ps_str_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return @intFromBool(cased);
 }
 
-pub fn ps_str_isascii(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_str_isascii(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     var i: i64 = 0;
     while (i < n) : (i += 1) {
         if (p.?[@intCast(i)] >= 0x80) {
@@ -1612,7 +1612,7 @@ pub fn ps_buf_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv
 
 // The bytes predicates are ASCII-only per CPython: a high byte is simply
 // not alpha/alnum/space/cased, and empty is False.
-fn ps_buf_pred(n: i64, p: ?[*]const u8, kind: c_int) i64 {
+fn ps_buf_pred(n: i64, p: ?[*]const u8, kind: c_int) i32 {
     if (n == 0) {
         return 0;
     }
@@ -1645,27 +1645,27 @@ fn ps_buf_pred(n: i64, p: ?[*]const u8, kind: c_int) i64 {
     return 1;
 }
 
-pub fn ps_buf_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_buf_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_buf_pred(n, p, 5);
 }
 
-pub fn ps_buf_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_buf_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_buf_pred(n, p, 0);
 }
 
-pub fn ps_buf_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_buf_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_buf_pred(n, p, 1);
 }
 
-pub fn ps_buf_isspace(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_buf_isspace(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_buf_pred(n, p, 2);
 }
 
-pub fn ps_buf_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_buf_isupper(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_buf_pred(n, p, 3);
 }
 
-pub fn ps_buf_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+pub fn ps_buf_islower(n: i64, p: ?[*]const u8) callconv(.c) i32 {
     return ps_buf_pred(n, p, 4);
 }
 

@@ -44,7 +44,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Echo", echo)
         self.end_headers()
         body: bytes = ("hello " + self.path).encode()
-        self.wfile.write(body)
+        written: int = self.wfile.write(body)
+        print("written", written == len(body))
 
 
 def client(port: int) -> None:
@@ -197,7 +198,7 @@ def _fence(source: str, code: str, message: str) -> None:
 
 def test_the_get_echo_matches_cpython(tmp_path: Path) -> None:
     out = _oracle_bytes(tmp_path, "get.py", GET_ECHO)
-    assert out == "bound port True\nstatus True\npath True\nheader True\n0\n"
+    assert out == "bound port True\nwritten True\nstatus True\npath True\nheader True\n0\n"
 
 
 def test_the_post_body_matches_cpython(tmp_path: Path) -> None:

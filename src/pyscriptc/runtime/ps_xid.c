@@ -41,7 +41,7 @@ static uint32_t ps_xid_decode(const char *p, int64_t i, int *width) {
     return cp;
 }
 
-int64_t ps_str_isidentifier(int64_t n, const char *p) {
+int32_t ps_str_isidentifier(int64_t n, const char *p) {
     if (n == 0) {
         return 0;
     }

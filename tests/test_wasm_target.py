@@ -38,6 +38,8 @@ if __name__ == "__main__":
     s = "hello,wasm"
     parts: list[str] = s.split(",")
     print(parts[0], parts[1].upper())
+    b: bytes = b"abc"
+    print("predicates", s.isascii(), s.isalpha(), b.isalpha(), (1).is_integer(), (1.0).is_integer())
     try:
         x: int = int("abc")
     except ValueError:

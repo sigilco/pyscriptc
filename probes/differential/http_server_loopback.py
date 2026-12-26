@@ -37,7 +37,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Echo", echo)
         self.end_headers()
         body: bytes = ("hello " + self.path).encode()
-        self.wfile.write(body)
+        written: int = self.wfile.write(body)
+        print("written", written == len(body))
 
 
 def request(port: int, wire: bytes) -> bytes:

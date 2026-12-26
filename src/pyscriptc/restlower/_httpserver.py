@@ -568,9 +568,4 @@ def writer_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
     data = lo._expr(node.args[0])
     if _node_type_kind(data) not in {"bytes", "str"}:
         lo.fail(node.args[0], "PS1003", "HttpWriter.write data is bytes")
-    lo.prelude.append(
-        _expr_stmt(
-            lo._abi_call("http.server", "wfile_write", [receiver, data], _INT, "ps_httpresp_wfile_write", span), span
-        )
-    )
-    return _const_none(span)
+    return lo._abi_call("http.server", "wfile_write", [receiver, data], _INT, "ps_httpresp_wfile_write", span)

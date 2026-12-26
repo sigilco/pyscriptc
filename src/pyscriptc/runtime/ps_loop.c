@@ -1291,7 +1291,7 @@ void ps_task_set_current(void *task) {
 /* `task.done()`: True when the task finished. A task with a pending cancel is
    not done yet: the cancellation is delivered at the task's next step, so
    CPython reports False until then. */
-int64_t ps_task_done(void *task) {
+int32_t ps_task_done(void *task) {
     if (task == NULL) {
         return 1;
     }
@@ -1306,7 +1306,7 @@ int64_t ps_task_done(void *task) {
    step: a task that is suspended stops there, and a task that has not run yet
    never runs its body. CPython returns True when the cancel landed (the task
    was not already done) and False otherwise. */
-int64_t ps_task_cancel(void *task) {
+int32_t ps_task_cancel(void *task) {
     if (task == NULL) {
         return 0;
     }
@@ -1425,7 +1425,7 @@ int64_t ps_task_cancel(void *task) {
 /* `task.cancelled()`: True once the cancellation has been delivered. A cancel
    that has not landed yet (the task is still running) reads False, like
    CPython's: the flag only flips when the task actually stops. */
-int64_t ps_task_cancelled(void *task) {
+int32_t ps_task_cancelled(void *task) {
     if (task == NULL) {
         return 0;
     }
