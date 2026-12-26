@@ -558,6 +558,7 @@ def test_build_takes_the_embed_and_bundle_flags() -> None:
             "minimal",
             "--bundle-exclude",
             "fastdep",
+            "--no-host-deps",
             "--island",
             "--onefile",
             "--strip-runtime",
@@ -567,6 +568,7 @@ def test_build_takes_the_embed_and_bundle_flags() -> None:
     assert args.embed_python == "bundle"
     assert args.embed_stdlib == "minimal"
     assert args.bundle_exclude == ["fastdep"]
+    assert args.no_host_deps
     assert args.island
     assert args.onefile
     assert args.strip_runtime

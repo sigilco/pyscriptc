@@ -394,4 +394,25 @@ def test_bundling_group_in_help() -> None:
     groups = {group.title: group for group in compile_parser._action_groups}
     assert "bundling" in groups
     dests = {action.dest for action in groups["bundling"]._group_actions}
-    assert dests == {"embed_python", "embed_stdlib", "bundle_exclude", "embed_headers", "onefile", "strip_runtime"}
+    assert dests == {
+        "embed_python",
+        "embed_stdlib",
+        "bundle_exclude",
+        "no_host_deps",
+        "embed_headers",
+        "onefile",
+        "strip_runtime",
+    }
+
+
+def test_no_host_deps_drops_only_the_host_scan_candidates() -> None:
+    """Locked wheels still stage; the escape skips only the host fallback."""
+    from pyscriptc.cli._main import _bundle_host_roots
+
+    roots, skipped = _bundle_host_roots(["locked", "hostdep"], {"locked"}, True, True)
+    assert roots == []
+    assert skipped == ["hostdep"]
+
+    roots, skipped = _bundle_host_roots(["hostdep"], set(), False, False)
+    assert roots == ["hostdep"]
+    assert skipped == []
