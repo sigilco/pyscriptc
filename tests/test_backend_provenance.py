@@ -28,6 +28,9 @@ format = 1
 libs = ["curl"]
 lib_dirs = ["vendor/lib"]
 include_dirs = ["vendor/include"]
+frameworks = ["Accelerate"]
+framework_dirs = ["vendor/frameworks"]
+msvc_libs = ["sqlite3"]
 
 [backend]
 name = "demo"
@@ -57,8 +60,15 @@ objects = ["prebuilt.o"]
     assert row["libs"] == ["curl"]
     assert row["libDirs"] == ["vendor/lib"]
     assert row["includeDirs"] == ["vendor/include"]
+    assert row["frameworks"] == ["Accelerate"]
+    assert row["frameworkDirs"] == ["vendor/frameworks"]
+    assert row["msvcLibs"] == ["sqlite3"]
     assert row["trust"] == "pinned-manifest-sha256"
-    assert row["dynamicDependencies"] == [{"name": "curl", "source": "libs"}]
+    assert row["dynamicDependencies"] == [
+        {"name": "curl", "source": "libs"},
+        {"name": "Accelerate", "source": "frameworks"},
+        {"name": "sqlite3.lib", "source": "msvc_libs"},
+    ]
     assert [(item["path"], item["kind"]) for item in row["inputs"]] == [
         ("impl.c", "source"),
         ("included.h", "dependency"),

@@ -702,6 +702,9 @@ def link_binary(
     manifest_include_dirs: list[Path] = include_dirs or no_units
     for directory in [str(path) for path in manifest_include_dirs]:
         ffi_include_flags.extend(["-I", directory])
+    # A framework search path is a compile flag too: <Accelerate/Accelerate.h>
+    # resolves through -F, while the -framework pair itself is link-only.
+    ffi_framework_search_flags = [flag for flag in (link_flags or []) if flag.startswith("-F")]
     # The manifest units carry the manifest's own include dirs; the runtime
     # units keep the flags they always had, so a manifest-free build compiles
     # the runtime exactly as it did before the FFI gate.
@@ -809,6 +812,7 @@ def link_binary(
         extra_dirs: list[Path] = []
         if source in ffi_sources:
             flags_c.extend(ffi_include_flags)
+            flags_c.extend(ffi_framework_search_flags)
             extra_dirs = [runtime] + (include_dirs or no_units)
         if is_zig_unit:
             flags = zig_flags
