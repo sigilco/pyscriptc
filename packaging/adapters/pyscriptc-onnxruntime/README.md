@@ -10,7 +10,13 @@ import onnxio
 sess = onnxio.InferenceSession(model_bytes)
 out = sess.run([onnxio.input_f32("x", [1.5, -3.0, 7.0], [3])])
 print(out[0].f32_values)  # [3.0, -6.0, 14.0]
+
+# Streaming consumers skip the per-element compatibility lists:
+raw_out = sess.run_raw([onnxio.input_f32("x", [1.5, -3.0, 7.0], [3])])
+payload = raw_out[0].raw  # float32 bytes, little-endian, in model output order
 ```
+
+Every output tensor carries `raw`, the payload bytes copied out of the engine frame and owned by the Tensor. `run` also fills the compatibility lists (`f32_values` or `i64_values`); `run_raw` leaves those lists empty so a large tensor crosses as one byte payload instead of one Python object per element.
 
 ## Mechanics
 

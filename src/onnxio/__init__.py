@@ -203,9 +203,28 @@ class InferenceSession:
         return list(self._output_info)
 
     def run(self, inputs: list[Tensor]) -> list[Tensor]:
-        """Run the model once. inputs are the Tensor rows in any order -
-        the desc frame carries each under its own name. Answers one output
-        Tensor per model output, in the model's output order."""
+        """Run the model once and materialize the compatibility value lists.
+
+        inputs are the Tensor rows in any order - the desc frame carries
+        each under its own name. Answers one output Tensor per model output,
+        in the model's output order. Every output also carries `raw`, the
+        tensor payload bytes copied out of the engine frame.
+        """
+        return self._run(inputs, True)
+
+    def run_raw(self, inputs: list[Tensor]) -> list[Tensor]:
+        """Run the model once without elementwise output conversion.
+
+        The answer rows carry the same name, shape, dtype and `raw` payload
+        bytes as `run`, but `f32_values` and `i64_values` stay empty. This
+        is the streaming hot path: a large float32 frame crosses as one byte
+        payload instead of one Python object per element. `raw` is owned by
+        the Tensor and remains valid after the run returns.
+        """
+        return self._run(inputs, False)
+
+    def _run(self, inputs: list[Tensor], unpack: bool) -> list[Tensor]:
+        """The shared run implementation behind `run` and `run_raw`."""
         desc = struct.pack("<I", len(inputs))
         data = b""
         for tensor in inputs:
@@ -262,26 +281,29 @@ class InferenceSession:
                 shape.append(dim)
                 elems *= dim
             nbytes, pos = _read_u64(frame, pos)
-            row = Tensor(name=name, shape=shape, dtype=dtype)
             width = 4
             if dtype == DTYPE_FLOAT64 or dtype == DTYPE_INT64:
                 width = 8
             if dtype == DTYPE_BOOL:
                 width = 1
-            if dtype == DTYPE_FLOAT32 or dtype == DTYPE_FLOAT64:
-                for k in range(elems):
-                    if dtype == DTYPE_FLOAT32:
-                        row.f32_values.append(struct.unpack_from("<f", frame, pos + width * k)[0])
-                    else:
-                        row.f32_values.append(struct.unpack_from("<d", frame, pos + width * k)[0])
-            else:
-                for k in range(elems):
-                    if dtype == DTYPE_INT64:
-                        row.i64_values.append(struct.unpack_from("<q", frame, pos + width * k)[0])
-                    elif dtype == DTYPE_INT32:
-                        row.i64_values.append(struct.unpack_from("<i", frame, pos + width * k)[0])
-                    else:
-                        row.i64_values.append(struct.unpack_from("<b", frame, pos + width * k)[0])
+            if nbytes != elems * width or pos + nbytes > len(frame):
+                raise ValueError("onnxio: output byte count != shape")
+            row = Tensor(name=name, shape=shape, dtype=dtype, raw=frame[pos : pos + nbytes])
+            if unpack:
+                if dtype == DTYPE_FLOAT32 or dtype == DTYPE_FLOAT64:
+                    for k in range(elems):
+                        if dtype == DTYPE_FLOAT32:
+                            row.f32_values.append(struct.unpack_from("<f", frame, pos + width * k)[0])
+                        else:
+                            row.f32_values.append(struct.unpack_from("<d", frame, pos + width * k)[0])
+                else:
+                    for k in range(elems):
+                        if dtype == DTYPE_INT64:
+                            row.i64_values.append(struct.unpack_from("<q", frame, pos + width * k)[0])
+                        elif dtype == DTYPE_INT32:
+                            row.i64_values.append(struct.unpack_from("<i", frame, pos + width * k)[0])
+                        else:
+                            row.i64_values.append(struct.unpack_from("<b", frame, pos + width * k)[0])
             pos += nbytes
             out.append(row)
         return out
