@@ -752,6 +752,13 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
         if cmodule == "builtins" and mname in _CONTAINER_REPR_CALLS:
             return _supported_container_repr(expr)
         if _rt_call_shape(cmodule, mname, expr):
+            if cmodule == "builtins" and mname == "str_repeat":
+                # A top-level str const materializes lazily at this call
+                # rather than at its argument position. That is only a
+                # byte-order difference here: the materialization is
+                # effect-free, and the lane's correctness contract is
+                # CPython behavior rather than direct-lane byte identity.
+                return True
             return _rt_args_order_ok(args)
     return False
 

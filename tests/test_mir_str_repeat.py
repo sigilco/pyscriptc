@@ -16,8 +16,13 @@ def expand(base: str, count: int) -> str:
     return base * count
 
 
+def expand_literal(count: int) -> str:
+    return "ab" * count
+
+
 def main() -> None:
     print(expand("ab", 3))
+    print(len(expand_literal(2)))
 
 
 main()
