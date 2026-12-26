@@ -2990,12 +2990,22 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 continue
             if tacc(info, "method_kind").get(mname, "method") not in {"method", "property"}:
                 continue
+            owner_node = tget(self.classes.get(owner, {}), "node")
+            if owner_node is None:
+                # Monomorphizing an off-spine method needs the owner's body.
+                # A same-module owner carries that AST in its class record;
+                # a cross-module export deliberately carries only the shape.
+                # Re-reading the subclass body here would silently drop the
+                # method, so refuse the class instead of crashing or emitting
+                # a partial record. Under the boxed fallback the class joins
+                # the island floor, where CPython resolves the real MRO.
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{own}.{mname} needs the body of cross-module base method {owner}.{mname}",
+                )
             ostmt = next(
-                (
-                    stmt
-                    for stmt in tget(self.classes[owner], "node", node).body
-                    if isinstance(stmt, ast.FunctionDef) and stmt.name == mname
-                ),
+                (stmt for stmt in owner_node.body if isinstance(stmt, ast.FunctionDef) and stmt.name == mname),
                 None,
             )
             if ostmt is None:
@@ -4220,8 +4230,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         )
         inst.pop("typevars", None)
         tset(inst, "instance_of", base)
-        tset(inst, "mro", [name, base])
-        tset(inst, "chain", {name})
+        # The specialization is the generic base's own layout with concrete
+        # types substituted, not a fresh subclass that prepends fields. Its
+        # method-resolution order therefore keeps the base's ancestors, and
+        # every class on the base's layout spine is on the specialization's
+        # spine too. Dropping them here made an inherited method look like
+        # an off-spine owner that had to be re-lowered; across module
+        # boundaries that owner node is unavailable and the drain crashed.
+        tset(inst, "mro", [name, *tget(info, "mro", [base])])
+        tset(inst, "chain", {name, *tget(info, "chain", {base})})
         tset(self.classes, name, inst)
         self.declared.add(name)
         self.known_classes.add(name)
