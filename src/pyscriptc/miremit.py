@@ -881,6 +881,7 @@ class MirEmitter(TupleKeyMixin):
         self._spans = []
         self._instr_block = []
         self._used_vids_cache: Dict[str, set[int]] = {}
+        self._try_shadows: Dict[int, list[tuple[str, str, str]]] = {}
 
     # ---- module driver ----
 
@@ -1197,6 +1198,7 @@ class MirEmitter(TupleKeyMixin):
         self._obj_provenance = temp_prov
         self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
         self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
+        self._try_shadows = {}
         # The store-transfer lineage walk: a value reaches its store
         # through copies of copies, and the pass-through chain carries the
         # construction's own reference when every backward copy-edge
@@ -1774,15 +1776,20 @@ class MirEmitter(TupleKeyMixin):
         # capture is what lets try-region containers count at all.
         captured: set[int] = set()
         for entry in fn.helpers.values():
-            parts = entry.strip().split(" ")
-            if not parts or parts[0] != "trypack":
+            names, written_names, owned_names = self._trypack_sections(entry)
+            if not names and not written_names:
                 continue
-            written = False
-            for name in parts[1:]:
-                if name == ";w":
-                    written = True
+            for name in names:
+                if not name.startswith(".ps_"):
                     continue
-                if not written and not name.startswith(".ps_"):
+                vid = self.slot_vid.get(name)
+                if vid is not None:
+                    captured.add(vid)
+            for name in written_names:
+                if name in owned_names:
+                    # Construction-only writes copy through shadow storage
+                    # and transfer their final reference back at the call,
+                    # so the parent's counting can own the slot soundly.
                     continue
                 vid = self.slot_vid.get(name)
                 if vid is not None:
@@ -2527,6 +2534,34 @@ class MirEmitter(TupleKeyMixin):
             return
         raise IRError(f"the MIR leaf slice cannot emit op {op}")
 
+    def _trypack_sections(self, entry: str | None) -> tuple[list[str], set[str], set[str]]:
+        """The env names, write-capture names and owned-write subset.
+
+        `trypack` entries spell `trypack names... ;w writes... ;ow owned...`.
+        The `;w` names are metadata only: every env name still sits before
+        the first separator in the direct `_used_names` order.
+        """
+        names: list[str] = []
+        written: set[str] = set()
+        owned: set[str] = set()
+        if entry is None or not entry.startswith("trypack "):
+            return names, written, owned
+        mode = "env"
+        for token in entry.strip().split(" ")[1:]:
+            if token == ";w":
+                mode = "written"
+                continue
+            if token == ";ow":
+                mode = "owned"
+                continue
+            if mode == "env":
+                names.append(token)
+            elif mode == "written":
+                written.add(token)
+            else:
+                owned.add(token)
+        return names, written, owned
+
     def _emit_trypack(self, fn: MirFunction, dst: int) -> None:
         """`MIR_TRYPACK`: the `[N x ptr]` env array the outline binds.
 
@@ -2540,18 +2575,34 @@ class MirEmitter(TupleKeyMixin):
         needed.add("exc")
         self.needed = needed
         entry = fn.helpers.get(self._instr_index(fn, dst))
-        names: list[str] = []
-        if entry is not None:
-            for token in entry.strip().split(" ")[1:]:
-                if token == ";w":
-                    break
-                names.append(token)
+        names, _written_names, owned_names = self._trypack_sections(entry)
         ptrs: list[str] = []
+        shadows: list[tuple[str, str, str]] = []
         for name in names:
             slot_vid = self.slot_vid.get(name)
             if slot_vid is None:
                 raise IRError(f"try env names a slot the function does not have: {name}")
-            ptrs.append(self.reg[slot_vid])
+            parent = self.reg[slot_vid]
+            if name in owned_names and slot_vid in self._counted_str_seqs and self._slot_tag(slot_vid) == MIR_P:
+                # Copy-in/copy-out for a construction-only write capture.
+                # The shadow owns the incoming object through this retain;
+                # the outline's construction stores transfer their owned
+                # references into the shadow. `_emit_trycall` adopts the
+                # final shadow value into the parent and ends the incoming
+                # shadow reference. Bare writes inside the outline still
+                # leak intermediate overwritten constructions; this slice
+                # deliberately fixes the one-rebind shape without claiming
+                # general outline provenance.
+                initial = self.tmp_reg()
+                self.line(f"{initial} = load ptr, ptr {parent}")
+                self._abi_decl("ps_obj_retain", "void", ["ptr"])
+                self.line(f"call void @ps_obj_retain(ptr {initial})")
+                shadow = self._mir_alloca("ptr")
+                self.line(f"store ptr {initial}, ptr {shadow}")
+                shadows.append((parent, shadow, initial))
+                ptrs.append(shadow)
+            else:
+                ptrs.append(parent)
         ir_fn = self._ir_fn(fn.name)
         ret_type: Dict[str, Any] = tacc(ir_fn, "returnType")
         ret_kind: str = tacc(ret_type, "kind")
@@ -2573,6 +2624,8 @@ class MirEmitter(TupleKeyMixin):
                 self.line(f"{dest} = getelementptr ptr, ptr {env}, i64 {index}")
             self.line(f"store ptr {ptr}, ptr {dest}")
         tset(self.reg, dst, env)
+        if shadows:
+            self._try_shadows[dst] = shadows
 
     def _emit_trycall(self, fn: MirFunction, dst: int, env: int) -> None:
         """`MIR_TRYCALL`: `ps_try_call(outline, env, flow_ptr)`; the
@@ -2589,7 +2642,24 @@ class MirEmitter(TupleKeyMixin):
         if entry is not None:
             outline = entry.split(" ")[1]
         reg = self.tmp_reg()
-        self.line(f"{reg} = call i32 @ps_try_call(ptr @{outline}, ptr {self.operand(fn, env)}, ptr {flow_reg})")
+        env_text = self.operand(fn, env)
+        self.line(f"{reg} = call i32 @ps_try_call(ptr @{outline}, ptr {env_text}, ptr {flow_reg})")
+        for parent, shadow, initial in self._try_shadows.get(env, []):
+            # Adopt the shadow's final construction reference into the
+            # parent. `ps_obj_release_rebind` releases the parent's old
+            # object only when the value changed; the separate release of
+            # `initial` ends the retain that initialized the shadow. When
+            # the outline never wrote, the rebind is a same-object no-op
+            # and the parent keeps its original reference.
+            final = self.tmp_reg()
+            old = self.tmp_reg()
+            self.line(f"{final} = load ptr, ptr {shadow}")
+            self.line(f"{old} = load ptr, ptr {parent}")
+            self._abi_decl("ps_obj_release_rebind", "void", ["ptr", "ptr"])
+            self.line(f"call void @ps_obj_release_rebind(ptr {old}, ptr {final})")
+            self.line(f"store ptr {final}, ptr {parent}")
+            self._abi_decl("ps_obj_release", "void", ["ptr"])
+            self.line(f"call void @ps_obj_release(ptr {initial})")
         tset(self.reg, dst, reg)
 
     def _instr_index(self, fn: MirFunction, dst: int) -> int:

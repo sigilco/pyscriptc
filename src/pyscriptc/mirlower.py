@@ -2271,6 +2271,68 @@ def _mir_written_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
     return names
 
 
+def _mir_owned_write_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
+    """Names whose every outline write is a fresh display construction.
+
+    The write-capture copy-out transfer is sound only when the outline's
+    final value carries an owned construction reference. A borrowed write
+    would make the parent adopt a reference nobody transferred, and a read
+    inside the unchecked outline could escape the object where the parent's
+    scan cannot see it. This walk is therefore deliberately narrow: plain
+    assignments of list/dict displays qualify, every other write form is
+    unknown, and any read of the name inside the fragment disqualifies it.
+    """
+    writes: Dict[str, list[Dict[str, Any]]] = {}
+    unknown: Dict[str, int] = {}
+    reads: Dict[str, int] = {}
+    stack: list[Any] = list(body)
+    while stack:
+        node: Any = stack.pop()
+        if isinstance(node, list):
+            stack.extend(node)
+            continue
+        if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
+            continue
+        kind: str | None = None
+        if thas(node, "kind"):
+            kind = tacc(node, "kind")
+        if kind == "assign":
+            target: str = tacc(node, "target")
+            value: Dict[str, Any] = tacc(node, "value")
+            writes.setdefault(target, []).append(value)
+        elif kind == "annassign" or kind == "augassign":
+            tset(unknown, tacc(node, "target"), 1)
+        elif kind == "for" or kind == "with":
+            target_name: str = ""
+            if thas(node, "target"):
+                target_name = tacc(node, "target")
+            tset(unknown, target_name, 1)
+        elif kind == "name":
+            tset(reads, tacc(node, "id"), 1)
+        elif kind is None and thas(node, "excslot"):
+            slot: str | None = None
+            if tacc(node, "excslot") is not None:
+                slot = tacc(node, "excslot")
+            if slot is not None:
+                tset(unknown, slot, 1)
+        for key, value in titems(node):
+            if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
+                continue
+            if tisnode(value) or isinstance(value, list):
+                stack.append(value)
+    owned: Dict[str, int] = {}
+    for name, values in writes.items():
+        if thas(unknown, name) or thas(reads, name) or not values:
+            continue
+        fresh = True
+        for value in values:
+            if tacc(value, "kind") not in {"list", "dict"}:
+                fresh = False
+        if fresh:
+            tset(owned, name, 1)
+    return owned
+
+
 def _mir_node_cost(node: Any) -> int:
     """Outline count one IR node contributes, recursing lists and dicts."""
     if isinstance(node, list):
@@ -2778,7 +2840,7 @@ class _FnLowerer:
                 touched.append(name)
         return touched
 
-    def _try_pack(self, names: list[str], written: list[str] | None = None) -> int:
+    def _try_pack(self, names: list[str], written: list[str] | None = None, owned: list[str] | None = None) -> int:
         vid: int = self.builder.emit_val(MIR_TRYPACK, -1, -1, MIR_P)
         entry = "trypack " + " ".join(names)
         if written:
@@ -2786,10 +2848,17 @@ class _FnLowerer:
             # separator: the outline's stores through the env pointers
             # are bare memory writes the parent's ownership counting
             # cannot see, so a slot the body writes must stay out of the
-            # teardown discipline. A slot it only reads is a borrowed
-            # alias the counting tolerates - the read-only capture is
-            # what lets try-region containers count at all.
+            # teardown discipline unless the copy-out transfer owns it.
+            # A slot it only reads is a borrowed alias the counting
+            # tolerates - the read-only capture is what lets try-region
+            # containers count at all.
             entry += " ;w " + " ".join(written)
+        if owned:
+            # `;ow` is the subset of writes whose values are provably
+            # fresh constructions and whose objects the outline never
+            # reads. Emission copies those slots through shadow storage
+            # and adopts the final construction reference after the call.
+            entry += " ;ow " + " ".join(owned)
         self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = entry
         return vid
 
@@ -2831,7 +2900,8 @@ class _FnLowerer:
         body: list[Dict[str, Any]] = _mir_items(stmt, "body")
         env_names: list[str] = self._try_env_names(body)
         written_names: list[str] = sorted(name for name in _mir_written_names(body) if name in env_names)
-        env: int = self._try_pack(env_names, written_names)
+        owned_names: list[str] = sorted(name for name in _mir_owned_write_names(body) if name in written_names)
+        env: int = self._try_pack(env_names, written_names, owned_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -2942,7 +3012,8 @@ class _FnLowerer:
                 tset(inner, flag, tacc(stmt, flag))
         env_names: list[str] = self._try_env_names([inner])
         written_names: list[str] = sorted(name for name in _mir_written_names([inner]) if name in env_names)
-        env: int = self._try_pack(env_names, written_names)
+        owned_names: list[str] = sorted(name for name in _mir_owned_write_names([inner]) if name in written_names)
+        env: int = self._try_pack(env_names, written_names, owned_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.

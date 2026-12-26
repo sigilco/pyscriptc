@@ -463,7 +463,10 @@ def test_self_census_ballpark() -> None:
     # over the fully merged tree - bytearray, the permission policy, the
     # concat ownership admission and the hash extraction all in -
     # measures 142,032: the ceiling moves to 143k.
-    assert 11_000 <= census["lines"] <= 143_000
+    # The tuple-key ownership/lane slices and the construction-only try
+    # write-capture adoption (#2594/#2596/#2599) measure 143,132, so the
+    # ceiling moves to 144k.
+    assert 11_000 <= census["lines"] <= 144_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
