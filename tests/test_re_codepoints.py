@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The regex engine reads str as code points, not UTF-8 bytes.
+"""The regex engine reads str as code points, and scans on after an empty match.
 
-The committed differential probe is `probes/differential/re_codepoints.py`; the
-tests here replay the smallest shapes that used to split a UTF-8 sequence.
+The committed differential probes are `probes/differential/re_codepoints.py`
+and `re_empty_matches.py`; the tests here replay the smallest
+shapes that used to split a UTF-8 sequence or drop a match.
 """
 
 from __future__ import annotations
@@ -46,5 +47,18 @@ def test_match_offsets_count_code_points(tmp_path: Path) -> None:
             "s: str = 'ñu añ'",
             "for m in re.finditer(r'a(ñ)', s):",
             "    print(m.start(), m.end(), m.span(), s[m.start() : m.end()], m.group(1))",
+        ],
+    )
+
+
+@pytest.mark.linux_container
+def test_scan_goes_on_after_an_empty_match(tmp_path: Path) -> None:
+    _matches_cpython(
+        tmp_path,
+        "empty.py",
+        [
+            "print(re.findall(r'|a', 'ab'))",
+            "print(re.split(r'x*', 'axbc'))",
+            "print(re.sub(r'\\b|\\w+', '-', 'a b'))",
         ],
     )

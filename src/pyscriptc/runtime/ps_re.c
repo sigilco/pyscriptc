@@ -154,6 +154,7 @@ typedef struct Eng {
     int64_t cs[32];
     int64_t ce[32];
     int64_t end;
+    int64_t noempty;
     Frame *stack;
     int64_t top;
     int64_t scap;
@@ -227,8 +228,7 @@ static int64_t cp_prev(const char *p, int64_t i) {
     return i;
 }
 
-/* The byte offset after the code point at i, for the scans that step past
-   an empty match. */
+/* The byte offset after the code point at i. */
 static int64_t cp_next(const char *p, int64_t n, int64_t i) {
     i++;
     while (i < n && is_cont(p[i])) {
@@ -1381,6 +1381,12 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             e->end = sp;
             return 1;
         case OP_MATCH:
+            if (sp == e->noempty) {
+                if (!eng_pop(e, &pc, &sp)) {
+                    return 0;
+                }
+                break;
+            }
             e->end = sp;
             return 1;
         default:
@@ -1409,6 +1415,14 @@ static int eng_search(Eng *e, int64_t pos, int64_t *start, int64_t *end) {
         }
     }
     return 0;
+}
+
+/* Where the scan resumes after the match [a, b). An empty match is not
+   accepted twice at one position, but a longer one still may start there,
+   so the scan stays put and OP_MATCH refuses the empty end. */
+static int64_t eng_resume(Eng *e, int64_t a, int64_t b) {
+    e->noempty = a == b ? b : -1;
+    return b;
 }
 
 static void compile_or_raise(Comp *c) {
@@ -1455,6 +1469,7 @@ static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
        matters. */
     e->fuel = 2000000 + tlen * (c->len + 16);
     e->pool = c;
+    e->noempty = -1;
     eng_clear(e);
 }
 
@@ -1816,13 +1831,7 @@ PsSeq *ps_re_finditer(int64_t pn, char *pat, int64_t tn, char *text, int64_t fla
         ps_buf_view(&m->text, text, tn);
         m->spans = span_seq(&eng, comp.groups, &mark);
         ps_seq_push(out, &m);
-        if (b > a) {
-            pos = b;
-        } else if (b == tn) {
-            break;
-        } else {
-            pos = cp_next(text, tn, b);
-        }
+        pos = eng_resume(&eng, a, b);
     }
     eng_free(&eng);
     comp_close(&comp);
@@ -1854,13 +1863,7 @@ PsSeq *ps_re_findall(int64_t pn, char *pat, int64_t tn, char *text, int64_t flag
         } else {
             push_piece(seq, text, eng.cs[1], eng.ce[1]);
         }
-        if (b > a) {
-            pos = b;
-        } else if (b == tn) {
-            break;
-        } else {
-            pos = cp_next(text, tn, b);
-        }
+        pos = eng_resume(&eng, a, b);
     }
     eng_free(&eng);
     comp_close(&comp);
@@ -1906,13 +1909,7 @@ PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64
             }
         }
         ps_seq_push(seq, &row);
-        if (b > a) {
-            pos = b;
-        } else if (b == tn) {
-            break;
-        } else {
-            pos = cp_next(text, tn, b);
-        }
+        pos = eng_resume(&eng, a, b);
     }
     eng_free(&eng);
     return seq;
@@ -1982,14 +1979,7 @@ static void sub_core(int64_t pn, char *pat, int64_t rn, char *repl, int64_t tn, 
             comp_close(&comp);
             ps_raise_cstr(PS_VALUE, "bad escape in replacement");
         }
-        if (b > a) {
-            pos = b;
-        } else if (b == tn) {
-            break;
-        } else {
-            pos = cp_next(text, tn, b);
-            ps_grow_add(&g, text + b, pos - b);
-        }
+        pos = eng_resume(&eng, a, b);
     }
     eng_free(&eng);
     comp_close(&comp);
@@ -2015,18 +2005,17 @@ PsSeq *ps_re_split(int64_t pn, char *pat, int64_t tn, char *text, int64_t maxspl
     Eng eng;
     eng_init(&eng, &comp, text, tn);
     PsSeq *seq = ps_seq_new(16, 0);
-    int64_t last = 0;
     int64_t pos = 0;
     int64_t did = 0;
     while (pos <= tn) {
         int64_t a = 0;
         int64_t b = 0;
         if ((maxsplit > 0 && did == maxsplit) || !eng_search(&eng, pos, &a, &b)) {
-            push_piece(seq, text, last, tn);
+            push_piece(seq, text, pos, tn);
             break;
         }
         did++;
-        push_piece(seq, text, last, a);
+        push_piece(seq, text, pos, a);
         for (int g = 1; g <= comp.groups; g++) {
             if (eng.cs[g] < 0) {
                 push_piece(seq, text, 0, 0);
@@ -2034,16 +2023,7 @@ PsSeq *ps_re_split(int64_t pn, char *pat, int64_t tn, char *text, int64_t maxspl
                 push_piece(seq, text, eng.cs[g], eng.ce[g]);
             }
         }
-        if (b > a) {
-            last = b;
-            pos = b;
-        } else if (b == tn) {
-            push_piece(seq, text, last, tn);
-            break;
-        } else {
-            last = b;
-            pos = cp_next(text, tn, b);
-        }
+        pos = eng_resume(&eng, a, b);
     }
     eng_free(&eng);
     comp_close(&comp);
