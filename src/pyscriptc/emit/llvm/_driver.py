@@ -56,6 +56,21 @@ def gc_sections_link_flag(target: str | None) -> str:
     return "-Wl,-dead_strip" if _apple_link_target(target) else "-Wl,--gc-sections"
 
 
+def _framework_search_flags(link_flags: list[str] | None) -> list[str]:
+    """The `-F` search paths inside a link-flag vector.
+
+    Framework search paths are compile vocabulary too: `<Accelerate/Accelerate.h>`
+    resolves through `-F`, while the `-framework` pair itself is link-only.
+    """
+    flags: list[str] = []
+    if link_flags is None:
+        return flags
+    for flag in link_flags:
+        if flag.startswith("-F"):
+            flags.append(flag)
+    return flags
+
+
 def sanitize_flags(sanitize: list[str] | None) -> list[str]:
     """`-fsanitize=a,b` argv fragment, or [] when no sanitizers are requested."""
     if not sanitize:
@@ -702,6 +717,7 @@ def link_binary(
     manifest_include_dirs: list[Path] = include_dirs or no_units
     for directory in [str(path) for path in manifest_include_dirs]:
         ffi_include_flags.extend(["-I", directory])
+    ffi_framework_search_flags = _framework_search_flags(link_flags)
     # The manifest units carry the manifest's own include dirs; the runtime
     # units keep the flags they always had, so a manifest-free build compiles
     # the runtime exactly as it did before the FFI gate.
@@ -809,6 +825,7 @@ def link_binary(
         extra_dirs: list[Path] = []
         if source in ffi_sources:
             flags_c.extend(ffi_include_flags)
+            flags_c.extend(ffi_framework_search_flags)
             extra_dirs = [runtime] + (include_dirs or no_units)
         if is_zig_unit:
             flags = zig_flags
