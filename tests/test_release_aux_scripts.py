@@ -153,3 +153,11 @@ def test_release_notes_script_renders_the_top_changelog_entry(tmp_path: Path) ->
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith(f"## v{version}")
+
+
+def test_draft_release_is_pinned_to_the_trigger_tag() -> None:
+    """#2273: the draft release must never depend on action ref inference."""
+    text = RELEASE_YML.read_text(encoding="utf-8")
+    block = text.split("- name: Draft GitHub Release", 1)[1].split("uses:", 1)[1].split("# PyPI publish", 1)[0]
+    assert "if: github.ref_type == 'tag'" in text
+    assert "tag_name: ${{ github.ref_name }}" in block

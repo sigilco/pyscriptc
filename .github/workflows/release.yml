@@ -467,6 +467,9 @@ jobs:
           # Prerelease for b and rc tags so it can never become the Latest release; the owner
           # flips the flag by hand when promoting the stable build.
           prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
+          # Pin the tag explicitly. The action's ref inference is only a default;
+          # an untagged draft is not repairable by the rest of this workflow.
+          tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           generate_release_notes: false
           fail_on_unmatched_files: true
