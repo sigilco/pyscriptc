@@ -94,6 +94,8 @@ class CoreMixin(EmitterBase):
         self.outline_lines: list[str] = []
         self.slot_order: list[str] = []
         self.slot_types: dict[str, dict[str, Any]] = {}
+        self.optional_shell_slots: set[str] = set()
+        self.fresh_optional_values: set[str] = set()
         self.ret_ptr: str | None = None
         self.ret_llvm: str | None = None
         self.flow_ptr: str | None = None
@@ -525,6 +527,24 @@ class CoreMixin(EmitterBase):
             # None is not a runtime value (see the local setup): the store is
             # a no-op, the singleton is the only value the type holds.
             return
+        if name in self.optional_shell_slots and store_kind == "class":
+            # The tagged optional cell is compiler-internal: a slot owns one
+            # reference, construction transfers its reference into the first
+            # store, and every copy store retains because reads stay borrowed.
+            # The identity guards keep `x = x` balanced. This narrow admission
+            # is what lets the direct try outlines rebind per-iteration
+            # optional rows without leaking one shell per iteration.
+            old = self.tmp()
+            self.line(f"{old} = load ptr, ptr {ptr}")
+            if value in self.fresh_optional_values:
+                self.fresh_optional_values.discard(value)
+            else:
+                self._abi_decl("ps_shell_retain_if_neq", "void", ["ptr", "ptr"])
+                self.line(f"call void @ps_shell_retain_if_neq(ptr {old}, ptr {value})")
+            self._abi_decl("ps_obj_release_rebind", "void", ["ptr", "ptr"])
+            self.line(f"call void @ps_obj_release_rebind(ptr {old}, ptr {value})")
+            self.line(f"store ptr {value}, ptr {ptr}")
+            return
         if store_kind in {"str", "bytes"}:
             length = self.tmp()
             ptr_val = self.tmp()
@@ -607,6 +627,8 @@ class CoreMixin(EmitterBase):
         self.terminated = False
         self.try_depth = 0
         self.outline_depth = 0
+        self.optional_shell_slots = set()
+        self.fresh_optional_values = set()
         self.in_entry = True
         self.hoisted_allocas = []
         self.hoist_at = None
