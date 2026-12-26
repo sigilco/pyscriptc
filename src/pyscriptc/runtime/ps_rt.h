@@ -762,6 +762,7 @@ void ps_str_slice(
     int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step, PsBuf *out
 );
 PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step);
+PsSeq *ps_str_chars(int64_t n, const char *p);
 PsSeq *ps_str_split(int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode);
 void ps_str_join(int64_t n, const char *sep, PsSeq *parts, PsBuf *out);
 void ps_repr_quoted(int64_t n, const char *p, PsBuf *out);
