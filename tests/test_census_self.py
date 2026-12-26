@@ -554,7 +554,7 @@ def test_self_census_ballpark() -> None:
     # The tagged Any-container representation (#2540): explicit Any inside a
     # container lowers as dynval, typed reads carry the runtime tag proof and
     # concrete scalar containers copy into the dynamic element layout: the
-    # self-host census moves 7921 -> 6348 fences (2989 -> 2674 fenced
+    # self-host census moves 7921 -> 6347 fences (2989 -> 2673 fenced
     # definitions, 2186 -> 2504 native definitions).
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
