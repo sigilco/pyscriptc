@@ -307,6 +307,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("calendar", "leapdays"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("calendar", "weekday"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("fnmatch", "fnmatch"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
+    ("fnmatch", "filter"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
     ("html", "unescape"): lambda lo, node, span, expect, attr: _html_call(lo, node, span, attr),
     ("platform", "machine"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
     ("platform", "platform"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
@@ -336,6 +337,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("os", "close"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "listdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("inspect", "cleandoc"): lambda lo, node, span, expect, attr: _gen_inspect_call(lo, node, span, attr),
     ("socket", "gethostname"): lambda lo, node, span, expect, attr: _gen_socket_call(lo, node, span, attr),
     ("threading", "active_count"): lambda lo, node, span, expect, attr: _gen_threading_call(lo, node, span, attr),
@@ -357,8 +359,8 @@ _MODULES_BEFORE_SPEC: dict[str, Handler] = {
 
 # Whole-module handlers, consulted after `fixed_spec`.
 _MODULES_AFTER_SPEC: dict[str, Handler] = {
-    # The socket subset (#1270): the module's fixed row (gethostname) answers
-    # first, and the TCP surface answers the rest.
+    # The socket subset (#1270): the generated gethostname row answers first,
+    # and the TCP surface answers the rest.
     "inspect": lambda lo, node, span, expect, attr: _inspect_call(lo, node, span, expect, attr),
     "socket": lambda lo, node, span, expect, attr: _socket_call(lo, node, span, expect, attr),
     # The http.server handler subset (issue #1270): the server class and

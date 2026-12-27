@@ -240,6 +240,16 @@ def _lower_system(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     return lo._abi_call("os", "system", [arg0], {"kind": "int"}, "ps_os_system", span)
 
 
+def _lower_listdir(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "os.listdir expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") != "str":
+        lo.fail(node, "PS1003", "os.listdir argument is str")
+    return lo._abi_call("os", "listdir", [arg0], {"kind": "list", "elem": {"kind": "str"}}, "ps_os_listdir", span)
+
+
 def _lower_makedirs(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     slots = lo._place_nodes(node, ["path", "exist_ok"])
     if slots[0] is None:
@@ -299,6 +309,8 @@ def _os_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[s
         return _lower_write(lo, node, span)
     elif attr == "system":
         return _lower_system(lo, node, span)
+    elif attr == "listdir":
+        return _lower_listdir(lo, node, span)
     elif attr == "makedirs":
         return _lower_makedirs(lo, node, span)
     lo.fail(node, "PS2001", f"os.{attr} is not in the lowered subset of os")

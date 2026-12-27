@@ -19,7 +19,6 @@ params = [
 
 [[member]]
 name = "filter"
-emit = false
 kind = "function"
 class = "pure"
 returns = "list[str]"

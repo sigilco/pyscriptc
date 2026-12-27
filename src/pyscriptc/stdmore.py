@@ -1808,7 +1808,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "os": {
         # CPython's os.fspath() on a str is the identity; a Path argument
         # answers through its own row (the Path read lowers the str field).
-        "listdir": sig([_S], _LS, "ps_os_listdir"),
         "getenv": sig([_S], _S, "ps_os_getenv"),
         "stat": sig([_S], _STAT, "ps_os_stat"),
         "fstat": sig([_I], _STAT, "ps_os_fstat"),
@@ -1821,9 +1820,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     },
     "posixpath": {},
     "stat": {},
-    "fnmatch": {
-        "filter": sig([_LS, _S], _LS, "ps_fnfilter"),
-    },
+    "fnmatch": {},
     "warnings": {},
     "inspect": {},
     "logging": {
@@ -2241,7 +2238,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "stat" and member in {"S_ISREG", "S_ISDIR", "S_ISLNK"}:
         return True
-    if module == "fnmatch" and member in {"fnmatch"}:
+    if module == "fnmatch" and member in {"fnmatch", "filter"}:
         return True
     if module == "html" and member in {"unescape"}:
         return True
@@ -2293,6 +2290,7 @@ def member_callable(module: str, member: str) -> bool:
         "close",
         "write",
         "system",
+        "listdir",
     }:
         return True
     if module == "zipfile" and member in {"is_zipfile"}:

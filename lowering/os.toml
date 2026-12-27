@@ -221,14 +221,13 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "listdir"
 kind = "function"
 class = "pure"
 returns = "list[str]"
 symbol = "ps_os_listdir"
 params = [
-  { name = "path", type = "str", required = true },
+  { name = "path", type = "str" },
 ]
 
 [[member]]

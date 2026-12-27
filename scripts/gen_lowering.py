@@ -424,14 +424,22 @@ def generate_probe_no_templated(modname: str, member: dict) -> tuple[str, str, s
     return (label, snippet, code)
 
 
+def _type_expr(kind: str) -> str:
+    """The IR type literal of one row type."""
+    if kind == "list[str]":
+        return '{"kind": "list", "elem": {"kind": "str"}}'
+    return f'{{"kind": "{kind}"}}'
+
+
 def _abi_line(modname: str, mname: str, args_text: str, returns: str, symbol: str) -> list[str]:
     """The return line of a member body, wrapped the way ruff format
     splits a call that outgrows the 120-column line: args on one indented
     line first, one per line with the magic trailing comma past that."""
-    one = f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
+    type_expr = _type_expr(returns)
+    one = f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {type_expr}, "{symbol}", span)'
     if len(one) <= 120:
         return [one]
-    inner = f'        "{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span'
+    inner = f'        "{modname}", "{mname}", [{args_text}], {type_expr}, "{symbol}", span'
     if len(inner) <= 120:
         return ["    return lo._abi_call(", inner, "    )"]
     return [
@@ -439,11 +447,27 @@ def _abi_line(modname: str, mname: str, args_text: str, returns: str, symbol: st
         f'        "{modname}",',
         f'        "{mname}",',
         f"        [{args_text}],",
-        f'        {{"kind": "{returns}"}},',
+        f"        {type_expr},",
         f'        "{symbol}",',
         "        span,",
         "    )",
     ]
+
+
+def _emit_type_check(lines: list[str], var: str, arms: list[str], modname: str, mname: str) -> None:
+    """Emit the kind constraint of one parameter, preserving the scalar
+    template byte-for-byte and adding the list[str] kind+elem shape."""
+    if len(arms) == 1 and arms[0] == "list[str]":
+        lines.append(
+            f'    if tacc(tacc({var}, "type"), "kind") != "list" or '
+            f'tacc(tacc(tacc({var}, "type"), "elem"), "kind") != "str":'
+        )
+    elif len(arms) == 1:
+        lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
+    else:
+        joined = ", ".join(f'"{arm}"' for arm in arms)
+        lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
+    lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
 
 
 def _emit_positional_pure(modname: str, member: dict) -> str:
@@ -462,12 +486,9 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
         ptype = param["type"]
         arms = ptype if isinstance(ptype, list) else [ptype]
         lines.append(f"    arg{index} = lo._expr(node.args[{index}])")
-        if len(arms) == 1:
-            lines.append(f'    if tacc(tacc(arg{index}, "type"), "kind") != "{arms[0]}":')
-        else:
-            joined = ", ".join(f'"{arm}"' for arm in arms)
-            lines.append(f'    if tacc(tacc(arg{index}, "type"), "kind") not in {{{joined}}}:')
-        lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+        check: list[str] = []
+        _emit_type_check(check, f"arg{index}", [str(arm) for arm in arms], modname, mname)
+        lines.extend(check)
         args.append(f"arg{index}")
     returns = str(member["returns"])
     symbol = str(member["symbol"])
@@ -525,12 +546,9 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
                 lines.append(f"    if slots[{index}] is None:")
                 lines.append(f'        lo.fail(node, "PS2003", "{message}")')
             lines.append(f"    {var} = lo._expr(slots[{index}])")
-            if len(arms) == 1:
-                lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
-            else:
-                joined = ", ".join(f'"{arm}"' for arm in arms)
-                lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
-            lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+            check: list[str] = []
+            _emit_type_check(check, var, [str(arm) for arm in arms], modname, mname)
+            lines.extend(check)
         args.append(var)
     returns = str(member["returns"])
     symbol = str(member["symbol"])
@@ -567,11 +585,10 @@ def generatable(member: dict) -> bool:
         return True
     if member.get("class") != "pure":
         return False
-    # The emit templates constrain scalar kinds only; a list-shaped row
-    # (list[str] param or return) is valid row content for the fixed lane
-    # but must not emit a handler until the template learns the kind +
-    # elem check (the fixed lane's rows never generate at all today).
-    scalar = {"int", "str", "bytes", "float", "bool", "none"}
+    # The emit templates constrain scalar kinds plus the demonstrated
+    # list[str] kind+elem shape (fnmatch.filter, os.listdir and the
+    # handwritten shlex rows are the repetition).
+    scalar = {"int", "str", "bytes", "float", "bool", "none", "list[str]"}
     if str(member.get("returns")) not in scalar:
         return False
     params = list(member.get("params", []))
@@ -580,6 +597,18 @@ def generatable(member: dict) -> bool:
         arms = ptype if isinstance(ptype, list) else [ptype]
         if any(str(arm) not in scalar for arm in arms):
             return False
+    # list[str] is demonstrated only in the positional and required-placed
+    # branches. A defaulted list param and a mixed union need their own
+    # spelling before the template claims them.
+    has_list = any(
+        str(arm) == "list[str]"
+        for param in params
+        for arm in (param.get("type") if isinstance(param.get("type"), list) else [param.get("type")])
+    )
+    if has_list and any(param.get("default") is not None for param in params):
+        return False
+    if any(isinstance(param.get("type"), list) and "list[str]" in param.get("type") for param in params):
+        return False
     positional = all(not param.get("const") and param.get("default") is None for param in params)
     placed = all(
         (param.get("const") and param.get("default") is not None)

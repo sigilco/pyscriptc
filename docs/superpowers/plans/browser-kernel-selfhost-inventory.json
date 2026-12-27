@@ -1167,9 +1167,9 @@
       "status": "refused"
     },
     {
-      "definitions": 2,
-      "fenced": 2,
-      "fences": 2,
+      "definitions": 3,
+      "fenced": 3,
+      "fences": 3,
       "file": "restlower/_gen_fnmatch.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_fnmatch",
@@ -1200,9 +1200,9 @@
       "status": "refused"
     },
     {
-      "definitions": 23,
-      "fenced": 23,
-      "fences": 23,
+      "definitions": 24,
+      "fenced": 24,
+      "fences": 24,
       "file": "restlower/_gen_os.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_os",
@@ -1753,14 +1753,14 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 68,
-    "definitions": 2926,
+    "definitions": 2928,
     "emptyModules": 1,
-    "fencedDefinitions": 2046,
-    "fences": 4228,
+    "fencedDefinitions": 2048,
+    "fences": 4230,
     "islandDefinitions": 10,
     "mixedModules": 83,
     "modules": 159,
-    "nativeDefinitionShare": 0.2973,
+    "nativeDefinitionShare": 0.2971,
     "nativeDefinitions": 870,
     "nativeReadyModules": 7
   },
