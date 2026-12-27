@@ -225,14 +225,6 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
         ),
         "compile": _optional([_STR, _I], _PATTERN, ["0"], ["pattern", "flags"]),
     },
-    "base64": {
-        "b64encode": _fixed([_BYTES], _BYTES),
-        "standard_b64encode": _fixed([_BYTES], _BYTES),
-        "urlsafe_b64encode": _fixed([_BYTES], _BYTES),
-        "b64decode": _fixed([_BUF], _BYTES),
-        "standard_b64decode": _fixed([_BUF], _BYTES),
-        "urlsafe_b64decode": _fixed([_BUF], _BYTES),
-    },
     # The hashlib rows keep the one-arg fixed shape (issue #1248): the
     # zero-argument streaming form is the lowerer's call site, where the
     # constructor picks the streaming hash object over the one-shot call.

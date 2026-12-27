@@ -653,6 +653,12 @@ MATH_REST: frozenset[str] = frozenset(
 # regression net for the rows exactly as it was for the fixed lane.
 HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
     {
+        ("base64", "b64decode"),
+        ("base64", "b64encode"),
+        ("base64", "standard_b64decode"),
+        ("base64", "standard_b64encode"),
+        ("base64", "urlsafe_b64decode"),
+        ("base64", "urlsafe_b64encode"),
         ("calendar", "isleap"),
         ("calendar", "leapdays"),
         ("calendar", "weekday"),
@@ -789,9 +795,10 @@ def test_every_table_row_has_a_probe() -> None:
     assert not extra, f"probes without a call-table row: {extra}"
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
-    # The rows migration wave (#2232) retires the fixed-lane entries of the
-    # migrated members: 202 - 108 rowed members = 94. The probes all stay.
-    assert len(inventory) == 94
+    # The rows migration wave (#2232) retires the fixed and codec-wave table
+    # entries of the migrated members: 202 - 114 rowed members = 88. The
+    # probes all stay.
+    assert len(inventory) == 88
     assert len(PROBES) == 205
 
 

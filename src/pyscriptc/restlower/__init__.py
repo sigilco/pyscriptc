@@ -61,6 +61,7 @@ from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
+from pyscriptc.restlower._gen_base64 import _base64_call
 from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
@@ -227,6 +228,14 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("shutil", "copytree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "move"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "get_terminal_size"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    # base64 is the first codec-wave migration: the generated handlers keep
+    # the module-family symbol implicit so the typed IR does not move.
+    ("base64", "b64encode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "standard_b64encode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "urlsafe_b64encode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "standard_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "urlsafe_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.

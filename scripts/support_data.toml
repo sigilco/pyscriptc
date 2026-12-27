@@ -342,8 +342,16 @@ no = [["urljoin, urlunsplit, parse_qsl", 'y: str = urllib.parse.urljoin(s, s)', 
 
 [[stdlib]]
 names = ["base64"]
-ok = ['y: bytes = base64.b64encode(b)', 'y: bytes = base64.urlsafe_b64decode(b)']
-no = [["b32, b16, a85, encodebytes", 'y: bytes = base64.b32encode(b)', "PS2001"]]
+ok = ['y: bytes = base64.b64encode(b)', 'y: bytes = base64.standard_b64encode(b)', 'y: bytes = base64.urlsafe_b64encode(b)', 'y: bytes = base64.b64decode(b)', 'y: bytes = base64.standard_b64decode(b)', 'y: bytes = base64.urlsafe_b64decode(b)']
+no = [
+    ["base64.b64encode s of wrong type", 'y: bytes = base64.b64encode(s)', "PS1003"],
+    ["base64.standard_b64encode s of wrong type", 'y: bytes = base64.standard_b64encode(s)', "PS1003"],
+    ["base64.urlsafe_b64encode s of wrong type", 'y: bytes = base64.urlsafe_b64encode(s)', "PS1003"],
+    ["base64.b64decode s of wrong type", 'y: bytes = base64.b64decode(n)', "PS1003"],
+    ["base64.standard_b64decode s of wrong type", 'y: bytes = base64.standard_b64decode(n)', "PS1003"],
+    ["base64.urlsafe_b64decode s of wrong type", 'y: bytes = base64.urlsafe_b64decode(n)', "PS1003"],
+    ["b32, b16, a85, encodebytes", 'y: bytes = base64.b32encode(b)', "PS2001"],
+]
 
 [[stdlib]]
 names = ["hashlib"]

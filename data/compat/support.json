@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-27",
-  "commit": "d7f5c35ac5f6ccda6e662cded9c0808446c0a6bf",
+  "commit": "f20831e20390247bf552972336a3ae2c8414252a",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -306,8 +306,9 @@
       "label": "`base64`",
       "status": "🟡",
       "count": 1,
-      "missing": "b32, b16, a85, encodebytes",
+      "missing": "base64.b64encode s of wrong type, base64.standard_b64encode s of wrong type, base64.urlsafe_b64encode s of wrong type, base64.b64decode s of wrong type, base64.standard_b64decode s of wrong type, base64.urlsafe_b64decode s of wrong type, b32, b16, a85, encodebytes",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },

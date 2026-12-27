@@ -58,6 +58,7 @@ _MEMBER_KEYS = {
     "probe",
     "case",
     "diagnostic",
+    "lane",
 }
 _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
@@ -65,6 +66,7 @@ _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
 _CLASSES = {"pure", "templated", "escape"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
+_PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
 
 
@@ -154,6 +156,9 @@ def validate_module(path: Path, errors: list[str]) -> None:
         diagnostic = member.get("diagnostic")
         if diagnostic is not None and diagnostic != "fixed":
             _fail(errors, at, f"diagnostic {diagnostic!r} is not fixed")
+        lane = member.get("lane", "abi")
+        if lane not in {"abi", "module"}:
+            _fail(errors, at, f"lane {lane!r} is not abi or module")
         if mclass == "escape":
             # The escape class is the documented-and-socially-acceptable
             # handwritten member: the row records the negative space of the
@@ -175,6 +180,8 @@ def validate_module(path: Path, errors: list[str]) -> None:
             probe = member.get("probe")
             if not probe:
                 _fail(errors, at, "a class-returning row spells its compile-positive probe explicitly (the probe key)")
+        elif returns == "buf":
+            _fail(errors, at, "buf is a parameter-only row type")
         elif returns not in _TYPES and returns != "none":
             _fail(errors, at, f"returns {returns!r} is not one of {sorted(_TYPES)}, none, or class:<Name>")
 
@@ -195,9 +202,13 @@ def validate_module(path: Path, errors: list[str]) -> None:
             ptype = param.get("type")
             arms = ptype if isinstance(ptype, list) else [ptype]
             if not arms or any(
-                not (arm in _TYPES or (isinstance(arm, str) and _CLASS_TYPE.match(arm))) for arm in arms
+                not (arm in _PARAM_TYPES or (isinstance(arm, str) and _CLASS_TYPE.match(arm))) for arm in arms
             ):
-                _fail(errors, pat, f"type {ptype!r} is not one of {sorted(_TYPES)} or class:<Name> (or a list of them)")
+                _fail(
+                    errors,
+                    pat,
+                    f"type {ptype!r} is not one of {sorted(_PARAM_TYPES)} or class:<Name> (or a list of them)",
+                )
             if any(isinstance(arm, str) and _CLASS_TYPE.match(arm) for arm in arms):
                 # Class-typed parameters need construction spellings in the
                 # probe harness, which the generator does not know yet -
@@ -475,13 +486,15 @@ def _emit_type_check(
             f'    if tacc(tacc({var}, "type"), "kind") != "list" or '
             f'tacc(tacc(tacc({var}, "type"), "elem"), "kind") != "str":'
         )
+    elif len(arms) == 1 and arms[0] == "buf":
+        lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{"str", "bytes"}}:')
     elif len(arms) == 1:
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
     else:
         joined = ", ".join(f'"{arm}"' for arm in arms)
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
     if fixed:
-        expected = arms[0] if len(arms) == 1 else " or ".join(arms)
+        expected = "str or bytes" if arms == ["buf"] else (arms[0] if len(arms) == 1 else " or ".join(arms))
         message = f"{modname}.{mname} argument is " + "{_show(tacc(" + var + ", 'type'))}, expected " + expected
         one = '        lo.fail(node, "PS1003", f"' + message + '")'
         if len(one) <= 120:
@@ -523,8 +536,9 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
         args.append(f"arg{index}")
     returns = str(member["returns"])
     symbol = str(member["symbol"])
+    emit_symbol = "" if member.get("lane") == "module" else symbol
     args_text = ", ".join(args)
-    lines.extend(_abi_line(modname, mname, args_text, returns, symbol))
+    lines.extend(_abi_line(modname, mname, args_text, returns, emit_symbol))
     return "\n".join(lines)
 
 
@@ -585,8 +599,9 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
         args.append(var)
     returns = str(member["returns"])
     symbol = str(member["symbol"])
+    emit_symbol = "" if member.get("lane") == "module" else symbol
     args_text = ", ".join(args)
-    lines.extend(_abi_line(modname, mname, args_text, returns, symbol))
+    lines.extend(_abi_line(modname, mname, args_text, returns, emit_symbol))
     return "\n".join(lines)
 
 
@@ -622,6 +637,7 @@ def generatable(member: dict) -> bool:
     # list[str] kind+elem shape (fnmatch.filter, os.listdir and the
     # handwritten shlex rows are the repetition).
     scalar = {"int", "str", "bytes", "float", "bool", "none", "list[str]"}
+    param_scalar = scalar | {"buf"}
     returns = str(member.get("returns"))
     if returns not in scalar and not _CLASS_TYPE.match(returns):
         return False
@@ -629,7 +645,7 @@ def generatable(member: dict) -> bool:
     for param in params:
         ptype = param.get("type")
         arms = ptype if isinstance(ptype, list) else [ptype]
-        if any(str(arm) not in scalar for arm in arms):
+        if any(str(arm) not in param_scalar for arm in arms):
             return False
     # list[str] is demonstrated only in the positional and required-placed
     # branches. A defaulted list param and a mixed union need their own
@@ -731,8 +747,16 @@ def generate_module(path: Path) -> str:
     return "\n".join(out)
 
 
-_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t", "list[str]": "ss"}
-_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True", "list[str]": "['ab']"}
+_TYPE_VAR = {"str": "s", "bytes": "b", "buf": "b", "int": "n", "float": "x", "bool": "t", "list[str]": "ss"}
+_TYPE_LITERAL = {
+    "str": "'ab'",
+    "bytes": "b'ab'",
+    "buf": "b'ab'",
+    "int": "8",
+    "float": "1.5",
+    "bool": "True",
+    "list[str]": "['ab']",
+}
 _TYPE_CYCLE = ["str", "bytes", "int", "float", "bool"]
 
 
@@ -794,7 +818,8 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
     params = list(member.get("params", []))
     for index, param in enumerate(params):
         arms = {str(arm) for arm in _arms(param)}
-        wrong = next((t for t in _TYPE_CYCLE if t not in arms), None)
+        covered = {"str", "bytes"} if arms == {"buf"} else arms
+        wrong = next((t for t in _TYPE_CYCLE if t not in covered), None)
         if wrong is None:
             continue
         args = []

@@ -1927,6 +1927,7 @@ REST_MODULES = frozenset(
         "zipfile",
         "tarfile",
         "uuid",
+        "base64",
         "binascii",
         "shlex",
         "secrets",
@@ -2213,6 +2214,15 @@ def member_callable(module: str, member: str) -> bool:
     if module == "sys" and member in {"stdin.readline", "stdout.write", "stderr.write", "stdout.flush", "stderr.flush"}:
         return True
     if module == "logging" and member in {"getLogger", "debug", "info", "warning", "error", "critical"}:
+        return True
+    if module == "base64" and member in {
+        "b64encode",
+        "standard_b64encode",
+        "urlsafe_b64encode",
+        "b64decode",
+        "standard_b64decode",
+        "urlsafe_b64decode",
+    }:
         return True
     if module == "html" and member in {"unescape"}:
         return True

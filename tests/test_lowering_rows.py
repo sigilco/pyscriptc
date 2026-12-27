@@ -113,3 +113,32 @@ def test_float_rows_emit_the_fixed_lane_widening() -> None:
     assert generated.index("arg0 = _cast_float(arg0, span)") < generated.index(
         'if tacc(tacc(arg0, "type"), "kind") != "float":'
     )
+
+
+def test_module_lane_rows_validate_but_do_not_emit_the_symbol() -> None:
+    """Codec-wave rows keep the module-family ABI implicit, preserving typed IR."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "base64.toml")
+    assert "ps_b64_std_encode" not in generated
+    assert ', "", span)' in generated
+    assert "expected str or bytes" in generated
+
+
+def test_validator_rejects_an_unknown_lane(tmp_path: Path) -> None:
+    rows = (ROOT / "lowering" / "base64.toml").read_text()
+    broken = rows.replace('class = "pure"\nlane = "module"', 'class = "pure"\nlane = "unknown"', 1)
+    (tmp_path / "lowering").mkdir()
+    (tmp_path / "lowering" / "base64.toml").write_text(broken)
+    result = subprocess.run(
+        [sys.executable, str(GEN), "validate", str(tmp_path / "lowering")],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert result.returncode == 1
+    assert "lane 'unknown' is not abi or module" in result.stderr
