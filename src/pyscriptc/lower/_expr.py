@@ -342,6 +342,11 @@ class ExprMixin(ExprCompareMixin):
                     )
                 return self._dyn_copybox(value, val_kind, "map", typ, span)
         args = [] if kind == "none" else [value]
+        if kind == "none" and tacc(value, "kind") != "const":
+            # A None-returning call still has its effects. The none arm's
+            # constructor takes no payload, so sequence that evaluation
+            # before the box instead of dropping it with the value slot.
+            self.prelude.append(_expr_stmt_node(value, span))
         return self._abi_call("builtins", "dyn.new", args, typ, symbol, span)
 
     def _dyn_copybox(
@@ -1688,6 +1693,24 @@ class ExprMixin(ExprCompareMixin):
                 body_pre = self.prelude
         finally:
             self.prelude = saved
+        if not types_equal(tacc(body, "type"), tacc(orelse, "type")):
+            # A dynamic arm already contains None, so `x if c else None`
+            # unifies on the dynamic value without an optional wrapper.
+            body_kind = tacc(tacc(body, "type"), "kind")
+            orelse_kind = tacc(tacc(orelse, "type"), "kind")
+            if body_kind == "dynval" and orelse_kind == "none":
+                saved = self.prelude
+                self.prelude = orelse_pre
+                orelse = self._dyn_box(orelse, span, node)
+                orelse_pre = self.prelude
+                self.prelude = saved
+            elif orelse_kind == "dynval" and body_kind == "none":
+                saved = self.prelude
+                self.prelude = body_pre
+                body = self._dyn_box(body, span, node)
+                body_pre = self.prelude
+                self.prelude = saved
+
         if not types_equal(tacc(body, "type"), tacc(orelse, "type")):
             # `x if c else None` (or a bare T against an optional) unifies on
             # the optional: the other arm is boxed into the same tagged cell.

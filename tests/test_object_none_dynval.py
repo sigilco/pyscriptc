@@ -62,6 +62,15 @@ def widen(v: object) -> object:
     return x
 
 
+def side_effect() -> None:
+    print("side")
+
+
+def choose(flag: bool, v: object) -> object:
+    picked = v if flag else side_effect()
+    return picked
+
+
 d: dict[str, object] = {"x": 3, "xs": [1, 2]}
 x = field(d, "x")
 if isinstance(x, int):
@@ -76,6 +85,12 @@ print("union", union_object(None) is None, union_object(1.5))
 print("any", pipe_any(None) is None, optional_any(False), optional_any([1]))
 print("missing", explicit_missing() is None, bare_missing() is None)
 print("widen", widen(3), widen(None) is None)
+chosen = choose(True, 3)
+print("choose-true", chosen)
+chosen = choose(False, 3)
+print("choose-false", chosen is None)
+effect: object = side_effect()
+print("effect", effect is None)
 """
 
 
