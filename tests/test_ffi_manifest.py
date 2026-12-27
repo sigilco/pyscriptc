@@ -533,6 +533,7 @@ def test_target_link_rows_select_their_target() -> None:
     assert parsed.link_flags("aarch64-apple-darwin") == ["-framework", "Accelerate"]
     assert parsed.link_flags("wasm32-wasi-musl") == ["-lcommon"]
     assert parsed.link_flags("aarch64-linux-android") == ["-lcommon"]
+    assert "-lexact" not in parsed.link_flags()
 
 
 def test_an_empty_target_libs_row_can_disable_the_default_libs() -> None:

@@ -98,8 +98,10 @@ Field rules:
 - `[link.<target>]` is the per-target form of the same linking vocabulary.
   The target key is an OS family (`macos`, `ios`, `linux`, `android`,
   `windows` or `wasm`) or an exact compile triple; quote triples containing
-  dots. A row matches when the compile target (or the host target when
-  `--target` is absent) has that family or exactly that triple. `libs` in a matching row
+  dots. A family row also matches the host OS when `--target` is absent. An
+  exact-triple row matches only an explicit `--target` string: a native host
+  compile has no zig-style triple, so exact rows are cross-compile vocabulary.
+  `libs` in a matching row
   replaces the default `[manifest].libs` list, with an exact-triple row
   winning over the family row; `lib_dirs`, `frameworks`, `framework_dirs`
   and `msvc_libs` are additive. The replacement is deliberate rather than
