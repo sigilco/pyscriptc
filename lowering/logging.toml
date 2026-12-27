@@ -3,8 +3,20 @@ schema = 1
 
 [module]
 name = "logging"
-runtime = "ps_island.c"
+runtime = ["ps_island.c", "ps_log.c"]
 doc = "the root convenience logging calls"
+
+[[member]]
+name = "getLogger"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "class:Logger"
+symbol = "ps_log_new_ptr"
+probe = "log_probe: logging.Logger = logging.getLogger(s)"
+params = [
+  { name = "name", type = "str" },
+]
 
 [[member]]
 name = "debug"

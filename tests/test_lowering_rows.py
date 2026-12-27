@@ -96,3 +96,20 @@ def test_validator_rejects_an_unknown_diagnostic_spelling(tmp_path: Path) -> Non
     )
     assert result.returncode == 1
     assert "diagnostic 'unknown' is not fixed" in result.stderr
+
+
+def test_float_rows_emit_the_fixed_lane_widening() -> None:
+    """Float parameters take int like the fixed lane: the generated row inserts
+    the int-to-float cast before the kind check (issue #2449's ABI rule)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "datetime.toml")
+    assert 'if tacc(tacc(arg0, "type"), "kind") == "int":' in generated
+    assert "arg0 = _cast_float(arg0, span)" in generated
+    assert generated.index("arg0 = _cast_float(arg0, span)") < generated.index(
+        'if tacc(tacc(arg0, "type"), "kind") != "float":'
+    )

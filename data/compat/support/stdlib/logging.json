@@ -2,7 +2,7 @@
   "label": "`logging`",
   "status": "🟡",
   "count": 1,
-  "missing": "format args (`logging.info(fmt, a)`), logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)",
+  "missing": "format args (`logging.info(fmt, a)`), logging.getLogger name of wrong type, logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)",
   "codes": [
     "PS1003",
     "PS2001",

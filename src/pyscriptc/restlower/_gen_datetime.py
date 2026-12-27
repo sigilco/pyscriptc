@@ -9,6 +9,7 @@ import ast
 from typing import Any
 
 from pyscriptc.lower._core import _show
+from pyscriptc.restlower._shared import _cast_float
 from pyscriptc.tacc import tacc
 
 
@@ -33,6 +34,20 @@ def _lower_date_fromordinal(lo: Any, node: ast.Call, span: dict[str, Any]) -> di
         lo.fail(node, "PS1003", f"datetime.date.fromordinal argument is {_show(tacc(arg0, 'type'))}, expected int")
     return lo._abi_call(
         "datetime", "date.fromordinal", [arg0], {"kind": "class", "name": "Date"}, "ps_date_fromord", span
+    )
+
+
+def _lower_date_fromtimestamp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "datetime.date.fromtimestamp expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"datetime.date.fromtimestamp argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call(
+        "datetime", "date.fromtimestamp", [arg0], {"kind": "class", "name": "Date"}, "ps_date_fromtimestamp", span
     )
 
 
@@ -89,6 +104,8 @@ def _datetime_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> 
         return _lower_date_fromisoformat(lo, node, span)
     elif attr == "date.fromordinal":
         return _lower_date_fromordinal(lo, node, span)
+    elif attr == "date.fromtimestamp":
+        return _lower_date_fromtimestamp(lo, node, span)
     elif attr == "date.today":
         return _lower_date_today(lo, node, span)
     elif attr == "datetime.fromisoformat":

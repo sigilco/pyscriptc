@@ -658,6 +658,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("calendar", "weekday"),
         ("datetime", "date.fromisoformat"),
         ("datetime", "date.fromordinal"),
+        ("datetime", "date.fromtimestamp"),
         ("datetime", "date.today"),
         ("datetime", "datetime.fromisoformat"),
         ("datetime", "datetime.strptime"),
@@ -667,6 +668,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("html", "unescape"),
         ("inspect", "cleandoc"),
         ("logging", "critical"),
+        ("logging", "getLogger"),
         ("logging", "debug"),
         ("logging", "error"),
         ("logging", "info"),
@@ -783,8 +785,8 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed-lane entries of the
-    # migrated members: 202 - 101 rowed members = 101. The probes all stay.
-    assert len(inventory) == 101
+    # migrated members: 202 - 103 rowed members = 99. The probes all stay.
+    assert len(inventory) == 99
     assert len(PROBES) == 205
 
 

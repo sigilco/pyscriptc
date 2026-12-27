@@ -38,6 +38,18 @@ params = [
 ]
 
 [[member]]
+name = "date.fromtimestamp"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "class:Date"
+symbol = "ps_date_fromtimestamp"
+probe = "y: int = datetime.date.fromtimestamp(x).year"
+params = [
+  { name = "timestamp", type = "float" },
+]
+
+[[member]]
 name = "date.today"
 kind = "function"
 class = "pure"

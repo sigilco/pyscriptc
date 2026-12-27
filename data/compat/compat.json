@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-27",
-  "commit": "a879295a48ddb15cde9f71d16bac78282e8e936f",
+  "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-27",
-    "commit": "a879295a48ddb15cde9f71d16bac78282e8e936f",
+    "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -648,7 +648,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type"
+        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type"
       ],
       "fences": [
         "PS1003",
@@ -1002,7 +1002,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "format args (`logging.info(fmt, a)`), logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)"
+        "format args (`logging.info(fmt, a)`), logging.getLogger name of wrong type, logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)"
       ],
       "fences": [
         "PS1003",
@@ -3033,7 +3033,7 @@
     },
     {
       "date": "2026-12-27",
-      "commit": "a879295a48ddb15cde9f71d16bac78282e8e936f",
+      "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,

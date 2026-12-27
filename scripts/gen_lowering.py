@@ -466,7 +466,11 @@ def _emit_type_check(
     """Emit the kind constraint of one parameter. The legacy template keeps
     its generic message byte-for-byte; diagnostic = "fixed" is the exact
     fixed-lane message a migration must preserve under the frozen TIR corpus."""
-    if len(arms) == 1 and arms[0] == "list[str]":
+    if len(arms) == 1 and arms[0] == "float":
+        lines.append(f'    if tacc(tacc({var}, "type"), "kind") == "int":')
+        lines.append(f"        {var} = _cast_float({var}, span)")
+        lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "float":')
+    elif len(arms) == 1 and arms[0] == "list[str]":
         lines.append(
             f'    if tacc(tacc({var}, "type"), "kind") != "list" or '
             f'tacc(tacc(tacc({var}, "type"), "elem"), "kind") != "str":'
@@ -678,21 +682,24 @@ def generate_module(path: Path) -> str:
         for param in member.get("params", [])
     )
     firstparty = []
+    shared_imports = []
     if needs_const:
         all_params = [param for member in members for param in member.get("params", [])]
-        imports = []
         if any(
             param.get("const") or (isinstance(param.get("default"), int) and not isinstance(param.get("default"), bool))
             for param in all_params
         ):
-            imports.append("_const_int")
+            shared_imports.append("_const_int")
         if any(isinstance(param.get("default"), bool) and not param.get("const") for param in all_params):
-            imports.append("_const_bool")
+            shared_imports.append("_const_bool")
         if any(isinstance(param.get("default"), str) and not param.get("const") for param in all_params):
-            imports.append("_const_text")
-        if not imports:
-            imports = ["_const_int"]
-        firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(imports)))
+            shared_imports.append("_const_text")
+        if not shared_imports:
+            shared_imports = ["_const_int"]
+    if "_cast_float(" in body_members:
+        shared_imports.append("_cast_float")
+    if shared_imports:
+        firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(set(shared_imports))))
     if "_show(" in body_members:
         firstparty.append("from pyscriptc.lower._core import _show")
     if "tacc(" in body_members:

@@ -230,6 +230,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
     ("copy", "copy"): lambda lo, node, span, expect, attr: _gen_copy_call(lo, node, span, attr),
+    ("logging", "getLogger"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
     ("logging", "debug"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
     ("logging", "info"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
     ("logging", "warning"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
@@ -477,6 +478,7 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("atexit", "register"): lambda lo, node, span, expect, attr: _atexit_register(lo, node, span),
     ("datetime", "date.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "date.fromordinal"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "date.fromtimestamp"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "date.today"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "datetime.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(
         lo, node, span, attr

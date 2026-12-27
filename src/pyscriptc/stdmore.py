@@ -1786,7 +1786,6 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 REST_FIXED: dict[str, dict[str, Sig]] = {
     "html": {},
     "datetime": {
-        "date.fromtimestamp": sig([_F], _DATE, "ps_date_fromtimestamp"),
         "datetime.now": sig([], _DT, "ps_dt_now"),
         "datetime.fromtimestamp": sig([_F], _DT, "ps_dt_fromtimestamp"),
         "datetime.combine": sig([_DATE, _TOD], _DT, "ps_dt_combine"),
@@ -1805,7 +1804,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "warnings": {},
     "inspect": {},
     "logging": {
-        "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
         # basicConfig is validated in the _module_call intercept, which assembles
         # the (level, format) pair itself — the row types the emitted call.
         "basicConfig": sig([_I, _S], _N, "ps_log_basic_config"),
@@ -2159,6 +2157,7 @@ def member_callable(module: str, member: str) -> bool:
         "timedelta",
         "date.fromisoformat",
         "date.fromordinal",
+        "date.fromtimestamp",
         "date.today",
         "datetime.fromisoformat",
         "datetime.strptime",
@@ -2219,7 +2218,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "fnmatch" and member in {"fnmatch", "filter"}:
         return True
-    if module == "logging" and member in {"debug", "info", "warning", "error", "critical"}:
+    if module == "logging" and member in {"getLogger", "debug", "info", "warning", "error", "critical"}:
         return True
     if module == "html" and member in {"unescape"}:
         return True
