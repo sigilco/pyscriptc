@@ -4,7 +4,8 @@
 x86_64-windows-gnu and execute them under wine, byte-comparing stdout and
 exit codes against the pinned CPython oracle (CRLF normalized: the
 translation is correct Windows text-mode semantics, what CPython-on-Windows
-itself writes to pipes).
+itself writes to pipes). Platform-shaped rows whose correct answer is not
+the Linux oracle's carry explicit Windows expectations in the artifact.
 
 Usage:
   python scripts/win_parity.py              build, run under wine, compare
