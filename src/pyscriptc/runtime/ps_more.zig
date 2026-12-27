@@ -1310,6 +1310,54 @@ pub fn ps_str_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, st
     const b1 = ps_cp_byte_offset(n, p, end);
     return ps_sub_pass(p.?, @intCast(b0), @intCast(b1), @intCast(sn), sp.?, true, false);
 }
+fn ps_affix_in_bytes(p: ?[*]const u8, b0: i64, b1: i64, sn: i64, sp: ?[*]const u8, prefix: bool) i32 {
+    if (sn == 0) {
+        return 1;
+    }
+    if (b1 - b0 < sn) {
+        return 0;
+    }
+    const at: i64 = if (prefix) b0 else b1 - sn;
+    return if (ps.memcmp(p.? + @as(usize, @intCast(at)), sp, @intCast(sn)) == 0) 1 else 0;
+}
+
+fn ps_str_affix_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64, prefix: bool) i32 {
+    const chars = ps_str_nchars(n, p);
+    const start = ps_slice_start(start_in, chars);
+    const end = ps_slice_end(end_in, chars);
+    if (start > end) {
+        return 0;
+    }
+    const b0 = ps_cp_byte_offset(n, p, start);
+    const b1 = ps_cp_byte_offset(n, p, end);
+    return ps_affix_in_bytes(p, b0, b1, sn, sp, prefix);
+}
+
+pub fn ps_str_startswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_str_affix_range(n, p, sn, sp, start, end, true);
+}
+
+pub fn ps_str_endswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_str_affix_range(n, p, sn, sp, start, end, false);
+}
+
+fn ps_buf_affix_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64, prefix: bool) i32 {
+    const start = ps_slice_start(start_in, n);
+    const end = ps_slice_end(end_in, n);
+    if (start > end) {
+        return 0;
+    }
+    return ps_affix_in_bytes(p, start, end, sn, sp, prefix);
+}
+
+pub fn ps_buf_startswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_buf_affix_range(n, p, sn, sp, start, end, true);
+}
+
+pub fn ps_buf_endswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_buf_affix_range(n, p, sn, sp, start, end, false);
+}
+
 pub fn ps_str_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_str_find_range(n, p, sn, sp, start, end);
     if (at < 0) {
@@ -2486,6 +2534,10 @@ comptime {
     @export(&ps_str_count, .{ .name = "ps_str_count", .visibility = .hidden });
     @export(&ps_str_index, .{ .name = "ps_str_index", .visibility = .hidden });
     @export(&ps_str_rfind, .{ .name = "ps_str_rfind", .visibility = .hidden });
+    @export(&ps_str_startswith_range, .{ .name = "ps_str_startswith_range", .visibility = .hidden });
+    @export(&ps_str_endswith_range, .{ .name = "ps_str_endswith_range", .visibility = .hidden });
+    @export(&ps_buf_startswith_range, .{ .name = "ps_buf_startswith_range", .visibility = .hidden });
+    @export(&ps_buf_endswith_range, .{ .name = "ps_buf_endswith_range", .visibility = .hidden });
     @export(&ps_str_find_range, .{ .name = "ps_str_find_range", .visibility = .hidden });
     @export(&ps_str_rfind_range, .{ .name = "ps_str_rfind_range", .visibility = .hidden });
     @export(&ps_str_count_range, .{ .name = "ps_str_count_range", .visibility = .hidden });
