@@ -34,6 +34,17 @@
       "status": "fully"
     },
     {
+      "definitions": 0,
+      "fenced": 0,
+      "fences": 1,
+      "file": "_rows_math.py",
+      "island": 0,
+      "module": "pyscriptc._rows_math",
+      "native": 0,
+      "plane": "empty",
+      "status": "refused"
+    },
+    {
       "definitions": 4,
       "fenced": 4,
       "fences": 5,
@@ -518,9 +529,9 @@
       "status": "partly"
     },
     {
-      "definitions": 6,
-      "fenced": 2,
-      "fences": 3,
+      "definitions": 7,
+      "fenced": 3,
+      "fences": 7,
       "file": "emit/llvm/_runtime.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._runtime",
@@ -628,8 +639,8 @@
       "status": "partly"
     },
     {
-      "definitions": 44,
-      "fenced": 39,
+      "definitions": 43,
+      "fenced": 38,
       "fences": 42,
       "file": "lower/_calls_more.py",
       "island": 0,
@@ -740,7 +751,7 @@
     {
       "definitions": 64,
       "fenced": 46,
-      "fences": 58,
+      "fences": 59,
       "file": "lower/_expr.py",
       "island": 0,
       "module": "pyscriptc.lower._expr",
@@ -861,7 +872,7 @@
     {
       "definitions": 13,
       "fenced": 7,
-      "fences": 12,
+      "fences": 13,
       "file": "lower/_stdlib_bind.py",
       "island": 0,
       "module": "pyscriptc.lower._stdlib_bind",
@@ -1015,7 +1026,7 @@
     {
       "definitions": 16,
       "fenced": 15,
-      "fences": 19,
+      "fences": 20,
       "file": "restlower/_builtins.py",
       "island": 0,
       "module": "pyscriptc.restlower._builtins",
@@ -1228,6 +1239,17 @@
       "file": "restlower/_gen_logging.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_logging",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 36,
+      "fenced": 36,
+      "fences": 36,
+      "file": "restlower/_gen_math.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_math",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1818,15 +1840,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 74,
-    "definitions": 2967,
-    "emptyModules": 1,
-    "fencedDefinitions": 2086,
-    "fences": 4274,
+    "compatibilityModules": 75,
+    "definitions": 3003,
+    "emptyModules": 2,
+    "fencedDefinitions": 2122,
+    "fences": 4318,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 165,
-    "nativeDefinitionShare": 0.2936,
+    "modules": 167,
+    "nativeDefinitionShare": 0.29,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },
