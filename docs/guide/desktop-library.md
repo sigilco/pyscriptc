@@ -1,6 +1,6 @@
 ---
 title: Desktop embedding
-description: Compile Python into a static library a desktop C or Rust program links and calls.
+description: Compile Python into a static library a desktop program links and calls, or a WASI reactor a web page instantiates.
 ---
 
 `--emit lib` works on desktop triples the same way it works on [mobile](/guide/mobile/): the output directory receives `libpyscriptc.a`, `pyscriptc.h` and `module.modulemap`.
@@ -11,7 +11,7 @@ pyscriptc compile hello.py --emit lib --target x86_64-windows-gnu -o lib
 ```
 
 With no `--target` the build is a host build.
-Any desktop cross triple the binary lane accepts works too, through the same zig `-target` mechanism.
+Non-wasm desktop cross triples the binary lane accepts work too, through the same zig `-target` mechanism. The wasm library lane uses the pinned wasi-sdk instead, because the browser objects need its sysroot and exception-handling ABI.
 
 ## The consumer story
 
@@ -31,6 +31,48 @@ cc consumer.c -I lib lib/libpyscriptc.a -lm -lpthread -o consumer
 ```
 
 The consumer links the same system libraries the binary link does (`-lm`, `-lpthread`, and `-lcurl -lz` when the program uses the HTTP surface).
+
+## A library a web page can call
+
+`--target wasm32-wasi-musl` builds the same archive and also links it into `libpyscriptc.wasm`, a WASI preview1 reactor module:
+
+```bash
+pyscriptc compile kernels.py --emit lib --target wasm32-wasi-musl -o lib
+```
+
+A reactor has no command entry point. Instantiate it, run `_initialize()` once for the libc setup, then run `ps_bind_init()` once for the module entry. Typed functions export as `ps_export_<name>`; `ps_bind_pending`, `ps_bind_name`, `ps_bind_message` and `ps_bind_clear` carry exceptions across the ABI, and result storage owned by the caller is released with `ps_bind_free`.
+
+```js
+const bytes = await fetch("libpyscriptc.wasm").then((r) => r.arrayBuffer());
+const missing = (name) => () => {
+  throw new Error(`WASI ${name} is not implemented`);
+};
+let instance;
+const wasi = {
+  clock_time_get: missing("clock_time_get"),
+  fd_close: missing("fd_close"),
+  fd_seek: missing("fd_seek"),
+  fd_write: missing("fd_write"),
+  proc_exit: missing("proc_exit"),
+  random_get: (ptr, len) => {
+    const out = new Uint8Array(instance.exports.memory.buffer, ptr, len);
+    for (let offset = 0; offset < len; offset += 65536) {
+      crypto.getRandomValues(out.subarray(offset, offset + 65536));
+    }
+    return 0;
+  },
+};
+({ instance } = await WebAssembly.instantiate(bytes, {
+  wasi_snapshot_preview1: wasi,
+}));
+instance.exports._initialize();
+instance.exports.ps_bind_init();
+console.log(instance.exports.ps_export_add(20n, 22n)); // 42n
+```
+
+The stub above is enough only for pure compute exports: `random_get` is real because libc initializes stack protection during `_initialize`, while the other calls fail loudly if the module reaches them. A module that reads files, writes output, uses randomness or reads clocks needs a real WASI preview1 host implementation in the page; browsers do not provide one. The exact import list depends on the program and is visible with `WebAssembly.Module.imports`. The example covers numeric scalar exports; `str` and `bytes` cross in the `ps_bind_str` layout documented in `pyscriptc.h`, and there is no generated JavaScript convenience wrapper yet. `wasm32-wasip2` and `wasm32-wasip3` are component targets, not this browser-reactor lane.
+
+The wasm archive omits the runtime objects that have no preview1 meaning: subprocesses, dynamic loading, sockets and the embedded-island fallback. A program whose typed export uses one of those surfaces is refused before any archive is written, using the same target diagnostics as an executable wasm build.
 
 ## The island caveat
 

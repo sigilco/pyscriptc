@@ -277,6 +277,11 @@ def export_symbol(name: str) -> str:
     return f"ps_export_{_safe_symbol(name)}"
 
 
+def export_symbols(emitted: list[dict[str, Any]]) -> list[str]:
+    """The exported C symbols of one analyzed binding surface."""
+    return [export_symbol(_node_name(fn)) for fn in emitted]
+
+
 def target_symbol(name: str) -> str:
     """The stable scalar-ABI LLVM wrapper symbol for an exported function."""
     return f"ps_bind_target_{name}"

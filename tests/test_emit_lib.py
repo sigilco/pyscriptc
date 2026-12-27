@@ -35,7 +35,7 @@ from pyscriptc.emitlib import (
     runtime_sources,
     toolchain_for,
 )
-from pyscriptc.errors import SpikeError
+from pyscriptc.errors import IRError, SpikeError
 from pyscriptc.mobile import (
     ANDROID_PAGE_FLAGS,
     MOBILE_EXCLUDED_SOURCES,
@@ -152,6 +152,46 @@ def test_desktop_runtime_sources_drop_the_island_by_default() -> None:
     # unlike the mobile surface nothing else is excluded: the desktop
     # archive carries the subprocess and server runtimes.
     assert "ps_sub.c" in names
+
+
+def test_wasm_runtime_sources_match_the_binary_exclusions() -> None:
+    names = [source.name for source in desktop_runtime_sources(False, "wasm32-wasi-musl")]
+    for excluded in ("ps_sub.c", "ps_aproc.c", "ps_popen.c", "ps_mix.c", "ps_sock.c", "ps_stream.c", "ps_island.c"):
+        assert excluded not in names
+    assert "rt_wasm.c" in names
+
+
+def test_wasm_desktop_toolchain_uses_the_pinned_wasi_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("pyscriptc.wasisdk.clang", lambda: "/sdk/bin/clang")
+    monkeypatch.setattr("pyscriptc.wasisdk.llvm_ar", lambda: "/sdk/bin/llvm-ar")
+    chain = desktop_toolchain("wasm32-wasi-musl", "zig")
+    assert chain.cc == ("/sdk/bin/clang",)
+    assert chain.archive == ("/sdk/bin/llvm-ar", "rcs")
+    assert chain.target_flags[:2] == ("-target", "wasm32-wasip1")
+    assert "+exception-handling" in chain.target_flags
+
+
+def test_wasm_component_library_target_is_refused() -> None:
+    with pytest.raises(IRError, match="browser-library target"):
+        desktop_toolchain("wasm32-wasip2", "zig")
+
+
+def test_wasm_library_explicit_non_zig_driver_is_refused() -> None:
+    with pytest.raises(IRError, match="--target requires --driver zig"):
+        desktop_toolchain("wasm32-wasi-musl", "clang")
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+def test_wasm_library_refuses_a_subprocess_export_before_archiving(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path, "bad.py", 'import subprocess\n\ndef run() -> int:\n    return subprocess.run(["echo"]).returncode\n'
+    )
+    out = tmp_path / "lib"
+    got = compile_cli(tmp_path, path, "--emit", "lib", "--target", "wasm32-wasi-musl", "--skip-check", "-o", str(out))
+    assert got.returncode == 1
+    assert "target wasm32-wasi-musl refuses ps_sub*" in got.stderr
+    assert not (out / LIB_NAME).exists()
+    assert not (out / "libpyscriptc.wasm").exists()
 
 
 def test_refusal_precedes_lowering(tmp_path: Path) -> None:
@@ -1102,3 +1142,28 @@ def test_desktop_cross_target_archive_builds(tmp_path: Path, isolated_rt_cache: 
     got = compile_cli(tmp_path, path, "--emit", "lib", "--target", DESKTOP, "--skip-check", "-o", str(out))
     assert got.returncode == 0, got.stderr
     assert (out / LIB_NAME).is_file()
+
+
+def _wasmtime() -> str | None:
+    return os.environ.get("PYSC_WASMTIME") or shutil.which("wasmtime")
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+@pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
+def test_wasm_library_builds_a_browser_reactor(tmp_path: Path, isolated_rt_cache: Path) -> None:
+    """The web receipt: the archive omits process/runtime sources and links a callable reactor."""
+    path = write_case(tmp_path, "demo.py", "def add(a: int, b: int) -> int:\n    return a + b\n")
+    out = tmp_path / "lib"
+    got = compile_cli(tmp_path, path, "--emit", "lib", "--target", "wasm32-wasi-musl", "--skip-check", "-o", str(out))
+    assert got.returncode == 0, got.stderr
+    assert (out / LIB_NAME).is_file()
+    reactor = out / "libpyscriptc.wasm"
+    assert reactor.is_file()
+
+    ran = subprocess.run(
+        [_wasmtime() or "wasmtime", "run", "--invoke", "ps_export_add", str(reactor), "20", "22"],
+        capture_output=True,
+        text=True,
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout.strip().splitlines()[-1] == "42"
