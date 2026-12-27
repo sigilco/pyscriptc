@@ -16,3 +16,15 @@ def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
     assert "needs: [unit-shards, changes]" in CI
     assert "Download this shard's result" in CI
     assert 'echo "shard $GROUP/3: skipped (compiler lanes disabled)"' in CI
+
+
+def test_windows_wheel_smoke_is_a_ci_lane() -> None:
+    """Issue #290: the pure-Python wheel proves install, compile and run on Windows."""
+    assert "windows-wheel-smoke:" in CI
+    assert "name: windows wheel install smoke" in CI
+    assert "runs-on: windows-2022" in CI
+    assert "- windows-wheel-smoke" in CI
+    assert 'uv pip install --python "$work\\venv\\Scripts\\python.exe" "$($wheel.FullName)" ziglang' in CI
+    assert (
+        '& "$work\\venv\\Scripts\\pyscriptc.exe" compile "$work\\hello.py" --emit bin -o "$work\\hello-bin.exe"' in CI
+    )
