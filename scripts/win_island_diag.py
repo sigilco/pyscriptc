@@ -213,6 +213,28 @@ def main() -> int:
             print_fact("run.rc", run.returncode)
             print_fact("run.stdout", run.stdout.decode("utf-8", "replace")[:2000])
             print_fact("run.stderr", run.stderr.decode("utf-8", "replace")[:2000])
+
+            # Loader-search experiment: static imports resolve before user code
+            # runs, so the process cannot prefer the build interpreter's directory
+            # itself. Copying the exact base DLLs beside the probe distinguishes a
+            # shadowed python314.dll on PATH from a malformed import table or a
+            # bad dependency inside the correct DLL.
+            copied: list[str] = []
+            for root_text in {sys.base_prefix, sys.base_exec_prefix}:
+                if not root_text:
+                    continue
+                for dll_name in ("python314.dll", "python3.dll"):
+                    source_dll = Path(root_text) / dll_name
+                    if source_dll.exists():
+                        target_dll = work / dll_name
+                        shutil.copy2(source_dll, target_dll)
+                        copied.append(str(target_dll))
+                        print_fact(f"copied dll {target_dll}", pe_info(target_dll))
+            if copied:
+                run_copy = subprocess.run([str(exe)], cwd=work, capture_output=True, timeout=60)
+                print_fact("run.with-copied-dlls.rc", run_copy.returncode)
+                print_fact("run.with-copied-dlls.stdout", run_copy.stdout.decode("utf-8", "replace")[:2000])
+                print_fact("run.with-copied-dlls.stderr", run_copy.stderr.decode("utf-8", "replace")[:2000])
         else:
             print_fact("exe", "missing")
     return 0
