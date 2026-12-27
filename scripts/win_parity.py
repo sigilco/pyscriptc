@@ -29,6 +29,7 @@ verified.
 
 import concurrent.futures as cf
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +49,33 @@ def oracle() -> str:
 
 def norm(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
+
+
+def zig_cc_cmd() -> list[str]:
+    zig = shutil.which("zig")
+    if zig is not None:
+        return [zig, "cc"]
+    return [sys.executable, "-m", "ziglang", "cc"]
+
+
+def compile_helper(name: str, workdir: Path, native: bool) -> str:
+    """Compile the small C child a probe needs; empty on success or no helper."""
+    source = CASE_HELPERS.get(name)
+    if source is None:
+        return ""
+    helper_c = workdir / "helper.c"
+    helper_exe = workdir / "helper.exe"
+    helper_c.write_text(source, encoding="utf-8")
+    build = subprocess.run(
+        [*zig_cc_cmd(), *([] if native else ["-target", "x86_64-windows-gnu"]), str(helper_c), "-o", str(helper_exe)],
+        capture_output=True,
+        timeout=120,
+    )
+    if build.returncode != 0:
+        return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
+    if not helper_exe.exists():
+        return "helper compile produced no exe"
+    return ""
 
 
 def compile_probe(name: str, source: str, workdir: Path, native: bool = False) -> tuple[str, str]:
@@ -81,17 +109,30 @@ def compile_probe(name: str, source: str, workdir: Path, native: bool = False) -
     )
     if comp.returncode != 0:
         return ("COMPILE-FAIL", comp.stderr.decode("utf-8", "replace")[:150])
+    helper_error = compile_helper(name, workdir, native)
+    if helper_error:
+        return ("COMPILE-FAIL", helper_error)
     return ("BUILT", "")
 
 
 def record_oracle(name: str, source: str, workdir: Path) -> None:
-    """Run the oracle on the probe source and record stdout and the exit
-    code; the run side compares against these bytes, which is what makes
-    the windows CI leg an oracle comparison rather than a smoke test."""
-    src = workdir / f"probe_{name}.py"
-    want = subprocess.run([oracle(), str(src)], capture_output=True, timeout=60, cwd=workdir)
-    (workdir / "oracle.stdout").write_bytes(want.stdout)
-    (workdir / "oracle.rc").write_text(str(want.returncode), encoding="utf-8")
+    """Record the bytes the run side must produce.
+
+    Most rows run the probe under the pinned oracle. The Windows-only rows in
+    CASE_EXPECTED are deliberate target semantics instead: the Linux oracle
+    cannot answer them because the surface itself is platform-shaped."""
+    fixed = CASE_EXPECTED.get(name)
+    if fixed is not None:
+        want_out, want_rc = fixed
+    else:
+        src = workdir / f"probe_{name}.py"
+        want = subprocess.run(
+            [oracle(), str(src)], input=CASE_INPUT.get(name), capture_output=True, timeout=60, cwd=workdir
+        )
+        want_out = want.stdout
+        want_rc = want.returncode
+    (workdir / "oracle.stdout").write_bytes(want_out)
+    (workdir / "oracle.rc").write_text(str(want_rc), encoding="utf-8")
 
 
 def executor() -> list[str]:
@@ -105,7 +146,14 @@ def run_case(case_dir: Path) -> tuple[str, str, str]:
     exe = case_dir / f"{name}.exe"
     if not exe.exists():
         return (name, "MISSING", "no exe in the artifact")
-    run = subprocess.run([*executor(), str(exe.resolve())], capture_output=True, timeout=120, cwd=case_dir, env=ENV)
+    run = subprocess.run(
+        [*executor(), str(exe.resolve())],
+        input=CASE_INPUT.get(name),
+        capture_output=True,
+        timeout=120,
+        cwd=case_dir,
+        env=ENV,
+    )
     want_out = (case_dir / "oracle.stdout").read_bytes()
     want_rc = int((case_dir / "oracle.rc").read_text(encoding="utf-8"))
     ok = (norm(run.stdout), run.returncode) == (norm(want_out), want_rc)
@@ -137,7 +185,7 @@ def build_all(out: Path) -> int:
         return (name, status, detail)
 
     with cf.ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(build_one, CASES))
+        results = list(pool.map(build_one, BATTERY_CASES))
     oks = sum(1 for r in results if r[1] == "BUILT")
     print(f"BUILD: {oks}/{len(results)}")
     for name, note, detail in results:
@@ -258,6 +306,61 @@ CASES: list[tuple[str, str]] = [
 ]
 
 
+# Platform-shaped rows. CASES stays the shared POSIX/WASI battery; these rows
+# run only in the Windows battery because their correct answers are the
+# target's own semantics rather than the Linux oracle's.
+WINDOWS_ONLY_CASES: list[tuple[str, str]] = [
+    (
+        "inputuse",
+        'first: str = input()\nprint("got", repr(first))\nsecond: str = input("prompt: ")\nprint("got2", repr(second))\n',
+    ),
+    (
+        "winpaths",
+        r"""import os
+print(os.path.join("a", "b", "c"))
+print(os.path.normpath("C:foo"))
+print(os.path.normpath("C:../x"))
+print(os.path.normpath("C:/foo/../bar"))
+print(os.path.normpath("a\\b\\..\\c"))
+print(os.path.isabs("C:\\x"), os.path.isabs("\\x"), os.path.isabs("/x"))
+print(os.path.splitdrive("C:\\x\\y"))
+""",
+    ),
+    (
+        "errnos",
+        'try:\n    open("missing-file-for-probe.txt").close()\nexcept FileNotFoundError as e:\n    print(type(e).__name__, str(e))\n',
+    ),
+    (
+        "subreturn",
+        'import subprocess\nr = subprocess.run(["./helper.exe"], capture_output=True)\nprint("rc", r.returncode)\n',
+    ),
+]
+
+CASE_INPUT: dict[str, bytes] = {
+    "inputuse": b"alpha beta\nsecond line\n",
+}
+
+# Deliberate Windows semantics. The path row canonicalizes separators to /
+# (the documented pyscriptc spelling) while preserving drive-relative meaning;
+# the subprocess row proves the Windows returncode is the raw process exit
+# code, not a POSIX wait-status translation.
+CASE_EXPECTED: dict[str, tuple[bytes, int]] = {
+    "winpaths": (
+        b"a/b/c\nC:foo\nC:../x\nC:/bar\na/c\nTrue True True\n('C:', '" + b"\\\\x\\\\y" + b"')\n",
+        0,
+    ),
+    "subreturn": (b"rc 3\n", 0),
+}
+
+CASE_HELPERS: dict[str, str] = {
+    "subreturn": """#include <windows.h>
+int main(void) { TerminateProcess(GetCurrentProcess(), 3); return 0; }
+""",
+}
+
+BATTERY_CASES = CASES + WINDOWS_ONLY_CASES
+
+
 def main() -> int:
     if len(sys.argv) >= 3 and sys.argv[1] == "build":
         return build_all(Path(sys.argv[2]))
@@ -266,7 +369,7 @@ def main() -> int:
     if len(sys.argv) >= 3 and sys.argv[1] == "native":
         return native_all(Path(sys.argv[2]))
     with cf.ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(one, CASES))
+        results = list(pool.map(one, BATTERY_CASES))
     oks = sum(1 for r in results if r[1] == "OK")
     print(f"PARITY: {oks}/{len(results)}")
     for name, note, detail in results:
