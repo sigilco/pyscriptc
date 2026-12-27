@@ -21,7 +21,7 @@ returns = "class:Date"
 symbol = "ps_date_fromiso"
 probe = "y: int = datetime.date.fromisoformat(s).year"
 params = [
-  { name = "date_string", type = "str", required = true },
+  { name = "date_string", type = "str" },
 ]
 
 [[member]]
@@ -32,7 +32,7 @@ returns = "class:Date"
 symbol = "ps_date_fromord"
 probe = "y: int = datetime.date.fromordinal(n).year"
 params = [
-  { name = "ordinal", type = "int", required = true },
+  { name = "ordinal", type = "int" },
 ]
 
 [[member]]
@@ -52,7 +52,7 @@ returns = "class:DateTime"
 symbol = "ps_dt_fromiso"
 probe = "y: int = datetime.datetime.fromisoformat(s).year"
 params = [
-  { name = "date_string", type = "str", required = true },
+  { name = "date_string", type = "str" },
 ]
 
 [[member]]
@@ -63,8 +63,8 @@ returns = "class:DateTime"
 symbol = "ps_dt_strptime_entry"
 probe = "y: int = datetime.datetime.strptime(s, s).year"
 params = [
-  { name = "date_string", type = "str", required = true },
-  { name = "format", type = "str", required = true },
+  { name = "date_string", type = "str" },
+  { name = "format", type = "str" },
 ]
 
 [[member]]

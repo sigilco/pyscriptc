@@ -1786,25 +1786,16 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 REST_FIXED: dict[str, dict[str, Sig]] = {
     "html": {},
     "datetime": {
-        "date.today": sig([], _DATE, "ps_date_today"),
-        "date.fromisoformat": sig([_S], _DATE, "ps_date_fromiso"),
-        "date.fromordinal": sig([_I], _DATE, "ps_date_fromord"),
         "date.fromtimestamp": sig([_F], _DATE, "ps_date_fromtimestamp"),
         "datetime.now": sig([], _DT, "ps_dt_now"),
-        "datetime.utcnow": sig([], _DT, "ps_dt_utcnow"),
-        "datetime.fromisoformat": sig([_S], _DT, "ps_dt_fromiso"),
         "datetime.fromtimestamp": sig([_F], _DT, "ps_dt_fromtimestamp"),
-        "datetime.strptime": sig([_S, _S], _DT, "ps_dt_strptime_entry"),
         "datetime.combine": sig([_DATE, _TOD], _DT, "ps_dt_combine"),
     },
     "time": {
         "strftime": sig([_S, _STM], _S, "ps_time_strftime"),
         "mktime": sig([_STM], _F, "ps_time_mktime"),
     },
-    "pathlib": {
-        "Path.cwd": sig([], _PATH, "ps_path_cwd"),
-        "Path.home": sig([], _PATH, "ps_path_home"),
-    },
+    "pathlib": {},
     "os": {
         # CPython's os.fspath() on a str is the identity; a Path argument
         # answers through its own row (the Path read lowers the str field).
@@ -2184,7 +2175,18 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "ctypes" and member in {"sizeof", *CTYPES}:
         return True
-    if module == "datetime" and member in {"date", "datetime", "time", "timedelta"}:
+    if module == "datetime" and member in {
+        "date",
+        "datetime",
+        "time",
+        "timedelta",
+        "date.fromisoformat",
+        "date.fromordinal",
+        "date.today",
+        "datetime.fromisoformat",
+        "datetime.strptime",
+        "datetime.utcnow",
+    }:
         return True
     if module == "time" and member in {"sleep", "gmtime", "localtime"}:
         return True
@@ -2301,7 +2303,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "shutil" and member in {"rmtree", "copy", "copy2", "copyfile", "copytree", "move"}:
         return True
-    if module == "pathlib" and member == "Path":
+    if module == "pathlib" and member in {"Path", "Path.cwd", "Path.home"}:
         return True
     if module == "io" and member in {"StringIO", "BytesIO"}:
         return True

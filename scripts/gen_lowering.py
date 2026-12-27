@@ -356,7 +356,7 @@ def _emit_kind_dispatch(modname: str, member: dict) -> str:
     fence = member.get("fence") or {}
     fcode = str(fence.get("code", "PS1003"))
     fmsg = str(fence.get("message", f"{modname}.{mname} is not lowered for this type"))
-    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
     lines.append("    lo._reject_keywords(node)")
     lines.append("    if len(node.args) != 1:")
     lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects 1 argument(s)")')
@@ -428,6 +428,8 @@ def _type_expr(kind: str) -> str:
     """The IR type literal of one row type."""
     if kind == "list[str]":
         return '{"kind": "list", "elem": {"kind": "str"}}'
+    if _CLASS_TYPE.match(kind):
+        return '{"kind": "class", "name": "' + kind.removeprefix("class:") + '"}'
     return f'{{"kind": "{kind}"}}'
 
 
@@ -470,6 +472,11 @@ def _emit_type_check(lines: list[str], var: str, arms: list[str], modname: str, 
     lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
 
 
+def _member_fn(mname: str) -> str:
+    """The Python function identifier of one row name."""
+    return "_lower_" + re.sub(r"\W", "_", mname)
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -477,7 +484,7 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
     generated-code-debugging mitigation."""
     mname = str(member["name"])
     params = list(member.get("params", []))
-    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
     lines.append("    lo._reject_keywords(node)")
     lines.append(f"    if len(node.args) != {len(params)}:")
     lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects {len(params)} argument(s)")')
@@ -505,7 +512,7 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
     mname = str(member["name"])
     params = list(member.get("params", []))
     names = ", ".join(f'"{p["name"]}"' for p in params)
-    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
     lines.append(f"    slots = lo._place_nodes(node, [{names}])")
     args = []
     missing_fence = member.get("fence") or {}
@@ -589,7 +596,8 @@ def generatable(member: dict) -> bool:
     # list[str] kind+elem shape (fnmatch.filter, os.listdir and the
     # handwritten shlex rows are the repetition).
     scalar = {"int", "str", "bytes", "float", "bool", "none", "list[str]"}
-    if str(member.get("returns")) not in scalar:
+    returns = str(member.get("returns"))
+    if returns not in scalar and not _CLASS_TYPE.match(returns):
         return False
     params = list(member.get("params", []))
     for param in params:
@@ -685,7 +693,7 @@ def generate_module(path: Path) -> str:
     for index, member in enumerate(members):
         keyword = "if" if index == 0 else "elif"
         out.append(f'    {keyword} attr == "{member["name"]}":')
-        out.append(f"        return _lower_{member['name']}(lo, node, span)")
+        out.append(f"        return {_member_fn(str(member['name']))}(lo, node, span)")
     out.append(f'    lo.fail(node, "PS2001", f"{modname}.{{attr}} is not in the lowered subset of {modname}")')
     out.append('    raise AssertionError("unreachable")')
     out.append("")

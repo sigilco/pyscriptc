@@ -64,10 +64,12 @@ from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
+from pyscriptc.restlower._gen_datetime import _datetime_call as _gen_datetime_call
 from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
 from pyscriptc.restlower._gen_html import _html_call
 from pyscriptc.restlower._gen_inspect import _inspect_call as _gen_inspect_call
 from pyscriptc.restlower._gen_os import _os_call
+from pyscriptc.restlower._gen_pathlib import _pathlib_call as _gen_pathlib_call
 from pyscriptc.restlower._gen_platform import _platform_call
 from pyscriptc.restlower._gen_posixpath import _posixpath_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
@@ -460,6 +462,16 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("unicodedata", "name"): lambda lo, node, span, expect, attr: _unicode_name(lo, node, span),
     ("importlib.resources", "files"): lambda lo, node, span, expect, attr: _resource_files(lo, node, span),
     ("atexit", "register"): lambda lo, node, span, expect, attr: _atexit_register(lo, node, span),
+    ("datetime", "date.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "date.fromordinal"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "date.today"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "datetime.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(
+        lo, node, span, attr
+    ),
+    ("datetime", "datetime.strptime"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "datetime.utcnow"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("pathlib", "Path.cwd"): lambda lo, node, span, expect, attr: _gen_pathlib_call(lo, node, span, attr),
+    ("pathlib", "Path.home"): lambda lo, node, span, expect, attr: _gen_pathlib_call(lo, node, span, attr),
     ("uuid", "uuid1"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
     ("uuid", "uuid4"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
     ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _uuid5_call(lo, node, span),
