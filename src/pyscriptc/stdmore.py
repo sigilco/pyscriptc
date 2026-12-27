@@ -1824,8 +1824,8 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "fnmatch": {
         "filter": sig([_LS, _S], _LS, "ps_fnfilter"),
     },
-    "warnings": {"warn": sig([_S], _N, "ps_warn")},
-    "inspect": {"cleandoc": sig([_S], _S, "ps_island_cleandoc")},
+    "warnings": {},
+    "inspect": {},
     "logging": {
         "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
         # basicConfig is validated in the _module_call intercept, which assembles
@@ -1837,8 +1837,8 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "error": sig([_S], _N, "ps_island_log_error"),
         "critical": sig([_S], _N, "ps_island_log_critical"),
     },
-    "socket": {"gethostname": sig([], _S, "ps_island_hostname")},
-    "threading": {"active_count": sig([], _I, "ps_thread_active_count")},
+    "socket": {},
+    "threading": {},
     "subprocess": {"check_output": sig([t_list(_S)], _BY, "ps_island_check_output")},
     "sys": {
         "stdout.write": sig([_S], _I, "ps_stdout_write"),
@@ -2191,7 +2191,9 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "time" and member in {"sleep", "gmtime", "localtime"}:
         return True
-    if module == "inspect" and member == "isawaitable":
+    if module == "inspect" and member in {"cleandoc", "isawaitable"}:
+        return True
+    if module == "warnings" and member == "warn":
         return True
     if module == "dataclasses" and member == "fields":
         return True
@@ -2413,6 +2415,7 @@ def member_callable(module: str, member: str) -> bool:
         "Lock",
         "RLock",
         "get_ident",
+        "active_count",
         "Thread",
         "Event",
         "Condition",
@@ -2440,7 +2443,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "selectors" and member in {"DefaultSelector", "SelectorKey"}:
         return True
-    if module == "socket" and member == "socket":
+    if module == "socket" and member in {"gethostname", "socket"}:
         return True
     if module == "tarfile" and member in {"open", "TarFile"}:
         return True

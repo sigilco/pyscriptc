@@ -7,7 +7,6 @@ runtime = "ps_island.c"
 doc = "the inspect fixed shape"
 
 [[member]]
-emit = false
 name = "cleandoc"
 kind = "function"
 class = "pure"

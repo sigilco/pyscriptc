@@ -658,6 +658,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("calendar", "weekday"),
         ("fnmatch", "fnmatch"),
         ("html", "unescape"),
+        ("inspect", "cleandoc"),
         ("os", "access"),
         ("os", "chdir"),
         ("os", "chmod"),
@@ -707,6 +708,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("shutil", "move"),
         ("shutil", "rmtree"),
         ("shutil", "which"),
+        ("socket", "gethostname"),
         ("stat", "S_ISDIR"),
         ("stat", "S_ISLNK"),
         ("stat", "S_ISREG"),
@@ -716,6 +718,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("tempfile", "mkdtemp"),
         ("textwrap", "dedent"),
         ("textwrap", "indent"),
+        ("threading", "active_count"),
         ("time", "monotonic"),
         ("time", "perf_counter"),
         ("time", "process_time"),
@@ -731,6 +734,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("unicodedata", "lookup"),
         ("unicodedata", "mirrored"),
         ("unicodedata", "normalize"),
+        ("warnings", "warn"),
         ("zipfile", "is_zipfile"),
     }
 )
@@ -758,8 +762,8 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed-lane entries of the
-    # migrated members: 202 - 76 rowed members = 126. The probes all stay.
-    assert len(inventory) == 126
+    # migrated members: 202 - 80 rowed members = 122. The probes all stay.
+    assert len(inventory) == 122
     assert len(PROBES) == 205
 
 

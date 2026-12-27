@@ -66,18 +66,22 @@ from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
 from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
 from pyscriptc.restlower._gen_html import _html_call
+from pyscriptc.restlower._gen_inspect import _inspect_call as _gen_inspect_call
 from pyscriptc.restlower._gen_os import _os_call
 from pyscriptc.restlower._gen_platform import _platform_call
 from pyscriptc.restlower._gen_posixpath import _posixpath_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
+from pyscriptc.restlower._gen_socket import _socket_call as _gen_socket_call
 from pyscriptc.restlower._gen_stat import _stat_call
 from pyscriptc.restlower._gen_tarfile import _tarfile_call
 from pyscriptc.restlower._gen_tempfile import _tempfile_call
 from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
+from pyscriptc.restlower._gen_threading import _threading_call as _gen_threading_call
 from pyscriptc.restlower._gen_time import _time_call
 from pyscriptc.restlower._gen_unicodedata import _unicodedata_call
 from pyscriptc.restlower._gen_uuid import _uuid_call as _gen_uuid_call
+from pyscriptc.restlower._gen_warnings import _warnings_call
 from pyscriptc.restlower._gen_zipfile import _zipfile_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
@@ -143,6 +147,7 @@ from pyscriptc.restlower._time import _clock, _sleep, _strftime
 from pyscriptc.restlower._tomllib import _tomllib_call
 from pyscriptc.restlower._tui import _tui_call
 from pyscriptc.restlower._urllib import _urllib_request_call
+from pyscriptc.restlower._uuid import _uuid5_call
 from pyscriptc.restlower._yaml import _yaml_call
 from pyscriptc.sigrec import Sig, sig_for, type_to_dict
 from pyscriptc.stdmore import (
@@ -331,6 +336,10 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("os", "close"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("inspect", "cleandoc"): lambda lo, node, span, expect, attr: _gen_inspect_call(lo, node, span, attr),
+    ("socket", "gethostname"): lambda lo, node, span, expect, attr: _gen_socket_call(lo, node, span, attr),
+    ("threading", "active_count"): lambda lo, node, span, expect, attr: _gen_threading_call(lo, node, span, attr),
+    ("warnings", "warn"): lambda lo, node, span, expect, attr: _warnings_call(lo, node, span, attr),
     ("zipfile", "is_zipfile"): lambda lo, node, span, expect, attr: _zipfile_call(lo, node, span, attr),
 }
 
@@ -451,7 +460,7 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("atexit", "register"): lambda lo, node, span, expect, attr: _atexit_register(lo, node, span),
     ("uuid", "uuid1"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
     ("uuid", "uuid4"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
-    ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
+    ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _uuid5_call(lo, node, span),
     ("uuid", "UUID"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
     ("binascii", "unhexlify"): lambda lo, node, span, expect, attr: _binascii_call(lo, node, span, attr),
     ("binascii", "hexlify"): lambda lo, node, span, expect, attr: _binascii_call(lo, node, span, attr),

@@ -7,7 +7,6 @@ runtime = "ps_help.c"
 doc = "the warning emission"
 
 [[member]]
-emit = false
 name = "warn"
 kind = "function"
 class = "pure"

@@ -916,7 +916,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 168,
+      "fences": 173,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1189,6 +1189,17 @@
       "status": "refused"
     },
     {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_inspect.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_inspect",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 23,
       "fenced": 23,
       "fences": 23,
@@ -1244,6 +1255,17 @@
       "status": "refused"
     },
     {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_socket.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_socket",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 4,
       "fenced": 4,
       "fences": 4,
@@ -1288,6 +1310,17 @@
       "status": "refused"
     },
     {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_threading.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_threading",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 5,
       "fenced": 5,
       "fences": 5,
@@ -1310,12 +1343,23 @@
       "status": "refused"
     },
     {
-      "definitions": 5,
-      "fenced": 5,
-      "fences": 5,
+      "definitions": 4,
+      "fenced": 4,
+      "fences": 4,
       "file": "restlower/_gen_uuid.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_uuid",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_warnings.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_warnings",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1684,9 +1728,9 @@
       "status": "refused"
     },
     {
-      "definitions": 1,
-      "fenced": 1,
-      "fences": 3,
+      "definitions": 3,
+      "fenced": 3,
+      "fences": 5,
       "file": "restlower/_uuid.py",
       "island": 0,
       "module": "pyscriptc.restlower._uuid",
@@ -1708,15 +1752,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 64,
-    "definitions": 2917,
+    "compatibilityModules": 68,
+    "definitions": 2926,
     "emptyModules": 1,
-    "fencedDefinitions": 2037,
-    "fences": 4214,
+    "fencedDefinitions": 2046,
+    "fences": 4228,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 155,
-    "nativeDefinitionShare": 0.2983,
+    "modules": 159,
+    "nativeDefinitionShare": 0.2973,
     "nativeDefinitions": 870,
     "nativeReadyModules": 7
   },
