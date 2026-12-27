@@ -6,6 +6,7 @@ the cells, so class instances and nested containers take the same lane
 as the scalar element kinds.
 """
 
+
 class Token:
     value: int
 
