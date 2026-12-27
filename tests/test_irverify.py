@@ -572,6 +572,31 @@ def test_verify_module_text_reports_a_missing_tool(tmp_path: Path) -> None:
     assert result.skipped
 
 
+def test_new_pass_manager_opt_refusal_retries_the_new_spelling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = tmp_path / "module.ll"
+    module.write_text("define i64 @f() {\nentry:\n  ret i64 0\n}\n", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], capture_output: bool, text: bool, timeout: int) -> subprocess.CompletedProcess[str]:
+        del capture_output, text, timeout
+        calls.append(list(argv))
+        if argv[1] == "-verify":
+            return subprocess.CompletedProcess(
+                argv,
+                1,
+                "",
+                "The `opt -passname` syntax for the new pass manager is not supported, "
+                "please use `opt -passes=<pipeline>`.",
+            )
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verify_module_text(module, opt="/fake/opt")
+    assert result.ok
+    assert calls[0][1:3] == ["-verify", "-disable-output"]
+    assert calls[1][1:3] == ["-passes=verify", "-disable-output"]
+
+
 # --- the module is not mutated --------------------------------------------
 
 
