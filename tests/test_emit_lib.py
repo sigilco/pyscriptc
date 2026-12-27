@@ -1175,6 +1175,22 @@ def _skip_wasm_limits(blob: bytes, pos: int) -> int:
     return pos
 
 
+def _wasm_custom_section_names(blob: bytes) -> list[str]:
+    assert blob[:4] == b"\0asm"
+    names: list[str] = []
+    pos = 8
+    while pos < len(blob):
+        section = blob[pos]
+        pos += 1
+        size, pos = _uleb(blob, pos)
+        end = pos + size
+        if section == 0:
+            name_len, at = _uleb(blob, pos)
+            names.append(blob[at : at + name_len].decode("utf-8"))
+        pos = end
+    return names
+
+
 def _wasm_export_signatures(blob: bytes) -> dict[str, tuple[list[int], list[int]]]:
     """The exported function signatures of a core wasm module.
 
@@ -1256,9 +1272,11 @@ def test_wasm_library_builds_a_browser_reactor(tmp_path: Path, isolated_rt_cache
     assert (out / LIB_NAME).is_file()
     reactor = out / "libpyscriptc.wasm"
     assert reactor.is_file()
-    assert b"ps_bind_alloc" in reactor.read_bytes()
+    blob = reactor.read_bytes()
+    assert b"ps_bind_alloc" in blob
+    assert not [name for name in _wasm_custom_section_names(blob) if name.startswith(".debug_")]
     assert "void *ps_bind_alloc(size_t len);" in (out / HEADER_NAME).read_text(encoding="utf-8")
-    signatures = _wasm_export_signatures(reactor.read_bytes())
+    signatures = _wasm_export_signatures(blob)
     i32 = 0x7F
     i64 = 0x7E
     assert signatures["ps_bind_alloc"] == ([i32], [i32])

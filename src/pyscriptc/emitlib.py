@@ -277,6 +277,7 @@ def _wasm_reactor_link(
     output: Path,
     exports: list[str],
     record: list[list[str]] | None,
+    debug_info: bool,
 ) -> Path:
     """Link the static wasm archive into the browser-callable reactor module.
 
@@ -305,6 +306,7 @@ def _wasm_reactor_link(
     argv = [
         str(linker),
         "--no-entry",
+        *([] if debug_info else ["--strip-debug"]),
         *export_flags,
         "-z",
         "stack-size=1048576",
@@ -517,7 +519,7 @@ def build_library(
     modulemap.write_text(render_modulemap())
     artifacts = {"archive": archive, "header": header, "modulemap": modulemap}
     if desktop and desktop_target is not None and _wasm_library_target(desktop_target):
-        artifacts["wasm"] = _wasm_reactor_link(archive, output, export_symbols or [], record)
+        artifacts["wasm"] = _wasm_reactor_link(archive, output, export_symbols or [], record, debug_info)
     return artifacts
 
 
