@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
 
 
@@ -135,7 +136,7 @@ def _lower_numeric(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
         lo.fail(node, "PS2003", "unicodedata.numeric expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "unicodedata.numeric argument is str")
+        lo.fail(node, "PS1003", f"unicodedata.numeric argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("unicodedata", "numeric", [arg0], {"kind": "float"}, "ps_unicode_numeric", span)
 
 

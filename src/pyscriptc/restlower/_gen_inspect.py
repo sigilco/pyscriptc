@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
 
 
@@ -17,7 +18,7 @@ def _lower_cleandoc(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
         lo.fail(node, "PS2003", "inspect.cleandoc expects an argument")
     arg0 = lo._expr(slots[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "inspect.cleandoc argument is str")
+        lo.fail(node, "PS1003", f"inspect.cleandoc argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("inspect", "cleandoc", [arg0], {"kind": "str"}, "ps_island_cleandoc", span)
 
 

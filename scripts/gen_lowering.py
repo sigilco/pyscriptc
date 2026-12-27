@@ -57,6 +57,7 @@ _MEMBER_KEYS = {
     "oracle",
     "probe",
     "case",
+    "diagnostic",
 }
 _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
@@ -150,6 +151,9 @@ def validate_module(path: Path, errors: list[str]) -> None:
         mclass = member.get("class")
         if mclass not in _CLASSES:
             _fail(errors, at, f"class {mclass!r} is not one of {sorted(_CLASSES)}")
+        diagnostic = member.get("diagnostic")
+        if diagnostic is not None and diagnostic != "fixed":
+            _fail(errors, at, f"diagnostic {diagnostic!r} is not fixed")
         if mclass == "escape":
             # The escape class is the documented-and-socially-acceptable
             # handwritten member: the row records the negative space of the
@@ -456,9 +460,12 @@ def _abi_line(modname: str, mname: str, args_text: str, returns: str, symbol: st
     ]
 
 
-def _emit_type_check(lines: list[str], var: str, arms: list[str], modname: str, mname: str) -> None:
-    """Emit the kind constraint of one parameter, preserving the scalar
-    template byte-for-byte and adding the list[str] kind+elem shape."""
+def _emit_type_check(
+    lines: list[str], var: str, arms: list[str], modname: str, mname: str, fixed: bool = False
+) -> None:
+    """Emit the kind constraint of one parameter. The legacy template keeps
+    its generic message byte-for-byte; diagnostic = "fixed" is the exact
+    fixed-lane message a migration must preserve under the frozen TIR corpus."""
     if len(arms) == 1 and arms[0] == "list[str]":
         lines.append(
             f'    if tacc(tacc({var}, "type"), "kind") != "list" or '
@@ -469,7 +476,18 @@ def _emit_type_check(lines: list[str], var: str, arms: list[str], modname: str, 
     else:
         joined = ", ".join(f'"{arm}"' for arm in arms)
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
-    lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+    if fixed:
+        expected = arms[0] if len(arms) == 1 else " or ".join(arms)
+        message = f"{modname}.{mname} argument is " + "{_show(tacc(" + var + ", 'type'))}, expected " + expected
+        one = '        lo.fail(node, "PS1003", f"' + message + '")'
+        if len(one) <= 120:
+            lines.append(one)
+        else:
+            lines.append("        lo.fail(")
+            lines.append('            node, "PS1003", f"' + message + '"')
+            lines.append("        )")
+    else:
+        lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
 
 
 def _member_fn(mname: str) -> str:
@@ -494,7 +512,9 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
         arms = ptype if isinstance(ptype, list) else [ptype]
         lines.append(f"    arg{index} = lo._expr(node.args[{index}])")
         check: list[str] = []
-        _emit_type_check(check, f"arg{index}", [str(arm) for arm in arms], modname, mname)
+        _emit_type_check(
+            check, f"arg{index}", [str(arm) for arm in arms], modname, mname, member.get("diagnostic") == "fixed"
+        )
         lines.extend(check)
         args.append(f"arg{index}")
     returns = str(member["returns"])
@@ -554,7 +574,9 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
                 lines.append(f'        lo.fail(node, "PS2003", "{message}")')
             lines.append(f"    {var} = lo._expr(slots[{index}])")
             check: list[str] = []
-            _emit_type_check(check, var, [str(arm) for arm in arms], modname, mname)
+            _emit_type_check(
+                check, var, [str(arm) for arm in arms], modname, mname, member.get("diagnostic") == "fixed"
+            )
             lines.extend(check)
         args.append(var)
     returns = str(member["returns"])
@@ -671,6 +693,8 @@ def generate_module(path: Path) -> str:
         if not imports:
             imports = ["_const_int"]
         firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(imports)))
+    if "_show(" in body_members:
+        firstparty.append("from pyscriptc.lower._core import _show")
     if "tacc(" in body_members:
         firstparty.append("from pyscriptc.tacc import tacc")
     out = [

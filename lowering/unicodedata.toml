@@ -122,6 +122,7 @@ params = [
 name = "numeric"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "float"
 symbol = "ps_unicode_numeric"
 params = [

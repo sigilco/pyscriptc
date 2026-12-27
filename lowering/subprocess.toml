@@ -10,6 +10,7 @@ doc = "the synchronous child-process capture row"
 name = "check_output"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "bytes"
 symbol = "ps_island_check_output"
 params = [

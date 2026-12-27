@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
 
 
@@ -17,7 +18,7 @@ def _lower_warn(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
         lo.fail(node, "PS2003", "warnings.warn expects an argument")
     arg0 = lo._expr(slots[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "warnings.warn argument is str")
+        lo.fail(node, "PS1003", f"warnings.warn argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("warnings", "warn", [arg0], {"kind": "none"}, "ps_warn", span)
 
 

@@ -10,6 +10,7 @@ doc = "the warning emission"
 name = "warn"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "none"
 symbol = "ps_warn"
 params = [

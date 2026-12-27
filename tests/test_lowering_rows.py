@@ -68,3 +68,31 @@ def test_committed_generated_module_matches_rows() -> None:
     spec.loader.exec_module(gen)
     committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_binascii.py").read_text()
     assert committed == gen.generate_module(ROOT / "lowering" / "binascii.toml")
+
+
+def test_fixed_diagnostic_rows_emit_the_fixed_lane_message() -> None:
+    """Migrated fixed-lane rows keep the detailed diagnostic; legacy rows do not move."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "os.toml")
+    assert "os.stat argument is {_show(tacc(arg0, 'type'))}, expected str" in generated
+    assert 'lo.fail(node, "PS1003", "os.readlink argument is str")' in generated
+
+
+def test_validator_rejects_an_unknown_diagnostic_spelling(tmp_path: Path) -> None:
+    rows = (ROOT / "lowering" / "secrets.toml").read_text()
+    broken = rows.replace('class = "pure"', 'class = "pure"\ndiagnostic = "unknown"', 1)
+    (tmp_path / "lowering").mkdir()
+    (tmp_path / "lowering" / "secrets.toml").write_text(broken)
+    result = subprocess.run(
+        [sys.executable, str(GEN), "validate", str(tmp_path / "lowering")],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert result.returncode == 1
+    assert "diagnostic 'unknown' is not fixed" in result.stderr

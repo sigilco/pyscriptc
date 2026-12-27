@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.restlower._shared import _const_bool
 from pyscriptc.tacc import tacc
 
@@ -246,7 +247,7 @@ def _lower_listdir(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
         lo.fail(node, "PS2003", "os.listdir expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "os.listdir argument is str")
+        lo.fail(node, "PS1003", f"os.listdir argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("os", "listdir", [arg0], {"kind": "list", "elem": {"kind": "str"}}, "ps_os_listdir", span)
 
 
@@ -256,7 +257,7 @@ def _lower_stat(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
         lo.fail(node, "PS2003", "os.stat expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "os.stat argument is str")
+        lo.fail(node, "PS1003", f"os.stat argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("os", "stat", [arg0], {"kind": "class", "name": "Stat"}, "ps_os_stat", span)
 
 
@@ -266,7 +267,7 @@ def _lower_fstat(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
         lo.fail(node, "PS2003", "os.fstat expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "int":
-        lo.fail(node, "PS1003", "os.fstat argument is int")
+        lo.fail(node, "PS1003", f"os.fstat argument is {_show(tacc(arg0, 'type'))}, expected int")
     return lo._abi_call("os", "fstat", [arg0], {"kind": "class", "name": "Stat"}, "ps_os_fstat", span)
 
 
@@ -276,7 +277,7 @@ def _lower_lstat(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
         lo.fail(node, "PS2003", "os.lstat expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "os.lstat argument is str")
+        lo.fail(node, "PS1003", f"os.lstat argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("os", "lstat", [arg0], {"kind": "class", "name": "Stat"}, "ps_os_lstat", span)
 
 

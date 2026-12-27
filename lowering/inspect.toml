@@ -10,6 +10,7 @@ doc = "the inspect fixed shape"
 name = "cleandoc"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "str"
 symbol = "ps_island_cleandoc"
 params = [

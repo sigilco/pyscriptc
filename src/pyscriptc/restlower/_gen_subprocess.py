@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
 
 
@@ -17,7 +18,7 @@ def _lower_check_output(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[s
         lo.fail(node, "PS2003", "subprocess.check_output expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "list" or tacc(tacc(tacc(arg0, "type"), "elem"), "kind") != "str":
-        lo.fail(node, "PS1003", "subprocess.check_output argument is list[str]")
+        lo.fail(node, "PS1003", f"subprocess.check_output argument is {_show(tacc(arg0, 'type'))}, expected list[str]")
     return lo._abi_call("subprocess", "check_output", [arg0], {"kind": "bytes"}, "ps_island_check_output", span)
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
 
 
@@ -17,7 +18,7 @@ def _lower_date_fromisoformat(lo: Any, node: ast.Call, span: dict[str, Any]) -> 
         lo.fail(node, "PS2003", "datetime.date.fromisoformat expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "datetime.date.fromisoformat argument is str")
+        lo.fail(node, "PS1003", f"datetime.date.fromisoformat argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call(
         "datetime", "date.fromisoformat", [arg0], {"kind": "class", "name": "Date"}, "ps_date_fromiso", span
     )
@@ -29,7 +30,7 @@ def _lower_date_fromordinal(lo: Any, node: ast.Call, span: dict[str, Any]) -> di
         lo.fail(node, "PS2003", "datetime.date.fromordinal expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "int":
-        lo.fail(node, "PS1003", "datetime.date.fromordinal argument is int")
+        lo.fail(node, "PS1003", f"datetime.date.fromordinal argument is {_show(tacc(arg0, 'type'))}, expected int")
     return lo._abi_call(
         "datetime", "date.fromordinal", [arg0], {"kind": "class", "name": "Date"}, "ps_date_fromord", span
     )
@@ -48,7 +49,9 @@ def _lower_datetime_fromisoformat(lo: Any, node: ast.Call, span: dict[str, Any])
         lo.fail(node, "PS2003", "datetime.datetime.fromisoformat expects 1 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "datetime.datetime.fromisoformat argument is str")
+        lo.fail(
+            node, "PS1003", f"datetime.datetime.fromisoformat argument is {_show(tacc(arg0, 'type'))}, expected str"
+        )
     return lo._abi_call(
         "datetime", "datetime.fromisoformat", [arg0], {"kind": "class", "name": "DateTime"}, "ps_dt_fromiso", span
     )
@@ -60,10 +63,10 @@ def _lower_datetime_strptime(lo: Any, node: ast.Call, span: dict[str, Any]) -> d
         lo.fail(node, "PS2003", "datetime.datetime.strptime expects 2 argument(s)")
     arg0 = lo._expr(node.args[0])
     if tacc(tacc(arg0, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "datetime.datetime.strptime argument is str")
+        lo.fail(node, "PS1003", f"datetime.datetime.strptime argument is {_show(tacc(arg0, 'type'))}, expected str")
     arg1 = lo._expr(node.args[1])
     if tacc(tacc(arg1, "type"), "kind") != "str":
-        lo.fail(node, "PS1003", "datetime.datetime.strptime argument is str")
+        lo.fail(node, "PS1003", f"datetime.datetime.strptime argument is {_show(tacc(arg1, 'type'))}, expected str")
     return lo._abi_call(
         "datetime",
         "datetime.strptime",

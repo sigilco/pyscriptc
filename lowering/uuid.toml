@@ -25,7 +25,8 @@ symbol = "ps_uuid4"
 params = []
 
 # uuid5 stays escape-class: its parameter-named type diagnostics are part of the
-# frozen typed-IR corpus, and the generated template emits one generic message.
+# frozen typed-IR corpus; neither the legacy generic template nor the fixed-lane
+# type template names the namespace and name parameters.
 [[member]]
 emit = false
 name = "uuid5"
@@ -42,6 +43,7 @@ params = [
 name = "UUID"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "str"
 symbol = "ps_uuid_parse"
 params = [
