@@ -174,7 +174,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           git add data/compat/compat data/compat/ladder.json data/compat/island.json \
-            benchmarks/real_scripts/REPORT.md
+            nightly/visible-score.json benchmarks/real_scripts/REPORT.md
           git commit -m "ci: nightly compat snapshot ${DATE}"
           git push --force origin "HEAD:${branch}"
           body="$(mktemp)"
