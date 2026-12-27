@@ -2890,8 +2890,6 @@ def _discover(
 
     root = root.resolve()
     package = prefix or root.name
-    if not package.isidentifier():
-        raise IRError(f"package directory {package} is not an identifier")
     program = program_mode or _is_program_dir(root)
     namespaced = program_mode and not _is_program_dir(root)
     if entry is not None:
@@ -2903,6 +2901,8 @@ def _discover(
         entry_file = _entry_module_file(root, entry)
     else:
         entry_file = _program_entry_file(root)
+    if not package.isidentifier() and (prefix != "" or not program or namespaced):
+        raise IRError(f"package directory {package} is not an identifier")
     found: list[tuple[str, Path, bool]] = []
     skipped: list[str] = []
     for path in sorted(root.rglob("*.py")):
