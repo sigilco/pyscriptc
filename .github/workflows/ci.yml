@@ -1272,6 +1272,8 @@ jobs:
           path: ${{ runner.temp }}\winparity
       - name: Compile and run the battery natively
         run: uv run python scripts/win_parity.py native "$env:RUNNER_TEMP\winparity"
+      - name: Run the forced-island probe
+        run: uv run python scripts/win_island_probe.py
 
   # Wheel smoke: build the wheel, install it into a fresh venv, and compile a
   # tiny program with the repo venv and pyrefly dirs off PATH. Same shape as

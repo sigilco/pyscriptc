@@ -482,6 +482,7 @@ def link_binary(
     # the CPython path byte-identical.
     defines: list[str] = [*curl_defines, *zlib_defines, *(engine_defines or [])]
     tail: list[str] = san_flags + ["-lm"] + curl_flags + zlib_flags + ["-o", str(output)]
+    host_python_version: str | None = None
     if thas(text, "ps_island_"):
         import sysconfig
 
@@ -570,6 +571,12 @@ def link_binary(
             # would run only where the build machine's Python lives, which is
             # the host-link footgun the post-link audit refuses (issue #1247).
             if embed_mode != "bundle":
+                host_python_version = version
+                if sys.platform == "win32":
+                    import json
+
+                    home = sys.base_exec_prefix or sys.exec_prefix
+                    target_flags.append("-DPS_PYTHON_HOME=" + json.dumps(str(Path(home).resolve())))
                 tail = [f"-L{libdir}", f"-lpython{version}", f"-Wl,-rpath,{libdir}"] + tail
     else:
         sources = [source for source in sources if not source.endswith("ps_island.c")]
@@ -919,6 +926,8 @@ def link_binary(
     if proc is not None and proc.returncode != 0:
         detail: str = str((proc.stderr or proc.stdout).strip())
         raise IRError(f"{cc} failed to assemble LLVM IR: {detail}")
+    if host_python_version is not None:
+        _stage_windows_libpython(output, host_python_version)
     if is_wasi_p2:
         _wrap_wasi_p2(output, record)
     if ok and debug_info:
@@ -981,6 +990,35 @@ def _require_units(compile_units: list[Path] | None, link_units: list[Path] | No
         for unit in units or []:
             if not unit.exists():
                 raise IRError(f"the declared unit {unit} does not exist")
+
+
+def _stage_windows_libpython(output: Path, version: str, base_prefix: str | None = None) -> list[Path]:
+    """Copy the exact host Python DLLs beside a Windows island executable.
+
+    Static imports resolve before the program can repair the DLL search path.
+    Windows machines commonly carry another architecture's `pythonXY.dll` on
+    PATH (the windows-11-arm runner has AWS CLI's x86_64 Python), so relying
+    on the loader search order can turn a correct arm64 link into
+    `STATUS_INVALID_IMAGE_FORMAT`. The executable directory is searched first,
+    so staging the exact DLLs there makes the host link deterministic. The
+    stdlib still comes from the host installation; this is not a bundle.
+    """
+    if sys.platform != "win32":
+        return []
+    root = Path(base_prefix or sys.base_exec_prefix or sys.exec_prefix)
+    copied: list[Path] = []
+    for name in (f"python{version}.dll", "python3.dll"):
+        source = root / name
+        target = output.parent / name
+        if not source.exists() or source.resolve() == target.resolve():
+            continue
+        if target.exists():
+            if target.read_bytes() == source.read_bytes():
+                continue
+            raise IRError(f"{target} already exists and is not the exact interpreter library being linked")
+        shutil.copy2(source, target)
+        copied.append(target)
+    return copied
 
 
 def _write_debug_symbols(output: Path, record: list[list[str]] | None) -> None:
