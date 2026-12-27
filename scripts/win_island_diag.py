@@ -9,6 +9,7 @@ command exits zero even when the probe hits the loader failure so the log and
 artifact stay available for inspection.
 """
 
+import os
 import platform
 import shutil
 import struct
@@ -138,8 +139,27 @@ def print_fact(name: str, value: object) -> None:
 def main() -> int:
     print_fact("platform.machine", platform.machine())
     print_fact("sys.executable", sys.executable)
+    print_fact("sys.base_prefix", sys.base_prefix)
+    print_fact("sys.base_exec_prefix", sys.base_exec_prefix)
     for key in ("VERSION", "LDVERSION", "LIBDIR", "LIBRARY", "LDLIBRARY", "BINDIR", "exec_prefix", "base_prefix"):
         print_fact(f"sysconfig.{key}", sysconfig.get_config_var(key))
+    print_fact("PATH", os.environ.get("PATH", ""))
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        root = Path(directory)
+        for dll_name in ("python314.dll", "python3.dll"):
+            candidate = root / dll_name
+            if candidate.exists():
+                print_fact(f"PATH dll {candidate}", pe_info(candidate))
+    for root_text in {sys.base_prefix, sys.base_exec_prefix, str(sysconfig.get_config_var("exec_prefix") or "")}:
+        if not root_text:
+            continue
+        root = Path(root_text)
+        for dll_name in ("python314.dll", "python3.dll"):
+            candidate = root / dll_name
+            if candidate.exists():
+                print_fact(f"base dll {candidate}", pe_info(candidate))
 
     zig = shutil.which("zig")
     if zig is None:
