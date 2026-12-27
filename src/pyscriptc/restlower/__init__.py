@@ -77,6 +77,7 @@ from pyscriptc.restlower._gen_tempfile import _tempfile_call
 from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
 from pyscriptc.restlower._gen_time import _time_call
 from pyscriptc.restlower._gen_unicodedata import _unicodedata_call
+from pyscriptc.restlower._gen_uuid import _uuid_call as _gen_uuid_call
 from pyscriptc.restlower._gen_zipfile import _zipfile_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
@@ -142,7 +143,6 @@ from pyscriptc.restlower._time import _clock, _sleep, _strftime
 from pyscriptc.restlower._tomllib import _tomllib_call
 from pyscriptc.restlower._tui import _tui_call
 from pyscriptc.restlower._urllib import _urllib_request_call
-from pyscriptc.restlower._uuid import _uuid_call, _uuid_construct
 from pyscriptc.restlower._yaml import _yaml_call
 from pyscriptc.sigrec import Sig, sig_for, type_to_dict
 from pyscriptc.stdmore import (
@@ -449,10 +449,10 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("unicodedata", "name"): lambda lo, node, span, expect, attr: _unicode_name(lo, node, span),
     ("importlib.resources", "files"): lambda lo, node, span, expect, attr: _resource_files(lo, node, span),
     ("atexit", "register"): lambda lo, node, span, expect, attr: _atexit_register(lo, node, span),
-    ("uuid", "uuid1"): lambda lo, node, span, expect, attr: _uuid_call(lo, node, span, attr),
-    ("uuid", "uuid4"): lambda lo, node, span, expect, attr: _uuid_call(lo, node, span, attr),
-    ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _uuid_call(lo, node, span, attr),
-    ("uuid", "UUID"): lambda lo, node, span, expect, attr: _uuid_construct(lo, node, span),
+    ("uuid", "uuid1"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
+    ("uuid", "uuid4"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
+    ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
+    ("uuid", "UUID"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
     ("binascii", "unhexlify"): lambda lo, node, span, expect, attr: _binascii_call(lo, node, span, attr),
     ("binascii", "hexlify"): lambda lo, node, span, expect, attr: _binascii_call(lo, node, span, attr),
 }

@@ -1,0 +1,46 @@
+# The uuid lowering rows (issue #2232 migration wave). The `.hex` attribute
+# spelling stays handwritten because it is attribute vocabulary, not a module
+# member call.
+schema = 1
+
+[module]
+name = "uuid"
+runtime = "ps_uuid.c"
+doc = "random, time-based and name-based UUID canonical text"
+
+[[member]]
+name = "uuid1"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_uuid1"
+params = []
+
+[[member]]
+name = "uuid4"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_uuid4"
+params = []
+
+[[member]]
+name = "uuid5"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_uuid5"
+params = [
+  { name = "namespace", type = "str" },
+  { name = "name", type = "str" },
+]
+
+[[member]]
+name = "UUID"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_uuid_parse"
+params = [
+  { name = "hex", type = "str" },
+]

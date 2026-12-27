@@ -712,7 +712,7 @@ no = [["TemporaryDirectory, mkstemp with suffix/prefix/dir/text", 'y: str = temp
 
 [[stdlib]]
 names = ["uuid"]
-ok = ["y: str = uuid.uuid4()", "y: str = uuid.uuid1()", "y: str = uuid.uuid5(uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d'), 'video')", "y: str = uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d')", "y: str = uuid.uuid4().hex"]
+ok = ["y: str = uuid.uuid4()", "y: str = uuid.uuid1()", "y: str = uuid.uuid5(uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d'), 'video')", "y: str = uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d')", "y: str = uuid.uuid4().hex", "y: str = uuid.uuid5(s, s)", "y: str = uuid.UUID(s)"]
 no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS2001"], ["names outside the subset", "y: str = uuid.getnode()", "PS2001"]]
 
 [[stdlib]]
