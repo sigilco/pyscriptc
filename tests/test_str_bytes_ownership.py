@@ -73,6 +73,24 @@ def test_mir_str_index_releases_the_read_reference(tmp_path: Path) -> None:
     _scale_probe(tmp_path, "mir_str_index_scale.py", source)
 
 
+def test_issue_repro_does_not_trip_the_retain_canary(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> int:",
+            "    w = 'a' * 1000000",
+            "    t = 0",
+            "    for i in range(1000000):",
+            "        t += ord(w[i])",
+            "    return t",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "issue2674_repro.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "97000000\n"
+
+
 def test_bytes_index_releases_the_read_reference(tmp_path: Path) -> None:
     source = "\n".join(
         [
