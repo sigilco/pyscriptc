@@ -108,7 +108,7 @@
   "pg_status_initial": "The compiler is not loaded yet. Press Run to start.",
   "pg_status_ready": "Compiler ready. Cached, works offline.",
   "pg_status_frontend": "Running the pyscriptc frontend in Pyodide…",
-  "pg_status_link": "Compiling and linking with browser clang/lld…",
+  "pg_status_link": "Compiling and linking with the browser LLVM toolchain…",
   "pg_status_running": "Running the WASI program…",
   "pg_status_success": "Program exited successfully.",
   "pg_status_exit": "Program exited with status {code}.",

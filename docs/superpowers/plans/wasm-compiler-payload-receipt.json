@@ -1,29 +1,37 @@
 {
-  "generatedAt": "2026-12-06T11:34:22Z",
+  "generatedAt": "2026-12-27T14:05:00Z",
   "baseline": {
     "receipt": "docs/superpowers/plans/wasm-compiler-spike-receipt.json",
     "firstActivationEstimateBytes": 31910761
   },
   "current": {
-    "staticZstdBytes": 19309085,
+    "staticZstdBytes": 15094935,
     "pyodideTransferEstimateBytes": 6432504,
-    "firstActivationEstimateBytes": 25741589,
+    "firstActivationEstimateBytes": 21527439,
     "targetBudgetBytes": 26214400,
     "hardBudgetBytes": 36700160
   },
   "reduction": {
-    "bytes": 6169172,
-    "mib": 5.88
+    "bytes": 10383322,
+    "mib": 9.9
+  },
+  "artifactSwap": {
+    "receipt": "docs/superpowers/plans/wasm-ir2obj-compile-receipt.json",
+    "clang22CompressedBytes": 10662939,
+    "ir2obj22CompressedBytes": 5944839,
+    "bytes": 4718100,
+    "mib": 4.5
   },
   "localTiming": {
     "coldActivationMs": 3753,
     "warmActivationMs": 3483,
     "compileRunMs": 613,
-    "outputProof": "sum 6 sqrt 4 sha ba7816bf; median of three warm local Chromium rounds",
+    "outputProof": "sum 6 sqrt 4 sha ba7816bf; median of three warm local Chromium rounds before the ir2obj artifact swap",
     "ok": true
   },
   "techniques": [
     "zstd-compressed pinned compiler assets decoded in the toolchain worker",
+    "single wasm-only LLVM ir2obj artifact replacing the full clang artifact while preserving bit-identical wasm objects",
     "runtime C/H sources excluded from the Python compiler payload because the browser links prebuilt runtime objects",
     "zstd-compressed compiler payload extracted through Python 3.14 compression.zstd in Pyodide",
     "host-only CLI, checker-subprocess, dependency, packaging, cache, MIR, config-filesystem, coverage-report, typed-IR-hash, FFI-manifest-parser, mobile-toolchain, LLVM-link-driver, debug-metadata, and toolchain-shim modules excluded from the browser kernel payload"
