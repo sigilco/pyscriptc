@@ -916,7 +916,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 177,
+      "fences": 178,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1316,6 +1316,17 @@
       "file": "restlower/_gen_subprocess.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_subprocess",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 6,
+      "fenced": 6,
+      "fences": 6,
+      "file": "restlower/_gen_sys.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_sys",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1796,15 +1807,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 72,
-    "definitions": 2954,
+    "compatibilityModules": 73,
+    "definitions": 2960,
     "emptyModules": 1,
-    "fencedDefinitions": 2073,
-    "fences": 4259,
+    "fencedDefinitions": 2079,
+    "fences": 4266,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 163,
-    "nativeDefinitionShare": 0.2949,
+    "modules": 164,
+    "nativeDefinitionShare": 0.2943,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },

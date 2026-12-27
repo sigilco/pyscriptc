@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-27",
-  "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
+  "commit": "d7f5c35ac5f6ccda6e662cded9c0808446c0a6bf",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -477,8 +477,9 @@
       "label": "`sys`",
       "status": "🟡",
       "count": 1,
-      "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit",
+      "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit, sys.stdout.write s of wrong type, sys.stderr.write s of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },

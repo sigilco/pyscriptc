@@ -78,6 +78,7 @@ from pyscriptc.restlower._gen_shutil import _shutil_call
 from pyscriptc.restlower._gen_socket import _socket_call as _gen_socket_call
 from pyscriptc.restlower._gen_stat import _stat_call
 from pyscriptc.restlower._gen_subprocess import _subprocess_call as _gen_subprocess_call
+from pyscriptc.restlower._gen_sys import _sys_call
 from pyscriptc.restlower._gen_tarfile import _tarfile_call
 from pyscriptc.restlower._gen_tempfile import _tempfile_call
 from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
@@ -236,6 +237,11 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("logging", "warning"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
     ("logging", "error"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
     ("logging", "critical"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("sys", "stdout.write"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stderr.write"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stdin.readline"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stdout.flush"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stderr.flush"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("sys", "getrefcount"): lambda lo, node, span, expect, attr: _getrefcount(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),

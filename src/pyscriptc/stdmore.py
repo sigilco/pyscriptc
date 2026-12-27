@@ -1812,14 +1812,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "threading": {},
     "subprocess": {},
     "sys": {
-        "stdout.write": sig([_S], _I, "ps_stdout_write"),
-        "stderr.write": sig([_S], _I, "ps_stderr_write"),
-        # The stdio protocol surface (issue #1225): readline is the natural
-        # line read for a line-oriented peer, and flush is what makes a
-        # response written through `stdout.write` reach it on a pipe.
-        "stdin.readline": sig([], _S, "ps_stdin_readline"),
-        "stdout.flush": sig([], _N, "ps_stdout_flush"),
-        "stderr.flush": sig([], _N, "ps_stderr_flush"),
         # reconfigure is a lowering-time no-op; the rows make the dotted
         # spelling resolve so `_module_call` can validate its keywords.
         "stdout.reconfigure": sig([], _N, "ps_stdout_flush"),
@@ -2217,6 +2209,8 @@ def member_callable(module: str, member: str) -> bool:
     if module == "stat" and member in {"S_ISREG", "S_ISDIR", "S_ISLNK"}:
         return True
     if module == "fnmatch" and member in {"fnmatch", "filter"}:
+        return True
+    if module == "sys" and member in {"stdin.readline", "stdout.write", "stderr.write", "stdout.flush", "stderr.flush"}:
         return True
     if module == "logging" and member in {"getLogger", "debug", "info", "warning", "error", "critical"}:
         return True

@@ -505,8 +505,8 @@ no = [["TextIOWrapper, BufferedReader, io.open", 'y: io.TextIOWrapper = io.TextI
 
 [[stdlib]]
 names = ["sys"]
-ok = ['y: int = sys.version_info.major', 'y: list[str] = sys.argv', 'sys.stdout.write(s)', 'sys.stderr.write(s)', 'sys.exit(1)', 'y: str = sys.platform', 'y: int = sys.maxsize', 'y: str = sys.stdin.readline()', 'sys.stdout.flush()', 'sys.stderr.flush()']
-no = [["stdin.read, path, modules, getsizeof, getrecursionlimit", 'y: str = sys.stdin.read()', "PS2001"]]
+ok = ['y: int = sys.version_info.major', 'y: list[str] = sys.argv', 'y: int = sys.stdout.write(s)', 'y: int = sys.stderr.write(s)', 'sys.exit(1)', 'y: str = sys.platform', 'y: int = sys.maxsize', 'y: str = sys.stdin.readline()', 'sys.stdout.flush()', 'sys.stderr.flush()']
+no = [["stdin.read, path, modules, getsizeof, getrecursionlimit", 'y: str = sys.stdin.read()', "PS2001"], ["sys.stdout.write s of wrong type", 'y: int = sys.stdout.write(b)', "PS1003"], ["sys.stderr.write s of wrong type", 'y: int = sys.stderr.write(b)', "PS1003"]]
 
 [[stdlib]]
 names = ["importlib"]

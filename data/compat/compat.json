@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-27",
-  "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
+  "commit": "d7f5c35ac5f6ccda6e662cded9c0808446c0a6bf",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-27",
-    "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
+    "commit": "d7f5c35ac5f6ccda6e662cded9c0808446c0a6bf",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -912,9 +912,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "stdin.read, path, modules, getsizeof, getrecursionlimit"
+        "stdin.read, path, modules, getsizeof, getrecursionlimit, sys.stdout.write s of wrong type, sys.stderr.write s of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -3033,7 +3034,7 @@
     },
     {
       "date": "2026-12-27",
-      "commit": "2e8455e55a3af6fcdfad1c2acfab242a146c7891",
+      "commit": "d7f5c35ac5f6ccda6e662cded9c0808446c0a6bf",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
