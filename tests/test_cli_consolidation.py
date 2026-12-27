@@ -7,6 +7,7 @@ casualty commands, the hidden `reduce`, and the `--warn`/`--no-warn` tier.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from pyscriptc.cli._main import main
+from pyscriptc.cli._main import _select_host_dependency_roots, main
 
 PROBE = """import json
 
@@ -167,6 +168,28 @@ def test_no_warn_silences_the_island_summary(tmp_path: Path) -> None:
     # the report stream is machine data, not warnings: complete either way
     report = tmp_path / "island-out.report.json"
     assert report.exists()
+
+
+def test_no_host_deps_drops_the_legacy_scan(capsys: pytest.CaptureFixture[str]) -> None:
+    """#2527: the self-contained closure never reads host site-packages."""
+    assert _select_host_dependency_roots(True, ["hypothesis", "charset_normalizer"]) == []
+    err = capsys.readouterr().err
+    assert "--no-host-deps leaves hypothesis, charset_normalizer out of the bundle" in err
+
+
+def test_host_dependency_scan_stays_the_default(capsys: pytest.CaptureFixture[str]) -> None:
+    roots = ["puredep"]
+    assert _select_host_dependency_roots(False, roots) is roots
+    assert capsys.readouterr().err == ""
+
+
+def test_no_host_deps_marks_the_compile_report(tmp_path: Path) -> None:
+    source = tmp_path / "prog.py"
+    source.write_text("def main() -> int:\n    return 0\n", encoding="utf-8")
+    output = tmp_path / "prog.ll"
+    assert main(["compile", str(source), "--emit", "llvm", "--no-host-deps", "-o", str(output)]) == 0
+    report = json.loads((tmp_path / "prog.ll.report.json").read_text(encoding="utf-8"))
+    assert report["hostDependencyStaging"] == "disabled"
 
 
 def test_warn_spec_resolution_matrix() -> None:
@@ -335,7 +358,6 @@ def test_no_deprecation_env_silences_the_pointers(
 def test_embed_python_host_implies_the_acceptance(probe: Path, tmp_path: Path) -> None:
     """`--embed-python host` IS the acceptance: the post-link audit warns instead
     of refusing, without --allow-host-libpython anywhere."""
-    import argparse
 
     from pyscriptc.cli._main import _compile_env_defaults
 
@@ -358,7 +380,6 @@ def test_embed_python_host_implies_the_acceptance(probe: Path, tmp_path: Path) -
 def test_embed_python_auto_does_not_imply_the_acceptance() -> None:
     """`auto` resolving to host keeps the audit gate: only the deliberate
     `host` spelling is the acceptance."""
-    import argparse
 
     from pyscriptc.cli._main import _compile_env_defaults
 
@@ -394,4 +415,12 @@ def test_bundling_group_in_help() -> None:
     groups = {group.title: group for group in compile_parser._action_groups}
     assert "bundling" in groups
     dests = {action.dest for action in groups["bundling"]._group_actions}
-    assert dests == {"embed_python", "embed_stdlib", "bundle_exclude", "embed_headers", "onefile", "strip_runtime"}
+    assert dests == {
+        "embed_python",
+        "embed_stdlib",
+        "bundle_exclude",
+        "no_host_deps",
+        "embed_headers",
+        "onefile",
+        "strip_runtime",
+    }

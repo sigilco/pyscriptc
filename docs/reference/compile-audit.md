@@ -59,3 +59,7 @@ meaning within a schema version. `guidance` is the rewrite direction where
 a mechanical respell exists, or the generic island-plane account
 otherwise. `span` follows the IR fence shape (`file`, `line`, `col`,
 `endLine`, `endCol`, one-based lines).
+
+## Bundle dependency posture
+
+A compile run with `--no-host-deps` writes `hostDependencyStaging: "disabled"` beside the other report-envelope keys. The field is not a note because it records a reproducibility posture, not a routed construct: locked dependency artifacts still stage, but the legacy compiler-host site-packages scan cannot affect the outcome.

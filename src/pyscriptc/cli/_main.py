@@ -432,6 +432,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="import root a bundle does not carry: the host must provide it "
         "(an optional or native-backed dependency); repeatable",
     )
+    bundling.add_argument(
+        "--no-host-deps",
+        action="store_true",
+        help="do not stage dependency roots from the compiler host's site-packages: locked artifacts "
+        "still stage, and imports missing from the vendored closure fail as they would in the source environment",
+    )
     compile_parser.add_argument(
         "--island-engine",
         default=None,
@@ -1138,6 +1144,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="ROOT",
         help="import root a bundle does not carry; repeatable (see compile --bundle-exclude)",
+    )
+    build_parser.add_argument(
+        "--no-host-deps",
+        action="store_true",
+        help="do not stage dependencies from compiler host site-packages (see compile --no-host-deps)",
     )
     build_parser.add_argument(
         "--island-engine",
@@ -2200,6 +2211,7 @@ def build_cmd(args: argparse.Namespace) -> int:
             embed_headers=getattr(args, "embed_headers", False),
             strip_runtime=getattr(args, "strip_runtime", False),
             bundle_exclude=getattr(args, "bundle_exclude", None),
+            no_host_deps=getattr(args, "no_host_deps", False),
             onefile=getattr(args, "onefile", False),
             driver=args.driver,
             target=args.target,
@@ -2756,6 +2768,24 @@ def _bundle_artifact_manifest(source_path: Path, dep_roots: list[str], excluded_
     return bundlestaging.exclude_artifacts(staged, excluded_roots)
 
 
+def _select_host_dependency_roots(no_host_deps: bool, host_roots: list[str]) -> list[str]:
+    """The compiler-host scan result under `--no-host-deps` (#2527).
+
+    Locked wheel artifacts are decided before this helper and still stage;
+    only the legacy host-site-packages fallback is disabled here.
+    """
+    if not no_host_deps:
+        return host_roots
+    if host_roots:
+        print(
+            "note: --no-host-deps leaves "
+            + ", ".join(host_roots)
+            + " out of the bundle instead of reading the compiler host's site-packages",
+            file=sys.stderr,
+        )
+    return []
+
+
 def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
     try:
         dbg = resolve(args.debug, args.debug_dir, getattr(args, "timings", False))
@@ -3294,6 +3324,10 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "islandImports": list(config.island_imports()),
             "backendBindings": backend_provenance(manifests),
         }
+        if getattr(args, "no_host_deps", False):
+            # Reproducibility account (#2527): with host staging disabled the
+            # compile cannot depend on the compiler host's site-packages.
+            tset(report_data, "hostDependencyStaging", "disabled")
         if script_spec is not None:
             # A direct compile's report plus the console-script provenance
             # (issue #1467): which [project.scripts] entry this artifact is.
@@ -3845,6 +3879,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # staging as a warned legacy fallback.
         artifact_manifest: Any | None = None
         host_roots: list[str] = []
+        no_host_deps: bool = bool(getattr(args, "no_host_deps", False))
         if resolved_embed == "bundle":
             if dep_report is not None:
                 from pyscriptc import bundlestaging
@@ -3854,7 +3889,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 )
                 provided = bundlestaging.provided_names(artifact_manifest)
                 host_roots = [root for root in dep_roots if root.lower() not in provided]
-                if host_roots:
+                if host_roots and not no_host_deps:
                     print(
                         "warning: "
                         + ", ".join(host_roots)
@@ -3865,12 +3900,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     )
             elif dep_roots:
                 host_roots = dep_roots
-                print(
-                    "warning: staging dependencies from the compiler host's site-packages "
-                    "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
-                    "locked wheels stage instead",
-                    file=sys.stderr,
-                )
+                if not no_host_deps:
+                    print(
+                        "warning: staging dependencies from the compiler host's site-packages "
+                        "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
+                        "locked wheels stage instead",
+                        file=sys.stderr,
+                    )
+        if resolved_embed == "bundle":
+            host_roots = _select_host_dependency_roots(no_host_deps, host_roots)
         if resolved_embed == "bundle":
             # Absence-tolerated imports (try/except ImportError guards,
             # TYPE_CHECKING, the availability-check idiom) cannot hard-refuse:
