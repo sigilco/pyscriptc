@@ -8,7 +8,9 @@ row is checked against the wiring, the runtime symbols, the member
 clauses, and the support probes it implies, so a row that drifts from
 reality fails CI with a named cause. Generation emits the handler modules
 of migrated rows; the validator still reads the handwritten seams of the
-modules waiting for their migration slice.
+modules waiting for their migration slice. Dotted logical module names keep
+their dots in typed IR and diagnostics; only the generated Python artifact
+and dispatcher names are sanitized.
 
 Usage: `uv run python scripts/gen_lowering.py validate` (exit 1 names
 every failure).
