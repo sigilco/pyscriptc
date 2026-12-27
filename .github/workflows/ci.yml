@@ -1243,6 +1243,12 @@ jobs:
           path: ${{ runner.temp }}\winparity
       - name: Compile and run the battery natively
         run: uv run python scripts/win_parity.py native "$env:RUNNER_TEMP\winparity"
+      # #2264 evidence: the native battery is all-native and passes, while a
+      # forced-island binary fails before main. Print the interpreter, linker,
+      # import-library and produced-PE facts on the real runner instead of
+      # guessing from the hex status.
+      - name: Diagnose the forced-island loader failure
+        run: uv run python scripts/win_island_diag.py
 
   # Wheel smoke: build the wheel, install it into a fresh venv, and compile a
   # tiny program with the repo venv and pyrefly dirs off PATH. Same shape as
