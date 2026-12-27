@@ -312,6 +312,30 @@ def test_optional_roots_function_level_without_guard_evidence_stays_required(tmp
     assert sitedeps.optional_third_party_roots(src) == set()
 
 
+def test_optional_roots_guard_evidence_does_not_cross_modules(tmp_path: Path) -> None:
+    # Census negative space (#2527): the availability-check idiom is a
+    # same-module lexical fact. A guarded probe in one module does not make
+    # an unguarded function-level import in another module optional.
+    pkg = tmp_path / "prog"
+    pkg.mkdir()
+    (pkg / "probe.py").write_text(
+        "try:\n    import guardmod\nexcept ImportError:\n    guardmod = None\n", encoding="utf-8"
+    )
+    (pkg / "use.py").write_text("def f():\n    import guardmod\n    return guardmod\n", encoding="utf-8")
+    assert sitedeps.optional_third_party_roots(pkg) == set()
+
+
+def test_optional_roots_contextlib_suppress_stays_required(tmp_path: Path) -> None:
+    # Census negative space (#2527): with-suppress is a real absence guard in
+    # Python, but the bundle scan is deliberately lexical and does not read
+    # context managers as guard evidence yet.
+    src = _program_text(
+        tmp_path,
+        "from contextlib import suppress\nwith suppress(ImportError):\n    import suppressedmod\n",
+    )
+    assert sitedeps.optional_third_party_roots(src) == set()
+
+
 def test_split_pure_optional_drops_native_and_missing() -> None:
     # `packaging` is pure and installed in the venv; a never-existent root
     # drops as absent.

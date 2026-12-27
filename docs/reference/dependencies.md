@@ -113,6 +113,14 @@ The `run` cache is keyed on the selected input files and the cache lock, so a ch
 It holds the same provenance (without `status`) and, for each locked distribution, its lane, the chosen pure wheel and the file name and sha256 of every locked wheel.
 Wheel URLs are left out, because an index URL can carry credentials.
 
+## Absence-tolerated third-party imports
+
+The bundle scan treats a third-party import root as optional only when every static import site of that root is absence-tolerated.
+The recognized guard shapes are a `try` whose handler catches `ImportError` or `ModuleNotFoundError` (including catch-all handlers), `if TYPE_CHECKING:`, and the same-module availability-check idiom where a guarded probe is followed by function-level imports of the same root.
+
+The census of deliberately unrecognized shapes is part of the contract: a module-level unguarded import stays required, function-level imports without guard evidence stay required, guard evidence does not cross module boundaries, `with contextlib.suppress(ImportError):` is not read as a guard, and a conditional `importlib.util.find_spec` check does not make a later static import optional.
+This conservative lexical boundary is why `--no-host-deps` is the right answer for a fully vendored closure: the closure, not the compiler host, decides which missing module is real.
+
 ## Refusals and known gaps
 
 - No source distribution is built and no build backend runs. Editable installs, local paths, VCS references, archives and direct URLs other than `https` wheel URLs are refused in every input.
