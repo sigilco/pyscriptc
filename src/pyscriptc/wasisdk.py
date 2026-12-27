@@ -133,6 +133,15 @@ def clang() -> str:
     return str(binary)
 
 
+def llvm_ar() -> str:
+    """The pinned llvm-ar binary path."""
+    root = sdk_dir()
+    binary = root / "bin" / ("llvm-ar.exe" if os.name == "nt" else "llvm-ar")
+    if not binary.is_file():
+        raise IRError(f"the pinned wasi-sdk tree at {root} has no llvm-ar binary")
+    return str(binary)
+
+
 def has_wasm_component_ld() -> bool:
     """Whether the pinned sdk ships the component linker (the wasip2/p3 lane)."""
     root = sdk_dir()
