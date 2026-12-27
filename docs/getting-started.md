@@ -103,6 +103,8 @@ Install pyscriptc as a tool:
 uv tool install pyscriptc
 ```
 
+The PyPI package is a pure-Python `py3-none-any` wheel rather than per-platform `win_amd64` or `win_arm64` wheels. On Windows x86_64, CI installs the wheel, compiles a fixture through the ziglang wheel, and runs the emitted binary; that specific wheel-install chain is not yet verified on Windows arm64.
+
 `pipx install pyscriptc` and `pip install pyscriptc` do the same thing. Prebuilt binaries for Linux, macOS and an experimental Windows build are on the [releases page](https://github.com/sigilco/pyscriptc/releases); the binary still needs `clang` or `zig` on PATH to link programs.
 
 Then check the toolchain:
