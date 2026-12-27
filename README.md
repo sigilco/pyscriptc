@@ -93,7 +93,7 @@ A plain install carries no C toolchain (the wheel is about 100 MB per platform).
 
 Release builds send pseudonymous usage events (PostHog EU) so we learn which unsupported constructs block users. Opt out with `PYSC_NO_TELEMETRY=1`, `DO_NOT_TRACK=1` or `pyscriptc telemetry disable`; details in the [telemetry guide](https://pyscriptc.dev/guide/telemetry/) and the [privacy notice](https://github.com/sigilco/pyscriptc/blob/master/PRIVACY.md).
 
-The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: the x86_64 `pyscriptc` binary is experimental, and native compile+run is exercised in CI through zig. Windows arm64 host binaries are not published; the arm64 release row is a probe only.
+The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: native x86_64 compile+run is exercised in CI through zig. Windows arm64 host binaries are not published; the arm64 release row is a probe only.
 
 ## Documentation
 
