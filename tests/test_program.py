@@ -54,6 +54,24 @@ def assert_matches_cpython(tmp_path: Path, root: Path, args: list[str] | None = 
     assert got.returncode == expected.returncode
 
 
+def test_program_module_tuple_constants_validate(tmp_path: Path) -> None:
+    root = write_tree(
+        tmp_path,
+        "spans",
+        {
+            "__main__.py": "import consumer\n\nprint(consumer.read())\n",
+            "consumer.py": "from pkg import symbols\n\n\ndef read() -> str:\n    return symbols.ROWS[0][0]\n",
+            "pkg/__init__.py": "from . import symbols\n",
+            "pkg/symbols.py": 'PAIR = ("x", "label")\nROWS = [PAIR, ("y", "other")]\n',
+        },
+    )
+    from pyscriptc.ir import validate_module
+    from pyscriptc.package import lower_directory
+
+    module, _source = lower_directory(root)
+    validate_module(module)
+
+
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_program_entry_and_plain_imports_match_cpython(tmp_path: Path) -> None:
     root = write_tree(

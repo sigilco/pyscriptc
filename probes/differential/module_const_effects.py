@@ -23,4 +23,10 @@ print(scaled)
 pairs: list[tuple[int, int]] = [(1, 2), (3, 4)]
 print(pairs[0][0] + pairs[1][1])
 
+# A tuple constant can be named first and then nested in another module
+# constant. The element reads keep the tuple shape either way.
+pair: tuple[str, str] = ("x", "label")
+rows: list[tuple[str, str]] = [pair, ("y", "other")]
+print(rows[0][0], rows[0][1], rows[1][0], rows[1][1])
+
 print("end")

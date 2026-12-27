@@ -47,6 +47,7 @@ from pyscriptc.lower._core import (
     _declared_globals,
     _has_typevar,  # noqa: F401  # moved-verbatim import
     _maybe_type_kind,
+    _module_closed,
     _node_kind,
     _node_type_kind,
     _show,
@@ -1783,6 +1784,12 @@ class Lowerer(
             tset(self.global_slots, name, {"type": typ, "active": False})
         self._activate_slot(name, node)
         span = span_of(node, self.filename)
+        if _module_closed(value):
+            # A folded module constant is not yet an expression tree: nested
+            # tuple fields are compile-time records and carry no spans.
+            # Materialize it at the synthesized initializer boundary, the
+            # same way a later read reifies the stored constant.
+            value = self._reify_module_constant(value, span)
         if self.prelude:
             temps = {str(tget(stmt, "target")) for stmt in self.prelude if tget(stmt, "kind") == "assign"}
             uses_temps = _uses_temp_names(value, temps)
