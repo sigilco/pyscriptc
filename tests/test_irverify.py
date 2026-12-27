@@ -597,6 +597,24 @@ def test_new_pass_manager_opt_refusal_retries_the_new_spelling(tmp_path: Path, m
     assert calls[1][1:3] == ["-passes=verify", "-disable-output"]
 
 
+def test_an_opt_verifier_failure_does_not_retry_unrelated_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = tmp_path / "broken.ll"
+    module.write_text("define i64 @f() {\nentry:\n  br label %nowhere\n}\n", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], capture_output: bool, text: bool, timeout: int) -> subprocess.CompletedProcess[str]:
+        del capture_output, text, timeout
+        calls.append(list(argv))
+        return subprocess.CompletedProcess(argv, 1, "", "branch references an undefined label")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    result = verify_module_text(module, opt="/fake/opt")
+    assert not result.ok
+    assert len(calls) == 1
+
+
 # --- the module is not mutated --------------------------------------------
 
 
