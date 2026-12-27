@@ -58,6 +58,22 @@ def test_release_workflow_has_stamp_steps() -> None:
     assert len(_stamp_steps()) == 2
 
 
+def test_windows_release_rows_encode_the_graduation_decision() -> None:
+    """windows-x86_64 runs the same strict smoke as every release row.
+
+    windows-arm64 remains the explicitly experimental probe row until its host
+    binary graduates as a separate support decision.
+    """
+    lines = RELEASE_YML.read_text(encoding="utf-8").splitlines()
+    rows = {
+        line.strip().split(": ", 1)[1]: index for index, line in enumerate(lines) if line.strip().startswith("target: ")
+    }
+    x64 = lines[rows["windows-x86_64"] : rows["windows-x86_64"] + 4]
+    arm64 = lines[rows["windows-arm64"] : rows["windows-arm64"] + 4]
+    assert not any("experimental: true" in line for line in x64)
+    assert any("experimental: true" in line for line in arm64)
+
+
 @pytest.mark.parametrize(
     ("ref", "expected"),
     [("v0.8.0", "0.8.0"), ("v0.9.0-beta.1", "0.9.0-beta.1"), ("", "9.9.9")],
