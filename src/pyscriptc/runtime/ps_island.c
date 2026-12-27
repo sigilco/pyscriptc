@@ -42,6 +42,15 @@ void ps_global_set_ptr(int64_t n, const char *name, void *value);
    Py_InitializeEx aborts with "global import state already initialized"). */
 static pthread_once_t ps_island_once = PTHREAD_ONCE_INIT;
 
+#ifndef PS_PYTHON_HOME
+#define PS_PYTHON_HOME NULL
+#endif
+
+/* The compile-time host home is process-lifetime data. Keeping the decoded
+   allocation in a static avoids a lifetime question across the CPython
+   initialization APIs for one page of memory per process. */
+static wchar_t *ps_python_home = NULL;
+
 #ifdef PS_ENGINE_PYPY
 extern void rpython_startup_code(void);
 extern int pypy_setup_home(char *home, int verbose);
@@ -215,6 +224,35 @@ static void ps_island_run_exitfuncs(void) {
     ps_island_release(gstate);
 }
 
+static void ps_island_initialize_cpython(void) {
+    if (PS_PYTHON_HOME == NULL) {
+        Py_InitializeEx(0);
+        return;
+    }
+    if (ps_python_home == NULL) {
+        ps_python_home = Py_DecodeLocale(PS_PYTHON_HOME, NULL);
+    }
+    if (ps_python_home == NULL) {
+        fprintf(stderr, "CPython island failed to decode its home directory\n");
+        abort();
+    }
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    /* Py_InitializeEx(0), the no-home path, does not install signal handlers. */
+    config.install_signal_handlers = 0;
+    PyStatus status = PyConfig_SetString(&config, &config.home, ps_python_home);
+    int failed = PyStatus_Exception(status);
+    if (!failed) {
+        status = Py_InitializeFromConfig(&config);
+        failed = PyStatus_Exception(status);
+    }
+    PyConfig_Clear(&config);
+    if (failed) {
+        fprintf(stderr, "CPython island failed to initialize\n");
+        abort();
+    }
+}
+
 /* The engine seam (issue #667). The default path is the embedded CPython:
    `Py_InitializeEx(0)`, byte-identical behavior. With `-DPS_ENGINE_PYPY`
    the same entry compiles against PyPy's embedding API instead: the
@@ -327,7 +365,7 @@ static void ps_island_init(void) {
     }
     pypy_init_threads();
 #else
-    Py_InitializeEx(0);
+    ps_island_initialize_cpython();
 #endif
     if (!Py_IsInitialized()) {
         /* No exception state to report from here: abort loudly. */

@@ -625,3 +625,51 @@ def test_resolve_mode_auto_falls_back_to_host_without_a_locked_pack(monkeypatch:
     monkeypatch.setattr(embed, "lock_pack", no_pack)
     assert embed.resolve_mode("auto") == "host"
     assert embed.resolve_mode("bundle") == "bundle"
+
+
+def test_windows_host_island_stages_the_exact_python_dlls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyscriptc.emit.llvm._driver import _stage_windows_libpython
+
+    root = tmp_path / "python-home"
+    root.mkdir()
+    (root / "python314.dll").write_bytes(b"exact python")
+    (root / "python3.dll").write_bytes(b"stable abi")
+    output = tmp_path / "bin" / "probe.exe"
+    output.parent.mkdir()
+    output.write_bytes(b"exe")
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    copied = _stage_windows_libpython(output, "314", base_prefix=str(root))
+
+    assert copied == [output.parent / "python314.dll", output.parent / "python3.dll"]
+    assert (output.parent / "python314.dll").read_bytes() == b"exact python"
+    assert (output.parent / "python3.dll").read_bytes() == b"stable abi"
+
+
+def test_windows_libpython_staging_is_a_noop_off_windows(tmp_path: Path) -> None:
+    from pyscriptc.emit.llvm._driver import _stage_windows_libpython
+
+    output = tmp_path / "probe.exe"
+    output.write_bytes(b"exe")
+    assert _stage_windows_libpython(output, "314", base_prefix=str(tmp_path)) == []
+    assert not (tmp_path / "python314.dll").exists()
+
+
+def test_windows_libpython_staging_refuses_a_different_existing_dll(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pyscriptc.emit.llvm._driver import _stage_windows_libpython
+    from pyscriptc.errors import IRError
+
+    root = tmp_path / "python-home"
+    root.mkdir()
+    (root / "python314.dll").write_bytes(b"exact python")
+    output = tmp_path / "bin" / "probe.exe"
+    output.parent.mkdir()
+    output.write_bytes(b"exe")
+    (output.parent / "python314.dll").write_bytes(b"someone else's dll")
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    with pytest.raises(IRError, match="already exists"):
+        _stage_windows_libpython(output, "314", base_prefix=str(root))
+    assert (output.parent / "python314.dll").read_bytes() == b"someone else's dll"
