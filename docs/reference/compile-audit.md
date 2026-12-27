@@ -62,4 +62,4 @@ otherwise. `span` follows the IR fence shape (`file`, `line`, `col`,
 
 ## Bundle dependency posture
 
-A compile run with `--no-host-deps` writes `hostDependencyStaging: "disabled"` beside the other report-envelope keys. The field is not a note because it records a reproducibility posture, not a routed construct: locked dependency artifacts still stage, but the legacy compiler-host site-packages scan cannot affect the outcome.
+A bundle compile records `hostDependencyStaging` beside the other report-envelope keys when the legacy host scan matters: `"disabled"` under `--no-host-deps`, or `"host-site-packages"` when at least one dependency root staged from the compiler host. The field is absent when no host-staged dependency affected the artifact. It is not a note because it records a reproducibility posture, not a routed construct.

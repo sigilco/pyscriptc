@@ -440,6 +440,40 @@ def test_bundle_drops_guarded_native_imports(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
+def test_legacy_host_dependency_staging_is_marked_in_the_report(tmp_path: Path) -> None:
+    # #2527: host-dependent compile outcomes stay loud in the machine report.
+    closure = tmp_path / "closure"
+    closure.mkdir()
+    (closure / "__main__.py").write_text("import iniconfig\nprint('never')\n", encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            "--force-island",
+            "--skip-check",
+            "--embed-python=bundle",
+            str(closure),
+            "--emit",
+            "bin",
+            "-o",
+            "bundle/prog",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYSC_RUNTIME_DIR": os.environ["PYSC_EMBED_POC_PREFIX"]},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "legacy path" in done.stderr
+    report = json.loads((tmp_path / "bundle" / "prog.report.json").read_text(encoding="utf-8"))
+    assert report["hostDependencyStaging"] == "host-site-packages"
+    assert (tmp_path / "bundle" / "prog" / "lib" / f"python{VERSION}" / "site-packages" / "iniconfig").is_dir()
+
+
+@pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
 def test_no_host_deps_leaves_native_imports_out_of_a_vendored_closure(tmp_path: Path) -> None:
     # #2527: a fully vendored closure must compile reproducibly even when
     # the compiler host happens to carry a native-backed distribution. The

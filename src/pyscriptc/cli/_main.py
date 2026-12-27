@@ -3324,10 +3324,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "islandImports": list(config.island_imports()),
             "backendBindings": backend_provenance(manifests),
         }
-        if getattr(args, "no_host_deps", False):
-            # Reproducibility account (#2527): with host staging disabled the
-            # compile cannot depend on the compiler host's site-packages.
-            tset(report_data, "hostDependencyStaging", "disabled")
         if script_spec is not None:
             # A direct compile's report plus the console-script provenance
             # (issue #1467): which [project.scripts] entry this artifact is.
@@ -3933,6 +3929,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                         file=sys.stderr,
                     )
                 host_roots = required_hosts + keep
+            if no_host_deps:
+                tset(report_data, "hostDependencyStaging", "disabled")
+            elif host_roots:
+                tset(report_data, "hostDependencyStaging", "host-site-packages")
+            if tget(report_data, "hostDependencyStaging"):
+                _write_text(report_path, json.dumps(report_data, indent=2) + "\n")
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()

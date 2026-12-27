@@ -183,15 +183,6 @@ def test_host_dependency_scan_stays_the_default(capsys: pytest.CaptureFixture[st
     assert capsys.readouterr().err == ""
 
 
-def test_no_host_deps_marks_the_compile_report(tmp_path: Path) -> None:
-    source = tmp_path / "prog.py"
-    source.write_text("def main() -> int:\n    return 0\n", encoding="utf-8")
-    output = tmp_path / "prog.ll"
-    assert main(["compile", str(source), "--emit", "llvm", "--no-host-deps", "-o", str(output)]) == 0
-    report = json.loads((tmp_path / "prog.ll.report.json").read_text(encoding="utf-8"))
-    assert report["hostDependencyStaging"] == "disabled"
-
-
 def test_warn_spec_resolution_matrix() -> None:
     """The resolver itself: order, resets, and the positive-only implication
     (issue #2316) - cheap because compiles are not."""
