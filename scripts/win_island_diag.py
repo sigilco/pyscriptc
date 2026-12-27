@@ -165,7 +165,6 @@ def main() -> int:
         work = Path(td)
         source = work / "probe_island.py"
         exe = work / "probe_island.exe"
-        debug = work / "debug"
         source.write_text(PROBE, encoding="utf-8")
         cmd = [
             sys.executable,
@@ -179,8 +178,6 @@ def main() -> int:
             "--skip-check",
             "--emit",
             "bin",
-            "--debug-dir",
-            str(debug),
             "-o",
             str(exe),
         ]
@@ -189,9 +186,6 @@ def main() -> int:
         print_fact("compile.rc", comp.returncode)
         print_fact("compile.stdout", comp.stdout.decode("utf-8", "replace")[:2000])
         print_fact("compile.stderr", comp.stderr.decode("utf-8", "replace")[:4000])
-        cc_sh = debug / "cc.sh"
-        if cc_sh.exists():
-            print_fact("debug.cc.sh", cc_sh.read_text(encoding="utf-8", errors="replace")[-5000:])
         if exe.exists():
             print_fact("exe.size", exe.stat().st_size)
             print_fact("exe.pe", pe_info(exe))
