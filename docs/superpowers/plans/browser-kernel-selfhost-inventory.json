@@ -364,13 +364,13 @@
       "status": "partly"
     },
     {
-      "definitions": 6,
+      "definitions": 7,
       "fenced": 3,
       "fences": 10,
       "file": "wasisdk.py",
       "island": 0,
       "module": "pyscriptc.wasisdk",
-      "native": 3,
+      "native": 4,
       "plane": "mixed",
       "status": "partly"
     },
@@ -916,7 +916,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 175,
+      "fences": 176,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1211,9 +1211,9 @@
       "status": "refused"
     },
     {
-      "definitions": 24,
-      "fenced": 24,
-      "fences": 24,
+      "definitions": 27,
+      "fenced": 27,
+      "fences": 27,
       "file": "restlower/_gen_os.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_os",
@@ -1266,9 +1266,9 @@
       "status": "refused"
     },
     {
-      "definitions": 7,
-      "fenced": 7,
-      "fences": 7,
+      "definitions": 8,
+      "fenced": 8,
+      "fences": 8,
       "file": "restlower/_gen_shutil.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_shutil",
@@ -1294,6 +1294,17 @@
       "file": "restlower/_gen_stat.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_stat",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_subprocess.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_subprocess",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1354,9 +1365,9 @@
       "status": "refused"
     },
     {
-      "definitions": 12,
-      "fenced": 12,
-      "fences": 12,
+      "definitions": 13,
+      "fenced": 13,
+      "fences": 13,
       "file": "restlower/_gen_unicodedata.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_unicodedata",
@@ -1774,16 +1785,16 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 70,
-    "definitions": 2938,
+    "compatibilityModules": 71,
+    "definitions": 2946,
     "emptyModules": 1,
-    "fencedDefinitions": 2058,
-    "fences": 4242,
+    "fencedDefinitions": 2065,
+    "fences": 4250,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 161,
-    "nativeDefinitionShare": 0.2961,
-    "nativeDefinitions": 870,
+    "modules": 162,
+    "nativeDefinitionShare": 0.2957,
+    "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },
   "target": "src/pyscriptc"

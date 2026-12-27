@@ -231,6 +231,39 @@ params = [
 ]
 
 [[member]]
+name = "stat"
+kind = "function"
+class = "pure"
+returns = "class:Stat"
+symbol = "ps_os_stat"
+probe = "y: int = os.stat(s).st_mode"
+params = [
+  { name = "path", type = "str" },
+]
+
+[[member]]
+name = "fstat"
+kind = "function"
+class = "pure"
+returns = "class:Stat"
+symbol = "ps_os_fstat"
+probe = "y: int = os.fstat(n).st_mode"
+params = [
+  { name = "fd", type = "int" },
+]
+
+[[member]]
+name = "lstat"
+kind = "function"
+class = "pure"
+returns = "class:Stat"
+symbol = "ps_os_lstat"
+probe = "y: int = os.lstat(s).st_mode"
+params = [
+  { name = "path", type = "str" },
+]
+
+[[member]]
 emit = false
 name = "scandir"
 kind = "unsupported"

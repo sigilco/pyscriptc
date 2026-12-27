@@ -119,6 +119,16 @@ params = [
 ]
 
 [[member]]
+name = "numeric"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_unicode_numeric"
+params = [
+  { name = "chr", type = "str" }
+]
+
+[[member]]
 name = "ucd_3_2_0"
 kind = "unsupported"
 fence = { code = "PS2001", message = "unicodedata.ucd_3_2_0 is not in the lowered subset of unicodedata" }

@@ -1,0 +1,17 @@
+# The subprocess lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "subprocess"
+runtime = "ps_island.c"
+doc = "the synchronous child-process capture row"
+
+[[member]]
+name = "check_output"
+kind = "function"
+class = "pure"
+returns = "bytes"
+symbol = "ps_island_check_output"
+params = [
+  { name = "args", type = "list[str]" },
+]

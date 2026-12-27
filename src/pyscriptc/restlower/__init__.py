@@ -76,6 +76,7 @@ from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
 from pyscriptc.restlower._gen_socket import _socket_call as _gen_socket_call
 from pyscriptc.restlower._gen_stat import _stat_call
+from pyscriptc.restlower._gen_subprocess import _subprocess_call as _gen_subprocess_call
 from pyscriptc.restlower._gen_tarfile import _tarfile_call
 from pyscriptc.restlower._gen_tempfile import _tempfile_call
 from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
@@ -223,6 +224,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("shutil", "copyfile"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "copytree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "move"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "get_terminal_size"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
@@ -305,6 +307,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("unicodedata", "lookup"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "mirrored"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "normalize"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "numeric"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("calendar", "isleap"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("calendar", "leapdays"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("calendar", "weekday"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
@@ -340,6 +343,10 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "listdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "stat"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "fstat"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "lstat"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("subprocess", "check_output"): lambda lo, node, span, expect, attr: _gen_subprocess_call(lo, node, span, attr),
     ("inspect", "cleandoc"): lambda lo, node, span, expect, attr: _gen_inspect_call(lo, node, span, attr),
     ("socket", "gethostname"): lambda lo, node, span, expect, attr: _gen_socket_call(lo, node, span, attr),
     ("threading", "active_count"): lambda lo, node, span, expect, attr: _gen_threading_call(lo, node, span, attr),

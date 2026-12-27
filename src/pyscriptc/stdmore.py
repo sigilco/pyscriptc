@@ -1797,17 +1797,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     },
     "pathlib": {},
     "os": {
-        # CPython's os.fspath() on a str is the identity; a Path argument
-        # answers through its own row (the Path read lowers the str field).
         "getenv": sig([_S], _S, "ps_os_getenv"),
-        "stat": sig([_S], _STAT, "ps_os_stat"),
-        "fstat": sig([_I], _STAT, "ps_os_fstat"),
-        "lstat": sig([_S], _STAT, "ps_os_lstat"),
-        # The process-control surface a CLI watchdog needs (issue #1244):
-        # kill(pid, sig) and killpg(pgrp, sig) over the ps_os_kill runtime
-        # helpers. The signal numbers come from the `signal` module rows.
-        # The shell-out a script reaches for (issue #503): the command runs
-        # through the host shell and the call answers the child's exit code.
     },
     "posixpath": {},
     "stat": {},
@@ -1827,7 +1817,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     },
     "socket": {},
     "threading": {},
-    "subprocess": {"check_output": sig([t_list(_S)], _BY, "ps_island_check_output")},
+    "subprocess": {},
     "sys": {
         "stdout.write": sig([_S], _I, "ps_stdout_write"),
         "stderr.write": sig([_S], _I, "ps_stderr_write"),
@@ -1842,17 +1832,9 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "stdout.reconfigure": sig([], _N, "ps_stdout_flush"),
         "stderr.reconfigure": sig([], _N, "ps_stderr_flush"),
     },
-    "unicodedata": {
-        "numeric": sig([_S], _F, "ps_unicode_numeric"),
-    },
+    "unicodedata": {},
     "tempfile": {},
-    "shutil": {
-        # `which` keeps its row for the call-table inventory (the probe
-        # census counts it), but the _EARLY handler in restlower takes the
-        # call first: the return is the tagged `str | None`, not the fixed
-        # str this row would hand the fixed-call path.
-        "get_terminal_size": sig([], t_class("TerminalSize"), "ps_shutil_get_terminal_size"),
-    },
+    "shutil": {},
     "textwrap": {},
     "platform": {},
     "calendar": {},
@@ -2268,6 +2250,7 @@ def member_callable(module: str, member: str) -> bool:
         "lookup",
         "mirrored",
         "normalize",
+        "numeric",
     }:
         return True
     if module == "os" and member in {
@@ -2293,6 +2276,9 @@ def member_callable(module: str, member: str) -> bool:
         "write",
         "system",
         "listdir",
+        "stat",
+        "fstat",
+        "lstat",
     }:
         return True
     if module == "zipfile" and member in {"is_zipfile"}:
@@ -2301,7 +2287,17 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "os" and member in {"pipe", "dup", "dup2", "makedirs"}:
         return True
-    if module == "shutil" and member in {"rmtree", "copy", "copy2", "copyfile", "copytree", "move"}:
+    if module == "shutil" and member in {
+        "rmtree",
+        "copy",
+        "copy2",
+        "copyfile",
+        "copytree",
+        "move",
+        "get_terminal_size",
+    }:
+        return True
+    if module == "subprocess" and member == "check_output":
         return True
     if module == "pathlib" and member in {"Path", "Path.cwd", "Path.home"}:
         return True
