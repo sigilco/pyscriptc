@@ -8,6 +8,7 @@ import struct
 from typing import Any
 
 from pyscriptc._irnode import F_TOPT
+from pyscriptc._rows_math import ROW_SYMBOLS as MATH_ROW_SYMBOLS
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.emit._ir import (
     _field_type,
@@ -60,7 +61,6 @@ class StdlibMixin(EmitterBase):
         return bool(record.flags & F_TOPT)
 
     def _emit_math(self, name: str, values: list[str]) -> str:
-        spec = sig_for(MATH_FUNCTIONS[name])
         if name == "isnan":
             reg = self.tmp()
             self.line(f"{reg} = fcmp uno double {values[0]}, 0.0")
@@ -86,7 +86,10 @@ class StdlibMixin(EmitterBase):
             self.line(f"{reg} = and i1 {nn}, {ni}")
             return reg
         self.needed.add("math")
-        return self._call_ret(tacc(spec, "llvm"), tacc(spec, "symbol"), [f"double {value}" for value in values])
+        row = MATH_FUNCTIONS.get(name)
+        llvm = tacc(sig_for(row), "llvm") if row is not None else "double"
+        symbol = tacc(sig_for(row), "symbol") if row is not None else MATH_ROW_SYMBOLS[name]
+        return self._call_ret(llvm, symbol, [f"double {value}" for value in values])
 
     def _emit_math_int(self, symbol: str, values: list[str]) -> str:
         """The `_abi_call` math symbols (`factorial`, `lcm`): i64 params in

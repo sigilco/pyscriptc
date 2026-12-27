@@ -37,6 +37,7 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.reflection import kwargs_call_note
+from pyscriptc.restlower._gen_math import _math_call as _math_row_call
 from pyscriptc.stdlib_queue import math_function
 from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type
@@ -44,6 +45,8 @@ from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 class CallsMoreMixin:
     def _math_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
+        if attr not in {"floor", "ceil", "trunc", "isnan", "isinf", "isfinite"}:
+            return _math_row_call(self, node, span, attr)
         spec = math_function(attr)
         if spec is None:
             self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
@@ -209,18 +212,6 @@ class CallsMoreMixin:
         if elem == "float":
             return self._abi_call("math", "prod", [arg], _t_leaf("float"), "ps_math_prod_f64", span)
         self.fail(node, "PS2003", "math.prod takes a list of int or float")
-
-    def _math_int_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """`factorial(n)`, `lcm(a, b)`, `comb(n, k)`, `perm(n, k)` and
-        `isqrt(n)`: the int helpers lower like gcd does."""
-        arity = {"factorial": 1, "lcm": 2, "comb": 2, "perm": 2, "isqrt": 1}[attr]
-        if len(node.args) != arity:
-            self.fail(node, "PS2003", f"math.{attr} expects {arity} argument(s)")
-        args = [self._expr(arg_node) for arg_node in node.args]
-        for arg in args:
-            if _node_type_kind(arg) != "int":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected int")
-        return self._abi_call("math", attr, args, _t_leaf("int"), f"ps_math_{attr}", span)
 
     def _math_gcd(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         if len(node.args) != 2:

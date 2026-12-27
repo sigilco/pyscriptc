@@ -91,9 +91,11 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # class-returning datetime/pathlib rows to the probe's import closure,
     # measuring 148. The subprocess check_output row adds one more generated
     # binding module: 149. The logging rows add one more: 150. The sys
-    # stdio rows add one more: 151. The base64 rows add one more: 152.
+    # stdio rows add one more: 151. The base64 rows add one more: 152. The
+    # math rows add two: the generated handler and the leaf metadata module
+    # shared with the emitter without importing the restlower package.
     assert (
-        len(payload["modules"]) <= 152
+        len(payload["modules"]) <= 154
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -142,8 +144,9 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # socket, threading, warnings, datetime and pathlib): 171 entries. The
     # subprocess check_output row adds one more: 172 entries. The logging rows
     # add one generated binding module: 173 entries. The sys stdio rows add one
-    # more: 174 entries. The base64 rows add one more: 175 entries.
-    assert metadata["entries"] < 176
+    # more: 174 entries. The base64 rows add one more: 175 entries. The math
+    # rows add the generated handler and the leaf metadata module: 177 entries.
+    assert metadata["entries"] < 178
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

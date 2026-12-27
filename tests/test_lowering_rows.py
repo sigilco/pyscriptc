@@ -70,6 +70,20 @@ def test_committed_generated_module_matches_rows() -> None:
     assert committed == gen.generate_module(ROOT / "lowering" / "binascii.toml")
 
 
+def test_committed_math_registry_module_matches_rows() -> None:
+    """The math registry metadata is generated and stays outside restlower."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    rows = ROOT / "lowering" / "math.toml"
+    committed = (ROOT / "src" / "pyscriptc" / "_rows_math.py").read_text()
+    assert committed == gen.generate_registry_module(rows)
+    assert "ROW_MEMBERS" not in gen.generate_module(rows)
+
+
 def test_fixed_diagnostic_rows_emit_the_fixed_lane_message() -> None:
     """Migrated fixed-lane rows keep the detailed diagnostic; legacy rows do not move."""
     import importlib.util

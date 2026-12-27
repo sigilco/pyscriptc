@@ -679,6 +679,41 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("logging", "error"),
         ("logging", "info"),
         ("logging", "warning"),
+        ("math", "acos"),
+        ("math", "acosh"),
+        ("math", "asin"),
+        ("math", "asinh"),
+        ("math", "atan"),
+        ("math", "atan2"),
+        ("math", "atanh"),
+        ("math", "cbrt"),
+        ("math", "comb"),
+        ("math", "copysign"),
+        ("math", "cos"),
+        ("math", "cosh"),
+        ("math", "degrees"),
+        ("math", "erf"),
+        ("math", "erfc"),
+        ("math", "exp"),
+        ("math", "fabs"),
+        ("math", "factorial"),
+        ("math", "fmod"),
+        ("math", "gamma"),
+        ("math", "hypot"),
+        ("math", "isqrt"),
+        ("math", "lcm"),
+        ("math", "lgamma"),
+        ("math", "log"),
+        ("math", "log10"),
+        ("math", "log2"),
+        ("math", "perm"),
+        ("math", "pow"),
+        ("math", "radians"),
+        ("math", "sin"),
+        ("math", "sinh"),
+        ("math", "sqrt"),
+        ("math", "tan"),
+        ("math", "tanh"),
         ("os", "access"),
         ("os", "chdir"),
         ("os", "chmod"),
@@ -796,9 +831,9 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed and codec-wave table
-    # entries of the migrated members: 202 - 114 rowed members = 88. The
+    # entries of the migrated members: 202 - 149 rowed members = 53. The
     # probes all stay.
-    assert len(inventory) == 88
+    assert len(inventory) == 53
     assert len(PROBES) == 205
 
 

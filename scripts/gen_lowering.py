@@ -105,6 +105,12 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _fail(errors, where, f"the runtime compilation unit {unit} does not exist")
     restlower_text = RESTLOWER_INIT.read_text()
     stdmore_text = STDMORE.read_text()
+    calls_more_text = (ROOT / "src" / "pyscriptc" / "lower" / "_calls_more.py").read_text()
+    stdlib_bind_text = (ROOT / "src" / "pyscriptc" / "lower" / "_stdlib_bind.py").read_text()
+    expr_text = (ROOT / "src" / "pyscriptc" / "lower" / "_expr.py").read_text()
+    builtins_text = (ROOT / "src" / "pyscriptc" / "restlower" / "_builtins.py").read_text()
+    emit_stdlib_text = (ROOT / "src" / "pyscriptc" / "emit" / "llvm" / "_stdlib.py").read_text()
+    runtime_text_llvm = (ROOT / "src" / "pyscriptc" / "emit" / "llvm" / "_runtime.py").read_text()
     support_text = SUPPORT_DATA.read_text() if SUPPORT_DATA.exists() else ""
 
     registry = _feature_registry()
@@ -259,13 +265,30 @@ def validate_module(path: Path, errors: list[str]) -> None:
         fixed_wired = (
             re.search(rf'"{re.escape(str(mname))}":\s*sig\(', stdmore_text) is not None and f'"{name}"' in stdmore_text
         )
-        if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired:
+        # math is the first queued-module family migration: its generated
+        # dispatcher enters through lower/_calls_more.py rather than the
+        # restlower registry, and its registry constants carry the binding,
+        # value-diagnostic and emitter seams. Require the whole seam, not just
+        # the dispatch import.
+        math_direct_wired = name == "math" and all(
+            marker in text
+            for marker, text in (
+                ("_math_row_call", calls_more_text),
+                ("MATH_ROW_RETURNS", stdlib_bind_text),
+                ("MATH_ROW_MEMBERS", expr_text),
+                ("MATH_ROW_MEMBERS", builtins_text),
+                ("MATH_ROW_SYMBOLS", emit_stdlib_text),
+                ("MATH_ROW_SYMBOLS", runtime_text_llvm),
+            )
+        )
+        if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired and not math_direct_wired:
             _fail(
                 errors,
                 at,
-                "no dispatch row in restlower/__init__.py or fixed-sig entry in stdmore.py (the forgotten-wiring gate)",
+                "no dispatch row in restlower/__init__.py, fixed-sig entry in stdmore.py, "
+                "or direct queued-module wiring (the forgotten-wiring gate)",
             )
-        if f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text:
+        if not math_direct_wired and (f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text):
             _fail(errors, at, "no member_callable clause in stdmore.py")
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
         if not probe_hit:
@@ -731,7 +754,7 @@ def generate_module(path: Path) -> str:
     ]
     if firstparty:
         out += sorted(firstparty) + [""]
-    out += [""]
+    out.append("")
     for member in members:
         out.append(emit_member(modname, member))
         out.append("")
@@ -743,6 +766,48 @@ def generate_module(path: Path) -> str:
         out.append(f"        return {_member_fn(str(member['name']))}(lo, node, span)")
     out.append(f'    lo.fail(node, "PS2001", f"{modname}.{{attr}} is not in the lowered subset of {modname}")')
     out.append('    raise AssertionError("unreachable")')
+    out.append("")
+    return "\n".join(out)
+
+
+def generate_registry_module(path: Path) -> str:
+    """Emit the leaf metadata module of a registry row file.
+
+    The emitter and import binder need these tables before lowering runs.
+    Keeping them outside ``restlower`` avoids importing that package's lowering
+    registry while the emitter itself is still being imported.
+    """
+    rows = tomllib.loads(path.read_text())
+    module = rows["module"]
+    members = [m for m in rows.get("member", []) if generatable(m)]
+    header = f"GENERATED from lowering/{path.name} by scripts/gen_lowering.py - do not edit."
+    out = [
+        f'"""{header}\n\n{module["name"]} row metadata shared by the lowering and emitter planes.\n"""',
+        "",
+        "from __future__ import annotations",
+        "",
+        "from typing import Any",
+        "",
+        "ROW_MEMBERS: frozenset[str] = frozenset(",
+        "    {",
+    ]
+    for member in members:
+        out.append(f'        "{member["name"]}",')
+    out.append("    }")
+    out.append(")")
+    out.append("ROW_RETURNS: dict[str, dict[str, Any]] = {")
+    for member in members:
+        out.append(f'    "{member["name"]}": {_type_expr(str(member["returns"]))},')
+    out.append("}")
+    out.append("ROW_SYMBOLS: dict[str, str] = {")
+    for member in members:
+        out.append(f'    "{member["name"]}": "{member["symbol"]}",')
+    out.append("}")
+    out.append("ROW_PARAMS: dict[str, list[dict[str, Any]]] = {")
+    for member in members:
+        params = ", ".join(_type_expr(str(param["type"])) for param in member.get("params", []))
+        out.append(f'    "{member["name"]}": [{params}],')
+    out.append("}")
     out.append("")
     return "\n".join(out)
 
@@ -872,6 +937,10 @@ def main(argv: list[str]) -> int:
             target = ROOT / "src" / "pyscriptc" / "restlower" / f"_gen_{modname}.py"
             target.write_text(generate_module(path))
             print(f"generated {target.relative_to(ROOT)}")
+            if rows["module"].get("registry"):
+                metadata = ROOT / "src" / "pyscriptc" / f"_rows_{modname}.py"
+                metadata.write_text(generate_registry_module(path))
+                print(f"generated {metadata.relative_to(ROOT)}")
         return 0
     if command != "validate":
         print(f"gen_lowering: unknown command {command!r} (validate, generate)", file=sys.stderr)

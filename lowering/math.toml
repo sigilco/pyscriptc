@@ -1,0 +1,472 @@
+# The math lowering rows (issue #2232 migration wave). These rows cover only
+# the simple fixed scalar calls. floor, ceil and trunc stay in the legacy table
+# because an int input is the passthrough value itself; isnan, isinf and
+# isfinite stay there because the emitter lowers them inline rather than
+# through a runtime symbol. The module lane keeps the typed IR's module-family
+# shape for the float rows: the runtime symbol is validated here but not
+# written into the call.
+schema = 1
+
+[module]
+name = "math"
+runtime = "ps_rt.c"
+doc = "the simple fixed scalar math calls"
+registry = true
+
+
+[[member]]
+name = "sqrt"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_sqrt"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "fabs"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_fabs"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "sin"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_sin"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "cos"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_cos"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "tan"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_tan"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "exp"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_exp"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "log"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_log"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "log2"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_log2"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "log10"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_log10"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "hypot"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_hypot"
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "pow"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_pow"
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "atan2"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_atan2"
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "asin"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_asin"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "acos"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_acos"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "atan"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_atan"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "sinh"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_sinh"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "cosh"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_cosh"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "tanh"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_tanh"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "asinh"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_asinh"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "acosh"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_acosh"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "atanh"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_atanh"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "degrees"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_degrees"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "radians"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_radians"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "fmod"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_fmod"
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "factorial"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_factorial"
+params = [
+  { name = "n", type = "int" },
+]
+
+
+[[member]]
+name = "lcm"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_lcm"
+params = [
+  { name = "a", type = "int" },
+  { name = "b", type = "int" },
+]
+
+
+[[member]]
+name = "comb"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_comb"
+params = [
+  { name = "n", type = "int" },
+  { name = "k", type = "int" },
+]
+
+
+[[member]]
+name = "perm"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_perm"
+params = [
+  { name = "n", type = "int" },
+  { name = "k", type = "int" },
+]
+
+
+[[member]]
+name = "isqrt"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_isqrt"
+params = [
+  { name = "n", type = "int" },
+]
+
+
+[[member]]
+name = "copysign"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_copysign"
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "cbrt"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_cbrt"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "erf"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_erf"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "erfc"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_erfc"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "gamma"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_gamma"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "lgamma"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_lgamma"
+params = [
+  { name = "x", type = "float" },
+]

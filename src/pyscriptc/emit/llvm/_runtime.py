@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import re
 
+from pyscriptc._rows_math import ROW_PARAMS as MATH_ROW_PARAMS
+from pyscriptc._rows_math import ROW_RETURNS as MATH_ROW_RETURNS
+from pyscriptc._rows_math import ROW_SYMBOLS as MATH_ROW_SYMBOLS
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import zdi_variants
 from pyscriptc.sigrec import sig_for
@@ -196,15 +199,30 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
         )
     if thas(needed, "math"):
         lines.append("declare i64 @ps_float_to_int(double)")
-        for spec in (sig_for(row) for row in MATH_FUNCTIONS.values()):
-            symbol = tacc(spec, "symbol")
-            if not symbol:
-                continue
-            # The int helpers carry i64 params (factorial, lcm); every other
-            # row is float-in float-out (or float-in int-out).
-            param_ty = "double" if tacc(tacc(spec, "params")[0], "kind") == "float" else "i64"
-            params = ", ".join([param_ty] * len(tacc(spec, "params")))
-            lines.append(f"declare {tacc(spec, 'llvm')} @{symbol}({params})")
+
+        def legacy_rows() -> None:
+            for spec in (sig_for(row) for row in MATH_FUNCTIONS.values()):
+                symbol = tacc(spec, "symbol")
+                if not symbol:
+                    continue
+                param_ty = "double" if tacc(tacc(spec, "params")[0], "kind") == "float" else "i64"
+                params = ", ".join([param_ty] * len(tacc(spec, "params")))
+                lines.append(f"declare {tacc(spec, 'llvm')} @{symbol}({params})")
+
+        legacy_done = False
+        for name, symbol in MATH_ROW_SYMBOLS.items():
+            if name == "asin" and not legacy_done:
+                # floor/ceil/trunc keep their legacy-table position between
+                # atan2 and asin, preserving the declaration order byte for byte.
+                legacy_rows()
+                legacy_done = True
+            row_params = MATH_ROW_PARAMS[name]
+            param_ty = "double" if tacc(row_params[0], "kind") == "float" else "i64"
+            params = ", ".join([param_ty] * len(row_params))
+            llvm = "double" if tacc(MATH_ROW_RETURNS[name], "kind") == "float" else "i64"
+            lines.append(f"declare {llvm} @{symbol}({params})")
+        if not legacy_done:
+            legacy_rows()
     if thas(needed, "fabs"):
         lines.append("declare double @llvm.fabs.f64(double)")
     if thas(needed, "re"):

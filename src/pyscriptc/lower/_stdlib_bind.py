@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import ast
 
+from pyscriptc._rows_math import ROW_MEMBERS as MATH_ROW_MEMBERS
+from pyscriptc._rows_math import ROW_RETURNS as MATH_ROW_RETURNS
 from pyscriptc.errors import span_of
 from pyscriptc.ffitypes import handle_type, type_ir
 from pyscriptc.lower._core import _FUTURE_OK, Binding, Fence, _package_base
@@ -305,12 +307,10 @@ class StdlibBindMixin:
             if status == "queued":
                 tset(self.bindings, local, Binding("func", module, alias.name, True))
                 continue
-            if module == "math" and math_function(alias.name) is not None:
-                tset(
-                    self.bindings,
-                    local,
-                    Binding("func", module, alias.name, False, tacc(math_function(alias.name), "return")),
-                )
+            if module == "math" and (math_function(alias.name) is not None or alias.name in MATH_ROW_MEMBERS):
+                row = math_function(alias.name)
+                returns = tacc(row, "return") if row is not None else MATH_ROW_RETURNS[alias.name]
+                tset(self.bindings, local, Binding("func", module, alias.name, False, returns))
                 continue
             if module == "math" and alias.name in MATH_CONSTANTS:
                 tset(self.bindings, local, Binding("const", module, alias.name, False, {"kind": "float"}))
