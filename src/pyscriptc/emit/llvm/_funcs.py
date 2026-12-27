@@ -148,8 +148,12 @@ class FuncsMixin(EmitterBase):
         if not isinstance(callee, dict):
             return ""
         callee_kind: Any = callee["kind"]
+        if not isinstance(callee_kind, str):
+            return ""
+        if callee_kind != "builtin" and callee_kind != "module":
+            return ""
         callee_name: Any = callee["name"]
-        if not isinstance(callee_kind, str) or not isinstance(callee_name, str):
+        if not isinstance(callee_name, str):
             return ""
         if callee_kind == "builtin" and callee_name == "print":
             return "terminal"
