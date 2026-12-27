@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-27",
-  "commit": "d1091b22632461a813d18e44acdbe685e0a8c384",
+  "commit": "6918fa4566291945097e4ae28faba6081445e564",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -297,8 +297,9 @@
       "label": "`urllib.parse`",
       "status": "🟡",
       "count": 1,
-      "missing": "urljoin, urlunsplit, parse_qsl",
+      "missing": "urljoin, urlunsplit, parse_qsl, urllib.parse.unquote string of wrong type, urllib.parse.unquote_plus string of wrong type, urllib.parse.urlsplit url of wrong type, urllib.parse.urlparse url of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },

@@ -1918,6 +1918,7 @@ REST_MODULES = frozenset(
         "_tui",
         "yaml",
         "urllib.request",
+        "urllib.parse",
         "jwt",
         "orjson",
         "pyscriptc_ndarray",
@@ -2223,6 +2224,8 @@ def member_callable(module: str, member: str) -> bool:
         "standard_b64decode",
         "urlsafe_b64decode",
     }:
+        return True
+    if module == "urllib.parse" and member in {"unquote", "unquote_plus", "urlsplit", "urlparse"}:
         return True
     if module == "html" and member in {"unescape"}:
         return True

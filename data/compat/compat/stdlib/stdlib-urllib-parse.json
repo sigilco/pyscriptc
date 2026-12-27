@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "urljoin, urlunsplit, parse_qsl"
+    "urljoin, urlunsplit, parse_qsl, urllib.parse.unquote string of wrong type, urllib.parse.unquote_plus string of wrong type, urllib.parse.urlsplit url of wrong type, urllib.parse.urlparse url of wrong type"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

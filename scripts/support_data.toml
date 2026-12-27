@@ -337,8 +337,14 @@ no = [
 
 [[stdlib]]
 names = ["urllib.parse"]
-ok = ['y: str = urllib.parse.quote(s)', 'y: str = urllib.parse.unquote_plus(s)', 'y: urllib.parse.ParseResult = urllib.parse.urlparse(s)']
-no = [["urljoin, urlunsplit, parse_qsl", 'y: str = urllib.parse.urljoin(s, s)', "PS2001"]]
+ok = ['y: str = urllib.parse.quote(s)', 'y: str = urllib.parse.unquote(s)', 'y: str = urllib.parse.unquote_plus(s)', 'y: urllib.parse.SplitResult = urllib.parse.urlsplit(s)', 'y: urllib.parse.ParseResult = urllib.parse.urlparse(s)']
+no = [
+    ["urljoin, urlunsplit, parse_qsl", 'y: str = urllib.parse.urljoin(s, s)', "PS2001"],
+    ["urllib.parse.unquote string of wrong type", 'y: str = urllib.parse.unquote(b)', "PS1003"],
+    ["urllib.parse.unquote_plus string of wrong type", 'y: str = urllib.parse.unquote_plus(b)', "PS1003"],
+    ["urllib.parse.urlsplit url of wrong type", 'urllib.parse.urlsplit(b)', "PS1003"],
+    ["urllib.parse.urlparse url of wrong type", 'urllib.parse.urlparse(b)', "PS1003"],
+]
 
 [[stdlib]]
 names = ["base64"]

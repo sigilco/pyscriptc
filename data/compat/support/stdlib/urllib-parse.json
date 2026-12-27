@@ -2,8 +2,9 @@
   "label": "`urllib.parse`",
   "status": "🟡",
   "count": 1,
-  "missing": "urljoin, urlunsplit, parse_qsl",
+  "missing": "urljoin, urlunsplit, parse_qsl, urllib.parse.unquote string of wrong type, urllib.parse.unquote_plus string of wrong type, urllib.parse.urlsplit url of wrong type, urllib.parse.urlparse url of wrong type",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

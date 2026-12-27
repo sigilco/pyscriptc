@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-27",
-  "commit": "d1091b22632461a813d18e44acdbe685e0a8c384",
+  "commit": "6918fa4566291945097e4ae28faba6081445e564",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-27",
-    "commit": "d1091b22632461a813d18e44acdbe685e0a8c384",
+    "commit": "6918fa4566291945097e4ae28faba6081445e564",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -580,9 +580,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "urljoin, urlunsplit, parse_qsl"
+        "urljoin, urlunsplit, parse_qsl, urllib.parse.unquote string of wrong type, urllib.parse.unquote_plus string of wrong type, urllib.parse.urlsplit url of wrong type, urllib.parse.urlparse url of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -3035,7 +3036,7 @@
     },
     {
       "date": "2026-12-27",
-      "commit": "d1091b22632461a813d18e44acdbe685e0a8c384",
+      "commit": "6918fa4566291945097e4ae28faba6081445e564",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,

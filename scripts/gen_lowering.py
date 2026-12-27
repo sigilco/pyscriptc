@@ -530,6 +530,16 @@ def _emit_type_check(
         lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
 
 
+def _module_key(modname: str) -> str:
+    """The Python module identifier of a logical module row file.
+
+    Dotted module names (`urllib.parse`) cannot spell the generated module
+    or dispatcher directly; the logical name still carries the dots into the
+    typed IR and diagnostics.
+    """
+    return re.sub(r"\W", "_", modname)
+
+
 def _member_fn(mname: str) -> str:
     """The Python function identifier of one row name."""
     return "_lower_" + re.sub(r"\W", "_", mname)
@@ -759,7 +769,9 @@ def generate_module(path: Path) -> str:
         out.append(emit_member(modname, member))
         out.append("")
         out.append("")
-    out.append(f"def _{modname}_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:")
+    out.append(
+        f"def _{_module_key(modname)}_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:"
+    )
     for index, member in enumerate(members):
         keyword = "if" if index == 0 else "elif"
         out.append(f'    {keyword} attr == "{member["name"]}":')
@@ -934,11 +946,11 @@ def main(argv: list[str]) -> int:
             ]
             if ambiguous or not members:
                 continue
-            target = ROOT / "src" / "pyscriptc" / "restlower" / f"_gen_{modname}.py"
+            target = ROOT / "src" / "pyscriptc" / "restlower" / f"_gen_{_module_key(modname)}.py"
             target.write_text(generate_module(path))
             print(f"generated {target.relative_to(ROOT)}")
             if rows["module"].get("registry"):
-                metadata = ROOT / "src" / "pyscriptc" / f"_rows_{modname}.py"
+                metadata = ROOT / "src" / "pyscriptc" / f"_rows_{_module_key(modname)}.py"
                 metadata.write_text(generate_registry_module(path))
                 print(f"generated {metadata.relative_to(ROOT)}")
         return 0

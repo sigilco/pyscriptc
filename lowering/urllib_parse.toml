@@ -1,0 +1,62 @@
+# The urllib.parse lowering rows (issue #2232 migration wave). These are the
+# fixed codec-wave rows whose semantics the row grammar represents exactly:
+# positional-only spelling, one str input and a module-family ABI resolved by
+# the emitter. quote and quote_plus stay in the legacy table because their
+# optional keyword tail evaluates in caller order; urlencode and parse_qs stay
+# there because their container types are outside the row vocabulary.
+schema = 1
+
+[module]
+name = "urllib.parse"
+runtime = "ps_url.c"
+doc = "the fixed unquote and URL-splitting calls"
+
+[[member]]
+name = "unquote"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_url_unquote"
+params = [
+  { name = "string", type = "str" },
+]
+
+[[member]]
+name = "unquote_plus"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_url_unquote_plus"
+params = [
+  { name = "string", type = "str" },
+]
+
+[[member]]
+name = "urlsplit"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "class:SplitResult"
+symbol = "ps_url_split"
+probe = "y: urllib.parse.SplitResult = urllib.parse.urlsplit(s)"
+params = [
+  { name = "url", type = "str" },
+]
+
+[[member]]
+name = "urlparse"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "class:ParseResult"
+symbol = "ps_url_parse"
+probe = "y: urllib.parse.ParseResult = urllib.parse.urlparse(s)"
+params = [
+  { name = "url", type = "str" },
+]

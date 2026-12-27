@@ -84,6 +84,22 @@ def test_committed_math_registry_module_matches_rows() -> None:
     assert "ROW_MEMBERS" not in gen.generate_module(rows)
 
 
+def test_dotted_module_rows_emit_importable_python_names() -> None:
+    """`urllib.parse` keeps its logical name in IR but sanitizes the artifact name."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    rows = ROOT / "lowering" / "urllib_parse.toml"
+    generated = gen.generate_module(rows)
+    assert "def _urllib_parse_call" in generated
+    assert "def _urllib.parse_call" not in generated
+    committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_urllib_parse.py").read_text()
+    assert committed == generated
+
+
 def test_fixed_diagnostic_rows_emit_the_fixed_lane_message() -> None:
     """Migrated fixed-lane rows keep the detailed diagnostic; legacy rows do not move."""
     import importlib.util

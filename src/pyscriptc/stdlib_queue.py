@@ -197,12 +197,8 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     "urllib.parse": {
         "quote": _optional([_STR, _STR], _STR, ["/"], ["string", "safe"]),
         "quote_plus": _optional([_STR, _STR], _STR, [""], ["string", "safe"]),
-        "unquote": _fixed([_STR], _STR),
-        "unquote_plus": _fixed([_STR], _STR),
         "urlencode": _fixed([_DICT_STR], _STR),
         "parse_qs": _fixed([_STR], _QS),
-        "urlsplit": _fixed([_STR], _SPLIT),
-        "urlparse": _fixed([_STR], _PARSE),
     },
 }
 

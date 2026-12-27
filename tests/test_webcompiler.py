@@ -94,8 +94,10 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # stdio rows add one more: 151. The base64 rows add one more: 152. The
     # math rows add two: the generated handler and the leaf metadata module
     # shared with the emitter without importing the restlower package.
+    # The urllib.parse rows add one generated handler; the remaining wave
+    # fallback lives in the already imported urllib module.
     assert (
-        len(payload["modules"]) <= 154
+        len(payload["modules"]) <= 155
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -146,7 +148,8 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # add one generated binding module: 173 entries. The sys stdio rows add one
     # more: 174 entries. The base64 rows add one more: 175 entries. The math
     # rows add the generated handler and the leaf metadata module: 177 entries.
-    assert metadata["entries"] < 178
+    # The urllib.parse rows add one generated handler: 178 entries.
+    assert metadata["entries"] < 179
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

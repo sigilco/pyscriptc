@@ -927,7 +927,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 179,
+      "fences": 181,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1431,6 +1431,17 @@
       "status": "refused"
     },
     {
+      "definitions": 5,
+      "fenced": 5,
+      "fences": 5,
+      "file": "restlower/_gen_urllib_parse.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_urllib_parse",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 4,
       "fenced": 4,
       "fences": 4,
@@ -1805,9 +1816,9 @@
       "status": "refused"
     },
     {
-      "definitions": 11,
-      "fenced": 11,
-      "fences": 11,
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 12,
       "file": "restlower/_urllib.py",
       "island": 0,
       "module": "pyscriptc.restlower._urllib",
@@ -1840,15 +1851,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 75,
-    "definitions": 3003,
+    "compatibilityModules": 76,
+    "definitions": 3009,
     "emptyModules": 2,
-    "fencedDefinitions": 2122,
-    "fences": 4318,
+    "fencedDefinitions": 2128,
+    "fences": 4326,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 167,
-    "nativeDefinitionShare": 0.29,
+    "modules": 168,
+    "nativeDefinitionShare": 0.2895,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },

@@ -86,6 +86,7 @@ from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_ca
 from pyscriptc.restlower._gen_threading import _threading_call as _gen_threading_call
 from pyscriptc.restlower._gen_time import _time_call
 from pyscriptc.restlower._gen_unicodedata import _unicodedata_call
+from pyscriptc.restlower._gen_urllib_parse import _urllib_parse_call
 from pyscriptc.restlower._gen_uuid import _uuid_call as _gen_uuid_call
 from pyscriptc.restlower._gen_warnings import _warnings_call
 from pyscriptc.restlower._gen_zipfile import _zipfile_call
@@ -152,7 +153,7 @@ from pyscriptc.restlower._threading import _lock_method, _thread_method, _thread
 from pyscriptc.restlower._time import _clock, _sleep, _strftime
 from pyscriptc.restlower._tomllib import _tomllib_call
 from pyscriptc.restlower._tui import _tui_call
-from pyscriptc.restlower._urllib import _urllib_request_call
+from pyscriptc.restlower._urllib import _urllib_parse_wave, _urllib_request_call
 from pyscriptc.restlower._uuid import _uuid5_call
 from pyscriptc.restlower._yaml import _yaml_call
 from pyscriptc.sigrec import Sig, sig_for, type_to_dict
@@ -236,6 +237,13 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("base64", "b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
     ("base64", "standard_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
     ("base64", "urlsafe_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    # urllib.parse is the second codec-wave migration: the fixed positional
+    # rows are generated here, while the keyword-tail and container rows stay
+    # on the legacy wave fallback below.
+    ("urllib.parse", "unquote"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "unquote_plus"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "urlsplit"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "urlparse"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
@@ -409,6 +417,7 @@ _MODULES_AFTER_SPEC: dict[str, Handler] = {
     "email": lambda lo, node, span, expect, attr: _email_call(lo, node, span, attr),
     "yaml": lambda lo, node, span, expect, attr: _yaml_call(lo, node, span, expect, attr),
     "urllib.request": lambda lo, node, span, expect, attr: _urllib_request_call(lo, node, span, expect, attr),
+    "urllib.parse": lambda lo, node, span, expect, attr: _urllib_parse_wave(lo, node, span, expect, attr),
     "jwt": lambda lo, node, span, expect, attr: _jwt_call(lo, node, span, expect, attr),
     "orjson": lambda lo, node, span, expect, attr: _orjson_call(lo, node, span, expect, attr),
     "pyscriptc_ndarray": lambda lo, node, span, expect, attr: _ndarray_call(lo, node, span, expect, attr),
