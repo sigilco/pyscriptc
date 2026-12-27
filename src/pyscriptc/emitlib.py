@@ -542,6 +542,7 @@ def render_header(export_block: str = "", version: str = "") -> str:
 #define PYSCRIPTC_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -591,7 +592,7 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
             "const char *ps_bind_name(void);\n"
             "const char *ps_bind_message(void);\n"
             "void ps_bind_clear(void);\n"
-            "void *ps_bind_alloc(int64_t len);\n"
+            "void *ps_bind_alloc(size_t len);\n"
             "void ps_bind_free(void *ptr);\n\n" + export_block + "\n"
         )
     base += """

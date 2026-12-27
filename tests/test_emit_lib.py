@@ -896,7 +896,7 @@ def test_header_with_exports_carries_the_contract_block() -> None:
     header = render_header("int64_t ps_export_add(int64_t p0, int64_t p1);", "0.13.0")
     assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header
     assert "int32_t ps_bind_pending(void);" in header
-    assert "void *ps_bind_alloc(int64_t len);" in header
+    assert "void *ps_bind_alloc(size_t len);" in header
     assert "void ps_bind_free(void *ptr);" in header
     assert "} ps_bind_str;" in header
     assert "#define PYSCRIPTC_VERSION_MAJOR 0" in header
@@ -1150,6 +1150,101 @@ def _wasmtime() -> str | None:
     return os.environ.get("PYSC_WASMTIME") or shutil.which("wasmtime")
 
 
+def _uleb(blob: bytes, pos: int) -> tuple[int, int]:
+    value = 0
+    shift = 0
+    while True:
+        byte = blob[pos]
+        pos += 1
+        value |= (byte & 0x7F) << shift
+        if byte & 0x80 == 0:
+            return value, pos
+        shift += 7
+
+
+def _wasm_name(blob: bytes, pos: int) -> tuple[str, int]:
+    size, pos = _uleb(blob, pos)
+    return blob[pos : pos + size].decode("utf-8"), pos + size
+
+
+def _skip_wasm_limits(blob: bytes, pos: int) -> int:
+    flags, pos = _uleb(blob, pos)
+    _, pos = _uleb(blob, pos)
+    if flags & 1:
+        _, pos = _uleb(blob, pos)
+    return pos
+
+
+def _wasm_export_signatures(blob: bytes) -> dict[str, tuple[list[int], list[int]]]:
+    """The exported function signatures of a core wasm module.
+
+    The browser ABI is the raw numeric signature, so the receipt cannot stop
+    at "the symbol exists": JS passes BigInt exactly when a parameter or
+    result is i64.
+    """
+    assert blob[:4] == b"\0asm"
+    types: list[tuple[list[int], list[int]]] = []
+    functions: list[int] = []
+    imported_functions = 0
+    exported: list[tuple[str, int, int]] = []
+    pos = 8
+    while pos < len(blob):
+        section = blob[pos]
+        pos += 1
+        size, pos = _uleb(blob, pos)
+        end = pos + size
+        if section == 1:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                assert blob[at] == 0x60
+                at += 1
+                param_count, at = _uleb(blob, at)
+                params = list(blob[at : at + param_count])
+                at += param_count
+                result_count, at = _uleb(blob, at)
+                results = list(blob[at : at + result_count])
+                at += result_count
+                types.append((params, results))
+        elif section == 2:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                _, at = _wasm_name(blob, at)
+                _, at = _wasm_name(blob, at)
+                kind = blob[at]
+                at += 1
+                if kind == 0:
+                    _, at = _uleb(blob, at)
+                    imported_functions += 1
+                elif kind == 1:
+                    at += 1
+                    at = _skip_wasm_limits(blob, at)
+                elif kind == 2:
+                    at = _skip_wasm_limits(blob, at)
+                elif kind == 3:
+                    at += 2
+                else:
+                    raise AssertionError(f"unknown wasm import kind {kind}")
+        elif section == 3:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                type_index, at = _uleb(blob, at)
+                functions.append(type_index)
+        elif section == 7:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                name, at = _wasm_name(blob, at)
+                kind = blob[at]
+                at += 1
+                index, at = _uleb(blob, at)
+                exported.append((name, kind, index))
+        pos = end
+    out: dict[str, tuple[list[int], list[int]]] = {}
+    for name, kind, index in exported:
+        if kind == 0 and index >= imported_functions:
+            out[name] = types[functions[index - imported_functions]]
+    return out
+
+
 @pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 @pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
 def test_wasm_library_builds_a_browser_reactor(tmp_path: Path, isolated_rt_cache: Path) -> None:
@@ -1162,7 +1257,13 @@ def test_wasm_library_builds_a_browser_reactor(tmp_path: Path, isolated_rt_cache
     reactor = out / "libpyscriptc.wasm"
     assert reactor.is_file()
     assert b"ps_bind_alloc" in reactor.read_bytes()
-    assert "void *ps_bind_alloc(int64_t len);" in (out / HEADER_NAME).read_text(encoding="utf-8")
+    assert "void *ps_bind_alloc(size_t len);" in (out / HEADER_NAME).read_text(encoding="utf-8")
+    signatures = _wasm_export_signatures(reactor.read_bytes())
+    i32 = 0x7F
+    i64 = 0x7E
+    assert signatures["ps_bind_alloc"] == ([i32], [i32])
+    assert signatures["ps_bind_free"] == ([i32], [])
+    assert signatures["ps_export_add"] == ([i64, i64], [i64])
 
     ran = subprocess.run(
         [_wasmtime() or "wasmtime", "run", "--invoke", "ps_export_add", str(reactor), "20", "22"],
