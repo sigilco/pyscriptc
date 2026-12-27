@@ -1809,11 +1809,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         # basicConfig is validated in the _module_call intercept, which assembles
         # the (level, format) pair itself — the row types the emitted call.
         "basicConfig": sig([_I, _S], _N, "ps_log_basic_config"),
-        "debug": sig([_S], _N, "ps_island_log_debug"),
-        "info": sig([_S], _N, "ps_island_log_info"),
-        "warning": sig([_S], _N, "ps_island_log_warning"),
-        "error": sig([_S], _N, "ps_island_log_error"),
-        "critical": sig([_S], _N, "ps_island_log_critical"),
     },
     "socket": {},
     "threading": {},
@@ -2223,6 +2218,8 @@ def member_callable(module: str, member: str) -> bool:
     if module == "stat" and member in {"S_ISREG", "S_ISDIR", "S_ISLNK"}:
         return True
     if module == "fnmatch" and member in {"fnmatch", "filter"}:
+        return True
+    if module == "logging" and member in {"debug", "info", "warning", "error", "critical"}:
         return True
     if module == "html" and member in {"unescape"}:
         return True

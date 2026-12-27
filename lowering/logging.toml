@@ -1,0 +1,62 @@
+# The logging lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "logging"
+runtime = "ps_island.c"
+doc = "the root convenience logging calls"
+
+[[member]]
+name = "debug"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "none"
+symbol = "ps_island_log_debug"
+params = [
+  { name = "msg", type = "str" },
+]
+
+[[member]]
+name = "info"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "none"
+symbol = "ps_island_log_info"
+params = [
+  { name = "msg", type = "str" },
+]
+
+[[member]]
+name = "warning"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "none"
+symbol = "ps_island_log_warning"
+params = [
+  { name = "msg", type = "str" },
+]
+
+[[member]]
+name = "error"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "none"
+symbol = "ps_island_log_error"
+params = [
+  { name = "msg", type = "str" },
+]
+
+[[member]]
+name = "critical"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "none"
+symbol = "ps_island_log_critical"
+params = [
+  { name = "msg", type = "str" },
+]

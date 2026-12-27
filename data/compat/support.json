@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-27",
-  "commit": "91705608f17373b87542c5e412f561cf3804b949",
+  "commit": "a879295a48ddb15cde9f71d16bac78282e8e936f",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -527,8 +527,9 @@
       "label": "`logging`",
       "status": "🟡",
       "count": 1,
-      "missing": "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
+      "missing": "format args (`logging.info(fmt, a)`), logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)",
       "codes": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ]

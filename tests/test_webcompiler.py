@@ -90,9 +90,9 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # The positional migration tail adds the inspect/socket/threading and
     # class-returning datetime/pathlib rows to the probe's import closure,
     # measuring 148. The subprocess check_output row adds one more generated
-    # binding module: 149.
+    # binding module: 149. The logging rows add one more: 150.
     assert (
-        len(payload["modules"]) <= 149
+        len(payload["modules"]) <= 150
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -139,8 +139,9 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # with the runtime sources (#2414): 164 entries. The positional-row
     # migration tail adds seven generated binding modules (fnmatch, inspect,
     # socket, threading, warnings, datetime and pathlib): 171 entries. The
-    # subprocess check_output row adds one more: 172 entries.
-    assert metadata["entries"] < 173
+    # subprocess check_output row adds one more: 172 entries. The logging rows
+    # add one generated binding module: 173 entries.
+    assert metadata["entries"] < 174
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

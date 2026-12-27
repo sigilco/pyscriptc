@@ -68,6 +68,7 @@ from pyscriptc.restlower._gen_datetime import _datetime_call as _gen_datetime_ca
 from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
 from pyscriptc.restlower._gen_html import _html_call
 from pyscriptc.restlower._gen_inspect import _inspect_call as _gen_inspect_call
+from pyscriptc.restlower._gen_logging import _logging_call
 from pyscriptc.restlower._gen_os import _os_call
 from pyscriptc.restlower._gen_pathlib import _pathlib_call as _gen_pathlib_call
 from pyscriptc.restlower._gen_platform import _platform_call
@@ -229,6 +230,11 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
     ("copy", "copy"): lambda lo, node, span, expect, attr: _gen_copy_call(lo, node, span, attr),
+    ("logging", "debug"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "info"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "warning"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "error"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "critical"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("sys", "getrefcount"): lambda lo, node, span, expect, attr: _getrefcount(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
