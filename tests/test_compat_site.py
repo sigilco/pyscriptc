@@ -112,6 +112,17 @@ def test_nightly_never_pushes_to_master() -> None:
     assert "git push origin master" not in workflow
 
 
+def test_snapshot_pr_stages_only_committed_compat_data() -> None:
+    """The raw scorer output is an artifact input, not a file the bot PR can add."""
+    workflow = (ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
+    start = workflow.index("git add data/compat/compat")
+    end = workflow.index("git commit", start)
+    add_command = workflow[start:end]
+    assert "data/compat/compat" in add_command
+    assert "benchmarks/real_scripts/REPORT.md" in add_command
+    assert "nightly/" not in add_command
+
+
 def test_nightly_carries_the_r0_lane() -> None:
     """The R0 lane measures the real scripts and publishes the point."""
     workflow = (ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
