@@ -40,7 +40,7 @@ The consumer links the same system libraries the binary link does (`-lm`, `-lpth
 pyscriptc compile kernels.py --emit lib --target wasm32-wasi-musl -o lib
 ```
 
-A reactor has no command entry point. Instantiate it, run `_initialize()` once for the libc setup, then run `ps_bind_init()` once for the module entry. Typed functions export as `ps_export_<name>`; `ps_bind_pending`, `ps_bind_name`, `ps_bind_message` and `ps_bind_clear` carry exceptions across the ABI, and result storage owned by the caller is released with `ps_bind_free`.
+A reactor has no command entry point. Instantiate it, run `_initialize()` once for the libc setup, then run `ps_bind_init()` once for the module entry. Typed functions export as `ps_export_<name>`; `ps_bind_pending`, `ps_bind_name`, `ps_bind_message` and `ps_bind_clear` carry exceptions across the ABI, and result and input storage owned by the caller is allocated with `ps_bind_alloc` and released with `ps_bind_free`.
 
 ```js
 const bytes = await fetch("libpyscriptc.wasm").then((r) => r.arrayBuffer());
@@ -70,7 +70,7 @@ instance.exports.ps_bind_init();
 console.log(instance.exports.ps_export_add(20n, 22n)); // 42n
 ```
 
-The stub above is enough only for pure compute exports: `random_get` is real because libc initializes stack protection during `_initialize`, while the other calls fail loudly if the module reaches them. A module that reads files, writes output, uses randomness or reads clocks needs a real WASI preview1 host implementation in the page; browsers do not provide one. The exact import list depends on the program and is visible with `WebAssembly.Module.imports`. The example covers numeric scalar exports; `str` and `bytes` cross in the `ps_bind_str` layout documented in `pyscriptc.h`, and there is no generated JavaScript convenience wrapper yet. `wasm32-wasip2` and `wasm32-wasip3` are component targets, not this browser-reactor lane.
+The stub above is enough only for pure compute exports: `random_get` is real because libc initializes stack protection during `_initialize`, while the other calls fail loudly if the module reaches them. A module that reads files, writes output, uses randomness or reads clocks needs a real WASI preview1 host implementation in the page; browsers do not provide one. The exact import list depends on the program and is visible with `WebAssembly.Module.imports`. The example covers numeric scalar exports; `str` and `bytes` cross in the `ps_bind_str` layout documented in `pyscriptc.h`, using `ps_bind_alloc` and `ps_bind_free` for their input and output records; there is no generated JavaScript convenience wrapper yet. WebAssembly `i64` values cross as BigInt in JavaScript, so integer arguments, results and the `len` argument to `ps_bind_alloc` use `n` literals. `wasm32-wasip2` and `wasm32-wasip3` are component targets, not this browser-reactor lane.
 
 The wasm archive omits the runtime objects that have no preview1 meaning: subprocesses, dynamic loading, sockets and the embedded-island fallback. A program whose typed export uses one of those surfaces is refused before any archive is written, using the same target diagnostics as an executable wasm build.
 

@@ -849,6 +849,7 @@ def test_archive_exports_only_the_documented_entry(tmp_path: Path, isolated_rt_c
         "ps_bind_name",
         "ps_bind_message",
         "ps_bind_clear",
+        "ps_bind_alloc",
         "ps_bind_free",
         "ps_bind_init",
         "ps_bind_target_main",
@@ -895,6 +896,7 @@ def test_header_with_exports_carries_the_contract_block() -> None:
     header = render_header("int64_t ps_export_add(int64_t p0, int64_t p1);", "0.13.0")
     assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header
     assert "int32_t ps_bind_pending(void);" in header
+    assert "void *ps_bind_alloc(int64_t len);" in header
     assert "void ps_bind_free(void *ptr);" in header
     assert "} ps_bind_str;" in header
     assert "#define PYSCRIPTC_VERSION_MAJOR 0" in header
@@ -1159,6 +1161,8 @@ def test_wasm_library_builds_a_browser_reactor(tmp_path: Path, isolated_rt_cache
     assert (out / LIB_NAME).is_file()
     reactor = out / "libpyscriptc.wasm"
     assert reactor.is_file()
+    assert b"ps_bind_alloc" in reactor.read_bytes()
+    assert "void *ps_bind_alloc(int64_t len);" in (out / HEADER_NAME).read_text(encoding="utf-8")
 
     ran = subprocess.run(
         [_wasmtime() or "wasmtime", "run", "--invoke", "ps_export_add", str(reactor), "20", "22"],

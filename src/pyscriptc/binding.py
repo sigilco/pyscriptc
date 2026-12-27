@@ -414,7 +414,7 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("   aggregate: byte length, data pointer, code-point count and flags.")
     lines.append("   Input buffers are copied into runtime-owned immutable storage because")
     lines.append("   the compiled runtime may retain a value; result buffers are copied into")
-    lines.append("   caller-owned storage and released with ps_bind_free. */")
+    lines.append("   caller-owned storage allocated with ps_bind_alloc and released with ps_bind_free. */")
     lines.append("typedef struct {")
     lines.append("    int64_t len;")
     lines.append("    char *data;")
@@ -442,6 +442,13 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("    }")
     lines.append("    value.data = copy;")
     lines.append("    return value;")
+    lines.append("}")
+    lines.append("")
+    lines.append("PS_BIND_VIS void *ps_bind_alloc(int64_t len) {")
+    lines.append("    if (len < 0) {")
+    lines.append("        return NULL;")
+    lines.append("    }")
+    lines.append("    return malloc(len > 0 ? (size_t)len : 1);")
     lines.append("}")
     lines.append("")
     lines.append("PS_BIND_VIS void ps_bind_free(void *ptr) {")
@@ -633,6 +640,7 @@ def render_binding_header(module_name: str, emitted: list[dict[str, Any]]) -> st
         "const char *ps_bind_name(void);",
         "const char *ps_bind_message(void);",
         "void ps_bind_clear(void);",
+        "void *ps_bind_alloc(int64_t len);",
         "void ps_bind_free(void *ptr);",
         "",
     ]

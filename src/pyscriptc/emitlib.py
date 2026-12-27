@@ -61,6 +61,7 @@ WASM_REACTOR_BASE_EXPORTS = [
     "ps_bind_name",
     "ps_bind_message",
     "ps_bind_clear",
+    "ps_bind_alloc",
     "ps_bind_free",
 ]
 
@@ -576,7 +577,8 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
         base += (
             "\n/* The typed exports of the module. Input buffers are copied into\n"
             "   runtime-owned immutable storage; result buffers are caller-owned\n"
-            "   storage released with ps_bind_free. After a call that returned its\n"
+            "   storage allocated with ps_bind_alloc and released with ps_bind_free.\n"
+            "   After a call that returned its\n"
             "   zero value, ps_bind_pending/name/message read the parked exception\n"
             "   and ps_bind_clear drops it. */\n"
             "typedef struct {\n"
@@ -589,6 +591,7 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
             "const char *ps_bind_name(void);\n"
             "const char *ps_bind_message(void);\n"
             "void ps_bind_clear(void);\n"
+            "void *ps_bind_alloc(int64_t len);\n"
             "void ps_bind_free(void *ptr);\n\n" + export_block + "\n"
         )
     base += """
