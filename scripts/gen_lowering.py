@@ -6,9 +6,9 @@ The stdlib surface's table-shaped majority is declared as data rows in
 the schema. Increment 1 is the validation gates (spec section 7): every
 row is checked against the wiring, the runtime symbols, the member
 clauses, and the support probes it implies, so a row that drifts from
-reality fails CI with a named cause. Generation of the wiring itself
-lands in the next increments; until then the validator reads the
-handwritten wiring as the reality the rows must match.
+reality fails CI with a named cause. Generation emits the handler modules
+of migrated rows; the validator still reads the handwritten seams of the
+modules waiting for their migration slice.
 
 Usage: `uv run python scripts/gen_lowering.py validate` (exit 1 names
 every failure).
