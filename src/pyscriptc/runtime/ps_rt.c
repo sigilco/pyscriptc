@@ -2316,7 +2316,8 @@ void ps_str_slice(
     /* Slice bounds are code-point bounds. An ASCII string keeps the byte
        arithmetic (the flag makes one code point one byte); a non-ASCII
        string maps both ends through the O(n) scan once each. The step-1
-       result is a view; a stepped slice copies the code points it picks. */
+       result is a backing copy; a stepped slice copies the code points it
+       picks. */
     ps_slice_step_ok(step);
     if (step > 0) {
         int64_t lo = 0;
