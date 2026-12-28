@@ -241,8 +241,12 @@ static _Thread_local const char *ps_scan_memo_p[PS_MEMO_SLOTS] = {NULL, NULL, NU
 static _Thread_local int64_t ps_scan_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_scan_memo_chars[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 static _Thread_local int32_t ps_scan_memo_ascii[PS_MEMO_SLOTS] = {0, 0, 0, 0};
-static _Thread_local int64_t ps_scan_memo_lastna[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
+static _Thread_local int64_t ps_scan_memo_lastna_bound[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 
+/* The bound is exact for entries produced by a real scan. A seeded slice
+   copy may use its top byte as a conservative upper bound instead: the
+   contained-suffix test only needs "no non-ascii byte after this point",
+   so an upper bound can miss a shortcut but can never answer one wrongly. */
 /* The memoless one-pass scan both the memoized entry and the raw internal
    entries share. Runtime-internal consumers scanning memory outside the
    program's backing economy (transient grow buffers, parser intermediates)
@@ -317,6 +321,39 @@ static void ps_str_scan_core(int64_t n, const char *p, int64_t *nchars, int32_t 
     *lastna_out = lastna;
 }
 
+static void ps_scan_memo_store(int64_t n, const char *p, int64_t chars, int32_t ascii, int64_t lastna) {
+    /* Same-string slot reuse, like the walk memo: the large source of a
+       scan/slice alternation keeps its slot across the rounds, and the
+       one-shot slices rotate through the rest. Without the reuse the
+       round-robin alone still evicted the source every few slices and
+       the rescan stayed superlinear (issue #1952). */
+    int slot = -1;
+    for (int s = 0; s < PS_MEMO_SLOTS; s++) {
+        if (p == ps_scan_memo_p[s] && n == ps_scan_memo_n[s]) {
+            slot = s;
+            break;
+        }
+    }
+    if (slot < 0) {
+        /* Evict the smallest entry, not the round-robin next: a rescan
+           costs proportionally to n, so the cheapest eviction victim is
+           the smallest string, and the large source of a scan/slice
+           alternation keeps its slot no matter how many one-shot slices
+           cycle through the rest (issue #1952). */
+        slot = 0;
+        for (int s = 0; s < PS_MEMO_SLOTS; s++) {
+            if (ps_scan_memo_n[s] < ps_scan_memo_n[slot]) {
+                slot = s;
+            }
+        }
+    }
+    ps_memo_pin(&ps_scan_memo_p[slot], p);
+    ps_scan_memo_n[slot] = n;
+    ps_scan_memo_chars[slot] = chars;
+    ps_scan_memo_ascii[slot] = ascii;
+    ps_scan_memo_lastna_bound[slot] = lastna;
+}
+
 static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out) {
     /* Small strings are cheaper to scan than to key, and letting them
        touch the memo would evict the large entries every time a loop
@@ -350,7 +387,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
        so the (p, n) identity never repeats and the exact memo misses every
        round, one O(len) rescan per round over the shrinking rest, O(n^2)
        on the volume. The scan's answers are exact for any contained range
-       whose start sits past the cached extent's last non-ascii byte: that
+       whose start sits past the cached extent's non-ascii upper bound: that
        range is all ascii, so its code-point count is its byte count. The
        entries are immutable strings in never-reused memory, so the byte
        comparison needs no revalidation. A contained range that does cross
@@ -363,7 +400,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
             continue;
         }
         if (p >= base && p + n <= base + blen
-            && (ps_scan_memo_lastna[slot] < 0 || base + ps_scan_memo_lastna[slot] < p)) {
+            && (ps_scan_memo_lastna_bound[slot] < 0 || base + ps_scan_memo_lastna_bound[slot] < p)) {
             *nchars = n;
             *ascii_out = 1;
             return;
@@ -376,38 +413,31 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
     int32_t ascii = 1;
     int64_t lastna = -1;
     ps_str_scan_core(n, p, &chars, &ascii, &lastna);
-    /* Same-string slot reuse, like the walk memo: the large source of a
-       scan/slice alternation keeps its slot across the rounds, and the
-       one-shot slices rotate through the rest. Without the reuse the
-       round-robin alone still evicted the source every few slices and
-       the rescan stayed superlinear (issue #1952). */
-    int slot = -1;
-    for (int s = 0; s < PS_MEMO_SLOTS; s++) {
-        if (p == ps_scan_memo_p[s] && n == ps_scan_memo_n[s]) {
-            slot = s;
-            break;
-        }
-    }
-    if (slot < 0) {
-        /* Evict the smallest entry, not the round-robin next: a rescan
-           costs proportionally to n, so the cheapest eviction victim is
-           the smallest string, and the large source of a scan/slice
-           alternation keeps its slot no matter how many one-shot slices
-           cycle through the rest (issue #1952). */
-        slot = 0;
-        for (int s = 0; s < PS_MEMO_SLOTS; s++) {
-            if (ps_scan_memo_n[s] < ps_scan_memo_n[slot]) {
-                slot = s;
-            }
-        }
-    }
-    ps_memo_pin(&ps_scan_memo_p[slot], p);
-    ps_scan_memo_n[slot] = n;
-    ps_scan_memo_chars[slot] = chars;
-    ps_scan_memo_ascii[slot] = ascii;
-    ps_scan_memo_lastna[slot] = lastna;
+    ps_scan_memo_store(n, p, chars, ascii, lastna);
     *nchars = chars;
     *ascii_out = ascii;
+}
+
+/* Copy a step-1 string slice and seed the scan memo with the facts the
+   slice arithmetic already knows. Without the seed a consuming loop such
+   as `rest = rest[50:]` scans every freshly copied backing once just to
+   answer its first length or slice bound, adding one O(len) pass per round
+   on top of the copy itself. Well-formed UTF-8 uses multiple bytes for
+   every non-ASCII code point, so byte length equals code-point count exactly
+   when the copied range is ASCII. For a non-ASCII copy the last
+   non-ascii position is not known without another pass, so the memo gets
+   the conservative top bound: that can only miss a contained-suffix
+   shortcut, never answer one incorrectly. */
+static void ps_str_copy_scan_seeded(PsBuf *out, const char *p, int64_t n, int64_t chars) {
+    ps_buf_copy(out, p, n);
+    if (n >= 64) {
+        int32_t ascii = n == chars ? 1 : 0;
+        int64_t lastna_bound = n - 1;
+        if (ascii) {
+            lastna_bound = -1;
+        }
+        ps_scan_memo_store(n, out->data, chars, ascii, lastna_bound);
+    }
 }
 
 void ps_str_counts(int64_t n, const char *p, int64_t *nchars, int32_t *flags) {
@@ -2294,7 +2324,7 @@ void ps_str_slice(
         if (ps_all_ascii(n, p)) {
             ps_slice_bounds(n, start, stop, has_start, has_stop, &lo, &hi);
             if (step == 1) {
-                ps_buf_copy(out, p + lo, hi - lo);
+                ps_str_copy_scan_seeded(out, p + lo, hi - lo, hi - lo);
                 return;
             }
             int64_t count = ps_slice_count(lo, hi, step);
@@ -2321,7 +2351,7 @@ void ps_str_slice(
         int64_t at = ps_str_offset(n, p, lo);
         int64_t end = hi >= chars ? n : ps_str_offset(n, p, hi);
         if (step == 1) {
-            ps_buf_copy(out, p + at, end - at);
+            ps_str_copy_scan_seeded(out, p + at, end - at, hi - lo);
             return;
         }
         int64_t count = ps_slice_count(lo, hi, step);
