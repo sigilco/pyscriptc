@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-28",
-  "commit": "1b365591f670ea29fb072f037e85149f053db80b",
+  "commit": "3df304466cde80ab9ade6316ef5ed39c538138cc",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-28",
-    "commit": "1b365591f670ea29fb072f037e85149f053db80b",
+    "commit": "3df304466cde80ab9ade6316ef5ed39c538138cc",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -651,7 +651,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type"
+        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type, datetime.datetime.combine date of wrong type, datetime.datetime.combine time of wrong type"
       ],
       "fences": [
         "PS1003",
@@ -669,9 +669,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset"
+        "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset, time.mktime t of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -3046,7 +3047,7 @@
     },
     {
       "date": "2026-12-28",
-      "commit": "1b365591f670ea29fb072f037e85149f053db80b",
+      "commit": "3df304466cde80ab9ade6316ef5ed39c538138cc",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
