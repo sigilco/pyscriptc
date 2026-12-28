@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   authorship:
@@ -27,7 +28,13 @@ jobs:
       - name: PR author is a maintainer and the body discloses AI assistance
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
-          BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s' "$BODY" > "$RUNNER_TEMP/pr_body.md"
+          # The event payload is frozen when the event is created. Read the
+          # current body instead: the PR-opening tool can append a banner
+          # after `opened`, and the visible body is the contract the owner
+          # edits. The commit half above still reads the event SHAs because
+          # those are the commits this event is checking.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .body > "$RUNNER_TEMP/pr_body.md"
           python3 .github/scripts/authorship_guard.py pr --author "$AUTHOR" --body-file "$RUNNER_TEMP/pr_body.md"
