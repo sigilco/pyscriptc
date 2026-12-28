@@ -243,7 +243,7 @@
   "landing_term_size_note": "The Python column is the script alone; running it also needs a Python install.",
   "landing_term_note": "Measured on this machine at build time: {host}, Python {python}, pyscriptc {pyscriptc}.",
   "landing_compat_teaser_heading": "Behavior is byte-compared",
-  "landing_compat_teaser_line": "100+ real programs are in the public validation corpus. Every behavioral pass compares stdout, stderr and exit codes against CPython; {percent}% of the measured constructs are native with some gaps or better.",
+  "landing_compat_teaser_line": "97 real projects assessed, 77 behaviorally validated. Passes compare stdout, stderr and exit codes with CPython on the tested surface; {percent}% of measured constructs are native with some gaps or better.",
   "landing_compat_teaser_link": "Open the compat explorer",
   "landing_gain_warm_title": "faster",
   "landing_gain_warm_desc": "Warm starts against PyInstaller onefile.",
