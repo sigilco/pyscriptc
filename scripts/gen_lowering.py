@@ -71,12 +71,13 @@ _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
-_CLASSES = {"pure", "templated", "escape", "fill", "optional-match", "optional-hit"}
+_CLASSES = {"pure", "templated", "escape", "fill", "optional-match", "optional-hit", "scalar-pair"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]", "dict[str,str]", "dict[str,list[str]]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
 _OPTIONAL_CLASS_TYPE = re.compile(r"^optional:class:[A-Za-z_]\w*$")
 _OPTIONAL_HIT_TYPE = re.compile(r"^optional:(int|str|bytes|float|bool)$")
+_PAIR_TYPE = re.compile(r"^tuple\[float,(float|int)\]$")
 
 # The compile-positive spelling of the object rows the grammar knows how
 # to build. These stay probe expressions rather than harness variables
@@ -197,14 +198,19 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _validate_templated(errors, at, name, member, runtime_text, support_text)
             continue
         symbol = member.get("symbol")
-        if mclass in {"optional-match", "optional-hit"}:
+        if mclass in {"optional-match", "optional-hit", "scalar-pair"}:
             if not symbol:
                 _fail(errors, at, "no runtime symbol prefix")
             elif runtime_text:
-                fill = "make" if mclass == "optional-match" else "get"
+                if mclass == "optional-match":
+                    suffixes = ("hit", "make")
+                elif mclass == "optional-hit":
+                    suffixes = ("hit", "get")
+                else:
+                    suffixes = ("first", "second")
                 missing_symbols = [
                     candidate
-                    for candidate in (f"{symbol}_hit", f"{symbol}_{fill}")
+                    for candidate in (f"{symbol}_{suffixes[0]}", f"{symbol}_{suffixes[1]}")
                     if not re.search(rf"\b{re.escape(candidate)}\b", runtime_text)
                 ]
                 if missing_symbols:
@@ -235,6 +241,11 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, at, "an optional-hit row returns optional:<scalar>")
             if not member.get("probe"):
                 _fail(errors, at, "an optional-hit row spells its compile-positive probe explicitly (the probe key)")
+        elif mclass == "scalar-pair":
+            if not _PAIR_TYPE.match(returns):
+                _fail(errors, at, "a scalar-pair row returns tuple[float,float] or tuple[float,int]")
+            if not member.get("probe"):
+                _fail(errors, at, "a scalar-pair row spells its compile-positive probe explicitly (the probe key)")
         elif _CLASS_TYPE.match(returns):
             probe = member.get("probe")
             if not probe:
@@ -302,14 +313,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
             if any(param.get("const") or param.get("required") for param in row_params):
                 _fail(errors, at, f"a {mclass} row uses ordinary named params, not const or required slots")
 
-        if mclass == "optional-hit":
+        if mclass in {"optional-hit", "scalar-pair"}:
             row_params = [param for param in params if isinstance(param, dict)]
-            if len(row_params) != 1 or row_params[0].get("type") != "str":
-                _fail(errors, at, "an optional-hit row takes exactly one str parameter")
+            want = "str" if mclass == "optional-hit" else "float"
+            if len(row_params) != 1 or row_params[0].get("type") != want:
+                _fail(errors, at, f"a {mclass} row takes exactly one {want} parameter")
             if any(
                 param.get("const") or param.get("required") or param.get("default") is not None for param in row_params
             ):
-                _fail(errors, at, "an optional-hit row uses one ordinary positional parameter")
+                _fail(errors, at, f"a {mclass} row uses one ordinary positional parameter")
 
         if member.get("int_identity"):
             first = params[0] if len(params) == 1 and isinstance(params[0], dict) else {}
@@ -570,6 +582,11 @@ def _container_parts(kind: str, outer: str) -> list[str]:
 
 def _type_expr(kind: str) -> str:
     """The IR type literal of one row type."""
+    if kind.startswith("tuple[") and kind.endswith("]"):
+        first, second = _container_parts(kind, "tuple")
+        name = f"tuple_2_{first}_{second}"
+        label = f"tuple[{first}, {second}]"
+        return '{"kind": "class", "name": "' + name + '", "label": "' + label + '"}'
     if kind.startswith("list[") and kind.endswith("]"):
         return '{"kind": "list", "elem": ' + _type_expr(_container_parts(kind, "list")[0]) + "}"
     if kind.startswith("dict[") and kind.endswith("]"):
@@ -819,6 +836,49 @@ def _emit_optional_hit(modname: str, member: dict) -> str:
     return "\n".join(lines)
 
 
+def _emit_scalar_pair(modname: str, member: dict) -> str:
+    """The one-scalar-in, two-runtime-halves tuple shape of modf/frexp."""
+    mname = str(member["name"])
+    second = _container_parts(str(member["returns"]), "tuple")[1]
+    symbol = str(member["symbol"])
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    lo._reject_keywords(node)")
+    lines.append("    if len(node.args) != 1:")
+    lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects 1 argument(s)")')
+    lines.append("    arg0 = lo._expr(node.args[0])")
+    lines.append('    if tacc(tacc(arg0, "type"), "kind") == "int":')
+    lines.append("        arg0 = _cast_float(arg0, span)")
+    lines.append('    if tacc(tacc(arg0, "type"), "kind") != "float":')
+    message = f"{modname}.{mname} argument is " + "{_show(tacc(arg0, 'type'))}, expected float"
+    lines.append(f'        lo.fail(node, "PS1003", f"{message}")')
+    lines.extend(
+        [
+            "    first = lo._abi_call(",
+            f'        "{modname}",',
+            f'        "{mname}.first",',
+            "        [arg0],",
+            '        {"kind": "float"},',
+            f'        "{symbol}_first",',
+            "        span,",
+            "    )",
+        ]
+    )
+    lines.extend(
+        [
+            "    second = lo._abi_call(",
+            f'        "{modname}",',
+            f'        "{mname}.second",',
+            "        [arg0],",
+            f'        {{"kind": "{second}"}},',
+            f'        "{symbol}_second",',
+            "        span,",
+            "    )",
+        ]
+    )
+    lines.append("    return lo._materialize_tuple([first, second], span, node)")
+    return "\n".join(lines)
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -945,15 +1005,18 @@ def generatable(member: dict) -> bool:
             if returns != "self" and returns not in {"int", "str", "bytes", "float", "bool"}:
                 return False
         return True
-    if member.get("class") == "optional-hit":
+    if member.get("class") in {"optional-hit", "scalar-pair"}:
         params = list(member.get("params", []))
+        want = "str" if member.get("class") == "optional-hit" else "float"
+        returns = str(member.get("returns"))
+        valid_returns = _OPTIONAL_HIT_TYPE.match(returns) if want == "str" else _PAIR_TYPE.match(returns)
         return bool(
             len(params) == 1
-            and params[0].get("type") == "str"
+            and params[0].get("type") == want
             and not params[0].get("const")
             and not params[0].get("required")
             and params[0].get("default") is None
-            and _OPTIONAL_HIT_TYPE.match(str(member.get("returns")))
+            and valid_returns
             and member.get("symbol")
             and member.get("probe")
         )
@@ -1033,6 +1096,8 @@ def emit_member(modname: str, member: dict) -> str:
         return _emit_optional_match(modname, member)
     if member.get("class") == "optional-hit":
         return _emit_optional_hit(modname, member)
+    if member.get("class") == "scalar-pair":
+        return _emit_scalar_pair(modname, member)
     params = list(member.get("params", []))
     if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)
@@ -1259,7 +1324,11 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
     # itself before the call's own semantics are ever probed.
     if str(member["returns"]) == "none":
         return [f"{modname}.{member['name']}({args})" for args in spellings]
-    if _OPTIONAL_CLASS_TYPE.match(str(member["returns"])) or _OPTIONAL_HIT_TYPE.match(str(member["returns"])):
+    if (
+        _OPTIONAL_CLASS_TYPE.match(str(member["returns"]))
+        or _OPTIONAL_HIT_TYPE.match(str(member["returns"]))
+        or _PAIR_TYPE.match(str(member["returns"]))
+    ):
         return [str(member["probe"])]
     if _CLASS_TYPE.match(str(member["returns"])):
         # A class return has no assignment spelling; the row carries the
@@ -1293,6 +1362,7 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
             str(member["returns"]) == "none"
             or _CLASS_TYPE.match(str(member["returns"]))
             or _OPTIONAL_HIT_TYPE.match(str(member["returns"]))
+            or _PAIR_TYPE.match(str(member["returns"]))
         ):
             # The fence fires on the argument type before any use of the
             # result, so the negative needs no annotation - and a class

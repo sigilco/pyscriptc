@@ -634,9 +634,9 @@ GROUP_SETUP: dict[str, tuple[str, ...]] = {
 
 
 # The handwritten #493 remainder lowers through the lowerer's call-site
-# dispatch rather than the fixed-signature table: modf and frexp return
-# tuples, and dist and sumprod take int-or-float lists.
-MATH_REST: frozenset[str] = frozenset({"modf", "frexp", "dist", "sumprod"})
+# dispatch rather than the fixed-signature table: dist and sumprod take
+# int-or-float lists.
+MATH_REST: frozenset[str] = frozenset({"dist", "sumprod"})
 
 
 # Probed members outside the fixed-table inventory: the handler-shaped
@@ -700,6 +700,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "factorial"),
         ("math", "fma"),
         ("math", "fmod"),
+        ("math", "frexp"),
         ("math", "floor"),
         ("math", "gamma"),
         ("math", "hypot"),
@@ -714,6 +715,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "log10"),
         ("math", "log1p"),
         ("math", "log2"),
+        ("math", "modf"),
         ("math", "nextafter"),
         ("math", "perm"),
         ("math", "pow"),
@@ -856,9 +858,9 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed and codec-wave table
-    # entries of the migrated members: 202 - 177 rowed members = 25. The
+    # entries of the migrated members: 202 - 179 rowed members = 23. The
     # probes all stay.
-    assert len(inventory) == 25
+    assert len(inventory) == 23
     assert len(PROBES) == 205
 
 

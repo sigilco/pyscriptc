@@ -51,28 +51,12 @@ class CallsMoreMixin:
         self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
 
     def _math_rest_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """The handwritten #493 remainder: tuples and two-sequence rows."""
+        """The handwritten #493 remainder: two-sequence rows."""
         if attr == "dist":
             return self._math_two_seq(node, span, attr, _t_leaf("float"), f"ps_math_{attr}")
         if attr == "sumprod":
             return self._math_sumprod(node, span)
-        if attr in {"modf", "frexp"}:
-            return self._math_pair_call(node, span, attr)
         raise AssertionError("unreachable")
-
-    def _math_pair_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """`modf`/`frexp`: two scalar runtime halves materialized as a tuple."""
-        if len(node.args) != 1:
-            self.fail(node, "PS2003", f"math.{attr} expects 1 argument(s)")
-        arg = self._expr(node.args[0])
-        if _node_type_kind(arg) == "int":
-            arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
-        if _node_type_kind(arg) != "float":
-            self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected float")
-        first = self._abi_call("math", f"{attr}.first", [arg], _t_leaf("float"), f"ps_math_{attr}_first", span)
-        second_kind = "int" if attr == "frexp" else "float"
-        second = self._abi_call("math", f"{attr}.second", [arg], _t_leaf(second_kind), f"ps_math_{attr}_second", span)
-        return self._materialize_tuple([first, second], span, node)
 
     def _math_two_seq(
         self, node: ast.Call, span: dict[str, Any], attr: str, ret: dict[str, Any], symbol: str

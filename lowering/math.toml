@@ -3,9 +3,10 @@
 # not written into the calls. floor, ceil and trunc mark their int input as
 # the passthrough value itself; isnan, isinf and isfinite are emitter
 # intrinsics, so they carry no runtime symbol and no prebaked declaration.
-# The scalar #493 tail rows carry bindable = false and prebaked = false: the
-# handwritten compiler did not admit them as from-import bindings, and their
-# runtime declarations appear at the use site after the prebaked table.
+# The scalar #493 tail rows and the modf/frexp pair rows carry bindable = false
+# and prebaked = false: the handwritten compiler did not admit them as
+# from-import bindings, and their runtime declarations appear at the use site
+# after the prebaked table.
 schema = 1
 
 [module]
@@ -466,6 +467,36 @@ prebaked = false
 params = [
   { name = "x", type = "float" },
   { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "modf"
+kind = "function"
+class = "scalar-pair"
+diagnostic = "fixed"
+returns = "tuple[float,float]"
+symbol = "ps_math_modf"
+bindable = false
+prebaked = false
+probe = "y: tuple[float, float] = math.modf(x)"
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "frexp"
+kind = "function"
+class = "scalar-pair"
+diagnostic = "fixed"
+returns = "tuple[float,int]"
+symbol = "ps_math_frexp"
+bindable = false
+prebaked = false
+probe = "y: tuple[float, int] = math.frexp(x)"
+params = [
+  { name = "x", type = "float" },
 ]
 
 

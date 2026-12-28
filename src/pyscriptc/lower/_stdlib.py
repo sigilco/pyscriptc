@@ -868,7 +868,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             self._reject_keywords(node)
             if attr == "gcd":
                 return self._math_gcd(node, span)
-            if attr in {"dist", "frexp", "modf", "sumprod"}:
+            if attr in {"dist", "sumprod"}:
                 return self._math_rest_call(node, span, attr)
             if attr == "log":
                 return self._math_log_call(node, span)

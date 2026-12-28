@@ -228,7 +228,7 @@ def test_math_registry_marks_the_scalar_tail_as_unbound_use_site_rows() -> None:
     """The scalar tail migrates without widening imports or moving declarations."""
     from pyscriptc._rows_math import ROW_BINDABLE, ROW_PREBAKED, ROW_SYMBOLS
 
-    for member in ("ulp", "nextafter", "ldexp", "expm1", "log1p", "fma"):
+    for member in ("ulp", "nextafter", "modf", "frexp", "ldexp", "expm1", "log1p", "fma"):
         assert member in ROW_SYMBOLS
         assert member not in ROW_BINDABLE
         assert member not in ROW_PREBAKED
@@ -257,6 +257,26 @@ def test_fixed_math_rows_emit_int_identity_and_intrinsic_shapes() -> None:
         assert member in ROW_BINDABLE
         assert member not in ROW_PREBAKED
         assert ROW_SYMBOLS[member] == ""
+
+
+def test_scalar_pair_rows_emit_the_two_half_tuple_shape() -> None:
+    """modf/frexp keep the two runtime calls feeding the materialized tuple."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "math.toml")
+    for member in ("modf", "frexp"):
+        assert f'"{member}.first"' in generated
+        assert f'"{member}.second"' in generated
+        assert f'"ps_math_{member}_first"' in generated
+        assert f'"ps_math_{member}_second"' in generated
+    assert generated.count("return lo._materialize_tuple([first, second], span, node)") == 2
+    assert '"kind": "int"},\n        "ps_math_frexp_second"' in generated
+    committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_math.py").read_text()
+    assert committed == generated
 
 
 def test_validator_rejects_an_intrinsic_without_an_emitter_case(tmp_path: Path) -> None:

@@ -445,6 +445,62 @@ def _lower_nextafter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str,
     return lo._abi_call("math", "nextafter", [arg0, arg1], {"kind": "float"}, "ps_math_nextafter", span)
 
 
+def _lower_modf(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.modf expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.modf argument is {_show(tacc(arg0, 'type'))}, expected float")
+    first = lo._abi_call(
+        "math",
+        "modf.first",
+        [arg0],
+        {"kind": "float"},
+        "ps_math_modf_first",
+        span,
+    )
+    second = lo._abi_call(
+        "math",
+        "modf.second",
+        [arg0],
+        {"kind": "float"},
+        "ps_math_modf_second",
+        span,
+    )
+    return lo._materialize_tuple([first, second], span, node)
+
+
+def _lower_frexp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.frexp expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.frexp argument is {_show(tacc(arg0, 'type'))}, expected float")
+    first = lo._abi_call(
+        "math",
+        "frexp.first",
+        [arg0],
+        {"kind": "float"},
+        "ps_math_frexp_first",
+        span,
+    )
+    second = lo._abi_call(
+        "math",
+        "frexp.second",
+        [arg0],
+        {"kind": "int"},
+        "ps_math_frexp_second",
+        span,
+    )
+    return lo._materialize_tuple([first, second], span, node)
+
+
 def _lower_ldexp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     lo._reject_keywords(node)
     if len(node.args) != 2:
@@ -688,6 +744,10 @@ def _math_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict
         return _lower_ulp(lo, node, span)
     elif attr == "nextafter":
         return _lower_nextafter(lo, node, span)
+    elif attr == "modf":
+        return _lower_modf(lo, node, span)
+    elif attr == "frexp":
+        return _lower_frexp(lo, node, span)
     elif attr == "ldexp":
         return _lower_ldexp(lo, node, span)
     elif attr == "expm1":
