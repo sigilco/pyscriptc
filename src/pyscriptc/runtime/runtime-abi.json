@@ -627,6 +627,19 @@
       },
       "notes": "the inline scalar list read error out-edge; noreturn, raises the same list IndexError ps_seq_get raises"
     },
+    "ps_seq_index_invalidate": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "drops the sequence's membership index after a mutation; borrows the sequence and never touches its reference count"
+    },
     "ps_seq_new_k": {
       "params": {
         "elem_size": {
