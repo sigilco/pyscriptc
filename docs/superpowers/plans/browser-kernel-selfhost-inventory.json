@@ -287,9 +287,9 @@
       "status": "partly"
     },
     {
-      "definitions": 16,
-      "fenced": 10,
-      "fences": 25,
+      "definitions": 14,
+      "fenced": 8,
+      "fences": 21,
       "file": "stdlib_queue.py",
       "island": 0,
       "module": "pyscriptc.stdlib_queue",
@@ -529,9 +529,9 @@
       "status": "partly"
     },
     {
-      "definitions": 7,
-      "fenced": 3,
-      "fences": 9,
+      "definitions": 6,
+      "fenced": 2,
+      "fences": 7,
       "file": "emit/llvm/_runtime.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._runtime",
@@ -542,7 +542,7 @@
     {
       "definitions": 37,
       "fenced": 2,
-      "fences": 3,
+      "fences": 2,
       "file": "emit/llvm/_stdlib.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._stdlib",
@@ -751,7 +751,7 @@
     {
       "definitions": 64,
       "fenced": 46,
-      "fences": 59,
+      "fences": 58,
       "file": "lower/_expr.py",
       "island": 0,
       "module": "pyscriptc.lower._expr",
@@ -1026,7 +1026,7 @@
     {
       "definitions": 16,
       "fenced": 15,
-      "fences": 20,
+      "fences": 19,
       "file": "restlower/_builtins.py",
       "island": 0,
       "module": "pyscriptc.restlower._builtins",
@@ -1244,9 +1244,9 @@
       "status": "refused"
     },
     {
-      "definitions": 42,
-      "fenced": 42,
-      "fences": 42,
+      "definitions": 48,
+      "fenced": 48,
+      "fences": 48,
       "file": "restlower/_gen_math.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_math",
@@ -1863,14 +1863,14 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 77,
-    "definitions": 3017,
+    "definitions": 3020,
     "emptyModules": 2,
-    "fencedDefinitions": 2136,
-    "fences": 4338,
+    "fencedDefinitions": 2139,
+    "fences": 4335,
     "islandDefinitions": 10,
     "mixedModules": 83,
     "modules": 169,
-    "nativeDefinitionShare": 0.2887,
+    "nativeDefinitionShare": 0.2884,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },

@@ -1,19 +1,17 @@
-# The math lowering rows (issue #2232 migration wave). These rows cover only
-# the simple fixed scalar calls. floor, ceil and trunc stay in the legacy table
-# because an int input is the passthrough value itself; isnan, isinf and
-# isfinite stay there because the emitter lowers them inline rather than
-# through a runtime symbol. The module lane keeps the typed IR's module-family
-# shape for the float rows: the runtime symbol is validated here but not
-# written into the call. The scalar #493 tail rows carry bindable = false and
-# prebaked = false: the handwritten compiler did not admit them as from-import
-# bindings, and their runtime declarations appear at the use site after the
-# legacy module table rather than inside that prebaked table.
+# The math lowering rows (issue #2232 migration wave). The module lane keeps
+# the typed IR's module-family shape: runtime symbols are validated here but
+# not written into the calls. floor, ceil and trunc mark their int input as
+# the passthrough value itself; isnan, isinf and isfinite are emitter
+# intrinsics, so they carry no runtime symbol and no prebaked declaration.
+# The scalar #493 tail rows carry bindable = false and prebaked = false: the
+# handwritten compiler did not admit them as from-import bindings, and their
+# runtime declarations appear at the use site after the prebaked table.
 schema = 1
 
 [module]
 name = "math"
 runtime = "ps_rt.c"
-doc = "the simple fixed scalar math calls"
+doc = "the scalar math calls"
 registry = true
 
 
@@ -173,6 +171,90 @@ symbol = "ps_math_atan2"
 params = [
   { name = "x", type = "float" },
   { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "floor"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_floor"
+int_identity = true
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "ceil"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_ceil"
+int_identity = true
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "trunc"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_math_trunc"
+int_identity = true
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "isnan"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bool"
+intrinsic = true
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "isinf"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bool"
+intrinsic = true
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "isfinite"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bool"
+intrinsic = true
+prebaked = false
+params = [
+  { name = "x", type = "float" },
 ]
 
 

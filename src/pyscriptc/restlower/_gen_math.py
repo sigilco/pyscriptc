@@ -1,6 +1,6 @@
 """GENERATED from lowering/math.toml by scripts/gen_lowering.py - do not edit.
 
-math call lowering: the simple fixed scalar math calls
+math call lowering: the scalar math calls
 """
 
 from __future__ import annotations
@@ -170,6 +170,78 @@ def _lower_atan2(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
     if tacc(tacc(arg1, "type"), "kind") != "float":
         lo.fail(node, "PS1003", f"math.atan2 argument is {_show(tacc(arg1, 'type'))}, expected float")
     return lo._abi_call("math", "atan2", [arg0, arg1], {"kind": "float"}, "", span)
+
+
+def _lower_floor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.floor expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        return arg0
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.floor argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "floor", [arg0], {"kind": "int"}, "", span)
+
+
+def _lower_ceil(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.ceil expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        return arg0
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.ceil argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "ceil", [arg0], {"kind": "int"}, "", span)
+
+
+def _lower_trunc(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.trunc expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        return arg0
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.trunc argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "trunc", [arg0], {"kind": "int"}, "", span)
+
+
+def _lower_isnan(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.isnan expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.isnan argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "isnan", [arg0], {"kind": "bool"}, "", span)
+
+
+def _lower_isinf(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.isinf expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.isinf argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "isinf", [arg0], {"kind": "bool"}, "", span)
+
+
+def _lower_isfinite(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.isfinite expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.isfinite argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "isfinite", [arg0], {"kind": "bool"}, "", span)
 
 
 def _lower_asin(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -572,6 +644,18 @@ def _math_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict
         return _lower_pow(lo, node, span)
     elif attr == "atan2":
         return _lower_atan2(lo, node, span)
+    elif attr == "floor":
+        return _lower_floor(lo, node, span)
+    elif attr == "ceil":
+        return _lower_ceil(lo, node, span)
+    elif attr == "trunc":
+        return _lower_trunc(lo, node, span)
+    elif attr == "isnan":
+        return _lower_isnan(lo, node, span)
+    elif attr == "isinf":
+        return _lower_isinf(lo, node, span)
+    elif attr == "isfinite":
+        return _lower_isfinite(lo, node, span)
     elif attr == "asin":
         return _lower_asin(lo, node, span)
     elif attr == "acos":

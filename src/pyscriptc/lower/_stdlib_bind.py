@@ -28,7 +28,6 @@ from pyscriptc.stdlib_queue import (
     canonical_module,
     dep_lanes,
     island_lane,
-    math_function,
     module_status,
     wave_function,
 )
@@ -307,10 +306,12 @@ class StdlibBindMixin:
             if status == "queued":
                 tset(self.bindings, local, Binding("func", module, alias.name, True))
                 continue
-            if module == "math" and (math_function(alias.name) is not None or alias.name in MATH_ROW_BINDABLE):
-                row = math_function(alias.name)
-                returns = tacc(row, "return") if row is not None else MATH_ROW_RETURNS[alias.name]
-                tset(self.bindings, local, Binding("func", module, alias.name, False, returns))
+            if module == "math" and alias.name in MATH_ROW_BINDABLE:
+                tset(
+                    self.bindings,
+                    local,
+                    Binding("func", module, alias.name, False, MATH_ROW_RETURNS[alias.name]),
+                )
                 continue
             if module == "math" and alias.name in MATH_CONSTANTS:
                 tset(self.bindings, local, Binding("const", module, alias.name, False, {"kind": "float"}))

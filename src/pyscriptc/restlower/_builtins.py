@@ -27,7 +27,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
     _type_value,
 )
-from pyscriptc.stdlib_queue import MATH_CONSTANTS, MATH_FUNCTIONS, SPECIAL_FUNCTIONS, module_status, wave_function
+from pyscriptc.stdlib_queue import MATH_CONSTANTS, SPECIAL_FUNCTIONS, module_status, wave_function
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
 from pyscriptc.tacc import tacc, tget, thas, tset
 
@@ -207,7 +207,7 @@ def _module_surface_probe(lo: Any, target: ast.expr, member: str) -> bool | None
     manifest = lo._ffi_module(module)
     if manifest is not None:
         return bool(manifest.const(member) or manifest.handle(member) or manifest.function(member))
-    if module == "math" and (member in MATH_CONSTANTS or member in MATH_FUNCTIONS or member in MATH_ROW_BINDABLE):
+    if module == "math" and (member in MATH_CONSTANTS or member in MATH_ROW_BINDABLE):
         return True
     if module_constant(module, member) is not None:
         return True

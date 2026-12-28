@@ -117,31 +117,13 @@ def canonical_module(name: str) -> str:
     return MODULE_ALIASES.get(name, name)
 
 
-_F: T = t_leaf("float")
 _I: T = t_leaf("int")
-_B: T = t_leaf("bool")
 
 
 def _fixed(params: list, ret) -> Sig:
     """A wave row: fully fixed, no symbol key."""
     return Sig(list(params), ret, None, None, -1, None)
 
-
-def _fixed_sig(params: list, ret, symbol: str = "") -> Sig:
-    """A math row: fully fixed with an ABI symbol ("" keys the symbol
-    pair, the spelling the isnan family and the wave rows carry)."""
-    return Sig(list(params), ret, None, None, -1, symbol or "")
-
-
-# Domain checks live in ps_rt.c. The symbol is the C function LLVM calls.
-MATH_FUNCTIONS: dict[str, Sig] = {
-    "floor": _fixed_sig([_F], _I, "ps_math_floor"),
-    "ceil": _fixed_sig([_F], _I, "ps_math_ceil"),
-    "trunc": _fixed_sig([_F], _I, "ps_math_trunc"),
-    "isnan": _fixed_sig([_F], _B),
-    "isinf": _fixed_sig([_F], _B),
-    "isfinite": _fixed_sig([_F], _B),
-}
 
 # repr() of the CPython 3.14 constants. inf and nan go through float() at emit.
 MATH_CONSTANTS: dict[str, str] = {
@@ -212,17 +194,6 @@ SPECIAL_FUNCTIONS: dict[str, frozenset[str]] = {
 # exceptions under explicit alias imports (packs track dropped per 2026-10-25 decision).
 # The calls lower onto the curated runtime symbols, not onto a stdlib module.
 PACK_MODULES: frozenset[str] = frozenset({"jwt", "orjson", "pyscriptc_ndarray"})
-
-
-def math_function(name: str) -> dict[str, object] | None:
-    """The dict row of a math call, `sig_for`-cached on first use.
-
-    The record-to-dict boundary for `MATH_FUNCTIONS`: the table stores `Sig`
-    records, the lowerer and the LLVM emitter read the dict shape.
-    """
-
-    row = MATH_FUNCTIONS.get(name)
-    return None if row is None else sig_for(row)
 
 
 def wave_function(module: str, name: str) -> dict[str, object] | None:

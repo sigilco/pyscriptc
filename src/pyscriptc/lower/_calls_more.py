@@ -38,37 +38,13 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.restlower._gen_math import _math_call as _math_row_call
-from pyscriptc.stdlib_queue import math_function
 from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 class CallsMoreMixin:
     def _math_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        if attr not in {"floor", "ceil", "trunc", "isnan", "isinf", "isfinite"}:
-            return _math_row_call(self, node, span, attr)
-        spec = math_function(attr)
-        if spec is None:
-            self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
-        if len(node.args) != len(tacc(spec, "params")):
-            self.fail(node, "PS2003", f"math.{attr} expects {len(tacc(spec, 'params'))} argument(s)")
-        args = []
-        for arg_node, want in zip(node.args, tacc(spec, "params"), strict=True):
-            arg = self._expr(arg_node)
-            if _type_kind(want) == "float" and _node_type_kind(arg) == "int":
-                if attr in {"floor", "ceil", "trunc"}:
-                    # CPython's `math.floor(3)` is 3, an int: the argument
-                    # passes through unchanged, so a value past 2**53 keeps
-                    # every digit.
-                    args.append(arg)
-                    continue
-                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
-            if not types_equal(tacc(arg, "type"), want):
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected {_show(want)}")
-            args.append(arg)
-        if attr in {"floor", "ceil", "trunc"} and _node_type_kind(args[0]) == "int":
-            return args[0]
-        return _mod_call("math", attr, args, tacc(spec, "return"), span)
+        return _math_row_call(self, node, span, attr)
 
     def _math_fenced(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
         """The deliberately fenced tail: named for the issue (#493) row."""

@@ -471,7 +471,8 @@ def test_self_census_ballpark() -> None:
     # leaf registry metadata module, measuring 144,389: the ceiling moves to 145k.
     # The scalar-tail rows move the handwritten calls behind the generated
     # dispatcher while preserving use-site declarations, measuring 144,631
-    # inside the same ceiling.
+    # inside the same ceiling. The fixed scalar rows retire the legacy math
+    # table and measure 144,663.
     assert 11_000 <= census["lines"] <= 145_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add

@@ -1,7 +1,7 @@
 """Table-driven differential tests for the lowered stdlib call table (issue #586).
 
-Every fixed-signature row in the call table is exercised once: `MATH_FUNCTIONS`,
-`WAVE_FUNCTIONS` and `REST_FIXED` plus the codec rows whose signature the
+Every fixed-signature row in the call table is exercised once: `WAVE_FUNCTIONS`
+and `REST_FIXED` plus the codec rows whose signature the
 lowerer builds from the call (`SPECIAL_FUNCTIONS`). Each form gets a
 representative argument set, and the forms are batched into a handful of tiny
 programs so the module stays cheap under `-n 2`.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from pyscriptc.stdlib_queue import MATH_FUNCTIONS, SPECIAL_FUNCTIONS, WAVE_FUNCTIONS
+from pyscriptc.stdlib_queue import SPECIAL_FUNCTIONS, WAVE_FUNCTIONS
 from pyscriptc.stdmore import REST_FIXED
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -685,6 +685,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "atan2"),
         ("math", "atanh"),
         ("math", "cbrt"),
+        ("math", "ceil"),
         ("math", "comb"),
         ("math", "copysign"),
         ("math", "cos"),
@@ -698,8 +699,12 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "factorial"),
         ("math", "fma"),
         ("math", "fmod"),
+        ("math", "floor"),
         ("math", "gamma"),
         ("math", "hypot"),
+        ("math", "isfinite"),
+        ("math", "isinf"),
+        ("math", "isnan"),
         ("math", "isqrt"),
         ("math", "lcm"),
         ("math", "ldexp"),
@@ -717,6 +722,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "sqrt"),
         ("math", "tan"),
         ("math", "tanh"),
+        ("math", "trunc"),
         ("math", "ulp"),
         ("os", "access"),
         ("os", "chdir"),
@@ -819,8 +825,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
 
 
 def _inventory() -> set[tuple[str, str]]:
-    rows: set[tuple[str, str]] = {("math", member) for member in MATH_FUNCTIONS}
-    rows.update(("math", member) for member in MATH_REST)
+    rows: set[tuple[str, str]] = {("math", member) for member in MATH_REST}
     for module, members in WAVE_FUNCTIONS.items():
         rows.update((module, member) for member in members)
     for module, members in REST_FIXED.items():
@@ -840,9 +845,9 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed and codec-wave table
-    # entries of the migrated members: 202 - 160 rowed members = 42. The
+    # entries of the migrated members: 202 - 166 rowed members = 36. The
     # probes all stay.
-    assert len(inventory) == 42
+    assert len(inventory) == 36
     assert len(PROBES) == 205
 
 

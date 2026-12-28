@@ -74,7 +74,6 @@ from pyscriptc.restlower._shared import _const_text
 from pyscriptc.sigrec import type_to_dict
 from pyscriptc.stdlib_queue import (
     MATH_CONSTANTS,
-    MATH_FUNCTIONS,
     SPECIAL_FUNCTIONS,
     wave_function,
 )
@@ -1416,9 +1415,7 @@ class ExprMixin(ExprCompareMixin):
             if class_const is not None:
                 typ, symbol = class_const
                 return self._abi_call(module, member, [], type_to_dict(typ), symbol, span)
-            if (module == "math" and (member in MATH_FUNCTIONS or member in MATH_ROW_BINDABLE)) or wave_function(
-                module, member
-            ) is not None:
+            if (module == "math" and member in MATH_ROW_BINDABLE) or wave_function(module, member) is not None:
                 self.fail(node, "PS2002", f"{dotted} is a function and is not a value")
             if thas(SPECIAL_FUNCTIONS.get(module, frozenset()), member) or member_callable(module, member):
                 self.fail(node, "PS2002", f"{dotted} is a function and is not a value")

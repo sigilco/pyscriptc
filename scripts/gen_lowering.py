@@ -63,6 +63,8 @@ _MEMBER_KEYS = {
     "lane",
     "bindable",
     "prebaked",
+    "int_identity",
+    "intrinsic",
 }
 _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
@@ -170,7 +172,7 @@ def validate_module(path: Path, errors: list[str]) -> None:
         lane = member.get("lane", "abi")
         if lane not in {"abi", "module"}:
             _fail(errors, at, f"lane {lane!r} is not abi or module")
-        for flag in ("bindable", "prebaked"):
+        for flag in ("bindable", "prebaked", "int_identity", "intrinsic"):
             if flag in member and not isinstance(member[flag], bool):
                 _fail(errors, at, f"{flag} is a bool")
         if mclass == "escape":
@@ -183,7 +185,12 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _validate_templated(errors, at, name, member, runtime_text, support_text)
             continue
         symbol = member.get("symbol")
-        if not symbol:
+        if member.get("intrinsic"):
+            if symbol:
+                _fail(errors, at, "an intrinsic row carries no runtime symbol")
+            if f'if name == "{mname}"' not in emit_stdlib_text:
+                _fail(errors, at, "an intrinsic row needs its inline emitter case")
+        elif not symbol:
             _fail(errors, at, "no runtime symbol")
         elif runtime_text and not re.search(rf"\b{re.escape(str(symbol))}\b", runtime_text):
             _fail(errors, at, f"symbol {symbol} is not in {module['runtime']} (the never-emitted-symbol gate)")
@@ -244,6 +251,13 @@ def validate_module(path: Path, errors: list[str]) -> None:
                     _fail(errors, pat, f"the default literal must carry the param type {arms[0]!r}")
                 if len(arms) > 1:
                     _fail(errors, pat, "a multi-arm param cannot carry a value default yet")
+
+        if member.get("int_identity"):
+            first = params[0] if len(params) == 1 and isinstance(params[0], dict) else {}
+            if len(params) != 1 or first.get("type") != "float" or str(member.get("returns")) != "int":
+                _fail(errors, at, "int_identity is exactly one float parameter returning int")
+            if member.get("intrinsic"):
+                _fail(errors, at, "int_identity and intrinsic exclude each other")
 
         for relation in ("requires", "conflicts"):
             entries = member.get(relation)
@@ -509,14 +523,23 @@ def _abi_line(modname: str, mname: str, args_text: str, returns: str, symbol: st
 
 
 def _emit_type_check(
-    lines: list[str], var: str, arms: list[str], modname: str, mname: str, fixed: bool = False
+    lines: list[str],
+    var: str,
+    arms: list[str],
+    modname: str,
+    mname: str,
+    fixed: bool = False,
+    int_identity: bool = False,
 ) -> None:
     """Emit the kind constraint of one parameter. The legacy template keeps
     its generic message byte-for-byte; diagnostic = "fixed" is the exact
     fixed-lane message a migration must preserve under the frozen TIR corpus."""
     if len(arms) == 1 and arms[0] == "float":
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") == "int":')
-        lines.append(f"        {var} = _cast_float({var}, span)")
+        if int_identity:
+            lines.append(f"        return {var}")
+        else:
+            lines.append(f"        {var} = _cast_float({var}, span)")
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "float":')
     elif len(arms) == 1 and arms[0] == "list[str]":
         lines.append(
@@ -577,12 +600,18 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
         lines.append(f"    arg{index} = lo._expr(node.args[{index}])")
         check: list[str] = []
         _emit_type_check(
-            check, f"arg{index}", [str(arm) for arm in arms], modname, mname, member.get("diagnostic") == "fixed"
+            check,
+            f"arg{index}",
+            [str(arm) for arm in arms],
+            modname,
+            mname,
+            member.get("diagnostic") == "fixed",
+            bool(member.get("int_identity")) and index == 0,
         )
         lines.extend(check)
         args.append(f"arg{index}")
     returns = str(member["returns"])
-    symbol = str(member["symbol"])
+    symbol = str(member.get("symbol", ""))
     emit_symbol = "" if member.get("lane") == "module" else symbol
     args_text = ", ".join(args)
     lines.extend(_abi_line(modname, mname, args_text, returns, emit_symbol))
@@ -645,7 +674,7 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
             lines.extend(check)
         args.append(var)
     returns = str(member["returns"])
-    symbol = str(member["symbol"])
+    symbol = str(member.get("symbol", ""))
     emit_symbol = "" if member.get("lane") == "module" else symbol
     args_text = ", ".join(args)
     lines.extend(_abi_line(modname, mname, args_text, returns, emit_symbol))
@@ -835,7 +864,7 @@ def generate_registry_module(path: Path) -> str:
     out.append("}")
     out.append("ROW_SYMBOLS: dict[str, str] = {")
     for member in members:
-        out.append(f'    "{member["name"]}": "{member["symbol"]}",')
+        out.append(f'    "{member["name"]}": "{member.get("symbol", "")}",')
     out.append("}")
     out.append("ROW_PARAMS: dict[str, list[dict[str, Any]]] = {")
     for member in members:
