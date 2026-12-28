@@ -97,8 +97,9 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # The urllib.parse rows add one generated handler; the remaining wave
     # fallback lives in the already imported urllib module. The re.escape row
     # adds one generated handler reached through the lowerer's direct re seam.
+    # The hash constructor rows add one generated handler: 157 modules.
     assert (
-        len(payload["modules"]) <= 156
+        len(payload["modules"]) <= 157
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -150,8 +151,9 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # more: 174 entries. The base64 rows add one more: 175 entries. The math
     # rows add the generated handler and the leaf metadata module: 177 entries.
     # The urllib.parse rows add one generated handler: 178 entries. The
-    # re.escape row adds one generated handler: 179 entries.
-    assert metadata["entries"] < 180
+    # re.escape row adds one generated handler: 179 entries. The hash
+    # constructor rows add one generated handler: 180 entries.
+    assert metadata["entries"] < 181
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

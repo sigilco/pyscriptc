@@ -279,6 +279,56 @@ def test_scalar_pair_rows_emit_the_two_half_tuple_shape() -> None:
     assert committed == generated
 
 
+def test_hash_constructor_rows_emit_the_streaming_then_fold_shape() -> None:
+    """The hash constructors keep the context allocation before the data fold."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "hashlib.toml")
+    import ast
+    import tomllib
+
+    handwritten = ast.parse((ROOT / "src" / "pyscriptc" / "restlower" / "_hashlib.py").read_text())
+    assign = next(
+        node.value
+        for node in handwritten.body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "_ALGS"
+    )
+    rows = tomllib.loads((ROOT / "lowering" / "hashlib.toml").read_text())
+    algorithms = {member["name"]: member["algorithm"] for member in rows["member"]}
+    assert algorithms == ast.literal_eval(assign)
+    for member, algorithm in algorithms.items():
+        assert f'"{member}",\n            [_const_int({algorithm}, span)]' in generated
+    assert generated.count('"ps_hash_new"') == 22
+    assert generated.count('"ps_hash_update"') == 11
+    assert generated.count("lo.prelude.append(_assign(h_t, new, span))") == 11
+    assert generated.count("lo.prelude.append(_assign(d_t, data, span))") == 11
+    first = generated.index("def _lower_md5")
+    assert generated.index("new = lo._abi_call", first) < generated.index("_assign(h_t, new, span)", first)
+    assert generated.index("_assign(h_t, new, span)", first) < generated.index("_assign(d_t, data, span)", first)
+    assert generated.index("_assign(d_t, data, span)", first) < generated.index("_ir.expr_stmt", first)
+    committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_hashlib.py").read_text()
+    assert committed == generated
+
+
+def test_validator_rejects_a_hash_constructor_without_an_update_symbol(tmp_path: Path) -> None:
+    rows = (ROOT / "lowering" / "hashlib.toml").read_text()
+    broken = rows.replace('update_symbol = "ps_hash_update"\n', "", 1)
+    (tmp_path / "lowering").mkdir()
+    (tmp_path / "lowering" / "hashlib.toml").write_text(broken)
+    result = subprocess.run(
+        [sys.executable, str(GEN), "validate", str(tmp_path / "lowering")],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert result.returncode == 1
+    assert "a hash-constructor row carries update_symbol" in result.stderr
+
+
 def test_validator_rejects_an_intrinsic_without_an_emitter_case(tmp_path: Path) -> None:
     rows = (ROOT / "lowering" / "math.toml").read_text()
     broken = rows.replace('name = "isnan"', 'name = "isnanx"', 1)

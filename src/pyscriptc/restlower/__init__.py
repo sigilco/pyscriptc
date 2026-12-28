@@ -67,6 +67,7 @@ from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
 from pyscriptc.restlower._gen_datetime import _datetime_call as _gen_datetime_call
 from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
+from pyscriptc.restlower._gen_hashlib import _hashlib_call as _gen_hashlib_call
 from pyscriptc.restlower._gen_html import _html_call
 from pyscriptc.restlower._gen_inspect import _inspect_call as _gen_inspect_call
 from pyscriptc.restlower._gen_logging import _logging_call
@@ -344,6 +345,17 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("calendar", "weekday"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("fnmatch", "fnmatch"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
     ("fnmatch", "filter"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
+    ("hashlib", "md5"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha1"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha256"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha384"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha512"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "blake2b"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "blake2s"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_224"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_256"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_384"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_512"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
     ("html", "unescape"): lambda lo, node, span, expect, attr: _html_call(lo, node, span, attr),
     ("platform", "machine"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
     ("platform", "platform"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),

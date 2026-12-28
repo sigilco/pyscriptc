@@ -66,12 +66,14 @@ _MEMBER_KEYS = {
     "prebaked",
     "int_identity",
     "intrinsic",
+    "algorithm",
+    "update_symbol",
 }
 _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
-_CLASSES = {"pure", "templated", "escape", "fill", "optional-match", "optional-hit", "scalar-pair"}
+_CLASSES = {"pure", "templated", "escape", "fill", "optional-match", "optional-hit", "scalar-pair", "hash-constructor"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]", "dict[str,str]", "dict[str,list[str]]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
@@ -246,6 +248,21 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, at, "a scalar-pair row returns tuple[float,float] or tuple[float,int]")
             if not member.get("probe"):
                 _fail(errors, at, "a scalar-pair row spells its compile-positive probe explicitly (the probe key)")
+        elif mclass == "hash-constructor":
+            if not _CLASS_TYPE.match(returns):
+                _fail(errors, at, "a hash-constructor row returns class:<Name>")
+            if not member.get("probe"):
+                _fail(errors, at, "a hash-constructor row spells its compile-positive probe explicitly (the probe key)")
+            algorithm = member.get("algorithm")
+            if not isinstance(algorithm, int) or isinstance(algorithm, bool):
+                _fail(errors, at, "a hash-constructor row carries its integer algorithm id")
+            update_symbol = member.get("update_symbol")
+            if not update_symbol:
+                _fail(errors, at, "a hash-constructor row carries update_symbol")
+            elif runtime_text and not re.search(rf"\b{re.escape(str(update_symbol))}\b", runtime_text):
+                _fail(
+                    errors, at, f"symbol {update_symbol} is not in {module['runtime']} (the never-emitted-symbol gate)"
+                )
         elif _CLASS_TYPE.match(returns):
             probe = member.get("probe")
             if not probe:
@@ -312,6 +329,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
                     _fail(errors, at, f"a {mclass} row's defaults form one contiguous tail")
             if any(param.get("const") or param.get("required") for param in row_params):
                 _fail(errors, at, f"a {mclass} row uses ordinary named params, not const or required slots")
+
+        if mclass == "hash-constructor":
+            row_params = [param for param in params if isinstance(param, dict)]
+            if len(row_params) != 1 or row_params[0].get("type") != "buf":
+                _fail(errors, at, "a hash-constructor row takes exactly one buf parameter")
+            if any(
+                param.get("const") or param.get("required") or param.get("default") is not None for param in row_params
+            ):
+                _fail(errors, at, "a hash-constructor row uses one ordinary positional parameter")
 
         if mclass in {"optional-hit", "scalar-pair"}:
             row_params = [param for param in params if isinstance(param, dict)]
@@ -879,6 +905,63 @@ def _emit_scalar_pair(modname: str, member: dict) -> str:
     return "\n".join(lines)
 
 
+def _emit_hash_constructor(modname: str, member: dict) -> str:
+    """The zero-arg streaming constructor and one-arg fold-in shape."""
+    mname = str(member["name"])
+    algorithm = int(member["algorithm"])
+    update_symbol = str(member["update_symbol"])
+    class_name = str(member["returns"]).removeprefix("class:")
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    lo._reject_keywords(node)")
+    lines.append("    if len(node.args) > 1:")
+    lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects 0 or 1 argument(s)")')
+    lines.append("    if not node.args:")
+    lines.extend(
+        [
+            "        return lo._abi_call(",
+            f'            "{modname}",',
+            f'            "{mname}",',
+            f"            [_const_int({algorithm}, span)],",
+            f'            _class("{class_name}"),',
+            f'            "{member["symbol"]}",',
+            "            span,",
+            "        )",
+        ]
+    )
+    lines.append("    data = lo._expr(node.args[0])")
+    lines.append('    if _node_type_kind(data) not in {"str", "bytes"}:')
+    lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is str or bytes")')
+    lines.append('    h_t = lo._temp("hash").replace(".", "_")')
+    lines.append('    d_t = lo._temp("hashd").replace(".", "_")')
+    lines.append(f'    tset(lo.locals, h_t, _class("{class_name}"))')
+    lines.append('    tset(lo.locals, d_t, tacc(data, "type"))')
+    lines.extend(
+        [
+            "    new = lo._abi_call(",
+            f'        "{modname}",',
+            f'        "{mname}",',
+            f"        [_const_int({algorithm}, span)],",
+            f'        _class("{class_name}"),',
+            f'        "{member["symbol"]}",',
+            "        span,",
+            "    )",
+            "    lo.prelude.append(_assign(h_t, new, span))",
+            "    lo.prelude.append(_assign(d_t, data, span))",
+            "    update = lo._abi_call(",
+            f'        "{modname}",',
+            f'        "{class_name}.update",',
+            f'        [_name(h_t, _class("{class_name}"), span), _name(d_t, tacc(data, "type"), span)],',
+            '        {"kind": "none"},',
+            f'        "{update_symbol}",',
+            "        span,",
+            "    )",
+            "    lo.prelude.append(_ir.expr_stmt(dict_to_node(update), _mk_span(span)))",
+            f'    return _name(h_t, _class("{class_name}"), span)',
+        ]
+    )
+    return "\n".join(lines)
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -979,11 +1062,9 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
 
 
 def generatable(member: dict) -> bool:
-    """Four templates so far, each demonstrated by repetition: the
-    positional-pure shape (binascii), the placed shape with const or
-    required single params (secrets), the templated kind-dispatch
-    (copy.copy, the kind cases of builtins.abs and round), and the fill
-    wave lane's optional named tail (re.sub and re.split). Anything else
+    """The row classes below are the templates demonstrated by repetition:
+    positional-pure, placed, kind-dispatch, fill, optional-hit and
+    scalar-pair calls, plus the streaming hash constructors. Anything else
     stays handwritten until its own repetition demonstrates the template."""
     if member.get("emit") is False:
         return False
@@ -1005,6 +1086,21 @@ def generatable(member: dict) -> bool:
             if returns != "self" and returns not in {"int", "str", "bytes", "float", "bool"}:
                 return False
         return True
+    if member.get("class") == "hash-constructor":
+        params = list(member.get("params", []))
+        return bool(
+            len(params) == 1
+            and params[0].get("type") == "buf"
+            and not params[0].get("const")
+            and not params[0].get("required")
+            and params[0].get("default") is None
+            and _CLASS_TYPE.match(str(member.get("returns")))
+            and isinstance(member.get("algorithm"), int)
+            and not isinstance(member.get("algorithm"), bool)
+            and member.get("symbol")
+            and member.get("update_symbol")
+            and member.get("probe")
+        )
     if member.get("class") in {"optional-hit", "scalar-pair"}:
         params = list(member.get("params", []))
         want = "str" if member.get("class") == "optional-hit" else "float"
@@ -1098,6 +1194,8 @@ def emit_member(modname: str, member: dict) -> str:
         return _emit_optional_hit(modname, member)
     if member.get("class") == "scalar-pair":
         return _emit_scalar_pair(modname, member)
+    if member.get("class") == "hash-constructor":
+        return _emit_hash_constructor(modname, member)
     params = list(member.get("params", []))
     if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)
@@ -1146,9 +1244,14 @@ def generate_module(path: Path) -> str:
             shared_imports = ["_const_int"]
     if "_cast_float(" in body_members:
         shared_imports.append("_cast_float")
+    for helper in ("_const_int", "_const_bool", "_const_text", "_class", "_node_type_kind"):
+        if re.search(rf"(?<![A-Za-z0-9_]){re.escape(helper)}\(", body_members):
+            shared_imports.append(helper)
     if shared_imports:
         firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(set(shared_imports))))
     core_imports = []
+    if re.search(r"(?<![A-Za-z0-9_])_assign\(", body_members):
+        core_imports.append("_assign")
     if "_show(" in body_members:
         core_imports.append("_show")
     if "_ir_const_bool(" in body_members:
@@ -1172,8 +1275,13 @@ def generate_module(path: Path) -> str:
         firstparty.append("from pyscriptc.tirserde import dict_to_node")
     if "types_equal(" in body_members:
         firstparty.append("from pyscriptc.ir import types_equal")
+    tacc_imports = []
     if "tacc(" in body_members:
-        firstparty.append("from pyscriptc.tacc import tacc")
+        tacc_imports.append("tacc")
+    if "tset(" in body_members:
+        tacc_imports.append("tset")
+    if tacc_imports:
+        firstparty.append("from pyscriptc.tacc import " + ", ".join(tacc_imports))
     out = [
         f'"""{header}\n\n{modname} call lowering: {doc}\n"""',
         "",

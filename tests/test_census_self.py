@@ -473,8 +473,10 @@ def test_self_census_ballpark() -> None:
     # dispatcher while preserving use-site declarations, measuring 144,631
     # inside the same ceiling. The fixed scalar rows retire the legacy math
     # table and measure 144,663. The scalar-pair rows retire modf/frexp and
-    # measure 144,925 inside the same ceiling.
-    assert 11_000 <= census["lines"] <= 145_000
+    # measure 144,925 inside the same ceiling. The hash constructor rows
+    # generate the streaming-constructor handlers and measure 145,399: the
+    # ceiling moves to 146k.
+    assert 11_000 <= census["lines"] <= 146_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
