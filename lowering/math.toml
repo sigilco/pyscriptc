@@ -4,7 +4,10 @@
 # isfinite stay there because the emitter lowers them inline rather than
 # through a runtime symbol. The module lane keeps the typed IR's module-family
 # shape for the float rows: the runtime symbol is validated here but not
-# written into the call.
+# written into the call. The scalar #493 tail rows carry bindable = false and
+# prebaked = false: the handwritten compiler did not admit them as from-import
+# bindings, and their runtime declarations appear at the use site after the
+# legacy module table rather than inside that prebaked table.
 schema = 1
 
 [module]
@@ -352,6 +355,94 @@ symbol = "ps_math_lcm"
 params = [
   { name = "a", type = "int" },
   { name = "b", type = "int" },
+]
+
+
+[[member]]
+name = "ulp"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_ulp"
+bindable = false
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "nextafter"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_nextafter"
+bindable = false
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+]
+
+
+[[member]]
+name = "ldexp"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_ldexp"
+bindable = false
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+  { name = "i", type = "int" },
+]
+
+
+[[member]]
+name = "expm1"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_expm1"
+bindable = false
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "log1p"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_log1p"
+bindable = false
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+]
+
+
+[[member]]
+name = "fma"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_math_fma"
+bindable = false
+prebaked = false
+params = [
+  { name = "x", type = "float" },
+  { name = "y", type = "float" },
+  { name = "z", type = "float" },
 ]
 
 

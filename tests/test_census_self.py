@@ -469,6 +469,9 @@ def test_self_census_ballpark() -> None:
     # list[str] and class-returning member handlers, measuring 143,174:
     # the ceiling moves to 144k. The math rows generate their handler plus the
     # leaf registry metadata module, measuring 144,389: the ceiling moves to 145k.
+    # The scalar-tail rows move the handwritten calls behind the generated
+    # dispatcher while preserving use-site declarations, measuring 144,676
+    # inside the same ceiling.
     assert 11_000 <= census["lines"] <= 145_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add

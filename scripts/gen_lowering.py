@@ -61,6 +61,8 @@ _MEMBER_KEYS = {
     "case",
     "diagnostic",
     "lane",
+    "bindable",
+    "prebaked",
 }
 _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
@@ -168,6 +170,9 @@ def validate_module(path: Path, errors: list[str]) -> None:
         lane = member.get("lane", "abi")
         if lane not in {"abi", "module"}:
             _fail(errors, at, f"lane {lane!r} is not abi or module")
+        for flag in ("bindable", "prebaked"):
+            if flag in member and not isinstance(member[flag], bool):
+                _fail(errors, at, f"{flag} is a bool")
         if mclass == "escape":
             # The escape class is the documented-and-socially-acceptable
             # handwritten member: the row records the negative space of the
@@ -278,8 +283,9 @@ def validate_module(path: Path, errors: list[str]) -> None:
             for marker, text in (
                 ("_math_row_call", calls_more_text),
                 ("MATH_ROW_RETURNS", stdlib_bind_text),
-                ("MATH_ROW_MEMBERS", expr_text),
-                ("MATH_ROW_MEMBERS", builtins_text),
+                ("MATH_ROW_BINDABLE", stdlib_bind_text),
+                ("MATH_ROW_BINDABLE", expr_text),
+                ("MATH_ROW_BINDABLE", builtins_text),
                 ("MATH_ROW_SYMBOLS", emit_stdlib_text),
                 ("MATH_ROW_SYMBOLS", runtime_text_llvm),
             )
@@ -813,6 +819,20 @@ def generate_registry_module(path: Path) -> str:
     ]
     for member in members:
         out.append(f'        "{member["name"]}",')
+    out.append("    }")
+    out.append(")")
+    out.append("ROW_BINDABLE: frozenset[str] = frozenset(")
+    out.append("    {")
+    for member in members:
+        if member.get("bindable", True):
+            out.append(f'        "{member["name"]}",')
+    out.append("    }")
+    out.append(")")
+    out.append("ROW_PREBAKED: frozenset[str] = frozenset(")
+    out.append("    {")
+    for member in members:
+        if member.get("prebaked", True):
+            out.append(f'        "{member["name"]}",')
     out.append("    }")
     out.append(")")
     out.append("ROW_RETURNS: dict[str, dict[str, Any]] = {")

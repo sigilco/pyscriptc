@@ -36,7 +36,7 @@
     {
       "definitions": 0,
       "fenced": 0,
-      "fences": 1,
+      "fences": 3,
       "file": "_rows_math.py",
       "island": 0,
       "module": "pyscriptc._rows_math",
@@ -531,7 +531,7 @@
     {
       "definitions": 7,
       "fenced": 3,
-      "fences": 7,
+      "fences": 9,
       "file": "emit/llvm/_runtime.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._runtime",
@@ -1244,9 +1244,9 @@
       "status": "refused"
     },
     {
-      "definitions": 36,
-      "fenced": 36,
-      "fences": 36,
+      "definitions": 42,
+      "fenced": 42,
+      "fences": 42,
       "file": "restlower/_gen_math.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_math",
@@ -1863,14 +1863,14 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 77,
-    "definitions": 3011,
+    "definitions": 3017,
     "emptyModules": 2,
-    "fencedDefinitions": 2130,
-    "fences": 4329,
+    "fencedDefinitions": 2136,
+    "fences": 4339,
     "islandDefinitions": 10,
     "mixedModules": 83,
     "modules": 169,
-    "nativeDefinitionShare": 0.2893,
+    "nativeDefinitionShare": 0.2887,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },

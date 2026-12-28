@@ -344,6 +344,96 @@ def _lower_lcm(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     return lo._abi_call("math", "lcm", [arg0, arg1], {"kind": "int"}, "ps_math_lcm", span)
 
 
+def _lower_ulp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.ulp expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.ulp argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "ulp", [arg0], {"kind": "float"}, "ps_math_ulp", span)
+
+
+def _lower_nextafter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 2:
+        lo.fail(node, "PS2003", "math.nextafter expects 2 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.nextafter argument is {_show(tacc(arg0, 'type'))}, expected float")
+    arg1 = lo._expr(node.args[1])
+    if tacc(tacc(arg1, "type"), "kind") == "int":
+        arg1 = _cast_float(arg1, span)
+    if tacc(tacc(arg1, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.nextafter argument is {_show(tacc(arg1, 'type'))}, expected float")
+    return lo._abi_call("math", "nextafter", [arg0, arg1], {"kind": "float"}, "ps_math_nextafter", span)
+
+
+def _lower_ldexp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 2:
+        lo.fail(node, "PS2003", "math.ldexp expects 2 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.ldexp argument is {_show(tacc(arg0, 'type'))}, expected float")
+    arg1 = lo._expr(node.args[1])
+    if tacc(tacc(arg1, "type"), "kind") != "int":
+        lo.fail(node, "PS1003", f"math.ldexp argument is {_show(tacc(arg1, 'type'))}, expected int")
+    return lo._abi_call("math", "ldexp", [arg0, arg1], {"kind": "float"}, "ps_math_ldexp", span)
+
+
+def _lower_expm1(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.expm1 expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.expm1 argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "expm1", [arg0], {"kind": "float"}, "ps_math_expm1", span)
+
+
+def _lower_log1p(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "math.log1p expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.log1p argument is {_show(tacc(arg0, 'type'))}, expected float")
+    return lo._abi_call("math", "log1p", [arg0], {"kind": "float"}, "ps_math_log1p", span)
+
+
+def _lower_fma(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 3:
+        lo.fail(node, "PS2003", "math.fma expects 3 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") == "int":
+        arg0 = _cast_float(arg0, span)
+    if tacc(tacc(arg0, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.fma argument is {_show(tacc(arg0, 'type'))}, expected float")
+    arg1 = lo._expr(node.args[1])
+    if tacc(tacc(arg1, "type"), "kind") == "int":
+        arg1 = _cast_float(arg1, span)
+    if tacc(tacc(arg1, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.fma argument is {_show(tacc(arg1, 'type'))}, expected float")
+    arg2 = lo._expr(node.args[2])
+    if tacc(tacc(arg2, "type"), "kind") == "int":
+        arg2 = _cast_float(arg2, span)
+    if tacc(tacc(arg2, "type"), "kind") != "float":
+        lo.fail(node, "PS1003", f"math.fma argument is {_show(tacc(arg2, 'type'))}, expected float")
+    return lo._abi_call("math", "fma", [arg0, arg1, arg2], {"kind": "float"}, "ps_math_fma", span)
+
+
 def _lower_comb(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     lo._reject_keywords(node)
     if len(node.args) != 2:
@@ -510,6 +600,18 @@ def _math_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict
         return _lower_factorial(lo, node, span)
     elif attr == "lcm":
         return _lower_lcm(lo, node, span)
+    elif attr == "ulp":
+        return _lower_ulp(lo, node, span)
+    elif attr == "nextafter":
+        return _lower_nextafter(lo, node, span)
+    elif attr == "ldexp":
+        return _lower_ldexp(lo, node, span)
+    elif attr == "expm1":
+        return _lower_expm1(lo, node, span)
+    elif attr == "log1p":
+        return _lower_log1p(lo, node, span)
+    elif attr == "fma":
+        return _lower_fma(lo, node, span)
     elif attr == "comb":
         return _lower_comb(lo, node, span)
     elif attr == "perm":

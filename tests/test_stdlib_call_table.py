@@ -633,12 +633,10 @@ GROUP_SETUP: dict[str, tuple[str, ...]] = {
 }
 
 
-# The #493 tail lowers through the lowerer's call-site dispatch rather than
-# the fixed-signature table: modf and frexp return tuples, and dist and
-# sumprod take int-or-float lists.
-MATH_REST: frozenset[str] = frozenset(
-    {"ulp", "nextafter", "modf", "frexp", "ldexp", "expm1", "log1p", "fma", "dist", "sumprod"}
-)
+# The handwritten #493 remainder lowers through the lowerer's call-site
+# dispatch rather than the fixed-signature table: modf and frexp return
+# tuples, and dist and sumprod take int-or-float lists.
+MATH_REST: frozenset[str] = frozenset({"modf", "frexp", "dist", "sumprod"})
 
 
 # Probed members outside the fixed-table inventory: the handler-shaped
@@ -695,17 +693,22 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "erf"),
         ("math", "erfc"),
         ("math", "exp"),
+        ("math", "expm1"),
         ("math", "fabs"),
         ("math", "factorial"),
+        ("math", "fma"),
         ("math", "fmod"),
         ("math", "gamma"),
         ("math", "hypot"),
         ("math", "isqrt"),
         ("math", "lcm"),
+        ("math", "ldexp"),
         ("math", "lgamma"),
         ("math", "log"),
         ("math", "log10"),
+        ("math", "log1p"),
         ("math", "log2"),
+        ("math", "nextafter"),
         ("math", "perm"),
         ("math", "pow"),
         ("math", "radians"),
@@ -714,6 +717,7 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("math", "sqrt"),
         ("math", "tan"),
         ("math", "tanh"),
+        ("math", "ulp"),
         ("os", "access"),
         ("os", "chdir"),
         ("os", "chmod"),
@@ -836,9 +840,9 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed and codec-wave table
-    # entries of the migrated members: 202 - 154 rowed members = 48. The
+    # entries of the migrated members: 202 - 160 rowed members = 42. The
     # probes all stay.
-    assert len(inventory) == 48
+    assert len(inventory) == 42
     assert len(PROBES) == 205
 
 

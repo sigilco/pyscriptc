@@ -172,3 +172,13 @@ def test_validator_rejects_an_unknown_lane(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert "lane 'unknown' is not abi or module" in result.stderr
+
+
+def test_math_registry_marks_the_scalar_tail_as_unbound_use_site_rows() -> None:
+    """The scalar tail migrates without widening imports or moving declarations."""
+    from pyscriptc._rows_math import ROW_BINDABLE, ROW_MEMBERS, ROW_PREBAKED
+
+    for member in ("ulp", "nextafter", "ldexp", "expm1", "log1p", "fma"):
+        assert member in ROW_MEMBERS
+        assert member not in ROW_BINDABLE
+        assert member not in ROW_PREBAKED

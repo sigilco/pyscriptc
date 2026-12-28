@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from pyscriptc._rows_math import ROW_PARAMS as MATH_ROW_PARAMS
+from pyscriptc._rows_math import ROW_PREBAKED as MATH_ROW_PREBAKED
 from pyscriptc._rows_math import ROW_RETURNS as MATH_ROW_RETURNS
 from pyscriptc._rows_math import ROW_SYMBOLS as MATH_ROW_SYMBOLS
 from pyscriptc.builtins import EXCEPTIONS
@@ -211,6 +212,8 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
 
         legacy_done = False
         for name, symbol in MATH_ROW_SYMBOLS.items():
+            if name not in MATH_ROW_PREBAKED:
+                continue
             if name == "asin" and not legacy_done:
                 # floor/ceil/trunc keep their legacy-table position between
                 # atan2 and asin, preserving the declaration order byte for byte.

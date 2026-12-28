@@ -75,44 +75,14 @@ class CallsMoreMixin:
         self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
 
     def _math_rest_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """The #493 tail: the float helpers and the two-sequence rows."""
+        """The handwritten #493 remainder: tuples and two-sequence rows."""
         if attr == "dist":
             return self._math_two_seq(node, span, attr, _t_leaf("float"), f"ps_math_{attr}")
         if attr == "sumprod":
             return self._math_sumprod(node, span)
         if attr in {"modf", "frexp"}:
             return self._math_pair_call(node, span, attr)
-        if attr in {"ulp", "expm1", "log1p"}:
-            if len(node.args) != 1:
-                self.fail(node, "PS2003", f"math.{attr} expects 1 argument(s)")
-            first = self._expr(node.args[0])
-            if _node_type_kind(first) == "int":
-                first = _ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span))
-            if _node_type_kind(first) != "float":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, 'type'))}, expected float")
-            return self._abi_call("math", attr, [first], _t_leaf("float"), f"ps_math_{attr}", span)
-        want_n = 3 if attr == "fma" else 2
-        if len(node.args) != want_n:
-            self.fail(node, "PS2003", f"math.{attr} expects {want_n} argument(s)")
-        first = self._expr(node.args[0])
-        if _node_type_kind(first) == "int":
-            first = _ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span))
-        if _node_type_kind(first) != "float":
-            self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, 'type'))}, expected float")
-        if attr == "ldexp":
-            second = self._expr(node.args[1])
-            if _node_type_kind(second) != "int":
-                self.fail(node, "PS1003", f"math.ldexp argument is {_show(tacc(second, 'type'))}, expected int")
-            return self._abi_call("math", "ldexp", [first, second], _t_leaf("float"), "ps_math_ldexp", span)
-        rest = [first]
-        for arg_node in node.args[1:]:
-            arg = self._expr(arg_node)
-            if _node_type_kind(arg) == "int":
-                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
-            if _node_type_kind(arg) != "float":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected float")
-            rest.append(arg)
-        return self._abi_call("math", attr, rest, _t_leaf("float"), f"ps_math_{attr}", span)
+        raise AssertionError("unreachable")
 
     def _math_pair_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
         """`modf`/`frexp`: two scalar runtime halves materialized as a tuple."""
