@@ -72,7 +72,7 @@ _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
 _CLASSES = {"pure", "templated", "escape", "fill", "optional-match"}
-_TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
+_TYPES = {"int", "str", "bytes", "float", "bool", "list[str]", "dict[str,str]", "dict[str,list[str]]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
 _OPTIONAL_CLASS_TYPE = re.compile(r"^optional:class:[A-Za-z_]\w*$")
@@ -382,7 +382,8 @@ _CASE_KINDS = {"int", "float", "str", "bytes", "bool", "list", "dict", "set"}
 # The probe-harness spelling of each dispatch kind: the typed variable the
 # harness carries and the annotation the compile-positive probe assigns.
 # Harness params: s:str b:bytes n:int x:float t:bool xs:list[int]
-# ss:list[str] d:dict[str,int] st:set[int] p:P.
+# ss:list[str] d:dict[str,int] ds:dict[str,str] dls:dict[str,list[str]]
+# st:set[int] p:P.
 _KIND_PROBE = {
     "int": ("n", "int"),
     "float": ("x", "float"),
@@ -533,10 +534,31 @@ def generate_probe_no_templated(modname: str, member: dict) -> tuple[str, str, s
     return (label, snippet, code)
 
 
+def _container_parts(kind: str, outer: str) -> list[str]:
+    """The comma-separated parts inside one simple container spelling."""
+    inner = kind[len(outer) + 1 : -1]
+    parts = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(inner):
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(inner[start:index])
+            start = index + 1
+    parts.append(inner[start:])
+    return parts
+
+
 def _type_expr(kind: str) -> str:
     """The IR type literal of one row type."""
-    if kind == "list[str]":
-        return '{"kind": "list", "elem": {"kind": "str"}}'
+    if kind.startswith("list[") and kind.endswith("]"):
+        return '{"kind": "list", "elem": ' + _type_expr(_container_parts(kind, "list")[0]) + "}"
+    if kind.startswith("dict[") and kind.endswith("]"):
+        key, value = _container_parts(kind, "dict")
+        return '{"kind": "dict", "key": ' + _type_expr(key) + ', "value": ' + _type_expr(value) + "}"
     if _CLASS_TYPE.match(kind):
         return '{"kind": "class", "name": "' + kind.removeprefix("class:") + '"}'
     return f'{{"kind": "{kind}"}}'
@@ -572,6 +594,11 @@ def _type_label(arm: str) -> str:
     """The human spelling of one row type in a generated diagnostic."""
     if arm == "buf":
         return "str or bytes"
+    if arm.startswith("list[") and arm.endswith("]"):
+        return "list[" + _type_label(_container_parts(arm, "list")[0]) + "]"
+    if arm.startswith("dict[") and arm.endswith("]"):
+        key, value = _container_parts(arm, "dict")
+        return "dict[" + _type_label(key) + ", " + _type_label(value) + "]"
     if _CLASS_TYPE.match(arm):
         return arm.removeprefix("class:")
     return arm
@@ -603,6 +630,8 @@ def _emit_type_check(
         )
     elif len(arms) == 1 and arms[0] == "buf":
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{"str", "bytes"}}:')
+    elif len(arms) == 1 and str(arms[0]).startswith("dict["):
+        lines.append(f'    if not types_equal(tacc({var}, "type"), {_type_expr(arms[0])}):')
     elif len(arms) == 1 and _CLASS_TYPE.match(arms[0]):
         lines.append(f'    if not types_equal(tacc({var}, "type"), {_type_expr(arms[0])}):')
     elif len(arms) == 1:
@@ -882,9 +911,18 @@ def generatable(member: dict) -> bool:
     if member.get("class") != "pure":
         return False
     # The emit templates constrain scalar kinds plus the demonstrated
-    # list[str] kind+elem shape (fnmatch.filter, os.listdir and the
-    # handwritten shlex rows are the repetition).
-    scalar = {"int", "str", "bytes", "float", "bool", "none", "list[str]"}
+    # list[str] kind+elem and urllib.parse dictionary shapes.
+    scalar = {
+        "int",
+        "str",
+        "bytes",
+        "float",
+        "bool",
+        "none",
+        "list[str]",
+        "dict[str,str]",
+        "dict[str,list[str]]",
+    }
     param_scalar = scalar | {"buf"}
     returns = str(member.get("returns"))
     if returns not in scalar and not _CLASS_TYPE.match(returns):
@@ -1079,7 +1117,17 @@ def generate_registry_module(path: Path) -> str:
     return "\n".join(out)
 
 
-_TYPE_VAR = {"str": "s", "bytes": "b", "buf": "b", "int": "n", "float": "x", "bool": "t", "list[str]": "ss"}
+_TYPE_VAR = {
+    "str": "s",
+    "bytes": "b",
+    "buf": "b",
+    "int": "n",
+    "float": "x",
+    "bool": "t",
+    "list[str]": "ss",
+    "dict[str,str]": "ds",
+    "dict[str,list[str]]": "dls",
+}
 _TYPE_LITERAL = {
     "str": "'ab'",
     "bytes": "b'ab'",
@@ -1088,6 +1136,8 @@ _TYPE_LITERAL = {
     "float": "1.5",
     "bool": "True",
     "list[str]": "['ab']",
+    "dict[str,str]": "{'a': 'ab'}",
+    "dict[str,list[str]]": "{'a': ['ab']}",
 }
 _TYPE_CYCLE = ["str", "bytes", "int", "float", "bool"]
 

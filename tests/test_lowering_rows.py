@@ -114,6 +114,23 @@ def test_fixed_diagnostic_rows_emit_the_fixed_lane_message() -> None:
     assert 'lo.fail(node, "PS1003", "os.readlink argument is str")' in generated
 
 
+def test_dict_rows_emit_exact_type_checks() -> None:
+    """The container rows keep the fixed lane's detailed dictionary diagnostics."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "urllib_parse.toml")
+    assert (
+        'if not types_equal(tacc(arg0, "type"), {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "str"}}):'
+        in generated
+    )
+    assert "urllib.parse.urlencode argument is {_show(tacc(arg0, 'type'))}, expected dict[str, str]" in generated
+    assert '"value": {"kind": "list", "elem": {"kind": "str"}}' in generated
+
+
 def test_class_param_rows_emit_exact_class_checks() -> None:
     """Class parameters keep the fixed lane's exact types_equal check."""
     import importlib.util

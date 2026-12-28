@@ -237,12 +237,13 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("base64", "b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
     ("base64", "standard_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
     ("base64", "urlsafe_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
-    # urllib.parse: the fixed positional rows and the fill rows are generated
-    # here, while the container rows stay on the legacy wave fallback below.
+    # urllib.parse: the fixed positional rows and the fill rows are generated here.
     ("urllib.parse", "quote"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     ("urllib.parse", "quote_plus"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     ("urllib.parse", "unquote"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     ("urllib.parse", "unquote_plus"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "urlencode"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "parse_qs"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     ("urllib.parse", "urlsplit"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     ("urllib.parse", "urlparse"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches

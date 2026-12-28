@@ -3,7 +3,8 @@
 # must fence with that code. scripts/gen_support_table.py checks both, so a
 # wrong note fails the drift test. Snippets run inside a typed function with
 # params s:str b:bytes n:int x:float t:bool xs:list[int] ss:list[str]
-# d:dict[str,int] st:set[int] p:P. A line `@@` splits module-level code from the body.
+# d:dict[str,int] ds:dict[str,str] dls:dict[str,list[str]] st:set[int] p:P. A line `@@` splits
+# module-level code from the body.
 
 [text]
 how_to_read = """
@@ -350,13 +351,15 @@ no = [
 
 [[stdlib]]
 names = ["urllib.parse"]
-ok = ['y: str = urllib.parse.quote(s)', 'y: str = urllib.parse.quote(s, s)', 'y: str = urllib.parse.quote_plus(s, s)', 'y: str = urllib.parse.unquote(s)', 'y: str = urllib.parse.unquote_plus(s)', 'y: urllib.parse.SplitResult = urllib.parse.urlsplit(s)', 'y: urllib.parse.ParseResult = urllib.parse.urlparse(s)']
+ok = ['y: str = urllib.parse.quote(s)', 'y: str = urllib.parse.quote(s, s)', 'y: str = urllib.parse.quote_plus(s, s)', 'y: str = urllib.parse.unquote(s)', 'y: str = urllib.parse.unquote_plus(s)', 'y: urllib.parse.SplitResult = urllib.parse.urlsplit(s)', 'y: urllib.parse.ParseResult = urllib.parse.urlparse(s)', 'y: str = urllib.parse.urlencode(ds)', 'y: dict[str,list[str]] = urllib.parse.parse_qs(s)']
 no = [
     ["urljoin, urlunsplit, parse_qsl", 'y: str = urllib.parse.urljoin(s, s)', "PS2001"],
     ["urllib.parse.unquote string of wrong type", 'y: str = urllib.parse.unquote(b)', "PS1003"],
     ["urllib.parse.unquote_plus string of wrong type", 'y: str = urllib.parse.unquote_plus(b)', "PS1003"],
     ["urllib.parse.urlsplit url of wrong type", 'urllib.parse.urlsplit(b)', "PS1003"],
     ["urllib.parse.urlparse url of wrong type", 'urllib.parse.urlparse(b)', "PS1003"],
+    ["urllib.parse.urlencode query of wrong type", 'y: str = urllib.parse.urlencode(s)', "PS1003"],
+    ["urllib.parse.parse_qs qs of wrong type", 'y: dict[str,list[str]] = urllib.parse.parse_qs(b)', "PS1003"],
 ]
 
 [[stdlib]]

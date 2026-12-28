@@ -2229,6 +2229,8 @@ def member_callable(module: str, member: str) -> bool:
         "quote_plus",
         "unquote",
         "unquote_plus",
+        "urlencode",
+        "parse_qs",
         "urlsplit",
         "urlparse",
     }:

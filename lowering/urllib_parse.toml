@@ -1,8 +1,8 @@
 # The urllib.parse lowering rows (issue #2232 migration wave). unquote,
 # unquote_plus, urlsplit and urlparse are fixed positional rows; quote and
 # quote_plus use the fill lane so keyword spellings keep caller-order
-# evaluation. urlencode and parse_qs stay in the legacy table because their
-# container types are outside the row vocabulary.
+# evaluation. urlencode and parse_qs use the same positional row with the
+# dictionary type spellings the container migration adds.
 schema = 1
 
 [module]
@@ -32,6 +32,30 @@ symbol = "ps_url_quote_plus"
 params = [
   { name = "string", type = "str" },
   { name = "safe", type = "str", default = "" },
+]
+
+[[member]]
+name = "urlencode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_url_encode"
+params = [
+  { name = "query", type = "dict[str,str]" },
+]
+
+[[member]]
+name = "parse_qs"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "dict[str,list[str]]"
+symbol = "ps_url_parse_qs"
+params = [
+  { name = "qs", type = "str" },
 ]
 
 [[member]]

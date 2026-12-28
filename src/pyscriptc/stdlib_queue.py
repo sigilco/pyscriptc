@@ -21,7 +21,6 @@ from pyscriptc.sigrec import (
     optional,
     sig_for,
     t_class,
-    t_dict,
     t_leaf,
     t_list,
 )
@@ -142,8 +141,6 @@ _HASH: T = t_class("Hash")
 _PATTERN: T = t_class("Pattern")
 _SPLIT: T = t_class("SplitResult")
 _PARSE: T = t_class("ParseResult")
-_DICT_STR: T = t_dict(_STR, _STR)
-_QS: T = t_dict(_STR, _LIST_STR)
 
 
 def _optional(params: list, ret, defaults: list[str], names: list[str] | None = None) -> Sig:
@@ -163,10 +160,6 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     # zero-argument streaming form is the lowerer's call site, where the
     # constructor picks the streaming hash object over the one-shot call.
     "hashlib": {name: _fixed([_BUF], _HASH) for name in ("md5", "sha1", "sha256", "sha384", "sha512")},
-    "urllib.parse": {
-        "urlencode": _fixed([_DICT_STR], _STR),
-        "parse_qs": _fixed([_STR], _QS),
-    },
 }
 
 # Names that lower, but whose type is not a fixed signature.
