@@ -80,6 +80,17 @@ def test_stamp_step_names_the_version_for_a_tag_or_a_dispatch(tmp_path: Path, re
         assert stamped == f'VERSION = "{expected}"\n'
 
 
+def test_release_workflow_pins_and_verifies_the_draft_release_tag() -> None:
+    """A tag run must not depend on action-gh-release's ref inference (issue #2273)."""
+    text = RELEASE_YML.read_text(encoding="utf-8")
+    assert "id: draft-release" in text
+    assert "tag_name: ${{ github.ref_name }}" in text
+    assert "target_commitish: ${{ github.sha }}" in text
+    assert "- name: Verify the draft release tag" in text
+    assert "steps.draft-release.outputs.id" in text
+    assert 'tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)"' in text
+
+
 def test_runtime_pack_script_builds_from_a_synthetic_asset(tmp_path: Path) -> None:
     """The pack builder runs end to end on a tiny fake PBS asset, with the share/ trim."""
     version = ".".join(map(str, sys.version_info[:2]))
