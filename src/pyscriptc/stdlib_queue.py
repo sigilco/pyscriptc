@@ -173,7 +173,7 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
 SPECIAL_FUNCTIONS: dict[str, frozenset[str]] = {
     "json": frozenset({"loads", "dumps", "load", "dump"}),
     "struct": frozenset({"pack", "unpack"}),
-    "re": frozenset({"search", "match", "fullmatch", "subn"}),
+    "re": frozenset({"subn"}),
 }
 
 # Curated distribution packages (pyscriptc-jwt, pyscriptc-orjson) kept as narrow

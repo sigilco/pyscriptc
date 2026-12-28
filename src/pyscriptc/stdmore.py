@@ -2233,7 +2233,7 @@ def member_callable(module: str, member: str) -> bool:
         "urlparse",
     }:
         return True
-    if module == "re" and member in {"escape", "sub", "split"}:
+    if module == "re" and member in {"escape", "sub", "split", "search", "match", "fullmatch"}:
         return True
     if module == "html" and member in {"unescape"}:
         return True

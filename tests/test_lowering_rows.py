@@ -115,7 +115,7 @@ def test_fixed_diagnostic_rows_emit_the_fixed_lane_message() -> None:
 
 
 def test_class_param_rows_emit_exact_class_checks() -> None:
-    """Class parameters compare kind and class name like the fixed lane."""
+    """Class parameters keep the fixed lane's exact types_equal check."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
@@ -275,6 +275,27 @@ def test_fill_rows_emit_the_wave_lane_shape() -> None:
     urllib_generated = gen.generate_module(ROOT / "lowering" / "urllib_parse.toml")
     assert 'args = lo._fill_args(node, params, "urllib.parse.quote")' in urllib_generated
     assert '"default": {"kind": "const", "value": "/", "type": {"kind": "str"}, "span": span}' in urllib_generated
+
+
+def test_optional_match_rows_emit_the_hit_then_fill_shape() -> None:
+    """search/match/fullmatch keep the two runtime runs and tagged optional cell."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "re.toml")
+    for member in ("search", "match", "fullmatch"):
+        assert f'args = lo._fill_args(node, params, "re.{member}")' in generated
+        assert f'"{member}.hit"' in generated
+        assert f'"{member}.make"' in generated
+        assert f'"ps_re_{member}_hit"' in generated
+        assert f'"ps_re_{member}_make"' in generated
+    assert generated.count('opt_t = lo._opt_type(_t_class("Match"), node)') == 3
+    assert generated.count("lo.prelude.append(_ir.if_stmt") == 3
+    committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_re.py").read_text()
+    assert committed == generated
 
 
 def test_validator_rejects_a_noncontiguous_fill_tail(tmp_path: Path) -> None:

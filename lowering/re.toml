@@ -1,7 +1,8 @@
 # The re lowering rows (issue #2232 migration wave). escape is the fixed
 # positional row; sub and split use the fill lane so keyword spellings keep
-# caller-order evaluation. findall keeps its group-tuple shape, compile keeps
-# the constant-pattern plane, and the optional-match, finditer and subn shapes
+# caller-order evaluation. search, match and fullmatch share the repeated
+# hit-then-fill optional-match row. findall keeps its group-tuple shape,
+# compile keeps the constant-pattern plane, and the finditer and subn shapes
 # stay handwritten. The generated handler enters through the lowerer's direct
 # re seam because those handwritten shapes keep re outside the restlower
 # module registry.
@@ -10,7 +11,7 @@ schema = 1
 [module]
 name = "re"
 runtime = "ps_re.c"
-doc = "the escape, substitution and split calls"
+doc = "the escape, substitution, split and optional-match calls"
 
 [[member]]
 name = "escape"
@@ -50,5 +51,44 @@ params = [
   { name = "pattern", type = "str" },
   { name = "string", type = "str" },
   { name = "maxsplit", type = "int", default = 0 },
+  { name = "flags", type = "int", default = 0 },
+]
+
+[[member]]
+name = "search"
+kind = "function"
+class = "optional-match"
+returns = "optional:class:Match"
+symbol = "ps_re_search"
+probe = "y: bool = re.search(s, s, n) is not None"
+params = [
+  { name = "pattern", type = "str" },
+  { name = "string", type = "str" },
+  { name = "flags", type = "int", default = 0 },
+]
+
+[[member]]
+name = "match"
+kind = "function"
+class = "optional-match"
+returns = "optional:class:Match"
+symbol = "ps_re_match"
+probe = "y: bool = re.match(s, s, n) is not None"
+params = [
+  { name = "pattern", type = "str" },
+  { name = "string", type = "str" },
+  { name = "flags", type = "int", default = 0 },
+]
+
+[[member]]
+name = "fullmatch"
+kind = "function"
+class = "optional-match"
+returns = "optional:class:Match"
+symbol = "ps_re_fullmatch"
+probe = "y: bool = re.fullmatch(s, s, n) is not None"
+params = [
+  { name = "pattern", type = "str" },
+  { name = "string", type = "str" },
   { name = "flags", type = "int", default = 0 },
 ]

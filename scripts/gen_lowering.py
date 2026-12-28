@@ -71,10 +71,11 @@ _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
-_CLASSES = {"pure", "templated", "escape", "fill"}
+_CLASSES = {"pure", "templated", "escape", "fill", "optional-match"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
+_OPTIONAL_CLASS_TYPE = re.compile(r"^optional:class:[A-Za-z_]\w*$")
 
 # The compile-positive spelling of the object rows the grammar knows how
 # to build. These stay probe expressions rather than harness variables
@@ -195,7 +196,22 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _validate_templated(errors, at, name, member, runtime_text, support_text)
             continue
         symbol = member.get("symbol")
-        if member.get("intrinsic"):
+        if mclass == "optional-match":
+            if not symbol:
+                _fail(errors, at, "no runtime symbol prefix")
+            elif runtime_text:
+                missing_symbols = [
+                    candidate
+                    for candidate in (f"{symbol}_hit", f"{symbol}_make")
+                    if not re.search(rf"\b{re.escape(candidate)}\b", runtime_text)
+                ]
+                if missing_symbols:
+                    _fail(
+                        errors,
+                        at,
+                        f"symbols {missing_symbols} are not in {module['runtime']} (the never-emitted-symbol gate)",
+                    )
+        elif member.get("intrinsic"):
             if symbol:
                 _fail(errors, at, "an intrinsic row carries no runtime symbol")
             if f'if name == "{mname}"' not in emit_stdlib_text:
@@ -207,7 +223,12 @@ def validate_module(path: Path, errors: list[str]) -> None:
         if not member.get("returns"):
             _fail(errors, at, "no return kind")
         returns = str(member.get("returns", ""))
-        if _CLASS_TYPE.match(returns):
+        if mclass == "optional-match":
+            if not _OPTIONAL_CLASS_TYPE.match(returns):
+                _fail(errors, at, "an optional-match row returns optional:class:<Name>")
+            if not member.get("probe"):
+                _fail(errors, at, "an optional-match row spells its compile-positive probe explicitly (the probe key)")
+        elif _CLASS_TYPE.match(returns):
             probe = member.get("probe")
             if not probe:
                 _fail(errors, at, "a class-returning row spells its compile-positive probe explicitly (the probe key)")
@@ -264,15 +285,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 if len(arms) > 1:
                     _fail(errors, pat, "a multi-arm param cannot carry a value default yet")
 
-        if mclass == "fill":
+        if mclass in {"fill", "optional-match"}:
             row_params = [param for param in params if isinstance(param, dict)]
             if not _fill_tail_is_contiguous(row_params):
                 if _first_default_index(row_params) is None:
-                    _fail(errors, at, "a fill row declares the optional tail it preserves")
+                    _fail(errors, at, f"a {mclass} row declares the optional tail it preserves")
                 else:
-                    _fail(errors, at, "a fill row's defaults form one contiguous tail")
+                    _fail(errors, at, f"a {mclass} row's defaults form one contiguous tail")
             if any(param.get("const") or param.get("required") for param in row_params):
-                _fail(errors, at, "a fill row uses ordinary named params, not const or required slots")
+                _fail(errors, at, f"a {mclass} row uses ordinary named params, not const or required slots")
 
         if member.get("int_identity"):
             first = params[0] if len(params) == 1 and isinstance(params[0], dict) else {}
@@ -671,6 +692,47 @@ def _emit_fill_wave(modname: str, member: dict) -> str:
     return "\n".join(lines)
 
 
+def _emit_optional_match(modname: str, member: dict) -> str:
+    """The repeated hit-then-fill optional match shape.
+
+    The two runtime runs share the already-filled argument nodes exactly the
+    way the handwritten lane did: `_fill_args` owns placement and keyword
+    evaluation, then the probe decides whether the make call fills the cell.
+    """
+    mname = str(member["name"])
+    params = list(member.get("params", []))
+    elem = str(member["returns"]).removeprefix("optional:class:")
+    symbol = str(member["symbol"])
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    params = [")
+    for param in params:
+        lines.extend(_fill_param_lines(param))
+    lines.append("    ]")
+    lines.append(f'    args = lo._fill_args(node, params, "{modname}.{mname}")')
+    lines.append(f'    opt_t = lo._opt_type(_t_class("{elem}"), node)')
+    lines.append("    res = lo._opt_box(None, opt_t, span)")
+    lines.append('    dest = tacc(res, "id")')
+    lines.append(f'    hit = lo._abi_call("{modname}", "{mname}.hit", args, _t_leaf("bool"), "{symbol}_hit", span)')
+    lines.append(
+        f'    made = lo._abi_call("{modname}", "{mname}.make", args, tacc(opt_t, "elem"), "{symbol}_make", span)'
+    )
+    lines.append("    tag = _ir.setattr_stmt(")
+    lines.append(
+        '        dict_to_node(_name(dest, opt_t, span)), "_tag", '
+        "dict_to_node(_ir_const_bool(True, span)), _mk_span(span)"
+    )
+    lines.append("    )")
+    lines.append(
+        '    val = _ir.setattr_stmt(dict_to_node(_name(dest, opt_t, span)), "_val", dict_to_node(made), _mk_span(span))'
+    )
+    lines.append(
+        "    lo.prelude.append("
+        "_ir.if_stmt(dict_to_node(hit), [dict_to_node(tag), dict_to_node(val)], [], _mk_span(span)))"
+    )
+    lines.append("    return res")
+    return "\n".join(lines)
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -797,7 +859,7 @@ def generatable(member: dict) -> bool:
             if returns != "self" and returns not in {"int", "str", "bytes", "float", "bool"}:
                 return False
         return True
-    if member.get("class") == "fill":
+    if member.get("class") in {"fill", "optional-match"}:
         params = list(member.get("params", []))
         if not params:
             return False
@@ -812,6 +874,8 @@ def generatable(member: dict) -> bool:
             if len(arms) != 1 or str(arms[0]) not in scalar_params:
                 return False
         returns = str(member.get("returns"))
+        if member.get("class") == "optional-match":
+            return bool(_OPTIONAL_CLASS_TYPE.match(returns) and member.get("symbol") and member.get("probe"))
         return returns in {"int", "str", "bytes", "float", "bool", "none", "list[str]"} or bool(
             _CLASS_TYPE.match(returns)
         )
@@ -858,6 +922,8 @@ def emit_member(modname: str, member: dict) -> str:
         return _emit_kind_dispatch(modname, member)
     if member.get("class") == "fill":
         return _emit_fill_wave(modname, member)
+    if member.get("class") == "optional-match":
+        return _emit_optional_match(modname, member)
     params = list(member.get("params", []))
     if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)
@@ -879,7 +945,8 @@ def generate_module(path: Path) -> str:
     header = f"GENERATED from lowering/{path.name} by scripts/gen_lowering.py - do not edit."
     body_members = "".join(emit_member(modname, member) for member in members)
     needs_const = any(
-        member.get("class") != "fill" and (param.get("const") or param.get("default") is not None)
+        member.get("class") not in {"fill", "optional-match"}
+        and (param.get("const") or param.get("default") is not None)
         for member in members
         for param in member.get("params", [])
     )
@@ -887,7 +954,10 @@ def generate_module(path: Path) -> str:
     shared_imports = []
     if needs_const:
         all_params = [
-            param for member in members if member.get("class") != "fill" for param in member.get("params", [])
+            param
+            for member in members
+            if member.get("class") not in {"fill", "optional-match"}
+            for param in member.get("params", [])
         ]
         if any(
             param.get("const") or (isinstance(param.get("default"), int) and not isinstance(param.get("default"), bool))
@@ -904,8 +974,28 @@ def generate_module(path: Path) -> str:
         shared_imports.append("_cast_float")
     if shared_imports:
         firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(set(shared_imports))))
+    core_imports = []
     if "_show(" in body_members:
-        firstparty.append("from pyscriptc.lower._core import _show")
+        core_imports.append("_show")
+    if "_ir_const_bool(" in body_members:
+        firstparty.append("from pyscriptc.lower._core import _const_bool as _ir_const_bool")
+    if "_mk_span(" in body_members:
+        core_imports.append("_mk_span")
+    if "_name(" in body_members:
+        core_imports.append("_name")
+    if core_imports:
+        firstparty.append("from pyscriptc.lower._core import " + ", ".join(sorted(core_imports)))
+    if "_t_class(" in body_members or "_t_leaf(" in body_members:
+        leaf_imports = []
+        if "_t_class(" in body_members:
+            leaf_imports.append("_t_class")
+        if "_t_leaf(" in body_members:
+            leaf_imports.append("_t_leaf")
+        firstparty.append("from pyscriptc.lower._calls_more import " + ", ".join(sorted(leaf_imports)))
+    if "_ir." in body_members:
+        firstparty.append("from pyscriptc import _irnode as _ir")
+    if "dict_to_node(" in body_members:
+        firstparty.append("from pyscriptc.tirserde import dict_to_node")
     if "types_equal(" in body_members:
         firstparty.append("from pyscriptc.ir import types_equal")
     if "tacc(" in body_members:
@@ -1048,6 +1138,8 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
     # itself before the call's own semantics are ever probed.
     if str(member["returns"]) == "none":
         return [f"{modname}.{member['name']}({args})" for args in spellings]
+    if _OPTIONAL_CLASS_TYPE.match(str(member["returns"])):
+        return [str(member["probe"])]
     if _CLASS_TYPE.match(str(member["returns"])):
         # A class return has no assignment spelling; the row carries the
         # memberwise probe explicitly (spec: the object-vocabulary rows

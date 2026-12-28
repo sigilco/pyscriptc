@@ -774,6 +774,9 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("posixpath", "normpath"),
         ("posixpath", "realpath"),
         ("re", "escape"),
+        ("re", "fullmatch"),
+        ("re", "match"),
+        ("re", "search"),
         ("re", "split"),
         ("re", "sub"),
         ("shutil", "copy"),
@@ -851,9 +854,9 @@ def test_every_table_row_has_a_probe() -> None:
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
     # The rows migration wave (#2232) retires the fixed and codec-wave table
-    # entries of the migrated members: 202 - 172 rowed members = 30. The
+    # entries of the migrated members: 202 - 175 rowed members = 27. The
     # probes all stay.
-    assert len(inventory) == 30
+    assert len(inventory) == 27
     assert len(PROBES) == 205
 
 
