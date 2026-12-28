@@ -913,7 +913,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if module == "struct" and attr in {"pack", "unpack", "calcsize", "unpack_from"}:
             self._reject_keywords(node)
             return self._struct_call(node, span, attr)
-        if module == "re" and attr == "escape":
+        if module == "re" and attr in {"escape", "sub", "split"}:
             return _re_row_call(self, node, span, attr)
         if module == "re" and attr == "findall":
             ret, symbol = self._group_tuple(node, node.args[0] if node.args else None)

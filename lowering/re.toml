@@ -1,16 +1,16 @@
-# The re lowering rows (issue #2232 migration wave). escape is the one fixed
-# positional row whose semantics the row grammar represents exactly. The
-# optional flag/count tails of findall, sub, split and compile stay in the
-# legacy wave table because their keyword spellings evaluate in caller order;
-# the group-tuple, optional-match, finditer and subn shapes stay handwritten.
-# The generated handler enters through the lowerer's direct re seam because
-# those handwritten shapes keep re outside the restlower module registry.
+# The re lowering rows (issue #2232 migration wave). escape is the fixed
+# positional row; sub and split use the fill lane so keyword spellings keep
+# caller-order evaluation. findall keeps its group-tuple shape, compile keeps
+# the constant-pattern plane, and the optional-match, finditer and subn shapes
+# stay handwritten. The generated handler enters through the lowerer's direct
+# re seam because those handwritten shapes keep re outside the restlower
+# module registry.
 schema = 1
 
 [module]
 name = "re"
 runtime = "ps_re.c"
-doc = "the fixed escape call"
+doc = "the escape, substitution and split calls"
 
 [[member]]
 name = "escape"
@@ -22,4 +22,33 @@ returns = "str"
 symbol = "ps_re_escape"
 params = [
   { name = "pattern", type = "str" },
+]
+
+[[member]]
+name = "sub"
+kind = "function"
+class = "fill"
+lane = "module"
+returns = "str"
+symbol = "ps_re_sub"
+params = [
+  { name = "pattern", type = "str" },
+  { name = "repl", type = "str" },
+  { name = "string", type = "str" },
+  { name = "count", type = "int", default = 0 },
+  { name = "flags", type = "int", default = 0 },
+]
+
+[[member]]
+name = "split"
+kind = "function"
+class = "fill"
+lane = "module"
+returns = "list[str]"
+symbol = "ps_re_split"
+params = [
+  { name = "pattern", type = "str" },
+  { name = "string", type = "str" },
+  { name = "maxsplit", type = "int", default = 0 },
+  { name = "flags", type = "int", default = 0 },
 ]

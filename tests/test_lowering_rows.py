@@ -223,3 +223,34 @@ def test_validator_rejects_an_intrinsic_without_an_emitter_case(tmp_path: Path) 
     )
     assert result.returncode == 1
     assert "an intrinsic row needs its inline emitter case" in result.stderr
+
+
+def test_fill_rows_emit_the_wave_lane_shape() -> None:
+    """The fill rows delegate keyword placement and caller-order pinning to _fill_args."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "re.toml")
+    assert 'args = lo._fill_args(node, params, "re.sub")' in generated
+    assert 'args = lo._fill_args(node, params, "re.split")' in generated
+    assert 'return lo._abi_call("re", "sub", args, {"kind": "str"}, "", span)' in generated
+    assert '"default": {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}' in generated
+    assert "[args]" not in generated
+
+
+def test_validator_rejects_a_noncontiguous_fill_tail(tmp_path: Path) -> None:
+    rows = (ROOT / "lowering" / "re.toml").read_text()
+    broken = rows.replace('{ name = "flags", type = "int", default = 0 }', '{ name = "flags", type = "int" }', 1)
+    (tmp_path / "lowering").mkdir()
+    (tmp_path / "lowering" / "re.toml").write_text(broken)
+    result = subprocess.run(
+        [sys.executable, str(GEN), "validate", str(tmp_path / "lowering")],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert result.returncode == 1
+    assert "a fill row's defaults form one contiguous tail" in result.stderr

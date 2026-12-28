@@ -157,18 +157,6 @@ def _optional(params: list, ret, defaults: list[str], names: list[str] | None = 
 WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     "re": {
         "findall": _optional([_STR, _STR, _I], _LIST_STR, ["0"], ["pattern", "string", "flags"]),
-        "sub": _optional(
-            [_STR, _STR, _STR, _I, _I],
-            _STR,
-            ["0", "0"],
-            ["pattern", "repl", "string", "count", "flags"],
-        ),
-        "split": _optional(
-            [_STR, _STR, _I, _I],
-            _LIST_STR,
-            ["0", "0"],
-            ["pattern", "string", "maxsplit", "flags"],
-        ),
         "compile": _optional([_STR, _I], _PATTERN, ["0"], ["pattern", "flags"]),
     },
     # The hashlib rows keep the one-arg fixed shape (issue #1248): the

@@ -18,6 +18,7 @@ every failure).
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import tomllib
@@ -70,7 +71,7 @@ _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
-_CLASSES = {"pure", "templated", "escape"}
+_CLASSES = {"pure", "templated", "escape", "fill"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
@@ -252,6 +253,16 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 if len(arms) > 1:
                     _fail(errors, pat, "a multi-arm param cannot carry a value default yet")
 
+        if mclass == "fill":
+            row_params = [param for param in params if isinstance(param, dict)]
+            if not _fill_tail_is_contiguous(row_params):
+                if _first_default_index(row_params) is None:
+                    _fail(errors, at, "a fill row declares the optional tail it preserves")
+                else:
+                    _fail(errors, at, "a fill row's defaults form one contiguous tail")
+            if any(param.get("const") or param.get("required") for param in row_params):
+                _fail(errors, at, "a fill row uses ordinary named params, not const or required slots")
+
         if member.get("int_identity"):
             first = params[0] if len(params) == 1 and isinstance(params[0], dict) else {}
             if len(params) != 1 or first.get("type") != "float" or str(member.get("returns")) != "int":
@@ -304,9 +315,9 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 ("MATH_ROW_SYMBOLS", runtime_text_llvm),
             )
         )
-        # re.escape is the second direct seam: re stays in the lowerer's
-        # queued-module dispatch because the optional-match and group-tuple
-        # rows are handwritten there. The generated row answers only escape.
+        # re is the second direct seam: re stays in the lowerer's queued-module
+        # dispatch because the optional-match and group-tuple rows are
+        # handwritten there. The generated rows answer through the same seam.
         re_direct_wired = name == "re" and "_re_row_call" in stdlib_text
         direct_wired = math_direct_wired or re_direct_wired
         if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired and not direct_wired:
@@ -499,22 +510,25 @@ def _type_expr(kind: str) -> str:
     return f'{{"kind": "{kind}"}}'
 
 
-def _abi_line(modname: str, mname: str, args_text: str, returns: str, symbol: str) -> list[str]:
+def _abi_line(
+    modname: str, mname: str, args_text: str, returns: str, symbol: str, args_is_list: bool = False
+) -> list[str]:
     """The return line of a member body, wrapped the way ruff format
     splits a call that outgrows the 120-column line: args on one indented
     line first, one per line with the magic trailing comma past that."""
     type_expr = _type_expr(returns)
-    one = f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {type_expr}, "{symbol}", span)'
+    args_expr = args_text if args_is_list else f"[{args_text}]"
+    one = f'    return lo._abi_call("{modname}", "{mname}", {args_expr}, {type_expr}, "{symbol}", span)'
     if len(one) <= 120:
         return [one]
-    inner = f'        "{modname}", "{mname}", [{args_text}], {type_expr}, "{symbol}", span'
+    inner = f'        "{modname}", "{mname}", {args_expr}, {type_expr}, "{symbol}", span'
     if len(inner) <= 120:
         return ["    return lo._abi_call(", inner, "    )"]
     return [
         "    return lo._abi_call(",
         f'        "{modname}",',
         f'        "{mname}",',
-        f"        [{args_text}],",
+        f"        {args_expr},",
         f"        {type_expr},",
         f'        "{symbol}",',
         "        span,",
@@ -580,6 +594,58 @@ def _module_key(modname: str) -> str:
 def _member_fn(mname: str) -> str:
     """The Python function identifier of one row name."""
     return "_lower_" + re.sub(r"\W", "_", mname)
+
+
+def _first_default_index(params: list) -> int | None:
+    """The first row slot carrying a default, or None."""
+    return next((index for index, param in enumerate(params) if param.get("default") is not None), None)
+
+
+def _fill_tail_is_contiguous(params: list) -> bool:
+    """Every slot from the first default onward carries a default."""
+    first_default = _first_default_index(params)
+    return first_default is not None and all(param.get("default") is not None for param in params[first_default:])
+
+
+def _fill_param_lines(param: dict) -> list[str]:
+    """The generated literal for one `_fill_args` parameter record."""
+    pname = json.dumps(str(param["name"]))
+    type_expr = _type_expr(str(param["type"]))
+    default = param.get("default")
+    if default is None:
+        return [f'        {{"name": {pname}, "type": {type_expr}}},']
+    value = json.dumps(str(default))
+    const = f'{{"kind": "const", "value": {value}, "type": {type_expr}, "span": span}}'
+    return [
+        "        {",
+        f'            "name": {pname},',
+        f'            "type": {type_expr},',
+        f'            "default": {const},',
+        "        },",
+    ]
+
+
+def _emit_fill_wave(modname: str, member: dict) -> str:
+    """The wave lane's named-signature shape.
+
+    `_fill_args` owns keyword placement, splats, default insertion, type
+    checks and caller-order pinning. The row supplies the same param records
+    the fixed lane built in place, so migrating a wave member preserves its
+    typed IR instead of flattening keyword evaluation into parameter order.
+    """
+    mname = str(member["name"])
+    params = list(member.get("params", []))
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    params = [")
+    for param in params:
+        lines.extend(_fill_param_lines(param))
+    lines.append("    ]")
+    lines.append(f'    args = lo._fill_args(node, params, "{modname}.{mname}")')
+    returns = str(member["returns"])
+    symbol = str(member.get("symbol", ""))
+    emit_symbol = "" if member.get("lane") == "module" else symbol
+    lines.extend(_abi_line(modname, mname, "args", returns, emit_symbol, args_is_list=True))
+    return "\n".join(lines)
 
 
 def _emit_positional_pure(modname: str, member: dict) -> str:
@@ -682,10 +748,11 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
 
 
 def generatable(member: dict) -> bool:
-    """Three templates so far, each demonstrated by repetition: the
+    """Four templates so far, each demonstrated by repetition: the
     positional-pure shape (binascii), the placed shape with const or
-    required single params (secrets), and the templated kind-dispatch
-    (copy.copy, the kind cases of builtins.abs and round). Anything else
+    required single params (secrets), the templated kind-dispatch
+    (copy.copy, the kind cases of builtins.abs and round), and the fill
+    wave lane's optional named tail (re.sub and re.split). Anything else
     stays handwritten until its own repetition demonstrates the template."""
     if member.get("emit") is False:
         return False
@@ -707,6 +774,24 @@ def generatable(member: dict) -> bool:
             if returns != "self" and returns not in {"int", "str", "bytes", "float", "bool"}:
                 return False
         return True
+    if member.get("class") == "fill":
+        params = list(member.get("params", []))
+        if not params:
+            return False
+        if not _fill_tail_is_contiguous(params):
+            return False
+        if any(param.get("const") or param.get("required") for param in params):
+            return False
+        scalar_params = {"int", "str", "bytes", "float", "bool"}
+        for param in params:
+            ptype = param.get("type")
+            arms = ptype if isinstance(ptype, list) else [ptype]
+            if len(arms) != 1 or str(arms[0]) not in scalar_params:
+                return False
+        returns = str(member.get("returns"))
+        return returns in {"int", "str", "bytes", "float", "bool", "none", "list[str]"} or bool(
+            _CLASS_TYPE.match(returns)
+        )
     if member.get("class") != "pure":
         return False
     # The emit templates constrain scalar kinds plus the demonstrated
@@ -748,6 +833,8 @@ def generatable(member: dict) -> bool:
 def emit_member(modname: str, member: dict) -> str:
     if member.get("class") == "templated":
         return _emit_kind_dispatch(modname, member)
+    if member.get("class") == "fill":
+        return _emit_fill_wave(modname, member)
     params = list(member.get("params", []))
     if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)
@@ -769,14 +856,16 @@ def generate_module(path: Path) -> str:
     header = f"GENERATED from lowering/{path.name} by scripts/gen_lowering.py - do not edit."
     body_members = "".join(emit_member(modname, member) for member in members)
     needs_const = any(
-        param.get("const") or param.get("default") is not None
+        member.get("class") != "fill" and (param.get("const") or param.get("default") is not None)
         for member in members
         for param in member.get("params", [])
     )
     firstparty = []
     shared_imports = []
     if needs_const:
-        all_params = [param for member in members for param in member.get("params", [])]
+        all_params = [
+            param for member in members if member.get("class") != "fill" for param in member.get("params", [])
+        ]
         if any(
             param.get("const") or (isinstance(param.get("default"), int) and not isinstance(param.get("default"), bool))
             for param in all_params
