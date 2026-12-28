@@ -2227,6 +2227,8 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "urllib.parse" and member in {"unquote", "unquote_plus", "urlsplit", "urlparse"}:
         return True
+    if module == "re" and member in {"escape"}:
+        return True
     if module == "html" and member in {"unescape"}:
         return True
     if module == "calendar" and member in {"isleap", "leapdays", "weekday"}:

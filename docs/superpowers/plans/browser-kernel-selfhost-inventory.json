@@ -861,7 +861,7 @@
     {
       "definitions": 74,
       "fenced": 58,
-      "fences": 66,
+      "fences": 67,
       "file": "lower/_stdlib.py",
       "island": 0,
       "module": "pyscriptc.lower._stdlib",
@@ -1294,6 +1294,17 @@
       "file": "restlower/_gen_posixpath.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_posixpath",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_re.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_re",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1851,15 +1862,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 76,
-    "definitions": 3009,
+    "compatibilityModules": 77,
+    "definitions": 3011,
     "emptyModules": 2,
-    "fencedDefinitions": 2128,
-    "fences": 4326,
+    "fencedDefinitions": 2130,
+    "fences": 4329,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 168,
-    "nativeDefinitionShare": 0.2895,
+    "modules": 169,
+    "nativeDefinitionShare": 0.2893,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },

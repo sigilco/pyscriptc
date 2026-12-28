@@ -108,6 +108,7 @@ def validate_module(path: Path, errors: list[str]) -> None:
     restlower_text = RESTLOWER_INIT.read_text()
     stdmore_text = STDMORE.read_text()
     calls_more_text = (ROOT / "src" / "pyscriptc" / "lower" / "_calls_more.py").read_text()
+    stdlib_text = (ROOT / "src" / "pyscriptc" / "lower" / "_stdlib.py").read_text()
     stdlib_bind_text = (ROOT / "src" / "pyscriptc" / "lower" / "_stdlib_bind.py").read_text()
     expr_text = (ROOT / "src" / "pyscriptc" / "lower" / "_expr.py").read_text()
     builtins_text = (ROOT / "src" / "pyscriptc" / "restlower" / "_builtins.py").read_text()
@@ -283,14 +284,19 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 ("MATH_ROW_SYMBOLS", runtime_text_llvm),
             )
         )
-        if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired and not math_direct_wired:
+        # re.escape is the second direct seam: re stays in the lowerer's
+        # queued-module dispatch because the optional-match and group-tuple
+        # rows are handwritten there. The generated row answers only escape.
+        re_direct_wired = name == "re" and "_re_row_call" in stdlib_text
+        direct_wired = math_direct_wired or re_direct_wired
+        if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired and not direct_wired:
             _fail(
                 errors,
                 at,
                 "no dispatch row in restlower/__init__.py, fixed-sig entry in stdmore.py, "
                 "or direct queued-module wiring (the forgotten-wiring gate)",
             )
-        if not math_direct_wired and (f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text):
+        if not direct_wired and (f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text):
             _fail(errors, at, "no member_callable clause in stdmore.py")
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
         if not probe_hit:

@@ -1,0 +1,23 @@
+# The re lowering rows (issue #2232 migration wave). escape is the one fixed
+# positional row whose semantics the row grammar represents exactly. The
+# optional flag/count tails of findall, sub, split and compile stay in the
+# legacy wave table because their keyword spellings evaluate in caller order;
+# the group-tuple, optional-match, finditer and subn shapes stay handwritten.
+schema = 1
+
+[module]
+name = "re"
+runtime = "ps_re.c"
+doc = "the fixed escape call"
+
+[[member]]
+name = "escape"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_re_escape"
+params = [
+  { name = "pattern", type = "str" },
+]

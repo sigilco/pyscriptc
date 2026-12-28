@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-27",
-  "commit": "6918fa4566291945097e4ae28faba6081445e564",
+  "generated": "2026-12-28",
+  "commit": "9fea7e93c5c1302ed07a0726ca7a528fce45da08",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -197,9 +197,10 @@
       "label": "`re`",
       "status": "🟡",
       "count": 1,
-      "missing": "5+ groups, sub with a function",
+      "missing": "5+ groups, sub with a function, re.escape pattern of wrong type",
       "codes": [
         "PS1001",
+        "PS1003",
         "PS2002"
       ]
     },

@@ -174,7 +174,6 @@ def _optional(params: list, ret, defaults: list[str], names: list[str] | None = 
 # lowerer: loads follows the annotation, and struct follows a literal format.
 WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     "re": {
-        "escape": _fixed([_STR], _STR),
         "findall": _optional([_STR, _STR, _I], _LIST_STR, ["0"], ["pattern", "string", "flags"]),
         "sub": _optional(
             [_STR, _STR, _STR, _I, _I],
