@@ -315,6 +315,25 @@ def test_optional_match_rows_emit_the_hit_then_fill_shape() -> None:
     assert committed == generated
 
 
+def test_optional_hit_rows_emit_the_scalar_hit_then_fill_shape() -> None:
+    """which keeps the positional hit probe and the get fill of the tagged str cell."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    generated = gen.generate_module(ROOT / "lowering" / "shutil.toml")
+    assert '"which.hit"' in generated
+    assert '"which.get"' in generated
+    assert '"ps_shutil_which_hit"' in generated
+    assert '"ps_shutil_which_get"' in generated
+    assert 'opt_t = lo._opt_type(_t_leaf("str"), node)' in generated
+    assert 'lo.fail(node, "PS1003", "shutil.which takes str arguments")' in generated
+    committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_shutil.py").read_text()
+    assert committed == generated
+
+
 def test_validator_rejects_a_noncontiguous_fill_tail(tmp_path: Path) -> None:
     rows = (ROOT / "lowering" / "re.toml").read_text()
     broken = rows.replace('{ name = "flags", type = "int", default = 0 }', '{ name = "flags", type = "int" }', 1)

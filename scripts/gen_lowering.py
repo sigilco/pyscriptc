@@ -71,11 +71,12 @@ _CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
-_CLASSES = {"pure", "templated", "escape", "fill", "optional-match"}
+_CLASSES = {"pure", "templated", "escape", "fill", "optional-match", "optional-hit"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]", "dict[str,str]", "dict[str,list[str]]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
 _OPTIONAL_CLASS_TYPE = re.compile(r"^optional:class:[A-Za-z_]\w*$")
+_OPTIONAL_HIT_TYPE = re.compile(r"^optional:(int|str|bytes|float|bool)$")
 
 # The compile-positive spelling of the object rows the grammar knows how
 # to build. These stay probe expressions rather than harness variables
@@ -196,13 +197,14 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _validate_templated(errors, at, name, member, runtime_text, support_text)
             continue
         symbol = member.get("symbol")
-        if mclass == "optional-match":
+        if mclass in {"optional-match", "optional-hit"}:
             if not symbol:
                 _fail(errors, at, "no runtime symbol prefix")
             elif runtime_text:
+                fill = "make" if mclass == "optional-match" else "get"
                 missing_symbols = [
                     candidate
-                    for candidate in (f"{symbol}_hit", f"{symbol}_make")
+                    for candidate in (f"{symbol}_hit", f"{symbol}_{fill}")
                     if not re.search(rf"\b{re.escape(candidate)}\b", runtime_text)
                 ]
                 if missing_symbols:
@@ -228,6 +230,11 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, at, "an optional-match row returns optional:class:<Name>")
             if not member.get("probe"):
                 _fail(errors, at, "an optional-match row spells its compile-positive probe explicitly (the probe key)")
+        elif mclass == "optional-hit":
+            if not _OPTIONAL_HIT_TYPE.match(returns):
+                _fail(errors, at, "an optional-hit row returns optional:<scalar>")
+            if not member.get("probe"):
+                _fail(errors, at, "an optional-hit row spells its compile-positive probe explicitly (the probe key)")
         elif _CLASS_TYPE.match(returns):
             probe = member.get("probe")
             if not probe:
@@ -294,6 +301,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
                     _fail(errors, at, f"a {mclass} row's defaults form one contiguous tail")
             if any(param.get("const") or param.get("required") for param in row_params):
                 _fail(errors, at, f"a {mclass} row uses ordinary named params, not const or required slots")
+
+        if mclass == "optional-hit":
+            row_params = [param for param in params if isinstance(param, dict)]
+            if len(row_params) != 1 or row_params[0].get("type") != "str":
+                _fail(errors, at, "an optional-hit row takes exactly one str parameter")
+            if any(
+                param.get("const") or param.get("required") or param.get("default") is not None for param in row_params
+            ):
+                _fail(errors, at, "an optional-hit row uses one ordinary positional parameter")
 
         if member.get("int_identity"):
             first = params[0] if len(params) == 1 and isinstance(params[0], dict) else {}
@@ -762,6 +778,47 @@ def _emit_optional_match(modname: str, member: dict) -> str:
     return "\n".join(lines)
 
 
+def _emit_optional_hit(modname: str, member: dict) -> str:
+    """The positional hit-then-fill optional scalar shape.
+
+    Unlike the match rows, the demonstrated environmental lookups reject
+    keywords and evaluate their one positional argument in place. The hit
+    probe still decides whether the get call fills the tagged optional cell.
+    """
+    mname = str(member["name"])
+    elem = str(member["returns"]).removeprefix("optional:")
+    symbol = str(member["symbol"])
+    lines = [f"def {_member_fn(mname)}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    lo._reject_keywords(node)")
+    lines.append("    if len(node.args) != 1:")
+    lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects 1 argument(s)")')
+    lines.append("    arg0 = lo._expr(node.args[0])")
+    lines.append(f'    if tacc(tacc(arg0, "type"), "kind") != "{elem}":')
+    lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} takes {_type_label(elem)} arguments")')
+    lines.append(f'    opt_t = lo._opt_type(_t_leaf("{elem}"), node)')
+    lines.append("    res = lo._opt_box(None, opt_t, span)")
+    lines.append('    dest = tacc(res, "id")')
+    lines.append(f'    hit = lo._abi_call("{modname}", "{mname}.hit", [arg0], _t_leaf("bool"), "{symbol}_hit", span)')
+    lines.append(
+        f'    got = lo._abi_call("{modname}", "{mname}.get", [arg0], tacc(opt_t, "elem"), "{symbol}_get", span)'
+    )
+    lines.append("    tag = _ir.setattr_stmt(")
+    lines.append(
+        '        dict_to_node(_name(dest, opt_t, span)), "_tag", '
+        "dict_to_node(_ir_const_bool(True, span)), _mk_span(span)"
+    )
+    lines.append("    )")
+    lines.append(
+        '    val = _ir.setattr_stmt(dict_to_node(_name(dest, opt_t, span)), "_val", dict_to_node(got), _mk_span(span))'
+    )
+    lines.append(
+        "    lo.prelude.append("
+        "_ir.if_stmt(dict_to_node(hit), [dict_to_node(tag), dict_to_node(val)], [], _mk_span(span)))"
+    )
+    lines.append("    return res")
+    return "\n".join(lines)
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -888,6 +945,18 @@ def generatable(member: dict) -> bool:
             if returns != "self" and returns not in {"int", "str", "bytes", "float", "bool"}:
                 return False
         return True
+    if member.get("class") == "optional-hit":
+        params = list(member.get("params", []))
+        return bool(
+            len(params) == 1
+            and params[0].get("type") == "str"
+            and not params[0].get("const")
+            and not params[0].get("required")
+            and params[0].get("default") is None
+            and _OPTIONAL_HIT_TYPE.match(str(member.get("returns")))
+            and member.get("symbol")
+            and member.get("probe")
+        )
     if member.get("class") in {"fill", "optional-match"}:
         params = list(member.get("params", []))
         if not params:
@@ -962,6 +1031,8 @@ def emit_member(modname: str, member: dict) -> str:
         return _emit_fill_wave(modname, member)
     if member.get("class") == "optional-match":
         return _emit_optional_match(modname, member)
+    if member.get("class") == "optional-hit":
+        return _emit_optional_hit(modname, member)
     params = list(member.get("params", []))
     if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)
@@ -1188,7 +1259,7 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
     # itself before the call's own semantics are ever probed.
     if str(member["returns"]) == "none":
         return [f"{modname}.{member['name']}({args})" for args in spellings]
-    if _OPTIONAL_CLASS_TYPE.match(str(member["returns"])):
+    if _OPTIONAL_CLASS_TYPE.match(str(member["returns"])) or _OPTIONAL_HIT_TYPE.match(str(member["returns"])):
         return [str(member["probe"])]
     if _CLASS_TYPE.match(str(member["returns"])):
         # A class return has no assignment spelling; the row carries the
@@ -1218,7 +1289,11 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
             arm = _arms(other)[0]
             args.append(_canonical_arg(other, arm, modname) if other_index != index else str(_TYPE_VAR[wrong]))
         label = f"{modname}.{member['name']} {param['name']} of wrong type"
-        if str(member["returns"]) == "none" or _CLASS_TYPE.match(str(member["returns"])):
+        if (
+            str(member["returns"]) == "none"
+            or _CLASS_TYPE.match(str(member["returns"]))
+            or _OPTIONAL_HIT_TYPE.match(str(member["returns"]))
+        ):
             # The fence fires on the argument type before any use of the
             # result, so the negative needs no annotation - and a class
             # return has no annotation spelling anyway.

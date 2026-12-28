@@ -2307,6 +2307,7 @@ def member_callable(module: str, member: str) -> bool:
         "copyfile",
         "copytree",
         "move",
+        "which",
         "get_terminal_size",
     }:
         return True

@@ -145,7 +145,6 @@ from pyscriptc.restlower._system import (
     _getenv,
     _getrefcount,
     _resource_files,
-    _shutil_which,
     _unicode_name,
 )
 from pyscriptc.restlower._textwrap import _textwrap_call
@@ -228,6 +227,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("shutil", "copyfile"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "copytree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "move"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "which"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "get_terminal_size"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     # base64 is the first codec-wave migration: the generated handlers keep
     # the module-family symbol implicit so the typed IR does not move.
@@ -273,8 +273,6 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("datetime", "timezone"): lambda lo, node, span, expect, attr: _timezone_ctor(lo, node, span),
     # The 1-arg form returns the tagged `str | None`; the 2-arg form returns the default instead.
     ("os", "getenv"): lambda lo, node, span, expect, attr: _getenv(lo, node, span),
-    # The tagged `str | None`: None for a missing executable, like CPython.
-    ("shutil", "which"): lambda lo, node, span, expect, attr: _shutil_which(lo, node, span),
     ("time", "strftime"): lambda lo, node, span, expect, attr: _strftime(lo, node, span),
     ("tempfile", "NamedTemporaryFile"): lambda lo, node, span, expect, attr: _named_temp(lo, node, span),
     ("tempfile", "mkstemp"): lambda lo, node, span, expect, attr: _mkstemp(lo, node, span),

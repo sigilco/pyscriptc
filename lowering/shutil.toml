@@ -73,6 +73,17 @@ params = [
 ]
 
 [[member]]
+name = "which"
+kind = "function"
+class = "optional-hit"
+returns = "optional:str"
+symbol = "ps_shutil_which"
+probe = "y: str | None = shutil.which(s)"
+params = [
+  { name = "cmd", type = "str" },
+]
+
+[[member]]
 name = "get_terminal_size"
 kind = "function"
 class = "pure"
