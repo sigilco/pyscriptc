@@ -164,14 +164,7 @@ fn ownedGrow() void {
     ps.free(@ptrCast(old));
 }
 
-// The anchoring entry the runtime modules that allocate their own heap
-// objects call. Nothing is freed; the anchor keeps LSan silent.
-pub fn ps_own(obj: ?*anyopaque) callconv(.c) void {
-    if (obj == null) {
-        return;
-    }
-    _ = pthread_mutex_lock(&owned_lock);
-    defer _ = pthread_mutex_unlock(&owned_lock);
+fn ownedInsert(obj: ?*anyopaque) void {
     if (owned_cap == 0 or (owned_len + owned_tombs + 1) * 4 >= owned_cap * 3) {
         ownedGrow();
     }
@@ -186,12 +179,7 @@ pub fn ps_own(obj: ?*anyopaque) callconv(.c) void {
     }
 }
 
-pub fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
-    if (obj == null) {
-        return;
-    }
-    _ = pthread_mutex_lock(&owned_lock);
-    defer _ = pthread_mutex_unlock(&owned_lock);
+fn ownedRemove(obj: ?*anyopaque) void {
     if (owned_cap != 0) {
         const at = ownedProbe(obj, false);
         const slots = owned_slots.?;
@@ -201,6 +189,35 @@ pub fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
             owned_tombs += 1;
         }
     }
+}
+
+// The anchoring entry the runtime modules that allocate their own heap
+// objects call. Nothing is freed; the anchor keeps LSan silent. The table
+// exists only for that sanitizer root set, so the WASI lane - which has no
+// sanitizer consumer for it - skips the hash and mutex work entirely. Native
+// targets keep the lock because program threads share the root set.
+pub fn ps_own(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    if (comptime builtin.cpu.arch.isWasm()) {
+        return;
+    }
+    _ = pthread_mutex_lock(&owned_lock);
+    defer _ = pthread_mutex_unlock(&owned_lock);
+    ownedInsert(obj);
+}
+
+pub fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    if (comptime builtin.cpu.arch.isWasm()) {
+        return;
+    }
+    _ = pthread_mutex_lock(&owned_lock);
+    defer _ = pthread_mutex_unlock(&owned_lock);
+    ownedRemove(obj);
 }
 
 pub fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq {
