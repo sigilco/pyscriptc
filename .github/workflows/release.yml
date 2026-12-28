@@ -489,7 +489,13 @@ jobs:
           fi
           tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)"
           if [ "$tag" != "$TAG" ]; then
-            echo "draft release $RELEASE_ID is tagged '$tag', expected '$TAG'" >&2
+            echo "draft release $RELEASE_ID is tagged '$tag', expected '$TAG'; repairing it"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+              -f "tag_name=$TAG" -f "target_commitish=$GITHUB_SHA" >/dev/null
+            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)"
+          fi
+          if [ "$tag" != "$TAG" ]; then
+            echo "draft release $RELEASE_ID is still tagged '$tag', expected '$TAG'" >&2
             exit 1
           fi
 
