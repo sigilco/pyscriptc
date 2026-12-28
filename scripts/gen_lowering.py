@@ -814,13 +814,7 @@ def generate_registry_module(path: Path) -> str:
         "",
         "from typing import Any",
         "",
-        "ROW_MEMBERS: frozenset[str] = frozenset(",
-        "    {",
     ]
-    for member in members:
-        out.append(f'        "{member["name"]}",')
-    out.append("    }")
-    out.append(")")
     out.append("ROW_BINDABLE: frozenset[str] = frozenset(")
     out.append("    {")
     for member in members:

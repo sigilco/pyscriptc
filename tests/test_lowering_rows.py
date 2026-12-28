@@ -81,7 +81,8 @@ def test_committed_math_registry_module_matches_rows() -> None:
     rows = ROOT / "lowering" / "math.toml"
     committed = (ROOT / "src" / "pyscriptc" / "_rows_math.py").read_text()
     assert committed == gen.generate_registry_module(rows)
-    assert "ROW_MEMBERS" not in gen.generate_module(rows)
+    assert "ROW_SYMBOLS" not in gen.generate_module(rows)
+    assert "ROW_BINDABLE" not in gen.generate_module(rows)
 
 
 def test_dotted_module_rows_emit_importable_python_names() -> None:
@@ -176,9 +177,9 @@ def test_validator_rejects_an_unknown_lane(tmp_path: Path) -> None:
 
 def test_math_registry_marks_the_scalar_tail_as_unbound_use_site_rows() -> None:
     """The scalar tail migrates without widening imports or moving declarations."""
-    from pyscriptc._rows_math import ROW_BINDABLE, ROW_MEMBERS, ROW_PREBAKED
+    from pyscriptc._rows_math import ROW_BINDABLE, ROW_PREBAKED, ROW_SYMBOLS
 
     for member in ("ulp", "nextafter", "ldexp", "expm1", "log1p", "fma"):
-        assert member in ROW_MEMBERS
+        assert member in ROW_SYMBOLS
         assert member not in ROW_BINDABLE
         assert member not in ROW_PREBAKED

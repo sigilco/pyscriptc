@@ -470,7 +470,7 @@ def test_self_census_ballpark() -> None:
     # the ceiling moves to 144k. The math rows generate their handler plus the
     # leaf registry metadata module, measuring 144,389: the ceiling moves to 145k.
     # The scalar-tail rows move the handwritten calls behind the generated
-    # dispatcher while preserving use-site declarations, measuring 144,676
+    # dispatcher while preserving use-site declarations, measuring 144,631
     # inside the same ceiling.
     assert 11_000 <= census["lines"] <= 145_000
     # Relocated program data files (#665): the staged-data plumbing in

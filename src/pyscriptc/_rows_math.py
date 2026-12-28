@@ -7,51 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-ROW_MEMBERS: frozenset[str] = frozenset(
-    {
-        "sqrt",
-        "fabs",
-        "sin",
-        "cos",
-        "tan",
-        "exp",
-        "log",
-        "log2",
-        "log10",
-        "hypot",
-        "pow",
-        "atan2",
-        "asin",
-        "acos",
-        "atan",
-        "sinh",
-        "cosh",
-        "tanh",
-        "asinh",
-        "acosh",
-        "atanh",
-        "degrees",
-        "radians",
-        "fmod",
-        "factorial",
-        "lcm",
-        "ulp",
-        "nextafter",
-        "ldexp",
-        "expm1",
-        "log1p",
-        "fma",
-        "comb",
-        "perm",
-        "isqrt",
-        "copysign",
-        "cbrt",
-        "erf",
-        "erfc",
-        "gamma",
-        "lgamma",
-    }
-)
 ROW_BINDABLE: frozenset[str] = frozenset(
     {
         "sqrt",

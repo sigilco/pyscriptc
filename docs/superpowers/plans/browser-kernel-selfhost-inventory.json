@@ -36,7 +36,7 @@
     {
       "definitions": 0,
       "fenced": 0,
-      "fences": 3,
+      "fences": 2,
       "file": "_rows_math.py",
       "island": 0,
       "module": "pyscriptc._rows_math",
@@ -1866,7 +1866,7 @@
     "definitions": 3017,
     "emptyModules": 2,
     "fencedDefinitions": 2136,
-    "fences": 4339,
+    "fences": 4338,
     "islandDefinitions": 10,
     "mixedModules": 83,
     "modules": 169,
