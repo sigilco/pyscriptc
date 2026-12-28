@@ -195,7 +195,8 @@ fn ownedRemove(obj: ?*anyopaque) void {
 // objects call. Nothing is freed; the anchor keeps LSan silent. The table
 // exists only for that sanitizer root set, so the WASI lane - which has no
 // sanitizer consumer for it - skips the hash and mutex work entirely. Native
-// targets keep the lock because program threads share the root set.
+// targets keep the lock because program threads share the root set; wasm programs
+// reject threads instead.
 pub fn ps_own(obj: ?*anyopaque) callconv(.c) void {
     if (obj == null) {
         return;
