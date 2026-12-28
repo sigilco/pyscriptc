@@ -3,6 +3,8 @@
 # optional flag/count tails of findall, sub, split and compile stay in the
 # legacy wave table because their keyword spellings evaluate in caller order;
 # the group-tuple, optional-match, finditer and subn shapes stay handwritten.
+# The generated handler enters through the lowerer's direct re seam because
+# those handwritten shapes keep re outside the restlower module registry.
 schema = 1
 
 [module]
