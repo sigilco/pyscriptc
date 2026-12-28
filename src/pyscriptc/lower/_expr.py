@@ -2203,6 +2203,8 @@ class ExprMixin(ExprCompareMixin):
             return self._island_operator_invoke(node, "getitem", [value, slice_obj], span, expect)
         if kind not in {"str", "bytes", "list", "bytearray"}:
             self.fail(node, "PS2002", "slices are lowered for str, bytes, list, and bytearray")
+        if self._slice_needs_object_pin(value, slc):
+            value = self._pin_slice_object(value, span)
         start, has_start = self._slice_bound(slc.lower, span)
         stop, has_stop = self._slice_bound(slc.upper, span)
         step = self._slice_step(slc.step, span)
@@ -2253,6 +2255,23 @@ class ExprMixin(ExprCompareMixin):
         if tacc(tacc(expr, "type"), "kind") != "int":
             self.fail(node, "PS1003", "a slice step is int")
         return expr
+
+    def _slice_needs_object_pin(self, value: dict[str, Any], slc: ast.Slice) -> bool:
+        """A non-trivial object must run before a non-trivial slice bound."""
+        if tacc(value, "kind") in {"const", "name"}:
+            return False
+        return any(
+            part is not None and not isinstance(part, (ast.Constant, ast.Name))
+            for part in (slc.lower, slc.upper, slc.step)
+        )
+
+    def _pin_slice_object(self, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """Evaluate the sliced object before the pinned bounds it precedes."""
+        typ = tacc(value, "type")
+        temp = self._temp("slv")
+        tset(self.locals, temp, typ)
+        self.prelude.append(_assign_node(temp, value, span))
+        return _name(temp, typ, span)
 
     def _pin_slice_int(self, expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """Store a slice operand once. A module call emits its arguments twice."""
