@@ -327,6 +327,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("time", "monotonic"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
     ("time", "perf_counter"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
     ("time", "process_time"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
+    ("time", "mktime"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
     ("unicodedata", "bidirectional"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "category"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "combining"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
@@ -504,6 +505,7 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("datetime", "date.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "date.fromordinal"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "date.fromtimestamp"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "datetime.combine"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "date.today"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
     ("datetime", "datetime.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(
         lo, node, span, attr

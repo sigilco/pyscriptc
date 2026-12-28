@@ -114,6 +114,38 @@ def test_fixed_diagnostic_rows_emit_the_fixed_lane_message() -> None:
     assert 'lo.fail(node, "PS1003", "os.readlink argument is str")' in generated
 
 
+def test_class_param_rows_emit_exact_class_checks() -> None:
+    """Class parameters compare kind and class name like the fixed lane."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    time_generated = gen.generate_module(ROOT / "lowering" / "time.toml")
+    assert 'if not types_equal(tacc(arg0, "type"), {"kind": "class", "name": "StructTime"}):' in time_generated
+    assert "time.mktime argument is {_show(tacc(arg0, 'type'))}, expected StructTime" in time_generated
+
+    datetime_generated = gen.generate_module(ROOT / "lowering" / "datetime.toml")
+    assert 'if not types_equal(tacc(arg0, "type"), {"kind": "class", "name": "Date"}):' in datetime_generated
+    assert 'if not types_equal(tacc(arg1, "type"), {"kind": "class", "name": "Time"}):' in datetime_generated
+
+
+def test_validator_rejects_a_class_param_without_a_probe_spelling(tmp_path: Path) -> None:
+    rows = (ROOT / "lowering" / "time.toml").read_text()
+    broken = rows.replace('type = "class:StructTime"', 'type = "class:MissingTime"', 1)
+    (tmp_path / "lowering").mkdir()
+    (tmp_path / "lowering" / "time.toml").write_text(broken)
+    result = subprocess.run(
+        [sys.executable, str(GEN), "validate", str(tmp_path / "lowering")],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert result.returncode == 1
+    assert "has no probe construction spelling" in result.stderr
+
+
 def test_validator_rejects_an_unknown_diagnostic_spelling(tmp_path: Path) -> None:
     rows = (ROOT / "lowering" / "secrets.toml").read_text()
     broken = rows.replace('class = "pure"', 'class = "pure"\ndiagnostic = "unknown"', 1)

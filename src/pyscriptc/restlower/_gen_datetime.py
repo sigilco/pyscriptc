@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import _show
 from pyscriptc.restlower._shared import _cast_float
 from pyscriptc.tacc import tacc
@@ -48,6 +49,21 @@ def _lower_date_fromtimestamp(lo: Any, node: ast.Call, span: dict[str, Any]) -> 
         lo.fail(node, "PS1003", f"datetime.date.fromtimestamp argument is {_show(tacc(arg0, 'type'))}, expected float")
     return lo._abi_call(
         "datetime", "date.fromtimestamp", [arg0], {"kind": "class", "name": "Date"}, "ps_date_fromtimestamp", span
+    )
+
+
+def _lower_datetime_combine(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 2:
+        lo.fail(node, "PS2003", "datetime.datetime.combine expects 2 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if not types_equal(tacc(arg0, "type"), {"kind": "class", "name": "Date"}):
+        lo.fail(node, "PS1003", f"datetime.datetime.combine argument is {_show(tacc(arg0, 'type'))}, expected Date")
+    arg1 = lo._expr(node.args[1])
+    if not types_equal(tacc(arg1, "type"), {"kind": "class", "name": "Time"}):
+        lo.fail(node, "PS1003", f"datetime.datetime.combine argument is {_show(tacc(arg1, 'type'))}, expected Time")
+    return lo._abi_call(
+        "datetime", "datetime.combine", [arg0, arg1], {"kind": "class", "name": "DateTime"}, "ps_dt_combine", span
     )
 
 
@@ -106,6 +122,8 @@ def _datetime_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> 
         return _lower_date_fromordinal(lo, node, span)
     elif attr == "date.fromtimestamp":
         return _lower_date_fromtimestamp(lo, node, span)
+    elif attr == "datetime.combine":
+        return _lower_datetime_combine(lo, node, span)
     elif attr == "date.today":
         return _lower_date_today(lo, node, span)
     elif attr == "datetime.fromisoformat":

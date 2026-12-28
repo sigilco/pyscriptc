@@ -76,6 +76,15 @@ _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
 _PARAM_TYPES = _TYPES | {"buf"}
 _CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
 
+# The compile-positive spelling of the object rows the grammar knows how
+# to build. These stay probe expressions rather than harness variables
+# because the harness's typed parameter list is scalar-only.
+_CLASS_PROBE_ARG = {
+    ("time", "StructTime"): "time.localtime()",
+    ("datetime", "Date"): "datetime.date(n, n, n)",
+    ("datetime", "Time"): "datetime.time(n, n, n)",
+}
+
 
 def _fail(errors: list[str], where: str, message: str) -> None:
     errors.append(f"{where}: {message}")
@@ -211,6 +220,7 @@ def validate_module(path: Path, errors: list[str]) -> None:
         if not isinstance(params, list):
             _fail(errors, at, "params is not a list")
             params = []
+        class_probe_missing = False
         for pindex, param in enumerate(params):
             pat = f"{at} param[{pindex}]"
             if not isinstance(param, dict):
@@ -231,12 +241,13 @@ def validate_module(path: Path, errors: list[str]) -> None:
                     pat,
                     f"type {ptype!r} is not one of {sorted(_PARAM_TYPES)} or class:<Name> (or a list of them)",
                 )
-            if any(isinstance(arm, str) and _CLASS_TYPE.match(arm) for arm in arms):
-                # Class-typed parameters need construction spellings in the
-                # probe harness, which the generator does not know yet -
-                # the first object-vocabulary increment rows scalar-in
-                # members only (datetime.combine stays out).
-                _fail(errors, pat, "class-typed params are not in the row vocabulary yet")
+            class_arms = [arm for arm in arms if isinstance(arm, str) and _CLASS_TYPE.match(arm)]
+            if class_arms:
+                if len(arms) != 1:
+                    _fail(errors, pat, "a class-typed param cannot join a union yet")
+                elif (name, class_arms[0].removeprefix("class:")) not in _CLASS_PROBE_ARG:
+                    class_probe_missing = True
+                    _fail(errors, pat, f"class param {class_arms[0]!r} has no probe construction spelling")
             if param.get("required") and param.get("default") is not None:
                 _fail(errors, pat, "required and default exclude each other")
             default = param.get("default")
@@ -332,7 +343,7 @@ def validate_module(path: Path, errors: list[str]) -> None:
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
         if not probe_hit:
             _fail(errors, at, "no compile-positive probe in support_data.toml")
-        else:
+        elif not class_probe_missing:
             missing_probe = next(
                 (probe for probe in generate_probe_ok(name, member) if probe not in support_text), None
             )
@@ -536,6 +547,15 @@ def _abi_line(
     ]
 
 
+def _type_label(arm: str) -> str:
+    """The human spelling of one row type in a generated diagnostic."""
+    if arm == "buf":
+        return "str or bytes"
+    if _CLASS_TYPE.match(arm):
+        return arm.removeprefix("class:")
+    return arm
+
+
 def _emit_type_check(
     lines: list[str],
     var: str,
@@ -562,13 +582,16 @@ def _emit_type_check(
         )
     elif len(arms) == 1 and arms[0] == "buf":
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{"str", "bytes"}}:')
+    elif len(arms) == 1 and _CLASS_TYPE.match(arms[0]):
+        lines.append(f'    if not types_equal(tacc({var}, "type"), {_type_expr(arms[0])}):')
     elif len(arms) == 1:
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
     else:
         joined = ", ".join(f'"{arm}"' for arm in arms)
         lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
     if fixed:
-        expected = "str or bytes" if arms == ["buf"] else (arms[0] if len(arms) == 1 else " or ".join(arms))
+        labels = [_type_label(str(arm)) for arm in arms]
+        expected = labels[0] if len(labels) == 1 else " or ".join(labels)
         message = f"{modname}.{mname} argument is " + "{_show(tacc(" + var + ", 'type'))}, expected " + expected
         one = '        lo.fail(node, "PS1003", f"' + message + '")'
         if len(one) <= 120:
@@ -578,7 +601,7 @@ def _emit_type_check(
             lines.append('            node, "PS1003", f"' + message + '"')
             lines.append("        )")
     else:
-        lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+        lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {_type_label(str(arms[0]))}")')
 
 
 def _module_key(modname: str) -> str:
@@ -806,7 +829,7 @@ def generatable(member: dict) -> bool:
     for param in params:
         ptype = param.get("type")
         arms = ptype if isinstance(ptype, list) else [ptype]
-        if any(str(arm) not in param_scalar for arm in arms):
+        if any(str(arm) not in param_scalar and not _CLASS_TYPE.match(str(arm)) for arm in arms):
             return False
     # list[str] is demonstrated only in the positional and required-placed
     # branches. A defaulted list param and a mixed union need their own
@@ -883,6 +906,8 @@ def generate_module(path: Path) -> str:
         firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(set(shared_imports))))
     if "_show(" in body_members:
         firstparty.append("from pyscriptc.lower._core import _show")
+    if "types_equal(" in body_members:
+        firstparty.append("from pyscriptc.ir import types_equal")
     if "tacc(" in body_members:
         firstparty.append("from pyscriptc.tacc import tacc")
     out = [
@@ -982,15 +1007,22 @@ def _arms(param: dict) -> list:
     return list(ptype) if isinstance(ptype, list) else [ptype]
 
 
-def _canonical_arg(param: dict, arm) -> str:
+def _canonical_arg(param: dict, arm, modname: str) -> str:
     """The compile-positive probe argument of one parameter for one arm of
     its type. A const position takes the small literal, the way the
-    constraint reads; every other position takes the probe harness's typed
-    variable (s/b/n/x/t) - a literal could const-fold and skip the very
-    lowering path the probe exists to exercise."""
+    constraint reads; every other scalar position takes the probe harness's
+    typed variable (s/b/n/x/t) - a literal could const-fold and skip the
+    very lowering path the probe exists to exercise. Class positions take
+    the constructor expression the row vocabulary pins for that object."""
+    text = str(arm)
+    if _CLASS_TYPE.match(text):
+        expr = _CLASS_PROBE_ARG.get((modname, text.removeprefix("class:")))
+        if expr is None:
+            raise ValueError(f"no class probe spelling for {modname}.{text}")
+        return expr
     if param.get("const"):
-        return _TYPE_LITERAL[str(arm)]
-    return str(_TYPE_VAR[str(arm)])
+        return _TYPE_LITERAL[text]
+    return str(_TYPE_VAR[text])
 
 
 def generate_probe_ok(modname: str, member: dict) -> list[str]:
@@ -1007,7 +1039,7 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
     spellings = [""]
     for param in params:
         spellings = [
-            prefix + (", " if prefix else "") + _canonical_arg(param, arm)
+            prefix + (", " if prefix else "") + _canonical_arg(param, arm, modname)
             for prefix in spellings
             for arm in _arms(param)
         ]
@@ -1042,7 +1074,7 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
         args = []
         for other_index, other in enumerate(params):
             arm = _arms(other)[0]
-            args.append(_canonical_arg(other, arm) if other_index != index else str(_TYPE_VAR[wrong]))
+            args.append(_canonical_arg(other, arm, modname) if other_index != index else str(_TYPE_VAR[wrong]))
         label = f"{modname}.{member['name']} {param['name']} of wrong type"
         if str(member["returns"]) == "none" or _CLASS_TYPE.match(str(member["returns"])):
             # The fence fires on the argument type before any use of the

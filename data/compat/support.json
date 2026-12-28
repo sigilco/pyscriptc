@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-28",
-  "commit": "1b365591f670ea29fb072f037e85149f053db80b",
+  "commit": "29a08f25485a7e1d158edc545a49eb587acb10db",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -336,7 +336,7 @@
       "label": "`datetime`",
       "status": "🟡",
       "count": 1,
-      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type",
+      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type, datetime.datetime.combine date of wrong type, datetime.datetime.combine time of wrong type",
       "codes": [
         "PS1003",
         "PS2001"
@@ -346,8 +346,9 @@
       "label": "`time`",
       "status": "🟡",
       "count": 1,
-      "missing": "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset",
+      "missing": "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset, time.mktime t of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },

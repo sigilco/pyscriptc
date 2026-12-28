@@ -8,10 +8,10 @@ doc = "the date and time records and their constructors"
 
 # The first object-vocabulary module: returns spell class:<Name> and carry
 # their compile-positive probe explicitly, since a class return has no
-# assignment spelling - the probe reads a member instead. Class-typed
-# params are not in the vocabulary yet, so datetime.combine stays out;
-# datetime.fromtimestamp and datetime.now are handler-shaped (their fixed
-# entries are dead behind the _EARLY dispatch), unrowed like relpath.
+# assignment spelling - the probe reads a member instead. datetime.combine
+# is the first class-parameter row; datetime.fromtimestamp and datetime.now
+# are handler-shaped (their fixed entries are dead behind the _EARLY
+# dispatch), unrowed like relpath.
 
 [[member]]
 name = "date.fromisoformat"
@@ -47,6 +47,19 @@ symbol = "ps_date_fromtimestamp"
 probe = "y: int = datetime.date.fromtimestamp(x).year"
 params = [
   { name = "timestamp", type = "float" },
+]
+
+[[member]]
+name = "datetime.combine"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "class:DateTime"
+symbol = "ps_dt_combine"
+probe = "y: str = datetime.datetime.combine(datetime.date(n, n, n), datetime.time(n, n, n)).isoformat()"
+params = [
+  { name = "date", type = "class:Date" },
+  { name = "time", type = "class:Time" },
 ]
 
 [[member]]

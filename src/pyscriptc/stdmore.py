@@ -1788,11 +1788,9 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "datetime": {
         "datetime.now": sig([], _DT, "ps_dt_now"),
         "datetime.fromtimestamp": sig([_F], _DT, "ps_dt_fromtimestamp"),
-        "datetime.combine": sig([_DATE, _TOD], _DT, "ps_dt_combine"),
     },
     "time": {
         "strftime": sig([_S, _STM], _S, "ps_time_strftime"),
-        "mktime": sig([_STM], _F, "ps_time_mktime"),
     },
     "pathlib": {},
     "os": {
@@ -2156,9 +2154,10 @@ def member_callable(module: str, member: str) -> bool:
         "datetime.fromisoformat",
         "datetime.strptime",
         "datetime.utcnow",
+        "datetime.combine",
     }:
         return True
-    if module == "time" and member in {"sleep", "gmtime", "localtime"}:
+    if module == "time" and member in {"sleep", "gmtime", "localtime", "mktime"}:
         return True
     if module == "inspect" and member in {"cleandoc", "isawaitable"}:
         return True
