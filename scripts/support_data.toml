@@ -182,8 +182,10 @@ no = []
 
 [[stdlib]]
 names = ["re"]
-ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: str = re.sub(s, s, s, n, n)', 'y: list[str] = re.split("a", s)', 'y: list[str] = re.split(s, s, n, n)', 'y: bool = re.search("a", s) is not None', 'y: bool = re.search(s, s, n) is not None', 'y: bool = re.match(s, s, n) is not None', 'y: bool = re.fullmatch(s, s, n) is not None', 'for m in re.finditer("a", s): pass', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE']
+ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: str = re.sub(s, s, s, n, n)', 'y: list[str] = re.split("a", s)', 'y: list[str] = re.split(s, s, n, n)', 'y: bool = re.search("a", s) is not None', 'y: bool = re.search(s, s, n) is not None', 'y: bool = re.match(s, s, n) is not None', 'y: bool = re.fullmatch(s, s, n) is not None', 'for m in re.finditer("a", s): pass', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE', 'y: str = re.compile(s).pattern']
 no = [
+    ["re.compile pattern of wrong type", 're.compile(b)', "PS1003"],
+    ["re.compile flags of wrong type", 're.compile(s, s)', "PS1003"],
     ["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"],
     ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"],
     ["re.escape pattern of wrong type", 'y: str = re.escape(b)', "PS1003"],

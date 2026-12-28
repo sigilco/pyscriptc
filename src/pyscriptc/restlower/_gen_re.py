@@ -1,6 +1,6 @@
 """GENERATED from lowering/re.toml by scripts/gen_lowering.py - do not edit.
 
-re call lowering: the escape, substitution, split and optional-match calls
+re call lowering: the escape, compile, substitution, split and optional-match calls
 """
 
 from __future__ import annotations
@@ -24,6 +24,19 @@ def _lower_escape(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     if tacc(tacc(arg0, "type"), "kind") != "str":
         lo.fail(node, "PS1003", f"re.escape argument is {_show(tacc(arg0, 'type'))}, expected str")
     return lo._abi_call("re", "escape", [arg0], {"kind": "str"}, "", span)
+
+
+def _lower_compile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    params = [
+        {"name": "pattern", "type": {"kind": "str"}},
+        {
+            "name": "flags",
+            "type": {"kind": "int"},
+            "default": {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span},
+        },
+    ]
+    args = lo._fill_args(node, params, "re.compile")
+    return lo._abi_call("re", "compile", args, {"kind": "class", "name": "Pattern"}, "", span)
 
 
 def _lower_sub(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -140,6 +153,8 @@ def _lower_fullmatch(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str,
 def _re_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
     if attr == "escape":
         return _lower_escape(lo, node, span)
+    elif attr == "compile":
+        return _lower_compile(lo, node, span)
     elif attr == "sub":
         return _lower_sub(lo, node, span)
     elif attr == "split":

@@ -138,7 +138,6 @@ _BYTES: T = t_leaf("bytes")
 _BUF: T = t_leaf("buf")
 _LIST_STR: T = t_list(_STR)
 _HASH: T = t_class("Hash")
-_PATTERN: T = t_class("Pattern")
 _SPLIT: T = t_class("SplitResult")
 _PARSE: T = t_class("ParseResult")
 
@@ -154,7 +153,6 @@ def _optional(params: list, ret, defaults: list[str], names: list[str] | None = 
 WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     "re": {
         "findall": _optional([_STR, _STR, _I], _LIST_STR, ["0"], ["pattern", "string", "flags"]),
-        "compile": _optional([_STR, _I], _PATTERN, ["0"], ["pattern", "flags"]),
     },
 }
 

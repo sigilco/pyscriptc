@@ -1,17 +1,17 @@
 # The re lowering rows (issue #2232 migration wave). escape is the fixed
-# positional row; sub and split use the fill lane so keyword spellings keep
-# caller-order evaluation. search, match and fullmatch share the repeated
+# positional row; compile, sub and split use the fill lane so keyword spellings
+# keep caller-order evaluation, with compile feeding the emitter's inline
+# Pattern constructor. search, match and fullmatch share the repeated
 # hit-then-fill optional-match row. findall keeps its group-tuple shape,
-# compile keeps the constant-pattern plane, and the finditer and subn shapes
-# stay handwritten. The generated handler enters through the lowerer's direct
-# re seam because those handwritten shapes keep re outside the restlower
-# module registry.
+# and the finditer and subn shapes stay handwritten. The generated handler
+# enters through the lowerer's direct re seam because those handwritten shapes
+# keep re outside the restlower module registry.
 schema = 1
 
 [module]
 name = "re"
 runtime = "ps_re.c"
-doc = "the escape, substitution, split and optional-match calls"
+doc = "the escape, compile, substitution, split and optional-match calls"
 
 [[member]]
 name = "escape"
@@ -23,6 +23,19 @@ returns = "str"
 symbol = "ps_re_escape"
 params = [
   { name = "pattern", type = "str" },
+]
+
+[[member]]
+name = "compile"
+kind = "function"
+class = "fill"
+lane = "module"
+intrinsic = true
+returns = "class:Pattern"
+probe = "y: str = re.compile(s).pattern"
+params = [
+  { name = "pattern", type = "str" },
+  { name = "flags", type = "int", default = 0 },
 ]
 
 [[member]]

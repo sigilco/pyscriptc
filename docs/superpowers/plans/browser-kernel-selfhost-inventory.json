@@ -1310,9 +1310,9 @@
       "status": "refused"
     },
     {
-      "definitions": 7,
-      "fenced": 7,
-      "fences": 7,
+      "definitions": 8,
+      "fenced": 8,
+      "fences": 8,
       "file": "restlower/_gen_re.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_re",
@@ -1874,14 +1874,14 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 78,
-    "definitions": 3044,
+    "definitions": 3045,
     "emptyModules": 2,
-    "fencedDefinitions": 2163,
-    "fences": 4359,
+    "fencedDefinitions": 2164,
+    "fences": 4360,
     "islandDefinitions": 10,
     "mixedModules": 83,
     "modules": 170,
-    "nativeDefinitionShare": 0.2861,
+    "nativeDefinitionShare": 0.286,
     "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },

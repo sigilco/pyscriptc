@@ -2,7 +2,7 @@
   "label": "`re`",
   "status": "🟡",
   "count": 1,
-  "missing": "5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type",
+  "missing": "re.compile pattern of wrong type, re.compile flags of wrong type, 5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type",
   "codes": [
     "PS1001",
     "PS1003",

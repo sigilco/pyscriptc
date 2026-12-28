@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-28",
-  "commit": "dcd157d9b556213f41285383a9a72062276a07d2",
+  "commit": "9fb74cdb3a0c1931550896b40247060c73342b5e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -197,7 +197,7 @@
       "label": "`re`",
       "status": "🟡",
       "count": 1,
-      "missing": "5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type",
+      "missing": "re.compile pattern of wrong type, re.compile flags of wrong type, 5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type",
       "codes": [
         "PS1001",
         "PS1003",

@@ -353,6 +353,8 @@ def test_fill_rows_emit_the_wave_lane_shape() -> None:
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
     generated = gen.generate_module(ROOT / "lowering" / "re.toml")
+    assert 'args = lo._fill_args(node, params, "re.compile")' in generated
+    assert 'return lo._abi_call("re", "compile", args, {"kind": "class", "name": "Pattern"}, "", span)' in generated
     assert 'args = lo._fill_args(node, params, "re.sub")' in generated
     assert 'args = lo._fill_args(node, params, "re.split")' in generated
     assert 'return lo._abi_call("re", "sub", args, {"kind": "str"}, "", span)' in generated
@@ -406,7 +408,10 @@ def test_optional_hit_rows_emit_the_scalar_hit_then_fill_shape() -> None:
 
 def test_validator_rejects_a_noncontiguous_fill_tail(tmp_path: Path) -> None:
     rows = (ROOT / "lowering" / "re.toml").read_text()
-    broken = rows.replace('{ name = "flags", type = "int", default = 0 }', '{ name = "flags", type = "int" }', 1)
+    sub_start = rows.index('name = "sub"')
+    broken = rows[:sub_start] + rows[sub_start:].replace(
+        '{ name = "flags", type = "int", default = 0 }', '{ name = "flags", type = "int" }', 1
+    )
     (tmp_path / "lowering").mkdir()
     (tmp_path / "lowering" / "re.toml").write_text(broken)
     result = subprocess.run(

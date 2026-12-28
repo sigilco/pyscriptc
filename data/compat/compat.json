@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-28",
-  "commit": "55b1cdccbd687e54c1717454967feca4bd4b8dc5",
+  "commit": "9fb74cdb3a0c1931550896b40247060c73342b5e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-28",
-    "commit": "55b1cdccbd687e54c1717454967feca4bd4b8dc5",
+    "commit": "9fb74cdb3a0c1931550896b40247060c73342b5e",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -399,7 +399,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type"
+        "re.compile pattern of wrong type, re.compile flags of wrong type, 5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type"
       ],
       "fences": [
         "PS1001",
@@ -3047,7 +3047,7 @@
     },
     {
       "date": "2026-12-28",
-      "commit": "55b1cdccbd687e54c1717454967feca4bd4b8dc5",
+      "commit": "9fb74cdb3a0c1931550896b40247060c73342b5e",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
