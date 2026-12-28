@@ -327,7 +327,9 @@ class ExprsMixin(EmitterBase):
         same evaluation-reference consumption as the materializing call
         would, while the runtime compares the contiguous UTF-8 range in
         place. Only a literal step of one is admitted; every other shape
-        keeps the copying path.
+        keeps the copying path. The rewrite is intentionally asymmetric:
+        the hot consumer shape has the slice on the left, and the
+        right-side form keeps the existing path.
         """
         op: str = node.op
         if op not in {"==", "!="}:
