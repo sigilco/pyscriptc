@@ -240,6 +240,10 @@ def test_fill_rows_emit_the_wave_lane_shape() -> None:
     assert '"default": {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}' in generated
     assert "[args]" not in generated
 
+    urllib_generated = gen.generate_module(ROOT / "lowering" / "urllib_parse.toml")
+    assert 'args = lo._fill_args(node, params, "urllib.parse.quote")' in urllib_generated
+    assert '"default": {"kind": "const", "value": "/", "type": {"kind": "str"}, "span": span}' in urllib_generated
+
 
 def test_validator_rejects_a_noncontiguous_fill_tail(tmp_path: Path) -> None:
     rows = (ROOT / "lowering" / "re.toml").read_text()

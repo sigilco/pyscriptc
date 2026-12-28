@@ -1,6 +1,6 @@
 """GENERATED from lowering/urllib_parse.toml by scripts/gen_lowering.py - do not edit.
 
-urllib.parse call lowering: the fixed unquote and URL-splitting calls
+urllib.parse call lowering: the quoting, unquoting and URL-splitting calls
 """
 
 from __future__ import annotations
@@ -10,6 +10,32 @@ from typing import Any
 
 from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
+
+
+def _lower_quote(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    params = [
+        {"name": "string", "type": {"kind": "str"}},
+        {
+            "name": "safe",
+            "type": {"kind": "str"},
+            "default": {"kind": "const", "value": "/", "type": {"kind": "str"}, "span": span},
+        },
+    ]
+    args = lo._fill_args(node, params, "urllib.parse.quote")
+    return lo._abi_call("urllib.parse", "quote", args, {"kind": "str"}, "", span)
+
+
+def _lower_quote_plus(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    params = [
+        {"name": "string", "type": {"kind": "str"}},
+        {
+            "name": "safe",
+            "type": {"kind": "str"},
+            "default": {"kind": "const", "value": "", "type": {"kind": "str"}, "span": span},
+        },
+    ]
+    args = lo._fill_args(node, params, "urllib.parse.quote_plus")
+    return lo._abi_call("urllib.parse", "quote_plus", args, {"kind": "str"}, "", span)
 
 
 def _lower_unquote(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -53,7 +79,11 @@ def _lower_urlparse(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
 
 
 def _urllib_parse_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-    if attr == "unquote":
+    if attr == "quote":
+        return _lower_quote(lo, node, span)
+    elif attr == "quote_plus":
+        return _lower_quote_plus(lo, node, span)
+    elif attr == "unquote":
         return _lower_unquote(lo, node, span)
     elif attr == "unquote_plus":
         return _lower_unquote_plus(lo, node, span)

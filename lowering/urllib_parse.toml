@@ -1,15 +1,38 @@
-# The urllib.parse lowering rows (issue #2232 migration wave). These are the
-# fixed codec-wave rows whose semantics the row grammar represents exactly:
-# positional-only spelling, one str input and a module-family ABI resolved by
-# the emitter. quote and quote_plus stay in the legacy table because their
-# optional keyword tail evaluates in caller order; urlencode and parse_qs stay
-# there because their container types are outside the row vocabulary.
+# The urllib.parse lowering rows (issue #2232 migration wave). unquote,
+# unquote_plus, urlsplit and urlparse are fixed positional rows; quote and
+# quote_plus use the fill lane so keyword spellings keep caller-order
+# evaluation. urlencode and parse_qs stay in the legacy table because their
+# container types are outside the row vocabulary.
 schema = 1
 
 [module]
 name = "urllib.parse"
 runtime = "ps_url.c"
-doc = "the fixed unquote and URL-splitting calls"
+doc = "the quoting, unquoting and URL-splitting calls"
+
+[[member]]
+name = "quote"
+kind = "function"
+class = "fill"
+lane = "module"
+returns = "str"
+symbol = "ps_url_quote"
+params = [
+  { name = "string", type = "str" },
+  { name = "safe", type = "str", default = "/" },
+]
+
+[[member]]
+name = "quote_plus"
+kind = "function"
+class = "fill"
+lane = "module"
+returns = "str"
+symbol = "ps_url_quote_plus"
+params = [
+  { name = "string", type = "str" },
+  { name = "safe", type = "str", default = "" },
+]
 
 [[member]]
 name = "unquote"

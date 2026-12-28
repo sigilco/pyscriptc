@@ -164,8 +164,6 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     # constructor picks the streaming hash object over the one-shot call.
     "hashlib": {name: _fixed([_BUF], _HASH) for name in ("md5", "sha1", "sha256", "sha384", "sha512")},
     "urllib.parse": {
-        "quote": _optional([_STR, _STR], _STR, ["/"], ["string", "safe"]),
-        "quote_plus": _optional([_STR, _STR], _STR, [""], ["string", "safe"]),
         "urlencode": _fixed([_DICT_STR], _STR),
         "parse_qs": _fixed([_STR], _QS),
     },

@@ -2225,7 +2225,14 @@ def member_callable(module: str, member: str) -> bool:
         "urlsafe_b64decode",
     }:
         return True
-    if module == "urllib.parse" and member in {"unquote", "unquote_plus", "urlsplit", "urlparse"}:
+    if module == "urllib.parse" and member in {
+        "quote",
+        "quote_plus",
+        "unquote",
+        "unquote_plus",
+        "urlsplit",
+        "urlparse",
+    }:
         return True
     if module == "re" and member in {"escape", "sub", "split"}:
         return True
