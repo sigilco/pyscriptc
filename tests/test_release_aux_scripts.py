@@ -80,6 +80,80 @@ def test_stamp_step_names_the_version_for_a_tag_or_a_dispatch(tmp_path: Path, re
         assert stamped == f'VERSION = "{expected}"\n'
 
 
+def _named_run_script(workflow: Path, step_name: str) -> str:
+    """The `run: |` body of one named workflow step, dedented."""
+    lines = workflow.read_text(encoding="utf-8").splitlines()
+    start = next(index for index, line in enumerate(lines) if line.strip() == f"- name: {step_name}")
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    cursor = start + 1
+    while cursor < len(lines):
+        line = lines[cursor]
+        if line.strip() == "run: |":
+            break
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            raise AssertionError(f"{step_name}: no run block")
+        cursor += 1
+    else:
+        raise AssertionError(f"{step_name}: no run block")
+    run_indent = len(lines[cursor]) - len(lines[cursor].lstrip())
+    cursor += 1
+    script: list[str] = []
+    while cursor < len(lines):
+        line = lines[cursor]
+        if line.strip() and len(line) - len(line.lstrip()) <= run_indent:
+            break
+        script.append(line)
+        cursor += 1
+    return textwrap.dedent("\n".join(script))
+
+
+def test_bench_release_upload_waits_for_the_tagged_draft(tmp_path: Path) -> None:
+    """The short bench workflow used to finish before release.yml drafted the release."""
+    script = _named_run_script(ROOT / ".github" / "workflows" / "bench.yml", "Attach the bench JSON to the release")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    state = tmp_path / "api-count"
+    uploads = tmp_path / "uploads"
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'if [ "$1" = api ]; then\n'
+        '  count="$(cat "$GH_MOCK_STATE" 2>/dev/null || echo 0)"\n'
+        "  count=$((count + 1))\n"
+        '  echo "$count" > "$GH_MOCK_STATE"\n'
+        '  [ "$count" -ge 3 ]\n'
+        'elif [ "$1" = release ]; then\n'
+        '  echo "$*" >> "$GH_MOCK_UPLOADS"\n'
+        "else\n"
+        "  exit 2\n"
+        "fi\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    sleep = bin_dir / "sleep"
+    sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    sleep.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "BENCH_ID": "v0.0.0",
+            "GITHUB_REPOSITORY": "sigilco/pyscriptc",
+            "GH_MOCK_STATE": str(state),
+            "GH_MOCK_UPLOADS": str(uploads),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert state.read_text(encoding="utf-8").strip() == "3"
+    lines = uploads.read_text(encoding="utf-8").splitlines()
+    assert "release upload v0.0.0 bench-v0.0.0.json --clobber" in lines
+    assert not [line for line in lines if "infer-v0.0.0.json" in line]
+
+
 def test_runtime_pack_script_builds_from_a_synthetic_asset(tmp_path: Path) -> None:
     """The pack builder runs end to end on a tiny fake PBS asset, with the share/ trim."""
     version = ".".join(map(str, sys.version_info[:2]))
