@@ -2280,6 +2280,38 @@ void ps_buf_slice(
     out->data = q;
 }
 
+int32_t ps_str_slice_eq(
+    int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t othern,
+    const char *otherp
+) {
+    /* Equality of a step-1 slice without materializing the slice. The
+       selected code points are contiguous in UTF-8, so after the bounds
+       map to bytes the comparison is the same length+memcmp equality the
+       copied form would answer. */
+    int64_t lo = 0;
+    int64_t hi = 0;
+    int64_t at = 0;
+    int64_t end = 0;
+    if (ps_all_ascii(n, p)) {
+        ps_slice_bounds(n, start, stop, has_start, has_stop, &lo, &hi);
+        at = lo;
+        end = hi;
+    } else {
+        int64_t chars = ps_str_nchars(n, p);
+        ps_slice_bounds(chars, start, stop, has_start, has_stop, &lo, &hi);
+        at = ps_str_offset(n, p, lo);
+        end = hi >= chars ? n : ps_str_offset(n, p, hi);
+    }
+    int64_t width = end - at;
+    if (width != othern) {
+        return 0;
+    }
+    if (width == 0) {
+        return 1;
+    }
+    return memcmp(p + at, otherp, (size_t)width) == 0;
+}
+
 void ps_str_slice(
     int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step, PsBuf *out
 ) {

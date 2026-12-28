@@ -758,6 +758,10 @@ int64_t ps_buf_islower(int64_t n, const char *p);
 void ps_buf_upper(int64_t n, const char *p, PsBuf *out);
 void ps_buf_lower(int64_t n, const char *p, PsBuf *out);
 void ps_buf_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out);
+int32_t ps_str_slice_eq(
+    int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t othern,
+    const char *otherp
+);
 void ps_str_slice(
     int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step, PsBuf *out
 );
