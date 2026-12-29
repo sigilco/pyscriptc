@@ -117,3 +117,7 @@ if isinstance(obj, Child):
     obj.bump()
     print("child", obj.n)
 print(bool(obj), str(obj), repr(obj))
+left: Base | str = Base()
+right: Base | str = left
+other: Base | str = "x"
+print(left == right, left != other)

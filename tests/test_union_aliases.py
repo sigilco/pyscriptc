@@ -137,6 +137,24 @@ def probe() -> int:
     assert {"takes", "probe"} <= supported
 
 
+def test_union_identity_equality_releases_both_projections(tmp_path: Path) -> None:
+    source = (
+        "class Base:\n"
+        "    pass\n\n"
+        "def same(x: Base | str, y: Base | str) -> bool:\n"
+        "    return x == y\n"
+    )
+    path = write_case(tmp_path, "union_identity_equality.py", source)
+    ll = tmp_path / "union_identity_equality.ll"
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(ll))
+    assert got.returncode == 0, got.stderr
+    text = ll.read_text(encoding="utf-8")
+    start = text.index("define i1 @same(")
+    body = text[start : text.index("\n}", start)]
+    assert body.count("call ptr @ps_union_ptr") == 2
+    assert body.count("ps_obj_release") == 2
+
+
 def test_nested_optional_union_tag_read_releases_the_payload(tmp_path: Path) -> None:
     source = (
         "class Cat:\n"
