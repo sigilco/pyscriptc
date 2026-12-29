@@ -303,6 +303,10 @@ static char *spawn_core(int64_t cols, int64_t rows, int64_t blob_len, const char
     memset(&si, 0, sizeof(si));
     memset(&pi, 0, sizeof(pi));
     si.StartupInfo.cb = sizeof(si);
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = INVALID_HANDLE_VALUE;
+    si.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
+    si.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
 
     if (!load_conpty()) return error_frame("CreatePseudoConsole is unavailable", out_len);
     if (parse_blob(blob_len, blob, &cwd) != 0) return error_frame("invalid spawn blob", out_len);
