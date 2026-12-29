@@ -561,6 +561,10 @@ def test_self_census_ballpark() -> None:
     # The mechanical return-annotation pass (#2295): the annotated SDK parser
     # factory drops sdk 57 -> 51; coro's `_own_nodes` retires the last
     # critical-path missing-return fence without moving its module ceiling.
+    # The tagged Any-container representation (#2540): explicit Any inside a
+    # container lowers as dynval, typed reads carry the runtime tag proof and
+    # concrete scalar containers copy into the dynamic element layout. Over the
+    # merged tree the census measures 6373 fences.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.
