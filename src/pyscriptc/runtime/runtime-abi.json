@@ -636,6 +636,14 @@
       },
       "notes": "copies an already container-owned incoming reference into the cell and ends the replaced cell reference after the copy, so self-replacement is safe"
     },
+    "ps_seq_index_error": {
+      "params": {},
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the inline scalar list read error out-edge; noreturn, raises the same list IndexError ps_seq_get raises"
+    },
     "ps_seq_new_k": {
       "params": {
         "elem_size": {

@@ -170,7 +170,7 @@ select = ["E", "F", "I", "UP", "B"]
 # suite (#2326): their spellings are the oracle's semantics, so style rules
 # that would rewrite them (printf formats, strip idioms, dead assignments the
 # original tests carry) do not apply.
-"probes/cpython/**" = ["B005", "UP031", "F841"]
+"probes/cpython/**" = ["B005", "B904", "UP031", "F841", "E722", "E741", "UP018"]
 "scripts/gen_unicode_tables.py" = ["UP031"]
 # The erased-annotation probe exercises the PEP 613 TypeAlias spelling the
 # subset lowers (issue #413); PEP 695 `type` is a different construct.

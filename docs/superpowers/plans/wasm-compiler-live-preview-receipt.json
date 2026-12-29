@@ -17,7 +17,7 @@
     "ok": true
   },
   "implementation": {
-    "toolchainWarmup": "clang22 and lld22 downloads, zstd decode, and WebAssembly compilation start after toolchain readiness",
+    "toolchainWarmup": "ir2obj22 and lld22 downloads, zstd decode, and WebAssembly compilation start after toolchain readiness; the timing rows predate the ir2obj swap",
     "livePreview": "enabled after the explicit Load compiler gate with a 700 ms edit debounce"
   },
   "productionPreviewTiming": {

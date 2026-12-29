@@ -77,6 +77,18 @@ pyscriptc compile app.py --emit bin -o app --sanitize address,undefined
 
 The runtime and the emitted code both build under the sanitizer, so the report points at the exact frame or field access that broke.
 
+## Memory growth: the heap census
+
+If the binary keeps growing but its output is otherwise correct, rerun it with the heap census armed:
+
+```sh
+PS_HEAP_CENSUS=1 ./app
+```
+
+At process exit the runtime prints live small-object counts and bytes by internal layout id to stderr, with blocks it cannot attribute tallied separately.
+The census is a debugging surface: it is silent unless armed, single-threaded exits are exact, and multi-threaded exits can miss objects still held on another thread's local free list.
+Allocations over the small-object pool's 512 byte ceiling are outside the census.
+
 ## Reporting
 
 Attach three things and the report is actionable on arrival:

@@ -98,6 +98,17 @@ def copyfile(n: int) -> int:
     return size
 
 
+def bytes_rfind(n: int) -> int:
+    piece: bytes = b"abcdefg\n"
+    data: bytes = piece * n
+    total: int = 0
+    i: int = 0
+    while i < 20:
+        total = total + data.rfind(b"\n")
+        i = i + 1
+    return total
+
+
 def sha256_blocks(n: int) -> int:
     data: bytes = b"x" * (n * 64)
     digest: str = hashlib.sha256(data).hexdigest()
