@@ -7,7 +7,6 @@ runtime = "ps_thread.c"
 doc = "the threading fixed shape"
 
 [[member]]
-emit = false
 name = "active_count"
 kind = "function"
 class = "pure"

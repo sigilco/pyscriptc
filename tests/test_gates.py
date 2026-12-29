@@ -364,6 +364,10 @@ def test_uncaught_exceptions(tmp_path: Path) -> None:
 def test_fences_stay_closed(tmp_path: Path) -> None:
     cases = [
         ("gcd.py", "from math import gcd\n\ndef f() -> int:\n    return gcd(6, 9)\n", "PS2001", "math.gcd"),
+        # The scalar-tail rows migrate behind the same import fence they had
+        # in the handwritten lane; the row metadata does not widen binding.
+        ("ulp.py", "from math import ulp\n\ndef f() -> int:\n    return 1\n", "PS2001", "math.ulp"),
+        ("ulpvalue.py", "import math\n\ndef f() -> object:\n    return math.ulp\n", "PS2001", "math.ulp"),
         (
             "dictbools.py",
             "def f() -> int:\n    xs: dict[str, bool] = {}\n    return 1\n",

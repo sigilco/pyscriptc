@@ -19,13 +19,14 @@ The properties this file pins down:
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import time
 from pathlib import Path
 
 import pytest
-from tests.test_gates import run_cli, write_case
+from tests.test_gates import ENV, run_cli, write_case
 
 needs_pyrefly = pytest.mark.skipif(shutil.which("pyrefly") is None, reason="pyrefly unavailable")
 
@@ -36,8 +37,11 @@ needs_pyrefly = pytest.mark.skipif(shutil.which("pyrefly") is None, reason="pyre
 EXIT_WINDOW_SECONDS = 5.0
 
 
-def _pyrefly_pids() -> set[int]:
-    """The pids of every running `pyrefly` process (tsp servers included)."""
+TOKEN_ENV = "PYSC_CHECKER_SHUTDOWN_TOKEN"
+
+
+def _pyrefly_pids(token: str | None = None) -> set[int]:
+    """The pids of running `pyrefly` processes, optionally only this test's children."""
 
     out = subprocess.run(
         ["ps", "-eo", "pid=", "-o", "command="],
@@ -46,14 +50,33 @@ def _pyrefly_pids() -> set[int]:
         check=True,
     ).stdout
     pids: set[int] = set()
+    wanted = f"{TOKEN_ENV}={token}".encode() if token is not None else None
     for line in out.splitlines():
         parts = line.strip().split(None, 1)
-        if len(parts) == 2 and "pyrefly" in Path(parts[1]).name:
+        if len(parts) != 2 or "pyrefly" not in Path(parts[1]).name:
+            continue
+        try:
+            pid = int(parts[0])
+        except ValueError:
+            continue
+        if wanted is not None:
             try:
-                pids.add(int(parts[0]))
-            except ValueError:
+                environ = Path(f"/proc/{pid}/environ").read_bytes()
+            except OSError:
                 continue
+            if wanted not in environ:
+                continue
+        pids.add(pid)
     return pids
+
+
+def _checker_token(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Mark only this test's checker children in the parallel xdist process table."""
+
+    token = f"pytest-{os.getpid()}-{time.monotonic_ns()}"
+    monkeypatch.setenv(TOKEN_ENV, token)
+    monkeypatch.setitem(ENV, TOKEN_ENV, token)
+    return token
 
 
 def _wait_gone(pids: set[int]) -> bool:
@@ -77,22 +100,25 @@ def _pid_alive(pid: int) -> bool:
 
 
 @needs_pyrefly
-def test_adapter_close_stops_the_server() -> None:
+def test_adapter_close_stops_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
     """`close()` on the tsp adapter leaves no checker process behind."""
 
     from pyscriptc.typefacts import PyreflyTspFactsAdapter
 
+    token = _checker_token(monkeypatch)
     adapter = PyreflyTspFactsAdapter()
     adapter._connect()
-    started = _pyrefly_pids()
+    started = _pyrefly_pids(token)
     assert started, "the adapter started no server to stop"
     adapter.close()
     assert _wait_gone(started), f"checker processes survived close(): {started}"
 
 
 @needs_pyrefly
-def test_an_inferred_compile_leaves_no_checker_process(tmp_path: Path) -> None:
+def test_an_inferred_compile_leaves_no_checker_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A compile that ran the engine exits clean, server and all."""
+
+    token = _checker_token(monkeypatch)
 
     root = tmp_path / "tree"
     root.mkdir(parents=True)
@@ -111,7 +137,7 @@ def test_an_inferred_compile_leaves_no_checker_process(tmp_path: Path) -> None:
     write_case(root, "helpers.py", "def add(a, b):\n    return a + b\n")
     proc = run_cli("compile", str(root), "--program", "--emit", "ir", "--out-dir", str(tmp_path / "out"))
     assert proc.returncode == 0, proc.stderr
-    assert _pyrefly_pids() == set(), f"checker processes survived the compile: {_pyrefly_pids()}"
+    assert _pyrefly_pids(token) == set(), f"checker processes survived the compile: {_pyrefly_pids(token)}"
 
 
 def test_a_foreign_fence_compile_leaves_no_checker_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,6 +150,7 @@ def test_a_foreign_fence_compile_leaves_no_checker_process(tmp_path: Path, monke
 
     from pyscriptc import factsbridge, typefacts
 
+    token = _checker_token(monkeypatch)
     started: list[str] = []
 
     def _boom(self: object, *args: object, **kwargs: object) -> None:
@@ -146,4 +173,4 @@ def test_a_foreign_fence_compile_leaves_no_checker_process(tmp_path: Path, monke
     )
     assert proc.returncode == 3, proc.stderr
     assert started == []
-    assert _pyrefly_pids() == set()
+    assert _pyrefly_pids(token) == set()

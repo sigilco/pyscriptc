@@ -19,9 +19,9 @@ params = [
 
 [[member]]
 name = "filter"
-emit = false
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "list[str]"
 symbol = "ps_fnfilter"
 params = [

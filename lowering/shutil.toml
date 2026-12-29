@@ -73,6 +73,26 @@ params = [
 ]
 
 [[member]]
+name = "which"
+kind = "function"
+class = "optional-hit"
+returns = "optional:str"
+symbol = "ps_shutil_which"
+probe = "y: str | None = shutil.which(s)"
+params = [
+  { name = "cmd", type = "str" },
+]
+
+[[member]]
+name = "get_terminal_size"
+kind = "function"
+class = "pure"
+returns = "class:TerminalSize"
+symbol = "ps_shutil_get_terminal_size"
+probe = "y: int = shutil.get_terminal_size().columns"
+params = []
+
+[[member]]
 name = "make_archive"
 kind = "unsupported"
 fence = { code = "PS2001", message = "shutil.make_archive is not in the lowered subset of shutil" }
