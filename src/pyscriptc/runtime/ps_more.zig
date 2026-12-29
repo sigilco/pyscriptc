@@ -683,7 +683,15 @@ pub fn ps_map_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
     while (i < src.len) : (i += 1) {
         ps.ps_map_key_at(src, i, key);
         ps.ps_map_val_at(src, i, val);
-        if (src.key_size == @sizeOf(ps.PsBuf)) {
+        if (src.key_kind == 4 and src.key_size == @sizeOf(?*anyopaque)) {
+            // The destination row needs its own reference when update copies
+            // an existing tuple-key record; a fresh emitted store transfers
+            // the constructor's reference instead.
+            const rec = @as(*const ?*anyopaque, @ptrCast(@alignCast(key))).*;
+            if (rec != null) {
+                ps.ps_obj_retain(rec);
+            }
+        } else if (src.key_size == @sizeOf(ps.PsBuf)) {
             ps.ps_rt_str_retain(@as(*const ps.PsBuf, @ptrCast(@alignCast(key))).data);
         }
         if (src.val_size == @sizeOf(ps.PsBuf)) {
