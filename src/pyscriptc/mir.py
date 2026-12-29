@@ -114,6 +114,23 @@ MIR_CGED = 21
 MIR_CEQD = 22
 MIR_CNED = 23
 
+COMPARE_OPS = frozenset(
+    {
+        MIR_CLTW,
+        MIR_CLEW,
+        MIR_CGTW,
+        MIR_CGEW,
+        MIR_CEQW,
+        MIR_CNEW,
+        MIR_CLTD,
+        MIR_CLED,
+        MIR_CGTD,
+        MIR_CGED,
+        MIR_CEQD,
+        MIR_CNED,
+    }
+)
+
 # Conversion.
 MIR_EXTWD = 24
 
@@ -528,6 +545,11 @@ def is_terminator(op: int) -> bool:
 def is_value_op(op: int) -> bool:
     """True when `op` produces a value a later instruction can read."""
     return op in VALUE_OPS
+
+
+def is_compare_op(op: int) -> bool:
+    """True when `op` is one of the scalar comparison ops."""
+    return op in COMPARE_OPS
 
 
 def op_name(op: int) -> str:
