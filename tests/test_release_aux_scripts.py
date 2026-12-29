@@ -295,6 +295,29 @@ def test_onefile_payload_carries_hash_vendor_inputs() -> None:
         assert part in build
 
 
+def test_release_checksum_step_lists_each_bundle_file_once(tmp_path: Path) -> None:
+    """The v0.13.1 asset duplicated runtime rows because the shell glob already covered them."""
+    checksum_line = next(
+        line.strip()
+        for line in RELEASE_YML.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("sha256sum pyscriptc-")
+    )
+    assert "pyscriptc-runtime" not in checksum_line
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    for name in (
+        "pyscriptc-linux-x86_64",
+        "pyscriptc-runtime-cp314-linux-x86_64.tar.zst",
+        "pyscriptc-wasm-0.0.0.tar.zst",
+    ):
+        (bundle / name).write_text(name, encoding="utf-8")
+    done = subprocess.run(["bash", "-c", checksum_line], cwd=bundle, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    rows = (bundle / "sha256sums.txt").read_text(encoding="utf-8").splitlines()
+    names = [row.split(None, 1)[1] for row in rows]
+    assert len(names) == len(set(names)) == 3
+
+
 def test_release_notes_script_renders_the_top_changelog_entry(tmp_path: Path) -> None:
     """The notes step only runs on a tag, so a script error would surface after PyPI publish."""
     changelog = ROOT / "CHANGELOG.md"
