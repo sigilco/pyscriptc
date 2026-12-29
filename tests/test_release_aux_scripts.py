@@ -54,28 +54,31 @@ def _stamp_steps() -> list[tuple[str, str]]:
     return found
 
 
-def _named_run_script(step_name: str) -> str:
-    lines = RELEASE_YML.read_text(encoding="utf-8").splitlines()
-    for index, line in enumerate(lines):
-        if line.strip() != f"- name: {step_name}":
-            continue
-        indent = len(line) - len(line.lstrip()) + 2
-        cursor = index + 1
-        while cursor < len(lines):
-            current = lines[cursor]
-            if current.strip() and len(current) - len(current.lstrip()) < indent:
-                break
-            if current.strip() == "run: |":
-                cursor += 1
-                script: list[str] = []
-                while cursor < len(lines) and (
-                    not lines[cursor].strip() or len(lines[cursor]) - len(lines[cursor].lstrip()) > indent
-                ):
-                    script.append(lines[cursor])
-                    cursor += 1
-                return textwrap.dedent("\n".join(script))
-            cursor += 1
-    raise AssertionError(f"release step not found: {step_name}")
+def _named_run_script(workflow: Path, step_name: str) -> str:
+    """The `run: |` body of one named workflow step, dedented."""
+    lines = workflow.read_text(encoding="utf-8").splitlines()
+    start = next(index for index, line in enumerate(lines) if line.strip() == f"- name: {step_name}")
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    cursor = start + 1
+    while cursor < len(lines):
+        line = lines[cursor]
+        if line.strip() == "run: |":
+            break
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            raise AssertionError(f"{step_name}: no run block")
+        cursor += 1
+    else:
+        raise AssertionError(f"{step_name}: no run block")
+    run_indent = len(lines[cursor]) - len(lines[cursor].lstrip())
+    cursor += 1
+    script: list[str] = []
+    while cursor < len(lines):
+        line = lines[cursor]
+        if line.strip() and len(line) - len(line.lstrip()) <= run_indent:
+            break
+        script.append(line)
+        cursor += 1
+    return textwrap.dedent("\n".join(script))
 
 
 def test_release_workflow_has_stamp_steps() -> None:
@@ -135,7 +138,7 @@ def test_release_workflow_pins_and_verifies_the_draft_release_tag() -> None:
 
 def test_draft_release_verification_repairs_an_untagged_draft(tmp_path: Path) -> None:
     """The v0.12.0 failure was repairable by PATCH; the workflow now does that itself."""
-    script = _named_run_script("Verify the draft release tag")
+    script = _named_run_script(RELEASE_YML, "Verify the draft release tag")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -170,6 +173,53 @@ def test_draft_release_verification_repairs_an_untagged_draft(tmp_path: Path) ->
         "api -X PATCH repos/sigilco/pyscriptc/releases/123 -f tag_name=v9.9.9 -f target_commitish=abc123",
         "api repos/sigilco/pyscriptc/releases/123 --jq .tag_name",
     ]
+
+
+def test_bench_release_upload_waits_for_the_tagged_draft(tmp_path: Path) -> None:
+    """The short bench workflow used to finish before release.yml drafted the release."""
+    script = _named_run_script(ROOT / ".github" / "workflows" / "bench.yml", "Attach the bench JSON to the release")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    state = tmp_path / "api-count"
+    uploads = tmp_path / "uploads"
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'if [ "$1" = api ]; then\n'
+        '  count="$(cat "$GH_MOCK_STATE" 2>/dev/null || echo 0)"\n'
+        "  count=$((count + 1))\n"
+        '  echo "$count" > "$GH_MOCK_STATE"\n'
+        '  [ "$count" -ge 3 ]\n'
+        'elif [ "$1" = release ]; then\n'
+        '  echo "$*" >> "$GH_MOCK_UPLOADS"\n'
+        "else\n"
+        "  exit 2\n"
+        "fi\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    sleep = bin_dir / "sleep"
+    sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    sleep.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "BENCH_ID": "v0.0.0",
+            "GITHUB_REPOSITORY": "sigilco/pyscriptc",
+            "GH_MOCK_STATE": str(state),
+            "GH_MOCK_UPLOADS": str(uploads),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert state.read_text(encoding="utf-8").strip() == "3"
+    lines = uploads.read_text(encoding="utf-8").splitlines()
+    assert "release upload v0.0.0 bench-v0.0.0.json --clobber" in lines
+    assert not [line for line in lines if "infer-v0.0.0.json" in line]
 
 
 def test_runtime_pack_script_builds_from_a_synthetic_asset(tmp_path: Path) -> None:
@@ -243,6 +293,29 @@ def test_onefile_payload_carries_hash_vendor_inputs() -> None:
         "$nroot/src/pyscriptc/vendor/pyscriptc-hashes/src/*.c=pyscriptc/vendor/pyscriptc-hashes/src/",
     ):
         assert part in build
+
+
+def test_release_checksum_step_lists_each_bundle_file_once(tmp_path: Path) -> None:
+    """The v0.13.1 asset duplicated runtime rows because the shell glob already covered them."""
+    checksum_line = next(
+        line.strip()
+        for line in RELEASE_YML.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("sha256sum pyscriptc-")
+    )
+    assert "pyscriptc-runtime" not in checksum_line
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    for name in (
+        "pyscriptc-linux-x86_64",
+        "pyscriptc-runtime-cp314-linux-x86_64.tar.zst",
+        "pyscriptc-wasm-0.0.0.tar.zst",
+    ):
+        (bundle / name).write_text(name, encoding="utf-8")
+    done = subprocess.run(["bash", "-c", checksum_line], cwd=bundle, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    rows = (bundle / "sha256sums.txt").read_text(encoding="utf-8").splitlines()
+    names = [row.split(None, 1)[1] for row in rows]
+    assert len(names) == len(set(names)) == 3
 
 
 def test_release_notes_script_renders_the_top_changelog_entry(tmp_path: Path) -> None:
