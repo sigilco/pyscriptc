@@ -35,7 +35,7 @@ from pyscriptc.emitlib import (
     runtime_sources,
     toolchain_for,
 )
-from pyscriptc.errors import SpikeError
+from pyscriptc.errors import IRError, SpikeError
 from pyscriptc.mobile import (
     ANDROID_PAGE_FLAGS,
     MOBILE_EXCLUDED_SOURCES,
@@ -152,6 +152,46 @@ def test_desktop_runtime_sources_drop_the_island_by_default() -> None:
     # unlike the mobile surface nothing else is excluded: the desktop
     # archive carries the subprocess and server runtimes.
     assert "ps_sub.c" in names
+
+
+def test_wasm_runtime_sources_match_the_binary_exclusions() -> None:
+    names = [source.name for source in desktop_runtime_sources(False, "wasm32-wasi-musl")]
+    for excluded in ("ps_sub.c", "ps_aproc.c", "ps_popen.c", "ps_mix.c", "ps_sock.c", "ps_stream.c", "ps_island.c"):
+        assert excluded not in names
+    assert "rt_wasm.c" in names
+
+
+def test_wasm_desktop_toolchain_uses_the_pinned_wasi_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("pyscriptc.wasisdk.clang", lambda: "/sdk/bin/clang")
+    monkeypatch.setattr("pyscriptc.wasisdk.llvm_ar", lambda: "/sdk/bin/llvm-ar")
+    chain = desktop_toolchain("wasm32-wasi-musl", "zig")
+    assert chain.cc == ("/sdk/bin/clang",)
+    assert chain.archive == ("/sdk/bin/llvm-ar", "rcs")
+    assert chain.target_flags[:2] == ("-target", "wasm32-wasip1")
+    assert "+exception-handling" in chain.target_flags
+
+
+def test_wasm_component_library_target_is_refused() -> None:
+    with pytest.raises(IRError, match="browser-library target"):
+        desktop_toolchain("wasm32-wasip2", "zig")
+
+
+def test_wasm_library_explicit_non_zig_driver_is_refused() -> None:
+    with pytest.raises(IRError, match="--target requires --driver zig"):
+        desktop_toolchain("wasm32-wasi-musl", "clang")
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+def test_wasm_library_refuses_a_subprocess_export_before_archiving(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path, "bad.py", 'import subprocess\n\ndef run() -> int:\n    return subprocess.run(["echo"]).returncode\n'
+    )
+    out = tmp_path / "lib"
+    got = compile_cli(tmp_path, path, "--emit", "lib", "--target", "wasm32-wasi-musl", "--skip-check", "-o", str(out))
+    assert got.returncode == 1
+    assert "target wasm32-wasi-musl refuses ps_sub*" in got.stderr
+    assert not (out / LIB_NAME).exists()
+    assert not (out / "libpyscriptc.wasm").exists()
 
 
 def test_refusal_precedes_lowering(tmp_path: Path) -> None:
@@ -809,6 +849,7 @@ def test_archive_exports_only_the_documented_entry(tmp_path: Path, isolated_rt_c
         "ps_bind_name",
         "ps_bind_message",
         "ps_bind_clear",
+        "ps_bind_alloc",
         "ps_bind_free",
         "ps_bind_init",
         "ps_bind_target_main",
@@ -855,6 +896,7 @@ def test_header_with_exports_carries_the_contract_block() -> None:
     header = render_header("int64_t ps_export_add(int64_t p0, int64_t p1);", "0.13.0")
     assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header
     assert "int32_t ps_bind_pending(void);" in header
+    assert "void *ps_bind_alloc(size_t len);" in header
     assert "void ps_bind_free(void *ptr);" in header
     assert "} ps_bind_str;" in header
     assert "#define PYSCRIPTC_VERSION_MAJOR 0" in header
@@ -1102,3 +1144,149 @@ def test_desktop_cross_target_archive_builds(tmp_path: Path, isolated_rt_cache: 
     got = compile_cli(tmp_path, path, "--emit", "lib", "--target", DESKTOP, "--skip-check", "-o", str(out))
     assert got.returncode == 0, got.stderr
     assert (out / LIB_NAME).is_file()
+
+
+def _wasmtime() -> str | None:
+    return os.environ.get("PYSC_WASMTIME") or shutil.which("wasmtime")
+
+
+def _uleb(blob: bytes, pos: int) -> tuple[int, int]:
+    value = 0
+    shift = 0
+    while True:
+        byte = blob[pos]
+        pos += 1
+        value |= (byte & 0x7F) << shift
+        if byte & 0x80 == 0:
+            return value, pos
+        shift += 7
+
+
+def _wasm_name(blob: bytes, pos: int) -> tuple[str, int]:
+    size, pos = _uleb(blob, pos)
+    return blob[pos : pos + size].decode("utf-8"), pos + size
+
+
+def _skip_wasm_limits(blob: bytes, pos: int) -> int:
+    flags, pos = _uleb(blob, pos)
+    _, pos = _uleb(blob, pos)
+    if flags & 1:
+        _, pos = _uleb(blob, pos)
+    return pos
+
+
+def _wasm_custom_section_names(blob: bytes) -> list[str]:
+    assert blob[:4] == b"\0asm"
+    names: list[str] = []
+    pos = 8
+    while pos < len(blob):
+        section = blob[pos]
+        pos += 1
+        size, pos = _uleb(blob, pos)
+        end = pos + size
+        if section == 0:
+            name_len, at = _uleb(blob, pos)
+            names.append(blob[at : at + name_len].decode("utf-8"))
+        pos = end
+    return names
+
+
+def _wasm_export_signatures(blob: bytes) -> dict[str, tuple[list[int], list[int]]]:
+    """The exported function signatures of a core wasm module.
+
+    The browser ABI is the raw numeric signature, so the receipt cannot stop
+    at "the symbol exists": JS passes BigInt exactly when a parameter or
+    result is i64.
+    """
+    assert blob[:4] == b"\0asm"
+    types: list[tuple[list[int], list[int]]] = []
+    functions: list[int] = []
+    imported_functions = 0
+    exported: list[tuple[str, int, int]] = []
+    pos = 8
+    while pos < len(blob):
+        section = blob[pos]
+        pos += 1
+        size, pos = _uleb(blob, pos)
+        end = pos + size
+        if section == 1:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                assert blob[at] == 0x60
+                at += 1
+                param_count, at = _uleb(blob, at)
+                params = list(blob[at : at + param_count])
+                at += param_count
+                result_count, at = _uleb(blob, at)
+                results = list(blob[at : at + result_count])
+                at += result_count
+                types.append((params, results))
+        elif section == 2:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                _, at = _wasm_name(blob, at)
+                _, at = _wasm_name(blob, at)
+                kind = blob[at]
+                at += 1
+                if kind == 0:
+                    _, at = _uleb(blob, at)
+                    imported_functions += 1
+                elif kind == 1:
+                    at += 1
+                    at = _skip_wasm_limits(blob, at)
+                elif kind == 2:
+                    at = _skip_wasm_limits(blob, at)
+                elif kind == 3:
+                    at += 2
+                else:
+                    raise AssertionError(f"unknown wasm import kind {kind}")
+        elif section == 3:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                type_index, at = _uleb(blob, at)
+                functions.append(type_index)
+        elif section == 7:
+            count, at = _uleb(blob, pos)
+            for _ in range(count):
+                name, at = _wasm_name(blob, at)
+                kind = blob[at]
+                at += 1
+                index, at = _uleb(blob, at)
+                exported.append((name, kind, index))
+        pos = end
+    out: dict[str, tuple[list[int], list[int]]] = {}
+    for name, kind, index in exported:
+        if kind == 0 and index >= imported_functions:
+            out[name] = types[functions[index - imported_functions]]
+    return out
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+@pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
+def test_wasm_library_builds_a_browser_reactor(tmp_path: Path, isolated_rt_cache: Path) -> None:
+    """The web receipt: the archive omits process/runtime sources and links a callable reactor."""
+    path = write_case(tmp_path, "demo.py", "def add(a: int, b: int) -> int:\n    return a + b\n")
+    out = tmp_path / "lib"
+    got = compile_cli(tmp_path, path, "--emit", "lib", "--target", "wasm32-wasi-musl", "--skip-check", "-o", str(out))
+    assert got.returncode == 0, got.stderr
+    assert (out / LIB_NAME).is_file()
+    reactor = out / "libpyscriptc.wasm"
+    assert reactor.is_file()
+    blob = reactor.read_bytes()
+    assert b"ps_bind_alloc" in blob
+    assert not [name for name in _wasm_custom_section_names(blob) if name.startswith(".debug_")]
+    assert "void *ps_bind_alloc(size_t len);" in (out / HEADER_NAME).read_text(encoding="utf-8")
+    signatures = _wasm_export_signatures(blob)
+    i32 = 0x7F
+    i64 = 0x7E
+    assert signatures["ps_bind_alloc"] == ([i32], [i32])
+    assert signatures["ps_bind_free"] == ([i32], [])
+    assert signatures["ps_export_add"] == ([i64, i64], [i64])
+
+    ran = subprocess.run(
+        [_wasmtime() or "wasmtime", "run", "--invoke", "ps_export_add", str(reactor), "20", "22"],
+        capture_output=True,
+        text=True,
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout.strip().splitlines()[-1] == "42"

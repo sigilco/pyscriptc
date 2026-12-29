@@ -1548,6 +1548,9 @@ class AbiMixin(EmitterBase):
     def _seq_at(self, seq: str, index: str, elem: dict[str, Any]) -> str:
         needed = self.needed
         needed.add("seq")
+        fast = self._seq_scalar_fast_get(seq, index, elem)
+        if fast is not None:
+            return fast
         out = self._alloca(_memory_type(elem))
         self.line(f"call void @ps_seq_get(ptr {seq}, i64 {index}, ptr {out})")
         return self._widen_cell(elem, out)

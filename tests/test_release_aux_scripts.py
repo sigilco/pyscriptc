@@ -54,6 +54,30 @@ def _stamp_steps() -> list[tuple[str, str]]:
     return found
 
 
+def _named_run_script(step_name: str) -> str:
+    lines = RELEASE_YML.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() != f"- name: {step_name}":
+            continue
+        indent = len(line) - len(line.lstrip()) + 2
+        cursor = index + 1
+        while cursor < len(lines):
+            current = lines[cursor]
+            if current.strip() and len(current) - len(current.lstrip()) < indent:
+                break
+            if current.strip() == "run: |":
+                cursor += 1
+                script: list[str] = []
+                while cursor < len(lines) and (
+                    not lines[cursor].strip() or len(lines[cursor]) - len(lines[cursor].lstrip()) > indent
+                ):
+                    script.append(lines[cursor])
+                    cursor += 1
+                return textwrap.dedent("\n".join(script))
+            cursor += 1
+    raise AssertionError(f"release step not found: {step_name}")
+
+
 def test_release_workflow_has_stamp_steps() -> None:
     assert len(_stamp_steps()) == 2
 
@@ -78,6 +102,58 @@ def test_stamp_step_names_the_version_for_a_tag_or_a_dispatch(tmp_path: Path, re
         assert done.returncode == 0, done.stderr
         stamped = (tmp_path / "src" / "pyscriptc" / "_release.py").read_text(encoding="utf-8")
         assert stamped == f'VERSION = "{expected}"\n'
+
+
+def test_release_workflow_pins_and_verifies_the_draft_release_tag() -> None:
+    """A tag run must not depend on action-gh-release's ref inference (issue #2273)."""
+    text = RELEASE_YML.read_text(encoding="utf-8")
+    assert "id: draft-release" in text
+    assert "tag_name: ${{ github.ref_name }}" in text
+    assert "target_commitish: ${{ github.sha }}" in text
+    assert "- name: Verify the draft release tag" in text
+    assert "steps.draft-release.outputs.id" in text
+    assert 'tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)"' in text
+    assert 'gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"' in text
+    assert '-f "tag_name=$TAG" -f "target_commitish=$GITHUB_SHA"' in text
+
+
+def test_draft_release_verification_repairs_an_untagged_draft(tmp_path: Path) -> None:
+    """The v0.12.0 failure was repairable by PATCH; the workflow now does that itself."""
+    script = _named_run_script("Verify the draft release tag")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{tmp_path}/gh.log"\n'
+        'if [ "$2" = "-X" ]; then\n'
+        f'  touch "{tmp_path}/patched"\n'
+        "  exit 0\n"
+        "fi\n"
+        f'if [ -f "{tmp_path}/patched" ]; then echo v9.9.9; else echo untagged; fi\n',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env={
+            "PATH": str(bin_dir) + ":/usr/bin:/bin",
+            "GITHUB_REPOSITORY": "sigilco/pyscriptc",
+            "GITHUB_SHA": "abc123",
+            "RELEASE_ID": "123",
+            "TAG": "v9.9.9",
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "gh.log").read_text(encoding="utf-8").splitlines()
+    assert calls == [
+        "api repos/sigilco/pyscriptc/releases/123 --jq .tag_name",
+        "api -X PATCH repos/sigilco/pyscriptc/releases/123 -f tag_name=v9.9.9 -f target_commitish=abc123",
+        "api repos/sigilco/pyscriptc/releases/123 --jq .tag_name",
+    ]
 
 
 def test_runtime_pack_script_builds_from_a_synthetic_asset(tmp_path: Path) -> None:

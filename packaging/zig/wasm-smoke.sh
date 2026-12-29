@@ -176,4 +176,22 @@ for triple in wasm32-wasip2; do
     echo "$triple OK (direct component run + parity)"
 done
 
+# 7. browser library: `--emit lib` on the preview1 target builds both the
+# static archive and the directly callable WASI reactor. Invoking the typed
+# export proves the fork/exec-bearing runtime objects stayed out and the
+# reactor links against only the WASI imports a web shim can provide.
+cat > "$work/libdemo.py" <<'PY'
+def add(a: int, b: int) -> int:
+    return a + b
+PY
+uv run pyscriptc compile "$work/libdemo.py" --emit lib --skip-check \
+    --target wasm32-wasi-musl -o "$work/libdemo-out" >/dev/null \
+    || fail "wasm library compile failed for libdemo.py"
+[ -s "$work/libdemo-out/libpyscriptc.a" ] || fail "wasm library compile produced no libpyscriptc.a"
+[ -s "$work/libdemo-out/libpyscriptc.wasm" ] || fail "wasm library compile produced no libpyscriptc.wasm"
+got="$("$wasmtime" run --invoke ps_export_add "$work/libdemo-out/libpyscriptc.wasm" 20 22 2>/dev/null | tail -n 1)" \
+    || fail "wasmtime failed to invoke the browser library export"
+[ "$got" = "42" ] || fail "browser library add(20, 22) printed '$got', expected 42"
+echo "wasm browser library OK (archive + reactor + typed export)"
+
 echo "WASM SMOKE OK ($(zig version))"
