@@ -17,6 +17,7 @@ Frame it exactly that way in answers and commits: typing is how to lower, not a 
 A local first bound to a value cannot be widened later; declare the optional up front: `p: Path | None = None`.
 4. Optionals are single-arm only.
 `T | None`, `Optional[T]`, `Union[T, None]` lower to a tagged optional.
+`object | None` is the same type as `object`: the dynamic sum already contains `None`, so return `None` directly.
 `A | B` fences `PS1101`, `A | B | None` fences `PS1102`; split the function per arm or pick one arm.
 5. Narrow with `is None` / `is not None`, and combine with `and`, `or`, early returns and loops; it all lowers.
 `isinstance` narrowing does not: `isinstance` takes scalar and class names only, never generics (`isinstance(v, list[int])` fences `PS2001`).
