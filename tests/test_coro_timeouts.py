@@ -327,6 +327,36 @@ async def main() -> int:
 print(asyncio.run(main()))
 """
 
+# The pre-shutdown drain is closed at the instant the root completes. A task
+# the already-queued orphan creates is behind CPython's stop callback, so it
+# is cancelled before its first step instead of printing.
+RUN_SHUTDOWN_GENERATION = """\
+import asyncio
+
+
+async def extra() -> None:
+    print("extra started")
+
+
+async def orphan() -> None:
+    print("orphan started")
+    asyncio.create_task(extra())
+    try:
+        await asyncio.sleep(2.0)
+    except asyncio.CancelledError:
+        print("cancelled")
+        raise
+
+
+async def main() -> int:
+    t: asyncio.Task[None] = asyncio.create_task(orphan())
+    print("root done")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
 # A root task parked on a primitive with no event rows is a live deadlock,
 # not a completed run. The test runs this shape under a timeout below.
 ROOT_PARKED = """\
@@ -616,6 +646,7 @@ asyncio.run(main())
         ("run_shutdown_swallow", RUN_SHUTDOWN_SWALLOW),
         ("run_shutdown_to_thread", RUN_SHUTDOWN_TO_THREAD),
         ("run_shutdown_late_task", RUN_SHUTDOWN_LATE_TASK),
+        ("run_shutdown_generation", RUN_SHUTDOWN_GENERATION),
         ("delivery", DELIVERY),
         ("swallow", SWALLOW),
         ("timeout_ctx", TIMEOUT_CTX),
