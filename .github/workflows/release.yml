@@ -448,7 +448,9 @@ jobs:
           fi
           (
             cd bundle
-            sha256sum pyscriptc-* pyscriptc-runtime-* | LC_ALL=C sort -k2 > sha256sums.txt
+            # `pyscriptc-*` already covers the runtime and wasm assets. Naming
+            # the runtime family again checksums those files twice.
+            sha256sum pyscriptc-* | LC_ALL=C sort -k2 > sha256sums.txt
             cat sha256sums.txt
           )
 

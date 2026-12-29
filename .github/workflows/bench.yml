@@ -236,18 +236,28 @@ jobs:
 
       # A tag run attaches the JSON to the release, so the release assets hold
       # the perf receipt next to the binaries. The release is a draft until
-      # the owner publishes it, and the file lands on the draft too.
+      # the owner publishes it, and the file lands on the draft too. The two
+      # workflows start on the same tag push and bench is the short one, so
+      # wait for release.yml to create the draft instead of dropping the
+      # receipt with a warning.
       - name: Attach the bench JSON to the release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release upload "$BENCH_ID" "bench-$BENCH_ID.json" --clobber || \
-            echo "::warning::could not attach bench-$BENCH_ID.json to the release (it may not exist yet)"
-          gh release upload "$BENCH_ID" "infer-$BENCH_ID.json" --clobber || \
-            echo "::warning::could not attach infer-$BENCH_ID.json to the release (it may not exist yet)"
+          deadline=$((SECONDS + 2700))
+          until gh api "repos/$GITHUB_REPOSITORY/releases/tags/$BENCH_ID" >/dev/null 2>&1; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "release $BENCH_ID did not exist after 45 minutes" >&2
+              exit 1
+            fi
+            sleep 30
+          done
+          gh release upload "$BENCH_ID" "bench-$BENCH_ID.json" --clobber
+          if [ -f "infer-$BENCH_ID.json" ]; then
+            gh release upload "$BENCH_ID" "infer-$BENCH_ID.json" --clobber
+          fi
           if [ -f "wasm-$BENCH_ID.json" ]; then
-            gh release upload "$BENCH_ID" "wasm-$BENCH_ID.json" --clobber || \
-              echo "::warning::could not attach wasm-$BENCH_ID.json to the release (it may not exist yet)"
+            gh release upload "$BENCH_ID" "wasm-$BENCH_ID.json" --clobber
           fi

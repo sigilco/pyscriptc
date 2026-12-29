@@ -354,7 +354,13 @@ CASE_EXPECTED: dict[str, tuple[bytes, int]] = {
 }
 
 CASE_HELPERS: dict[str, str] = {
-    "subreturn": """#include <windows.h>
+    # Keep the helper header-free: including windows.h makes the small x64
+    # Windows-hosted compile crawl under Defender scanning, while the probe
+    # needs only these two kernel32 declarations.
+    "subreturn": """typedef void *HANDLE;
+typedef unsigned int UINT;
+extern int TerminateProcess(HANDLE hProcess, UINT uExitCode);
+extern HANDLE GetCurrentProcess(void);
 int main(void) { TerminateProcess(GetCurrentProcess(), 3); return 0; }
 """,
 }

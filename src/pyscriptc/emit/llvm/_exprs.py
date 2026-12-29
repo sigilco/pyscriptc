@@ -624,6 +624,64 @@ class ExprsMixin(EmitterBase):
         self.line(f"{value} = load {mem}, ptr {cell}")
         return value
 
+    def _seq_scalar_fast_set(self, seq: str, index: str, value: str, elem: dict[str, Any], value_kind: str) -> bool:
+        """An inline scalar list write, with the membership index preserved.
+
+        The write has the same fixed-layout fast lane as the read, but a
+        mutation must keep the #382 membership index honest. Most numeric
+        lists never build that index, so test the cached slot in line and
+        pay the invalidation call only when the index exists.
+        """
+        kind: str = tacc(elem, "kind")
+        if kind not in {"int", "float", "bool"} or kind != value_kind:
+            return False
+        mem = _memory_type(elem)
+        len_ptr = self.tmp()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        bad = self.fresh("seq.set.bad")
+        good = self.fresh("seq.set.ok")
+        invalidate = self.fresh("seq.set.invalidate")
+        done = self.fresh("seq.set.done")
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self.terminated = 1
+        self.block(bad)
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.terminated = 1
+        self.block(good)
+        data_slot = self.tmp()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp()
+        self.line(f"{cell} = getelementptr {mem}, ptr {data}, i64 {normalized}")
+        self.line(f"store {mem} {value}, ptr {cell}")
+        idx_slot = self.tmp()
+        self.line(f"{idx_slot} = getelementptr i8, ptr {seq}, i64 40")
+        idx = self.tmp()
+        self.line(f"{idx} = load ptr, ptr {idx_slot}")
+        has_idx = self.tmp()
+        self.line(f"{has_idx} = icmp ne ptr {idx}, null")
+        self.line(f"br i1 {has_idx}, label %{invalidate}, label %{done}")
+        self.terminated = 1
+        self.block(invalidate)
+        self._abi_decl("ps_seq_index_invalidate", "void", ["ptr"])
+        self.line(f"call void @ps_seq_index_invalidate(ptr {seq})")
+        self.line(f"br label %{done}")
+        self.terminated = 1
+        self.block(done)
+        return True
+
     def emit_subscript(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)
         value = self.emit_expr(dict_to_dict(node.value))
