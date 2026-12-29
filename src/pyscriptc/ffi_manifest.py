@@ -100,7 +100,20 @@ ALLOWED_TYPE_NAMES = frozenset({"int", "float", "bool", "str", "bytes", "list", 
 CONST_TYPES = frozenset({"int", "float", "str"})
 
 # The keys each section accepts. Anything else is `PS4005`.
-_MANIFEST_KEYS = frozenset({"module", "aliases", "ps_abi", "format", "libs", "lib_dirs", "include_dirs"})
+_MANIFEST_KEYS = frozenset(
+    {
+        "module",
+        "aliases",
+        "ps_abi",
+        "format",
+        "libs",
+        "lib_dirs",
+        "include_dirs",
+        "frameworks",
+        "framework_dirs",
+        "msvc_libs",
+    }
+)
 _SOURCE_KEYS = frozenset({"path", "objects", "depends"})
 _HANDLE_KEYS = frozenset({"name", "c_type", "frees"})
 _CONST_KEYS = frozenset({"name", "type", "value"})
@@ -358,7 +371,11 @@ class FfiManifest:
     `libs` and `lib_dirs` are the per-manifest system-library flags: each
     `libs` entry becomes one `-l` argument and each `lib_dirs` entry one
     `-L` argument, emitted only when the manifest declares them (a manifest
-    that vendors its C adds nothing to the default `-lm` tail).
+    that vendors its C adds nothing to the default `-lm` tail). macOS
+    frameworks use the same bare-name contract: `framework_dirs` becomes
+    `-F` search paths and each `frameworks` entry becomes one
+    `-framework <name>` pair. `msvc_libs` entries are the MSVC spelling:
+    each bare name becomes one `<name>.lib` link input.
     """
 
     module: str
@@ -373,6 +390,9 @@ class FfiManifest:
     libs: tuple[str, ...]
     lib_dirs: tuple[str, ...]
     include_dirs: tuple[str, ...] = ()
+    frameworks: tuple[str, ...] = ()
+    framework_dirs: tuple[str, ...] = ()
+    msvc_libs: tuple[str, ...] = ()
     methods: tuple[ManifestMethod, ...] = ()
     attrs: tuple[ManifestAttr, ...] = ()
     aliases: tuple[str, ...] = ()
@@ -483,6 +503,16 @@ class FfiManifest:
             flags.append(f"-L{directory}")
         for library in self.libs:
             flags.append(f"-l{library}")
+        base = self.path.parent
+        for directory in self.framework_dirs:
+            search = Path(directory)
+            if not search.is_absolute():
+                search = base / search
+            flags.append(f"-F{search}")
+        for framework in self.frameworks:
+            flags.extend(["-framework", framework])
+        for library in self.msvc_libs:
+            flags.append(f"{library}.lib")
         return flags
 
     def include_dir_list(self) -> list[Path]:
@@ -598,6 +628,9 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
     libs = _optional_str_list(header, "libs", path=path, where=where)
     lib_dirs = _optional_str_list(header, "lib_dirs", path=path, where=where)
     include_dirs = _optional_str_list(header, "include_dirs", path=path, where=where)
+    frameworks = _optional_str_list(header, "frameworks", path=path, where=where)
+    framework_dirs = _optional_str_list(header, "framework_dirs", path=path, where=where)
+    msvc_libs = _optional_str_list(header, "msvc_libs", path=path, where=where)
     aliases = _optional_str_list(header, "aliases", path=path, where=where)
     for alias in aliases:
         if not _IDENT.match(alias) and not thas(alias, "."):
@@ -620,6 +653,12 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
         _check_lib_dir(directory, path=path, where=where)
     for directory in include_dirs:
         _check_lib_dir(directory, key="include_dirs", path=path, where=where)
+    for framework in frameworks:
+        _check_link_name(framework, key="frameworks", path=path, where=where)
+    for directory in framework_dirs:
+        _check_lib_dir(directory, key="framework_dirs", path=path, where=where)
+    for library in msvc_libs:
+        _check_link_name(library, key="msvc_libs", path=path, where=where)
 
     sources = _build_sources(data, path=path)
     handles = _build_handles(data, path=path)
@@ -654,6 +693,9 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
         libs,
         lib_dirs,
         include_dirs,
+        tuple(frameworks),
+        tuple(framework_dirs),
+        tuple(msvc_libs),
         methods,
         attrs,
         tuple(aliases),
@@ -707,18 +749,18 @@ def _build_backend(data: dict[str, Any], *, path: Path | None) -> BackendBinding
 
 
 def _check_link_name(library: str, *, key: str, path: Path | None, where: str) -> None:
-    """A `libs` entry is the bare soname: `z`, not `-lz` or `libz.so`."""
+    """A library or framework entry is the bare name, never a flag or file name."""
     if not _LIB_NAME.match(library):
         raise FfiManifestError(
             "PS4005",
-            f"the {key} entry {library!r} is not a bare library name (write z, not -lz or libz)",
+            f"the {key} entry {library!r} is not a bare {'framework' if key == 'frameworks' else 'library'} name",
             path,
             where,
         )
 
 
 def _check_lib_dir(directory: str, *, key: str = "lib_dirs", path: Path | None, where: str) -> None:
-    """A `lib_dirs` or `include_dirs` entry is a directory path, not a flag."""
+    """A library, include or framework search directory is a bare path, not a flag."""
     if directory.startswith("-") or not directory.strip():
         raise FfiManifestError(
             "PS4005",

@@ -148,6 +148,81 @@ def test_an_int_field_key(tmp_path: Path) -> None:
     assert got.stdout == "1020TrueFalse\n", got.stdout
 
 
+def test_the_key_record_survives_copy_update_and_clear(tmp_path: Path) -> None:
+    """update copies a key reference; clearing the source never retires it."""
+    source = (
+        "def probe() -> str:\n"
+        "    first: dict[tuple[str, str], int] = {}\n"
+        "    first['a', 'b'] = 3\n"
+        "    second: dict[tuple[str, str], int] = {}\n"
+        "    second.update(first)\n"
+        "    first.clear()\n"
+        "    return str(len(first)) + ':' + str(second['a', 'b'])\n"
+    )
+    path = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "0:3\n", got.stdout
+
+
+def test_dict_copy_owns_the_copied_key_record(tmp_path: Path) -> None:
+    """dict(d) gives the copy its own reference; clearing the source keeps it alive."""
+    source = (
+        "def probe() -> str:\n"
+        "    first: dict[tuple[str, str], int] = {}\n"
+        "    first['a', 'b'] = 3\n"
+        "    second = dict(first)\n"
+        "    first.clear()\n"
+        "    return str(len(first)) + ':' + str(second['a', 'b'])\n"
+    )
+    path = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "0:3\n", got.stdout
+
+
+def test_delete_and_overwrite_end_the_probe_key_reference(tmp_path: Path) -> None:
+    """Overwrite keeps the first key object; delete removes the stored one."""
+    source = (
+        "def probe() -> str:\n"
+        "    table: dict[tuple[int, str], int] = {}\n"
+        "    table[1, 'a'] = 10\n"
+        "    table[1, 'a'] = 20\n"
+        "    out: str = str(table[1, 'a'])\n"
+        "    del table[1, 'a']\n"
+        "    out += ':' + str(len(table)) + ':' + str((1, 'a') in table)\n"
+        "    return out\n"
+    )
+    path = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "20:0:False\n", got.stdout
+
+
+def test_missing_lookup_and_delete_probes_stay_byte_exact(tmp_path: Path) -> None:
+    """Raising probes also consume their temporary key records."""
+    source = (
+        "def probe() -> str:\n"
+        "    table: dict[tuple[int, str], int] = {}\n"
+        "    table[1, 'a'] = 10\n"
+        "    out: str = ''\n"
+        "    for round in range(20):\n"
+        "        try:\n"
+        "            value: int = table[2, 'b']\n"
+        "        except KeyError as err:\n"
+        "            out += 'm'\n"
+        "        try:\n"
+        "            del table[2, 'b']\n"
+        "        except KeyError as err:\n"
+        "            out += 'd'\n"
+        "    return out + str(table[1, 'a'])\n"
+    )
+    path = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "md" * 20 + "10\n", got.stdout
+
+
 def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
     """The differential probe: the compiled program prints what CPython
     prints (probes/differential/tuple_dict_keys.py, the AGENTS.md rule)."""

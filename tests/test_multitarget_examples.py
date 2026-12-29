@@ -247,3 +247,17 @@ def test_ffi_seam_links_the_real_openmp(tmp_path: Path) -> None:
     assert native.returncode == 0, native.stderr
     assert "max threads:" in native.stdout
     assert "num threads: 1" in native.stdout
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Accelerate is a macOS framework")
+def test_ffi_seam_links_the_real_accelerate_framework(tmp_path: Path) -> None:
+    """A framework manifest links and calls Accelerate's vDSP symbols."""
+    source = MULTITARGET / "ffi_veclib" / "kern.py"
+    manifest = MULTITARGET / "ffi_veclib" / "ffi.toml"
+    binary = _compile(tmp_path, source, "--ffi", str(manifest))
+    native = subprocess.run([str(binary)], capture_output=True, text=True)
+    assert native.returncode == 0, native.stderr
+    assert native.stdout == "vmul: [5.0, 12.0, 21.0, 32.0]\nsum: 10.0\n"
+    names = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True)
+    if names.returncode == 0:
+        assert "Accelerate.framework" in names.stdout
