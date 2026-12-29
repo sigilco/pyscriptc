@@ -101,7 +101,7 @@ def main() -> int:
     os.makedirs(prog)
     shutil.copytree(os.path.join(repo, "src", "ptylib"), os.path.join(prog, "ptylib"))
     with open(os.path.join(prog, "__main__.py"), "w") as fh:
-        fh.write('import ptyio_low\nfrom ptylib import spawn\n\nprint(ptyio_low.PTYIO_WINDOWS)\n')
+        fh.write("import ptyio_low\nfrom ptylib import spawn\n\nprint(ptyio_low.PTYIO_WINDOWS)\n")
     candidates = [
         os.path.join(repo, ".venv", "bin", "python"),
         os.path.expanduser("~/repos/pyscriptc/.venv/bin/python"),
