@@ -3642,6 +3642,40 @@ class _FnLowerer:
         tset(self.builder.fn.helpers, index, f"{helper} {tag}")
         return vid
 
+    def emit_str_slice_compare_fast(self, expr: Dict[str, Any]) -> int | None:
+        """The MIR lane of the step-1 slice-equality fast path.
+
+        The synthetic runtime call keeps the same argument evaluation order
+        as the materializing slice call. Runtime-call emission consumes the
+        str evaluation references after the borrow, so no slice backing is
+        constructed or leaked.
+        """
+        okey: str = tacc(expr, "op")
+        if okey not in ("==", "!="):
+            return None
+        lexpr: Dict[str, Any] = tacc(expr, "left")
+        rexpr: Dict[str, Any] = tacc(expr, "right")
+        if _type_kind(tacc(lexpr, "type")) != "str" or _type_kind(tacc(rexpr, "type")) != "str":
+            return None
+        if tacc(lexpr, "kind") != "call" or tget(lexpr, "symbol") != "ps_str_slice":
+            return None
+        args: list[Dict[str, Any]] = tacc(lexpr, "args")
+        if len(args) != 6:
+            return None
+        step: Dict[str, Any] = args[5]
+        if tacc(step, "kind") != "const" or str(tacc(step, "value")) != "1":
+            return None
+        # The constant step has no evaluation effect; inspecting it is enough.
+        values: list[int] = []
+        for arg in args[:5]:
+            values.append(self.emit_expr(arg))
+        values.append(self.emit_expr(rexpr))
+        rt_vid: int = self.builder.add_callee("rt:ps_str_slice_eq")
+        flag: int = self.builder.emit_call(rt_vid, values, MIR_B)
+        if okey == "!=":
+            return self.builder.emit_val(MIR_NOTB, flag, -1, MIR_B)
+        return flag
+
     def emit_compare(self, expr: Dict[str, Any]) -> int:
         lexpr: Dict[str, Any] = tacc(expr, "left")
         rexpr: Dict[str, Any] = tacc(expr, "right")
@@ -3658,6 +3692,9 @@ class _FnLowerer:
             a = self.emit_expr(int_expr)
             f = self.emit_expr(float_expr)
             return self.emit_helper("ifcmp_" + _IFCMP_NAMES[op], MIR_B, a, f)
+        fast = self.emit_str_slice_compare_fast(expr)
+        if fast is not None:
+            return fast
         left = self.emit_expr(lexpr)
         right = self.emit_expr(rexpr)
         ltyp: Dict[str, Any] = tacc(lexpr, "type")

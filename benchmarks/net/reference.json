@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "recorded_at": "2026-12-26",
+  "machine": "Linux x86_64 cloud VM, CPython 3.14.11",
+  "margins": {
+    "client_cpu_ratio": 2.0,
+    "server_rps": 4.0,
+    "server_p99": 4.0
+  },
+  "variants": {
+    "single": {
+      "client": {
+        "seq-get": 1.459,
+        "seq-post": 1.877,
+        "thread-get": 0.791,
+        "thread-post": 0.554
+      },
+      "server": {
+        "get_rps": 2887.3,
+        "post_rps": 2424.4,
+        "get_p99_ms": 4.725
+      }
+    },
+    "threaded": {
+      "client": {
+        "seq-get": 1.308,
+        "seq-post": 1.232,
+        "thread-get": 1.191,
+        "thread-post": 1.223
+      },
+      "server": {
+        "get_rps": 2497.9,
+        "post_rps": 2171.5,
+        "get_p99_ms": 6.739
+      }
+    }
+  }
+}

@@ -30,6 +30,7 @@ with a partial emit.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -134,7 +135,7 @@ class CheckResult:
     returncode: int = 0
 
 
-def _cli_parser():
+def _cli_parser() -> argparse.ArgumentParser:
     from pyscriptc.cli._main import build_parser
 
     return build_parser()

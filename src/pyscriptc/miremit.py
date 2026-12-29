@@ -154,6 +154,15 @@ MIR_DEFAULT = True
 # and the sequence it walks. Positions are the call_args indexes.
 _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_insert_obj": (0,),
+    # The bytearray family (issue #2503): every receiver/source position
+    # is a borrow. Constructors copy into the fresh result, reads only
+    # scan the packed bytes, and the mutations write through the stable
+    # header without keeping a second reference to it.
+    "rt:ps_ba_copy_ba": (0,),
+    "rt:ps_ba_from_ints": (0,),
+    "rt:ps_ba_get": (0,),
+    "rt:ps_ba_append": (0,),
+    "rt:ps_ba_set": (0,),
     "rt:ps_seq_clear_i64": (0,),
     "rt:ps_seq_clear_f64": (0,),
     "rt:ps_seq_clear_buf": (0,),
@@ -3427,6 +3436,8 @@ class MirEmitter:
             if tags[1] == MIR_S:
                 self._release_str_value(values[1])
             return
+        if symbol == "ps_str_slice_eq":
+            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "i64", "i64", "i64", "i64", "ptr"])
         if symbol == "ps_exc_release_current":
             # The exception spike stage 1: the nullary void release - the
             # generic path renders it but only `_abi_decl` writes the
