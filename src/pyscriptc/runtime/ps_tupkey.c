@@ -376,9 +376,10 @@ static void ps_tk_repr_field(PsGrow *g, int32_t kind, const uint8_t *p) {
         case PS_TK_FLOAT: {
             double d;
             memcpy(&d, p, 8);
-            char buf[64];
-            snprintf(buf, sizeof buf, "%g", d);
-            ps_grow_add(g, buf, (int64_t)strlen(buf));
+            PsBuf text;
+            ps_f64_str(d, &text);
+            ps_grow_add(g, text.data, text.len);
+            ps_str_release(text.data);
             return;
         }
         case PS_TK_BOOL:
