@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-29",
-  "commit": "b423da4903697635702f36ed41704ea6f488e883",
+  "commit": "aa1bb427a215e853f7046f985bfc6c6663d2c907",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-29",
-    "commit": "b423da4903697635702f36ed41704ea6f488e883",
+    "commit": "aa1bb427a215e853f7046f985bfc6c6663d2c907",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 1985.5,
-    "fences": 3358
+    "fences": 3314
   },
   "builtins": [
     {
@@ -1658,7 +1658,7 @@
       "status": "partial",
       "count": 2,
       "unsupported": [
-        "bare Callable, optional union with an unsupported tuple arm, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read"
+        "bare Callable, optional union with an unsupported tuple arm, multi-arm union as a later arm's value, Self return, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read"
       ],
       "fences": [
         "PS1003",
@@ -1817,13 +1817,13 @@
         "blocked": 48
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 95,
+      "fences": 92,
       "definitions": 75,
       "fenced_definitions": 42,
       "top_families": [
         {
           "family": "construct-other",
-          "count": 23
+          "count": 22
         },
         {
           "family": "unlowered-type-name",
@@ -1837,11 +1837,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 55
+          "count": 54
         },
         {
           "code": "PS2001",
-          "count": 15
+          "count": 14
         },
         {
           "code": "PS1106",
@@ -1858,22 +1858,22 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 391,
+        "native": 393,
         "island": 4,
-        "blocked": 246
+        "blocked": 244
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 581,
+      "fences": 577,
       "definitions": 641,
-      "fenced_definitions": 230,
+      "fenced_definitions": 228,
       "top_families": [
         {
-          "family": "construct-other",
-          "count": 70
+          "family": "field-lookup",
+          "count": 61
         },
         {
-          "family": "field-lookup",
-          "count": 56
+          "family": "construct-other",
+          "count": 59
         },
         {
           "family": "unlowered-type-name",
@@ -1883,11 +1883,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 322
+          "count": 323
         },
         {
           "code": "PS2001",
-          "count": 110
+          "count": 104
         },
         {
           "code": "PS1106",
@@ -2164,14 +2164,14 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 296,
+        "native": 297,
         "island": 0,
-        "blocked": 262
+        "blocked": 261
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 487,
+      "fences": 486,
       "definitions": 558,
-      "fenced_definitions": 247,
+      "fenced_definitions": 246,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2256,26 +2256,26 @@
       "island": "runs",
       "plane": {
         "definitions": 388,
-        "native": 201,
+        "native": 234,
         "island": 0,
-        "blocked": 187
+        "blocked": 154
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 268,
+      "fences": 232,
       "definitions": 388,
-      "fenced_definitions": 179,
+      "fenced_definitions": 146,
       "top_families": [
         {
           "family": "construct-other",
           "count": 57
         },
         {
-          "family": "field-lookup",
-          "count": 42
-        },
-        {
           "family": "unlowered-type-name",
           "count": 29
+        },
+        {
+          "family": "type-mismatch",
+          "count": 28
         }
       ],
       "codes": [
@@ -2284,12 +2284,12 @@
           "count": 131
         },
         {
-          "code": "PS2001",
-          "count": 55
-        },
-        {
           "code": "PS1106",
           "count": 29
+        },
+        {
+          "code": "PS1003",
+          "count": 28
         }
       ],
       "pypi": "https://pypi.org/project/platformdirs/"
@@ -2844,7 +2844,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 442,
+      "count": 399,
       "packages": 17
     },
     {
@@ -2874,7 +2874,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 60,
+      "count": 59,
       "packages": 12
     },
     {
@@ -3031,12 +3031,12 @@
     },
     {
       "date": "2026-12-29",
-      "commit": "b423da4903697635702f36ed41704ea6f488e883",
+      "commit": "aa1bb427a215e853f7046f985bfc6c6663d2c907",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
       "packages_none": 8,
-      "fences": 3358
+      "fences": 3314
     }
   ]
 }
