@@ -131,7 +131,7 @@ def test_module_level_logging_island(tmp_path: Path) -> None:
         ],
         # The module-level call runs the island runtime, so the binary links
         # the host's libpython; the audit accepts it here on purpose.
-        extra=["--allow-host-libpython"],
+        extra=["--embed-python=host"],
     )
     assert native == oracle
     assert native.splitlines() == ["ERROR:root:mod err"]
@@ -273,7 +273,7 @@ def test_basic_config_reaches_the_module_level_island(tmp_path: Path) -> None:
             'if __name__ == "__main__":',
             "    run()",
         ],
-        extra=["--allow-host-libpython"],
+        extra=["--embed-python=host"],
     )
     assert native == oracle
     assert native.splitlines() == ["INFO module-info", "WARNING module-warn", "INFO logger-info"]
@@ -299,7 +299,7 @@ def test_module_level_call_implies_configuration(tmp_path: Path) -> None:
             'if __name__ == "__main__":',
             "    run()",
         ],
-        extra=["--allow-host-libpython"],
+        extra=["--embed-python=host"],
     )
     assert native == oracle
     assert native.splitlines() == ["ERROR:root:mod-first", "ERROR:app:native-second"]

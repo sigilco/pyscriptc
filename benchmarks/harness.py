@@ -82,7 +82,7 @@ def compile_call(
     *,
     skip_check: bool = False,
     ffi: list[Path] | None = None,
-    allow_host_libpython: bool = False,
+    embed_python_host: bool = False,
     target: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = [
@@ -104,8 +104,8 @@ def compile_call(
         command += ["--ffi", str(manifest)]
     if skip_check:
         command.append("--skip-check")
-    if allow_host_libpython:
-        command.append("--allow-host-libpython")
+    if embed_python_host:
+        command.append("--embed-python=host")
     if target is not None:
         command += ["--target", target]
     return subprocess.run(command, capture_output=True, text=True)

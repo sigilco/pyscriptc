@@ -113,6 +113,14 @@ The `run` cache is keyed on the selected input files and the cache lock, so a ch
 It holds the same provenance (without `status`) and, for each locked distribution, its lane, the chosen pure wheel and the file name and sha256 of every locked wheel.
 Wheel URLs are left out, because an index URL can carry credentials.
 
+## Absence-tolerated third-party imports
+
+The bundle scan treats a third-party import root as optional only when every static import site of that root is absence-tolerated.
+The recognized guard shapes are a `try` whose handler catches `ImportError` or `ModuleNotFoundError` (including catch-all handlers), `if TYPE_CHECKING:`, and the same-module availability-check idiom where a guarded probe is followed by function-level imports of the same root.
+
+The census of deliberately unrecognized shapes is part of the contract: a module-level unguarded import stays required, function-level imports without guard evidence stay required, guard evidence does not cross module boundaries, `with contextlib.suppress(ImportError):` is not read as a guard, and a conditional `importlib.util.find_spec` check does not make a later static import optional.
+This conservative lexical boundary is why `--no-host-deps` is the right answer for a fully vendored closure: the closure, not the compiler host, decides which missing module is real.
+
 ## Refusals and known gaps
 
 - No source distribution is built and no build backend runs. Editable installs, local paths, VCS references, archives and direct URLs other than `https` wheel URLs are refused in every input.
@@ -123,5 +131,5 @@ Wheel URLs are left out, because an index URL can carry credentials.
 - The staleness check compares names. A changed version specifier that the locked version no longer satisfies is not detected; run `uv lock`.
 - Dynamic `dependencies` of a `pyproject.toml` are not read, because that needs the build backend. Provide a lock or a requirements file.
 - Poetry, PDM, Hatch and Pipenv lock formats are not read.
-- An `--embed-python=bundle` compile of a program with no declared dependency source still stages its third-party imports from the compiler host's own site-packages (the legacy path, with a warning); declaring dependencies switches the bundle to the locked, verified wheels.
+- An `--embed-python=bundle` compile of a program with no declared dependency source still stages its third-party imports from the compiler host's own site-packages (the legacy path, with a warning); declaring dependencies switches the bundle to the locked, verified wheels. `--no-host-deps` disables that legacy host scan for a fully vendored closure: locked wheels still stage, while imports missing from the closure are absent at runtime exactly as they would be in the source environment. The compile report marks the posture as `hostDependencyStaging: "disabled"`; a compile that does use the legacy scan records `"host-site-packages"` instead.
 - Bundle staging refuses a wheel carrying a `.data` scheme outside `purelib`/`platlib` (`PS3107`): the island site tree has no answer for installer-owned roots such as `scripts` or `headers`.
