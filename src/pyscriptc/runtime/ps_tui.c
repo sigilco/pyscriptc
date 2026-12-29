@@ -146,7 +146,7 @@ static long ps_tui_wait_input(long ms) {
 long ps_tui_read_byte(void) {
     if (ps_tui_input_pos >= ps_tui_input_len) {
         long ready = ps_tui_wait_input(-1);
-        if (ready == 256) return 256;
+        if (ready == 256 || ready == 257) return ready;
         if (ready < 0) return -1;
         long n = (long)read(0, ps_tui_input, sizeof(ps_tui_input));
         if (n <= 0) return -1;
@@ -164,7 +164,7 @@ long ps_tui_read_byte(void) {
 long ps_tui_poll_byte(long ms) {
     if (ps_tui_input_pos < ps_tui_input_len) return ps_tui_read_byte();
     long ready = ps_tui_wait_input(ms);
-    if (ready == 256) return 256;
+    if (ready == 256 || ready == 257) return ready;
     if (ready == -2) return -2;
     if (ready < 0) return -1;
     return ps_tui_read_byte();
