@@ -34,6 +34,8 @@ class EmitterBase:
     outline_lines: list[str]
     slot_order: list[str]
     slot_types: dict[str, dict[str, Any]]
+    optional_shell_slots: set[str]
+    fresh_optional_values: set[str]
     ret_ptr: str | None
     ret_llvm: str | None
     flow_ptr: str | None
@@ -118,7 +120,7 @@ class EmitterBase:
     def _call_void(self, name: str, args: list[str]) -> None:
         raise NotImplementedError
 
-    def _flag(self, raw: str) -> str:
+    def _flag(self, raw: str, width: str = "i32") -> str:
         raise NotImplementedError
 
     def _alloc_class(self, name: str) -> str:

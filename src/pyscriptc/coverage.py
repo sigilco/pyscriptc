@@ -56,7 +56,8 @@ _HINTS: dict[str, str] = {
     "contextmanager": "The @contextmanager definition is blocked by an unrelated fence in the same module or "
     "uses contextlib forms that do not lower.",
     "decorators": "Remove the decorator or inline what it does. Only a closed set of decorators lowers.",
-    "dynamic-annotation": "Annotate with the concrete type. object, Any, Protocol, TypeVar and Callable do not lower.",
+    "dynamic-annotation": "Annotate with the concrete type. Protocol, TypeVar, Callable and typing.Any do not lower; "
+    "object and bare Any erase to the tagged dynamic value.",
     "enum": "Write the enum as integer constants in a plain class body.",
     "except-as": "Name a lowered exception and drop the `as` binding or the bare except.",
     "export-cascade": "Follows from a fence in the exporting module. Fix that definition first.",

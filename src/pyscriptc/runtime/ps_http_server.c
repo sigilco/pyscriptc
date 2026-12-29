@@ -382,19 +382,19 @@ static void ps_resp_put(int fd, const char *data, size_t len) {
 /* wfile.write(body): the response body bytes. In streaming mode the
    bytes frame as one chunked-transfer piece straight onto the wire;
    otherwise they buffer for the one-shot assembly. */
-void ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
+int64_t ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
     PsHttpResp *resp;
     ps_resp_of(box, &resp);
     if (resp->streaming) {
         if (n <= 0) {
-            return;
+            return 0;
         }
         char size_line[24];
         int size_len = snprintf(size_line, sizeof size_line, "%lx\r\n", (unsigned long)n);
         ps_resp_put(resp->fd, size_line, (size_t)size_len);
         ps_resp_put(resp->fd, data, (size_t)n);
         ps_resp_put(resp->fd, "\r\n", 2);
-        return;
+        return n;
     }
     int64_t cap = resp->body_len + n + 1;
     if (cap > resp->body_cap) {
@@ -410,6 +410,7 @@ void ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
     }
     resp->body_len += n;
     resp->body[resp->body_len] = '\0';
+    return n;
 }
 
 /* wfile.flush(): commit the response head and switch to streaming. The
@@ -993,11 +994,12 @@ void ps_httpresp_end_headers(void *box) {
     ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
 }
 
-void ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
+int64_t ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
     (void)box;
     (void)n;
     (void)data;
     ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
+    return 0;
 }
 void ps_httpresp_wfile_flush(void *box) {
     (void)box;

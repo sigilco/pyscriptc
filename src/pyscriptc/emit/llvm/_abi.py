@@ -186,8 +186,10 @@ class AbiMixin(EmitterBase):
         self.line(f"store {_llvm_type(typ)} {value}, ptr {slot}")
 
     # boxed:begin
-    # Island trampoline marshalling (issue #553). The kind codes match
-    # `ps_island.c`; `pad` carries the element kind for a list.
+    # Island trampoline marshalling (issue #553). The kind codes are
+    # machine-checked against `island-boundary.json`; `pad` carries the
+    # element kind for a list. They stay literal here because the one-file
+    # selfpack carries Python modules, not sibling data files.
     _ISLAND_ARG_CODES = {"none": 0, "int": 1, "float": 2, "str": 3, "bool": 4, "list": 5, "bytes": 6, "dict": 8}
 
     def _island_code(self, typ: dict[str, Any]) -> int:
@@ -779,9 +781,9 @@ class AbiMixin(EmitterBase):
     def _call_void(self, name: str, args: list[str]) -> None:
         self.line(f"call void @{name}({', '.join(args)})")
 
-    def _flag(self, raw: str) -> str:
+    def _flag(self, raw: str, width: str = "i32") -> str:
         reg = self.tmp()
-        self.line(f"{reg} = icmp ne i32 {raw}, 0")
+        self.line(f"{reg} = icmp ne {width} {raw}, 0")
         return reg
 
     def _alloc_class(self, name: str) -> str:
@@ -947,8 +949,13 @@ class AbiMixin(EmitterBase):
             self._abi_decl(symbol, "double", types)
             return finish(self._call_ret("double", symbol, rendered))
         if kind == "bool":
-            self._abi_decl(symbol, "i32", types)
-            return finish(self._flag(self._call_ret("i32", symbol, rendered)))
+            width: str = (
+                "i64"
+                if symbol in {"ps_server_is_serving", "ps_task_done", "ps_task_cancel", "ps_task_cancelled"}
+                else "i32"
+            )
+            self._abi_decl(symbol, width, types)
+            return finish(self._flag(self._call_ret(width, symbol, rendered), width))
         if kind == "none":
             self._abi_decl(symbol, "void", types)
             self._call_void(symbol, rendered)
@@ -1543,6 +1550,9 @@ class AbiMixin(EmitterBase):
     def _seq_at(self, seq: str, index: str, elem: dict[str, Any]) -> str:
         needed = self.needed
         needed.add("seq")
+        fast = self._seq_scalar_fast_get(seq, index, elem)
+        if fast is not None:
+            return fast
         out = self._alloca(_memory_type(elem))
         self.line(f"call void @ps_seq_get(ptr {seq}, i64 {index}, ptr {out})")
         return self._widen_cell(elem, out)

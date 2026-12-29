@@ -18,7 +18,7 @@ pyscriptc compile SOURCE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm |
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
@@ -30,6 +30,7 @@ pyscriptc compile SOURCE [options]
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
+| `--force-island` |  | route the whole program to embedded CPython: no compile-native lowering of any module. For vendored closures whose modules would split across the planes and refuse at the seam |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
 | `--warn[=SPEC]` | `SPEC` | print the human warning lines of a compile (default). The optional SPEC is a comma list selecting diagnostic families, repeatable and applied in order: `all` or `none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it (glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies a none base, so --warn=PS2002 prints just that family (issue #2316). The report stream is machine data, not warnings, and stays complete either way |
 | `--no-warn WARN` |  | silence every human warning line - shorthand for --warn=none |
@@ -46,7 +47,7 @@ pyscriptc compile SOURCE [options]
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver; zig means `zig cc` (preferred, required for --target); env PYSC_CC, defaults to zig if found, else clang |
-| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step (env PYSC_TARGET) |
+| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island code, subprocesses and dynamic loading are refused (env PYSC_TARGET) |
 | `--linker LINKER` | `clang\|zig` | deprecated override of --driver for the final link step (issue #2369: zig cc drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver |
 | `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code, e.g. address,undefined (env PYSC_SANITIZE); needs a binary, so --emit bin only |
 | `--debug-info` |  | emit DWARF debug metadata (source file and line per function and statement) so lldb/gdb can step in the Python source (env PYSC_DEBUG_INFO) |
@@ -67,7 +68,7 @@ pyscriptc check SOURCE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm |
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
@@ -79,6 +80,7 @@ pyscriptc check SOURCE [options]
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
+| `--force-island` |  | route the whole program to embedded CPython: no compile-native lowering of any module. For vendored closures whose modules would split across the planes and refuse at the seam |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
 | `--warn[=SPEC]` | `SPEC` | print the human warning lines of a compile (default). The optional SPEC is a comma list selecting diagnostic families, repeatable and applied in order: `all` or `none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it (glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies a none base, so --warn=PS2002 prints just that family (issue #2316). The report stream is machine data, not warnings, and stays complete either way |
 | `--no-warn WARN` |  | silence every human warning line - shorthand for --warn=none |
@@ -95,7 +97,7 @@ pyscriptc check SOURCE [options]
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver; zig means `zig cc` (preferred, required for --target); env PYSC_CC, defaults to zig if found, else clang |
-| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step (env PYSC_TARGET) |
+| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island code, subprocesses and dynamic loading are refused (env PYSC_TARGET) |
 | `--linker LINKER` | `clang\|zig` | deprecated override of --driver for the final link step (issue #2369: zig cc drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver |
 | `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code, e.g. address,undefined (env PYSC_SANITIZE); needs a binary, so --emit bin only |
 | `--debug-info` |  | emit DWARF debug metadata (source file and line per function and statement) so lldb/gdb can step in the Python source (env PYSC_DEBUG_INFO) |
@@ -303,7 +305,7 @@ pyscriptc build FILE|DIR [options]
 | `--script SCRIPT` |  | build only this console script; default every script |
 | `--out-dir DIR` | `DIR` | write the binaries to DIR instead of <project>/build |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver (see compile) |
-| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc` (see compile) |
+| `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island code, subprocesses and dynamic loading are refused (env PYSC_TARGET) |
 | `--linker DRIVER` | `clang\|zig` | link driver (see compile) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable (see compile --ffi) |
 | `--allow-read PATH` | `PATH` | bake a read permission for PATH into the artifact (see compile --allow-read); repeatable |
@@ -312,6 +314,7 @@ pyscriptc build FILE|DIR [options]
 | `--deny-exec` |  | bake a subprocess denial into the artifact |
 | `--fallback TIER` | `cpython` | route unlowered code to embedded CPython (see compile --fallback) |
 | `--island` |  | alias of --fallback=cpython (see compile --island) |
+| `--force-island` |  | route the whole program to embedded CPython (see compile --force-island) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote compile notes to errors (see compile --strict) |
 | `--warn[=SPEC]` | `SPEC` | print the human warning lines of a compile (default). The optional SPEC is a comma list selecting diagnostic families, repeatable and applied in order: `all` or `none` reset the base, a bare PS-code enables that family, `-PSxxxx` disables it (glue the value with =, e.g. --warn=-PS2007); a selection of only bare codes implies a none base, so --warn=PS2002 prints just that family (issue #2316). The report stream is machine data, not warnings, and stays complete either way |
 | `--no-warn WARN` |  | silence every human warning line - shorthand for --warn=none |
@@ -332,7 +335,7 @@ pyscriptc build FILE|DIR [options]
 | `--skip-check` |  | skip the type-checker preflight |
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--print PRINT_WHAT` | `diagnostics` | print JSON instead of compiling: diagnostics is the coverage report; exit 3 on a refusal |
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
@@ -405,7 +408,7 @@ When compilation stops on unsupported constructs, pyscriptc prints the root caus
 Use `pyscriptc coverage FILE` to see every individual code.
 
 `PYSC_CC`, `PYSC_LINKER` and `PYSC_TARGET` fill `--driver`, `--linker` and `--target` when the flag is absent; an explicit flag always wins. `PYSC_STRICT` is the ambient spelling of `--strict`: set it to promote compile notes to errors in every compile of the environment, and pass `--no-strict` to win over it. `--strict-modules` is the granular spelling: a comma-separated list of module names whose island notes promote to errors while every other unit keeps the tiered default - the migration-funnel posture, pinning strict on the modules already migrated. An explicit `--strict-modules` wins over `PYSC_STRICT` the same way `--no-strict` does; `--strict` and `--strict-modules` on one command line are an error.
-The two WASI triples of `--target` (`wasm32-wasi-musl`, `wasm32-wasi-p2`) produce device-runnable artifacts rather than host binaries; [mcu-wasi-hosting.md](mcu-wasi-hosting.md) covers which runtime fits which device class, the preopen filesystem contract and the host ABI the artifact expects.
+The WASI triples of `--target` produce device-runnable artifacts rather than host binaries when `--emit bin` is present: `wasm32-wasi-musl` emits a preview1 module, `wasm32-wasi-p2` wraps it into a WASI 0.2 component with `wasm-tools`, and `wasm32-wasip2`/`wasm32-wasip3` link components directly through the pinned wasi-sdk. Without `--emit bin` the compile writes the default textual LLVM artifact. [mcu-wasi-hosting.md](mcu-wasi-hosting.md) covers which runtime fits which device class, the preopen filesystem contract and the host ABI the artifact expects.
 
 ## Notes on `infer`
 

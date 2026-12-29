@@ -11,7 +11,7 @@
     "blocked": 110
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 308,
+  "fences": 310,
   "definitions": 319,
   "fenced_definitions": 105,
   "top_families": [
@@ -31,7 +31,7 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 183
+      "count": 184
     },
     {
       "code": "PS1106",
@@ -39,7 +39,7 @@
     },
     {
       "code": "PS2001",
-      "count": 32
+      "count": 33
     }
   ],
   "pypi": "https://pypi.org/project/requests/"

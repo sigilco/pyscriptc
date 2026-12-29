@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Static guards for the pull-request workflow's required-check mirrors."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+
+def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
+    """Issue #2552: one failed matrix shard must not fail all three mirrors."""
+    assert "RESULT: ${{ needs.unit-shards.result }}" not in CI
+    assert "name: unit-shard-result-${{ matrix.group }}" in CI
+    assert "path: shard-result/result" in CI
+    assert "printf '%s\\n' \"${{ steps.tests.outcome || 'failure' }}\" > shard-result/result" in CI
+    assert "needs: [unit-shards, changes]" in CI
+    assert "Download this shard's result" in CI
+    assert 'echo "shard $GROUP/3: skipped (compiler lanes disabled)"' in CI
+
+
+def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
+    """Issue #1946's capacity direction: one queued macOS job, same coverage."""
+    assert "- name: Build the Apple mobile archives and link-check them" in CI
+    assert "run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh" in CI
+    mobile = CI.split("  mobile-archives:", 1)[1]
+    mobile = mobile.split("\n  # The library receipt", 1)[0]
+    assert "os: macos-26" not in mobile
+    assert "- os: ubuntu-24.04" in mobile

@@ -27,6 +27,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from pyscriptc.zigshim import ensure_on_path
+
 ROOT = Path(__file__).resolve().parents[1]
 TIER = ROOT / "src" / "pyscriptc" / "prebuilt"
 
@@ -114,6 +116,9 @@ def harvest_one(probe: Path, target: str, tier: Path) -> tuple[int, int]:
 
 
 def main() -> int:
+    if not ensure_on_path():
+        print("no usable zig toolchain (system zig or the ziglang wheel)", file=sys.stderr)
+        return 1
     with tempfile.TemporaryDirectory(prefix="pysc-prebuilt-probe-") as tmp:
         probe = Path(tmp) / "probe.py"
         probe.write_text(PROBE, encoding="utf-8")

@@ -646,6 +646,36 @@ def boxed_definitions(on: bool) -> Iterator[None]:
         _DEFINITIONS_TIER = saved
 
 
+# The whole-program island force, module-level like the tier above: when
+# set, a program compile skips compile-native lowering entirely and every
+# unit rides the island floor. Vendored closures the user does not control
+# split across the planes statistically - some modules lower, most do not -
+# and the island-to-compiled seam then refuses the compile no matter how
+# small the application is (#2536). The force trades the closure's native
+# speedups for a compile that always answers: the island carries the same
+# semantics either way.
+_FORCE_ISLAND = False
+
+
+def force_island() -> bool:
+    """True when this compile runs under `--force-island`."""
+
+    return _FORCE_ISLAND
+
+
+@contextmanager
+def boxed_force_island(on: bool) -> Iterator[None]:
+    """Install the whole-program island force for one lowering pass."""
+
+    global _FORCE_ISLAND
+    saved = _FORCE_ISLAND
+    _FORCE_ISLAND = on
+    try:
+        yield
+    finally:
+        _FORCE_ISLAND = saved
+
+
 def definition_spans(path: Path | str, text: str | None = None) -> list[tuple[str, int, int]]:
     """Return [(name, start_line, end_line), ...] for all definitions in the file."""
     if text is None:
@@ -902,11 +932,29 @@ def _ps_code(name, path, source):
     return compile(source, path, "exec")
 
 
+def _ps_seed_lookup(name):
+    # `importlib.import_module("pkg.__init__")` is a real CPython shape: the
+    # importer loads the package init file a second time as a non-package
+    # submodule named `pkg.__init__` (issue #2524). The seed indexes the file
+    # only as `pkg`, so resolve that spelling back to the parent package's
+    # entry while keeping the child module's own name.
+    found = _PS_INDEX.get(name)
+    if found is not None:
+        return found, found[1]
+    if name.endswith(".__init__"):
+        parent = name[:-len(".__init__")]
+        found = _PS_INDEX.get(parent)
+        if found is not None and found[1]:
+            return found, False
+    return None, False
+
+
 def _ps_seed_code(name):
     # The module body is marshalled bytecode, deflated on its own: the body
     # blob stays in the binary's read-only pages and only the modules a run
     # imports are inflated and unmarshalled.
-    _origin, _is_pkg, _offset, _length = _PS_INDEX[name]
+    entry, _is_pkg = _ps_seed_lookup(name)
+    _origin, _entry_is_pkg, _offset, _length = entry
     _raw = bytes(_PS_BODY[_offset:_offset + _length])
     return _ma.loads(_zl.decompress(_raw))
 
@@ -926,7 +974,7 @@ class _PsLoader(_abc.Loader):
         # plain FileReader over it gives importlib.resources full filesystem
         # semantics. Without this the reader is None and every resource lookup
         # degrades to the orphan-path adapter (certifi.where() et al fail).
-        entry = _PS_INDEX.get(name)
+        entry, _is_pkg = _ps_seed_lookup(name)
         if entry is None:
             return None
         import importlib.readers as _ir
@@ -936,13 +984,13 @@ class _PsLoader(_abc.Loader):
         return _ir.FileReader(_PsReaderOwner(_ps_rebase(entry[0])))
 class _PsFinder(_abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
-        found = _PS_INDEX.get(name)
+        found, is_package = _ps_seed_lookup(name)
         if found is None:
             return None
         origin = _ps_rebase(found[0])
-        spec = _iu.spec_from_loader(name, _PsLoader(), origin=origin, is_package=found[1])
+        spec = _iu.spec_from_loader(name, _PsLoader(), origin=origin, is_package=is_package)
         spec.has_location = True
-        if found[1]:
+        if is_package:
             spec.submodule_search_locations = [_os.path.dirname(origin)]
         return spec
 _sys.meta_path.insert(0, _PsFinder())
@@ -1246,18 +1294,33 @@ def _psg_rebase(path):
     return path
 
 
+def _ps_group_lookup(name):
+    # The group finder has the same `pkg.__init__` spelling as the program
+    # seed: CPython loads the parent's init file again as a non-package child.
+    found = _PS_GROUP.get(name)
+    if found is not None:
+        return found, found[1]
+    if name.endswith(".__init__"):
+        parent = name[:-len(".__init__")]
+        found = _PS_GROUP.get(parent)
+        if found is not None and found[1]:
+            return found, False
+    return None, False
+
+
 class _PsGroupLoader(_abc.Loader):
     def create_module(self, spec):
         return None
     def exec_module(self, module):
-        path, _is_pkg, source = _PS_GROUP[module.__name__]
+        entry, _is_pkg = _ps_group_lookup(module.__name__)
+        path, _entry_is_pkg, source = entry
         exec(compile(source, path, "exec"), module.__dict__)
     def get_resource_reader(self, name):
         # Mirrors the program loader's answer: the data files are real
         # files in the staged tree, so a plain FileReader over the rebased
         # origin gives importlib.resources the filesystem semantics. The
         # orphan-path adapter otherwise fails every read.
-        entry = _PS_GROUP.get(name)
+        entry, _is_pkg = _ps_group_lookup(name)
         if entry is None:
             return None
         import importlib.readers as _ir
@@ -1269,13 +1332,13 @@ class _PsGroupLoader(_abc.Loader):
 
 class _PsGroupFinder(_abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
-        found = _PS_GROUP.get(name)
+        found, is_package = _ps_group_lookup(name)
         if found is None:
             return None
         origin = _psg_rebase(found[0])
-        spec = _iu.spec_from_loader(name, _PsGroupLoader(), origin=origin, is_package=found[1])
+        spec = _iu.spec_from_loader(name, _PsGroupLoader(), origin=origin, is_package=is_package)
         spec.has_location = True
-        if found[1]:
+        if is_package:
             spec.submodule_search_locations = [_os.path.dirname(origin)]
         return spec
 
@@ -1311,6 +1374,33 @@ def island_group_bootstrap(
         "data_dir": repr(rebase[1] if rebase is not None else None),
         "prog_name": repr(rebase[2] if rebase is not None else None),
     }
+
+
+def _seed_units_cpython_precedence(units: list[tuple[str, Path, bool]]) -> list[tuple[str, Path, bool]]:
+    """Resolve duplicate module names the way CPython's path search does.
+
+    The first import root wins across roots. Inside one root a package
+    directory wins over a same-named `.py` file, regardless of the order the
+    tree walk enumerated the two (issue #2523).
+    """
+
+    selected: dict[str, tuple[Path, bool, Path]] = {}
+    order: list[str] = []
+    for name, path, is_package in units:
+        import_root = path.parent.parent if is_package else path.parent
+        previous = selected.get(name)
+        if previous is None:
+            selected[name] = (path, is_package, import_root)
+            order.append(name)
+            continue
+        _prev_path, prev_is_package, prev_root = previous
+        if import_root == prev_root and is_package and not prev_is_package:
+            selected[name] = (path, is_package, import_root)
+            continue
+        # Across different import roots the first unit keeps CPython's
+        # sys.path precedence; a same-root package beats a same-named module,
+        # while a same-root module behind that package never becomes importable.
+    return [(name, *selected[name][:2]) for name in order]
 
 
 def program_island_source(
@@ -1364,7 +1454,7 @@ def program_island_source(
     body = bytearray()
     main_path = ""
     main_source = ""
-    for name, path, is_package in units:
+    for name, path, is_package in _seed_units_cpython_precedence(units):
         if name == entry:
             main_path, main_source = str(path), path.read_text(encoding="utf-8")
             if entry_attr is None:

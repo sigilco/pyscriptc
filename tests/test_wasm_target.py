@@ -235,7 +235,7 @@ def _write(source: str, tmp_path: Path, name: str = "demo.py") -> str:
 
 @pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 @pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
-def test_wasm_output_matches_native(tmp_path: Path) -> None:
+def test_wasm_output_matches_native(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The wasm exit criterion: byte-identical stdout against the same program native."""
     src = _write(DEMO, tmp_path)
     from pyscriptc.cli import main
@@ -247,6 +247,8 @@ def test_wasm_output_matches_native(tmp_path: Path) -> None:
         main(["compile", str(src), "--emit", "bin", "--skip-check", "--target", "wasm32-wasi-musl", "-o", str(wasm)])
         == 0
     )
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[-1] == str(wasm) + ".wasm"
     ran_native = subprocess.run([str(native)], capture_output=True, text=True)
     ran_wasm = subprocess.run([_wasmtime(), str(wasm) + ".wasm"], capture_output=True, text=True)
     assert ran_native.returncode == 0, ran_native.stderr
@@ -392,3 +394,51 @@ def test_wasi_direct_link_refuses_subprocess(tmp_path: Path, capsys: pytest.Capt
     err = capsys.readouterr().err
     assert "refuses ps_sub" in err
     assert not (tmp_path / "sub.wasm").exists()
+
+
+def test_build_target_help_names_the_wasi_lanes() -> None:
+    from pyscriptc.cli._main import build_parser
+
+    parser = build_parser()
+    build = parser._subparsers._group_actions[0].choices["build"]
+    help_text = build.format_help()
+    assert "wasm32-wasi-musl" in help_text
+    assert "wasm32-wasi-p2" in help_text
+    assert "wasm32-wasip2" in help_text
+    assert "wasm32-wasip3" in help_text
+
+
+def test_implicit_wasm_emit_points_at_the_runnable_artifact(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    source = _write(DEMO, tmp_path)
+    from pyscriptc.cli import main
+
+    assert main(["build", source, "--target", "wasm32-wasi-musl", "--skip-check"]) == 0
+    err = capsys.readouterr().err
+    assert "without `--emit bin` writes the default textual LLVM artifact" in err
+    assert "pass `--emit bin` to produce `.wasm`" in err
+    assert (tmp_path / "_demo.ll").is_file()
+
+
+def test_explicit_wasm_llvm_emit_keeps_the_intermediate_path_quiet(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _write(DEMO, tmp_path)
+    from pyscriptc.cli import main
+
+    assert main(["build", source, "--target", "wasm32-wasi-musl", "--emit", "llvm", "--skip-check"]) == 0
+    err = capsys.readouterr().err
+    assert "without `--emit bin`" not in err
+    assert (tmp_path / "_demo.ll").is_file()
+
+
+def test_implicit_wasm_emit_note_reads_the_target_environment(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _write(DEMO, tmp_path, name="envdemo.py")
+    monkeypatch.setenv("PYSC_TARGET", "wasm32-wasi-musl")
+    from pyscriptc.cli import main
+
+    assert main(["build", source, "--skip-check"]) == 0
+    err = capsys.readouterr().err
+    assert "--emit bin" in err
+    assert (tmp_path / "_envdemo.ll").is_file()

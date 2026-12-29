@@ -11,13 +11,13 @@
     "blocked": 139
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 209,
+  "fences": 210,
   "definitions": 388,
   "fenced_definitions": 131,
   "top_families": [
     {
       "family": "construct-other",
-      "count": 43
+      "count": 42
     },
     {
       "family": "optional-types",
@@ -39,7 +39,7 @@
     },
     {
       "code": "PS2001",
-      "count": 19
+      "count": 20
     }
   ],
   "pypi": "https://pypi.org/project/platformdirs/"

@@ -133,6 +133,11 @@ args=(
   # rt_wasm.c joins wasm-target compiles from the runtime/wasm subdirectory;
   # the top-level glob does not reach it.
   "--include-data-files=$nroot/src/pyscriptc/runtime/wasm/*.c=pyscriptc/runtime/wasm/"
+  # ps_hash.c includes the owned hash family by relative path; the compiler
+  # binary must carry those inputs beside the runtime or every release smoke
+  # fails assembling the program (issue #2559).
+  "--include-data-files=$nroot/src/pyscriptc/vendor/pyscriptc-hashes/include/*.h=pyscriptc/vendor/pyscriptc-hashes/include/"
+  "--include-data-files=$nroot/src/pyscriptc/vendor/pyscriptc-hashes/src/*.c=pyscriptc/vendor/pyscriptc-hashes/src/"
   # The third-party license texts a bundle output stages (issue #709).
   "--include-data-files=$nroot/src/pyscriptc/pbs_licenses=pyscriptc/pbs_licenses/=**/*"
   --nofollow-import-to=pytest

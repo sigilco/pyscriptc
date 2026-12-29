@@ -121,7 +121,11 @@ pub inline fn rcCount(rc: u64) u32 {
 }
 
 pub inline fn rcIsImmortal(rc: u64) bool {
-    return (rc & RC_PROGRAM) != 0;
+    // The program bit marks the compile-time immortals; a count saturated
+    // at all-ones joins them dynamically, exactly as ps_rc.h specifies -
+    // the pinned object leaks in the safe direction rather than carrying
+    // its next increment into the layout bits or wrapping to zero.
+    return (rc & (RC_PROGRAM | RC_COUNT_MASK)) >= RC_COUNT_MASK;
 }
 
 // The thread-escalation flag of ps_rc.h: while zero the owner-thread

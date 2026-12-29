@@ -89,6 +89,7 @@ def _load_compiler() -> None:
     # boxed:begin
     global island_policy
     global boxed_definitions
+    global boxed_force_island
     # boxed:end
 
     if thas(globals(), "lower_file"):
@@ -112,6 +113,7 @@ def _load_compiler() -> None:
 
     # boxed:begin
     from pyscriptc.boxed import boxed_definitions as _boxed_definitions
+    from pyscriptc.boxed import boxed_force_island as _boxed_force_island
     from pyscriptc.check import run_checker as _run_checker
     from pyscriptc.coverage import (
         build_report as _build_report,
@@ -230,6 +232,7 @@ def _load_compiler() -> None:
     # boxed:begin
     island_policy = _island_policy
     boxed_definitions = _boxed_definitions
+    boxed_force_island = _boxed_force_island
     # boxed:end
 
 
@@ -257,6 +260,18 @@ def build_parser() -> argparse.ArgumentParser:
     common: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
     common.add_argument("-v", "--verbose", action="store_true", help="enable DEBUG audit records")
     sub = parser.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+    emit_help = (
+        "output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
+        "bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext "
+        "(a CPython extension module); default llvm"
+    )
+    target_help = (
+        "cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; WASI builds use `--emit bin`: "
+        "`wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 "
+        "component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly "
+        "through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island "
+        "code, subprocesses and dynamic loading are refused (env PYSC_TARGET)"
+    )
     compile_parser: argparse.ArgumentParser = sub.add_parser("compile", help="compile a source file", parents=[common])
     compile_parser.add_argument("source", help="Python file or package directory to compile")
     compile_parser.add_argument(
@@ -269,9 +284,8 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--emit",
         choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
-        default="llvm",
-        help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
-        "bin, lib, binding or ext (a CPython extension module); default llvm",
+        default=None,
+        help=emit_help,
     )
     compile_parser.add_argument(
         "--out-dir",
@@ -341,6 +355,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): "
         "route every import outside the closed table and every function pyscriptc cannot "
         "compile to embedded CPython (fallback mode)",
+    )
+    compile_parser.add_argument(
+        "--force-island",
+        action="store_true",
+        help="route the whole program to embedded CPython: no compile-native lowering of any module. "
+        "For vendored closures whose modules would split across the planes and refuse at the seam",
     )
     compile_parser.add_argument(
         "--strict",
@@ -470,11 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--target",
         metavar="TRIPLE",
-        help="cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; "
-        "`wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it "
-        "into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and "
-        "`wasm32-wasip3` link components directly through the pinned wasi-sdk, no "
-        "wrapper step (env PYSC_TARGET)",
+        help=target_help,
     )
     compile_parser.add_argument(
         "--linker",
@@ -1014,7 +1030,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument(
         "--driver", choices=("clang", "zig"), default=None, metavar="DRIVER", help="C toolchain driver (see compile)"
     )
-    build_parser.add_argument("--target", metavar="TRIPLE", help="cross-compilation triple for `zig cc` (see compile)")
+    build_parser.add_argument("--target", metavar="TRIPLE", help=target_help)
     build_parser.add_argument(
         "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
     )
@@ -1063,6 +1079,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--island",
         action="store_true",
         help="alias of --fallback=cpython (see compile --island)",
+    )
+    build_parser.add_argument(
+        "--force-island",
+        action="store_true",
+        help="route the whole program to embedded CPython (see compile --force-island)",
     )
     build_parser.add_argument(
         "--strict",
@@ -1188,9 +1209,8 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument(
         "--emit",
         choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
-        default="llvm",
-        help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
-        "bin, lib, binding or ext (a CPython extension module); default llvm",
+        default=None,
+        help=emit_help,
     )
     build_parser.add_argument(
         "--run",
@@ -2171,6 +2191,7 @@ def build_cmd(args: argparse.Namespace) -> int:
             internal_build=False,
             fallback=getattr(args, "fallback", None),
             island=getattr(args, "island", False),
+            force_island=getattr(args, "force_island", False),
             strict=getattr(args, "strict", False),
             embed_python=getattr(args, "embed_python", None),
             island_engine=getattr(args, "island_engine", None),
@@ -2227,6 +2248,10 @@ def check_cmd(args: argparse.Namespace) -> int:
 def compile_cmd(args: argparse.Namespace) -> int:
     _load_compiler()
     started = time.monotonic()
+    implicit_emit = getattr(args, "emit", None) is None
+    if implicit_emit:
+        args.emit = "llvm"
+    args.emit_implicit = implicit_emit
     _compile_env_defaults(args)
     if getattr(args, "delegate", None):
         delegated = delegate_compile(args, Path(args.source))
@@ -2864,9 +2889,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             (not strict_mode and not cross_target and not unproven_island_host)
             or getattr(args, "fallback", None) == "cpython"
             or bool(getattr(args, "island", False))
+            or bool(getattr(args, "force_island", False))
             or config.fallback_definitions()
         )
-        island_default: bool = fallback or config.wildcard_island()
         # N2 (issue #1308): the default island routing is on, so an import
         # outside the closed table routes to the island with no flag. A
         # named policy lane (`compile`, `replace`, `extern`) pins that
@@ -2877,15 +2902,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # One resolution feeds the module roots and the data staging.
         dep_report = deps.compile_report(source_path)
         dep_roots, checker_roots, dep_lanes = (
-            _dependency_roots(source_path, config, island_default=island_default, report=dep_report)
-            if dep_report is not None
-            else ([], [], {})
+            _dependency_roots(source_path, config, report=dep_report) if dep_report is not None else ([], [], {})
         )
         binary: Path = Path(args.output) if args.output else _artifact_base(args, source_path)
         if ((args.target and thas(args.target, "windows")) or sys.platform == "win32") and not binary.suffix:
             binary = binary.with_suffix(".exe")
         data_root = (
-            _stage_dependency_data(source_path, config, args, binary, island_default=island_default, report=dep_report)
+            _stage_dependency_data(source_path, config, args, binary, report=dep_report)
             if dep_report is not None
             else None
         )
@@ -2924,7 +2947,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             over module-level state, so each pass installs its own.
             """
 
-            with island_policy(island_names, True, config.native_pinned_imports()), boxed_definitions(fallback):
+            with (
+                island_policy(island_names, True, config.native_pinned_imports()),
+                boxed_definitions(fallback),
+                boxed_force_island(bool(getattr(args, "force_island", False))),
+            ):
                 if script_spec is not None:
                     # A console script lowers through the same pipeline as a
                     # program directory (issue #1467): project.py resolves
@@ -3422,6 +3449,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         ll_path.parent.mkdir(parents=True, exist_ok=True)
         if llvm_text is None:
             raise IRError("internal: emit produced no LLVM text")
+        target = getattr(args, "target", None) or ""
+        if args.emit == "llvm" and getattr(args, "emit_implicit", False) and target.startswith("wasm32"):
+            print(
+                f"note: `--target {target}` without `--emit bin` writes the default textual LLVM artifact, "
+                "not a runnable wasm module; pass `--emit bin` to produce `.wasm`",
+                file=sys.stderr,
+            )
         _write_text(ll_path, llvm_text)
         tset(outputs, "ll", str(ll_path))
         log.info("emit.llvm", output=str(ll_path))
@@ -3480,6 +3514,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 debug_info=debug_info,
                 extra_units=export_units,
                 export_block=export_block,
+                export_symbols=_libbind.export_symbols(emitted_lib),
                 version=_resolve_version(),
                 desktop=mobile is None,
                 include_island=uses_island,
@@ -3494,6 +3529,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(outputs, "lib", str(tacc(artifacts, "archive")))
             tset(outputs, "header", str(tacc(artifacts, "header")))
             tset(outputs, "modulemap", str(tacc(artifacts, "modulemap")))
+            wasm_artifact = artifacts.get("wasm")
+            if wasm_artifact is not None:
+                tset(outputs, "wasm", str(wasm_artifact))
             log.info("archive.library", output=str(tacc(artifacts, "archive")), target=args.target)
             print(str(tacc(artifacts, "archive")))
             if mobile is not None and mobile.family == "android":
@@ -3708,6 +3746,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 "--strict for a fully enforced artifact (compile-audit/permissions)",
                 file=sys.stderr,
             )
+        if args.target and args.target.startswith("wasm32") and binary.suffix != ".wasm":
+            # The wasm driver has always written this artifact under the
+            # `.wasm` name; resolve that name before the link so the path the
+            # CLI verifies, prints and runs is the artifact that exists.
+            binary = binary.with_suffix(".wasm")
         link_binary(
             ll_path,
             binary,
@@ -3735,6 +3778,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             # boxed:end
             perm_manifest=perm_manifest,
         )
+        if not binary.is_file():
+            # Emission must never report success without the artifact it
+            # promised (issue #2513). A silent linker/backend hole is an
+            # internal compile error, not a successful outcome with a missing
+            # output.
+            raise IRError(f"compile completed without producing the requested binary {binary}")
         # boxed:begin
         # Issue #1247: an island link whose embed mode resolves to `host`
         # links the build host's libpython by absolute path: the binary runs
@@ -3915,7 +3964,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(outputs, "bin", str(staged))
             binary = staged
         # boxed:end
-        tset(state, "binary_bytes", binary.stat().st_size if binary.is_file() else None)
+        if not binary.is_file():
+            # Bundle staging and onefile packing rewrite the binary path; the
+            # success contract is still that the final artifact exists.
+            raise IRError(f"compile completed without producing the requested binary {binary}")
+        tset(state, "binary_bytes", binary.stat().st_size)
         log.info("link.binary", output=str(binary), driver=args.driver, target=args.target)
         if not args.run:
             print(str(binary))
@@ -3956,7 +4009,12 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
     names: set[str] = set()
     for site in collect_imports(source_path):
-        if tacc(site, "level") > 0 or not tacc(site, "name"):
+        if tacc(site, "level") > 0 or not tacc(site, "name") or tacc(site, "optional"):
+            # A guarded optional import already encodes absence as a valid
+            # answer: its `except ImportError` path is the program semantics,
+            # so the trim does not have to carry the probed module (issue
+            # #2528). An unguarded site of the same name still reaches the
+            # manifest check through its own row.
             continue
         root: str = tacc(site, "name").split(".")[0]
         if root not in sys.stdlib_module_names:
@@ -3971,7 +4029,7 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
 
 def _dependency_roots(
-    source_path: Path, config: Config, island_default: bool = False, report: dict[str, Any] | None = None
+    source_path: Path, config: Config, report: dict[str, Any] | None = None
 ) -> tuple[list[Path], list[Path], dict[str, dict[str, str]]]:
     """The dependency source roots the compile may import (issue #398).
 
@@ -4017,7 +4075,7 @@ def _dependency_roots(
         # dependency off the compile lane, not put a native one on it.
         lane = tacc(package, "lane")
         hint = tget(package, "hint", "")
-        policy = _dependency_lane(distribution, config, island_default=island_default)
+        policy = _dependency_lane(distribution, config)
         if policy != "compile":
             lane = policy
             hint = deps.POLICY_HINTS.get(policy, hint)
@@ -4090,7 +4148,6 @@ def _stage_dependency_data(
     config: Config,
     args: argparse.Namespace,
     binary: Path,
-    island_default: bool = False,
     report: dict[str, Any] | None = None,
 ) -> Path | None:
     """Stage the pure wheels' data files beside the emitted binary (issue #410).
@@ -4115,7 +4172,7 @@ def _stage_dependency_data(
         return None
     collected: list[tuple[str, list[tuple[str, bytes]]]] = []
     for package in tacc(report, "packages"):
-        policy = _dependency_lane(tacc(package, "name"), config, island_default=island_default)
+        policy = _dependency_lane(tacc(package, "name"), config)
         if policy != "compile" or tacc(package, "lane") != "pure":
             continue
         root = tget(package, "source_root")
@@ -4132,7 +4189,7 @@ def _stage_dependency_data(
     return stage_data_files(collected, binary)
 
 
-def _dependency_lane(distribution: str, config: Config, island_default: bool = False) -> str:
+def _dependency_lane(distribution: str, config: Config) -> str:
     """The `[imports]` policy lane of one distribution, `compile` by default."""
     from pyscriptc.config import requirement_name
 
@@ -4141,15 +4198,7 @@ def _dependency_lane(distribution: str, config: Config, island_default: bool = F
     for key in (name, name.lower(), module, distribution):
         if key in config.imports:
             policy = config.imports[key]
-            # boxed:begin
-            if policy == "compile" and island_default:
-                return "island"
-            # boxed:end
             return policy
-    # boxed:begin
-    if island_default:
-        return "island"
-    # boxed:end
     star = tget(config.imports, "*")
     if star is not None and star != "compile":
         return star

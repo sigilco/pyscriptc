@@ -9,8 +9,9 @@ of a class exported by another module in the tree.
 Two directory shapes exist:
 
 * A **package** directory: the tree is a library. ``__main__.py`` is the
-  ``python -m`` script and is not an importable module, so it is skipped and
-  the compile says so.
+  ``python -m`` script. Outside the whole-program island it is skipped and
+  the compile says so; the island carries it as the importable
+  ``<pkg>.__main__`` module.
 * A **program** directory: the tree has a ``__main__.py`` at its root. That
   file is the entry point, the sibling modules are imported by their plain
   names (``import util``, ``from pkg import x``) exactly as ``sys.path[0]``
@@ -377,6 +378,27 @@ def _lower_units(
     # the catalog pass is a lowering pass too: without the table here a
     # sibling's handle annotation fenced, its definition left the export
     # table and the caller's import fenced after it.
+    # The whole-program island force (#2536): a vendored closure the user
+    # does not control splits across the planes statistically, and the seam
+    # then refuses the compile no matter how small the application is. The
+    # force skips the analysis pipeline entirely - the catalog included,
+    # since nothing the island carries reads the export table - and every
+    # unit rides the island floor, which carries the same semantics, at the
+    # cost of the closure's native speedups.
+    if program and _boxed.force_island():
+        forced = _program_island(
+            units,
+            root,
+            entry,
+            main_package,
+            path0,
+            staged_data=staged_data or [],
+            package_mode=package_mode,
+            entry_attr=entry_attr,
+        )
+        if forced is not None:
+            _finish_dep_cache(dep_cache)
+            return forced, []
     with ffi_modules(ffi or []):
         exports, failed = _catalog(
             [*units, *(catalog_units or [])],
@@ -2700,6 +2722,31 @@ def _entry_module_file(root: Path, module: str) -> Path:
     raise IRError(f"entry module {module} not found in {root}")
 
 
+def _importable_module_parts(parts: tuple[str, ...]) -> bool:
+    """Whether path components can name one dotted module.
+
+    The import system does not require identifiers: `importlib.import_module`
+    resolves `pkg.unicode17-0-0` by exact path lookup even though the static
+    `import` grammar cannot spell it (issue #2522). A component containing a
+    dot is different: the importer splits it as a package separator, so the
+    path cannot be named as one module.
+    """
+
+    return all(part and "." not in part for part in parts)
+
+
+def _discoverable_module_parts(parts: tuple[str, ...]) -> bool:
+    """Whether this compile may carry the module path in its import table.
+
+    Non-identifier names cannot lower as compile-native symbols, so the
+    analysis pipeline keeps the historical skip. The whole-program island
+    lowers no such symbols and its finder looks names up exactly, so there
+    they are payload modules like any other (issue #2522).
+    """
+
+    return _importable_module_parts(parts) and (all(part.isidentifier() for part in parts) or _boxed.force_island())
+
+
 def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
     """The importable sibling modules beside one script file.
 
@@ -2719,24 +2766,39 @@ def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
     if not directory.is_dir():
         return units
     script_resolved = script.resolve()
-    for path in sorted(directory.iterdir()):
-        if path.name.startswith(".") or path.name == "__pycache__":
+    for filename in sorted(os.listdir(str(directory))):
+        # os.listdir keeps the scan in strings until a name is a plausible
+        # importable unit. Sorting Path objects costs one pathlib comparison
+        # chain per entry pair, and probing `<entry>/__init__.py` for every
+        # non-Python artifact costs one stat per entry; crowded generated
+        # trees made both dominate the whole compile (issue #2496).
+        if filename.startswith(".") or filename == "__pycache__":
             continue
-        if path.suffix == ".py":
-            if path.resolve() == script_resolved:
+        if filename.endswith(".py"):
+            stem = filename[:-3]
+            if not _discoverable_module_parts((stem,)):
                 continue
-            if not path.stem.isidentifier():
-                continue
-            if path.stem in ("__init__", "__main__"):
+            if stem in ("__init__", "__main__"):
                 # Package machinery, not an importable sibling: `__init__`
                 # names the package body and `__main__` collides with the
                 # entry module the script itself lowers as.
                 continue
-            units.append((path.stem, path, False))
-        elif (path / "__init__.py").is_file():
-            if not path.name.isidentifier():
+            if filename == script.name:
                 continue
-            units.extend(_discover_dep_package(path, path.name))
+            path = directory / filename
+            if path.resolve() == script_resolved:
+                # A symlinked script under a second name still does not join
+                # its own sibling closure. The plain same-name case skips
+                # above without paying a resolve syscall.
+                continue
+            units.append((stem, path, False))
+        elif _discoverable_module_parts((filename,)):
+            # A name that cannot be a package is skipped before the package
+            # probe. In a crowded directory this is what avoids one
+            # filesystem stat per generated artifact.
+            path = directory / filename
+            if (path / "__init__.py").is_file():
+                units.extend(_discover_dep_package(path, filename))
     return units
 
 
@@ -2762,11 +2824,11 @@ def _discover_dep_roots(roots: list[Path]) -> tuple[list[tuple[str, Path, bool]]
             if path.name.startswith(".") or path.name == "__pycache__":
                 continue
             if path.suffix == ".py":
-                if not path.stem.isidentifier():
+                if not _discoverable_module_parts((path.stem,)):
                     return [], [_dep_name_fence(path.name)]
                 units.append((path.stem, path, False))
             elif (path / "__init__.py").is_file():
-                if not path.name.isidentifier():
+                if not _discoverable_module_parts((path.name,)):
                     return [], [_dep_name_fence(path.name)]
                 units.extend(_discover_dep_package(path, path.name))
     no_dep_fences: list[dict[str, Any]] = []
@@ -2787,11 +2849,11 @@ def _discover_dep_package(package_dir: Path, name: str) -> list[tuple[str, Path,
             # package body the way CPython runs it, so the unit exists even
             # when nothing else inside it is reached.
             parts = relative.parts[:-1]
-            if parts and all(part.isidentifier() for part in parts):
+            if parts and _discoverable_module_parts(parts):
                 units.append((".".join((name, *parts)), path, True))
             continue
         stem = relative.with_suffix("")
-        if not all(part.isidentifier() for part in stem.parts):
+        if not _discoverable_module_parts(stem.parts):
             continue
         units.append((".".join((name, *stem.parts)), path, False))
     return units
@@ -2822,7 +2884,8 @@ def _discover(
     program: that file is the entry point, and every sibling module is
     reachable under its plain name. Any other directory is a package, where
     the directory name is the module root and ``__main__.py`` is the
-    ``python -m`` script, not an importable module.
+    ``python -m`` script. Outside the whole-program island it is not carried
+    as an importable module.
 
     With ``program_mode`` the caller asked for the ``python -m pkg`` shape:
     the root ``__main__.py`` is the entry even when the directory is a
@@ -2842,16 +2905,19 @@ def _discover(
 
     root = root.resolve()
     package = prefix or root.name
-    if not package.isidentifier():
-        raise IRError(f"package directory {package} is not an identifier")
     program = program_mode or _is_program_dir(root)
     namespaced = program_mode and not _is_program_dir(root)
     if entry is not None:
-        namespaced = True
+        # A packaged console script keeps its package namespace (`pkg.mod`
+        # under prefix `pkg`). A flat `main:main` project has no package at
+        # all: its entry imports as plain `main`, not as `<root>.main`.
+        namespaced = bool(prefix)
         program = True
         entry_file = _entry_module_file(root, entry)
     else:
         entry_file = _program_entry_file(root)
+    if not package.isidentifier() and (prefix != "" or not program or namespaced):
+        raise IRError(f"package directory {package} is not an identifier")
     found: list[tuple[str, Path, bool]] = []
     skipped: list[str] = []
     for path in sorted(root.rglob("*.py")):
@@ -2865,13 +2931,16 @@ def _discover(
             found.append(("__main__", path, False))
             continue
         stem = relative.with_suffix("")
-        if not all(part.isidentifier() for part in stem.parts):
-            # CPython cannot import it either (a dash in a name, a data file
-            # mislabeled .py, a directory that is not an identifier): skip
-            # with a note instead of refusing the tree.
+        if not _discoverable_module_parts(stem.parts):
+            # A filename stem with a dot cannot be addressed as one import
+            # component, since the importer splits dots as package separators.
             skipped.append(relative.as_posix())
             continue
-        if path.name == "__main__.py":
+        if path.name == "__main__.py" and (len(relative.parts) == 1 or not _boxed.force_island()):
+            # The root file is the `python -m` script rather than a sibling
+            # import. Inside a package it is also the importable console-script
+            # module `<pkg>.__main__`; the whole-program island can carry that
+            # module without lowering it as a native symbol (issue #2509).
             skipped.append(relative.as_posix())
             continue
         if path.name == "__init__.py":

@@ -240,6 +240,19 @@ def test_the_deps_cache_is_honored_on_the_second_compile(fake: dict[str, Any], t
     assert not [call for call in fake["calls"] if call[1:3] == ["pip", "compile"]], "the second compile re-resolved"
 
 
+@needs_clang
+def test_a_declared_pure_dependency_enters_the_compile_closure_by_default(fake: dict[str, Any], tmp_path: Path) -> None:
+    """Issue #2504: fallback availability does not pre-classify a declared
+    pure dependency onto the island; its modules lower as compile roots."""
+
+    script = _script(tmp_path)
+    out = tmp_path / "tool.ir.json"
+    assert cli.main(["compile", str(script), "--skip-check", "--emit", "ir", "-o", str(out)]) == 0
+    module = json.loads(out.read_text(encoding="utf-8"))
+    names = {fn["name"] for fn in module["functions"]}
+    assert "tinydep.core.greet" in names
+
+
 def test_a_compile_without_dependencies_never_calls_the_resolver(
     fake: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -431,6 +444,16 @@ def test_data_files_picks_the_non_code_members(monkeypatch: pytest.MonkeyPatch, 
     assert dict(nested)["pkgx/sub/data.bin"] == bytes(range(256))
 
 
+def test_stage_data_files_creates_a_missing_bundle_output_parent(tmp_path: Path) -> None:
+    """Issue #2581: a nested bundle output path does not exist before the
+    link, and dependency-data staging still has to complete beside it."""
+
+    binary = tmp_path / "missing" / "bin"
+    root = deps.stage_data_files([("wheel", [("pkg/data.bin", b"x")])], binary)
+    assert root == tmp_path / "missing" / "bin-data"
+    assert (root / "pkg" / "data.bin").read_bytes() == b"x"
+
+
 def test_a_wheel_without_data_files_stages_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert deps.data_files(PURE_WHEEL) == []
     _data_fake(monkeypatch, tmp_path, {"tinydep": PURE_WHEEL})
@@ -565,21 +588,20 @@ def test_no_dependencies_compiles_without_a_staged_tree(tmp_path: Path) -> None:
     assert not (tmp_path / "plain-data").exists()
 
 
-def test_island_flag_routes_dependencies_to_island(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_wildcard_island_routes_dependencies_to_island(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _data_fake(monkeypatch, tmp_path, {"tinydep": PURE_WHEEL})
-    script = _script(tmp_path)
+    body = SCRIPT.replace(
+        "# ///\nimport tinydep",
+        "# [tool.pyscriptc.imports]\n# '*' = 'island'\n# ///\nimport tinydep",
+    )
+    script = _script(tmp_path, body)
     cfg = _deps_config(script)
     from pyscriptc.cli import _dependency_roots
 
-    roots_compile, checker_compile, lanes_compile = _dependency_roots(script, cfg, island_default=False)
-    assert len(roots_compile) == 1
+    roots_compile, checker_compile, lanes_compile = _dependency_roots(script, cfg)
+    assert roots_compile == []
     assert len(checker_compile) == 1
-    assert lanes_compile["tinydep"]["lane"] == "pure"
-
-    roots_island, checker_island, lanes_island = _dependency_roots(script, cfg, island_default=True)
-    assert roots_island == []
-    assert len(checker_island) == 1
-    assert lanes_island["tinydep"]["lane"] == "island"
+    assert lanes_compile["tinydep"]["lane"] == "island"
 
 
 def test_hyphenated_dependency_island_policy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -603,7 +625,7 @@ import more_itertools
     cfg = _deps_config(script)
     from pyscriptc.cli import _dependency_roots
 
-    roots, checker_roots, lanes = _dependency_roots(script, cfg, island_default=False)
+    roots, checker_roots, lanes = _dependency_roots(script, cfg)
     assert roots == []
     assert len(checker_roots) == 1
     assert lanes["more_itertools"]["lane"] == "island"
@@ -638,7 +660,7 @@ if __name__ == "__main__":
     cfg = _deps_config(script)
     from pyscriptc.cli import _dependency_roots
 
-    roots, checker_roots, _lanes = _dependency_roots(script, cfg, island_default=False)
+    roots, checker_roots, _lanes = _dependency_roots(script, cfg)
     assert roots == []
     assert len(checker_roots) == 1
     # run_checker with checker_roots passes preflight without missing-import error
