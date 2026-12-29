@@ -15,6 +15,14 @@ const ps = @import("ziginc.zig");
 // targets keep the full diagnostic handler.
 pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
 
+comptime {
+    // Emitted scalar list reads address the fixed header fields directly.
+    // If the runtime layout moves, the emitter contract must move with it.
+    if (@offsetOf(ps.PsSeq, "len") != 8 or @offsetOf(ps.PsSeq, "data") != 24) {
+        @compileError("PsSeq scalar fast lane requires len at 8 and data at 24");
+    }
+}
+
 fn indexError(what: [*:0]const u8) noreturn {
     var msg: [64]u8 = undefined;
     _ = ps.snprintf(&msg, 64, "%s index out of range", what);
@@ -45,6 +53,12 @@ pub fn ps_ba_get(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
 pub fn ps_seq_get(s: *ps.PsSeq, i_in: i64, out: ?*anyopaque) callconv(.c) void {
     const i = psIndex(s.len, i_in, "list");
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(s.data.?)) + @as(usize, @intCast(i)) * @as(usize, @intCast(s.elem)), @intCast(s.elem));
+}
+
+pub fn ps_seq_index_error() callconv(.c) noreturn {
+    // The inline scalar-read lane keeps the exact failure in the sequence
+    // unit, so the emitted module does not need the full exception surface.
+    indexError("list");
 }
 
 // The membership index of a sequence used as a set (#382): a hash table
@@ -1140,6 +1154,7 @@ pub fn ps_ba_rsplit_ws(s: *ps.PsSeq, maxsplit: i64) callconv(.c) ?*ps.PsSeq {
 
 comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
+    @export(&ps_seq_index_error, .{ .name = "ps_seq_index_error", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
     @export(&ps_ba_append, .{ .name = "ps_ba_append", .visibility = .hidden });
     @export(&ps_ba_set, .{ .name = "ps_ba_set", .visibility = .hidden });

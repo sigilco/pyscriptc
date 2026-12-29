@@ -874,6 +874,7 @@ class MirEmitter:
         self._spans = []
         self._instr_block = []
         self._used_vids_cache: Dict[str, set[int]] = {}
+        self._seqget_lid = 0
 
     # ---- module driver ----
 
@@ -2230,6 +2231,8 @@ class MirEmitter:
             needed.add("seq")
             self.needed = needed
             tag: int = a3
+            if self._emit_seqget_scalar_fast(fn, dst, a1, a2, tag):
+                return
             out_slot: str = self._mir_alloca(_mem_llvm(tag))
             self.line(f"call void @ps_seq_get(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {out_slot})")
             if tag == MIR_S:
@@ -3174,6 +3177,51 @@ class MirEmitter:
         for arg_i in args_i:
             if self._operand_tag(fn, arg_i) == MIR_S:
                 self._release_str_value(self.operand(fn, arg_i))
+
+    def _emit_seqget_scalar_fast(self, fn: MirFunction, dst: int, a1: int, a2: int, tag: int) -> bool:
+        """An inline scalar list read in the MIR lane.
+
+        The sequence object layout is fixed (rc, len, elem size, data). A
+        numeric inner loop otherwise pays one opaque `ps_seq_get` call for
+        every element. This lane keeps the same index normalization and
+        IndexError message, then loads the scalar cell in line.
+        """
+        if tag not in (MIR_W, MIR_D, MIR_B):
+            return False
+        seq = self.operand(fn, a1)
+        index = self.operand(fn, a2)
+        llvm = _tag_llvm(tag)
+        len_ptr = self.tmp_reg()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp_reg()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp_reg()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp_reg()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp_reg()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp_reg()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        self._seqget_lid += 1
+        bad = f"Lps.seqget{self._seqget_lid}.bad"
+        good = f"Lps.seqget{self._seqget_lid}.ok"
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self._in_entry = 0
+        self.out.append(f"{bad}:")
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.out.append(f"{good}:")
+        data_slot = self.tmp_reg()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp_reg()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp_reg()
+        self.line(f"{cell} = getelementptr {llvm}, ptr {data}, i64 {normalized}")
+        value = self.tmp_reg()
+        self.line(f"{value} = load {llvm}, ptr {cell}")
+        tset(self.reg, dst, value)
+        return True
 
     def _emit_strget(self, fn: MirFunction, dst: int, args_i: list[int]) -> None:
         """A str subscript: the direct `emit_subscript` str arm.

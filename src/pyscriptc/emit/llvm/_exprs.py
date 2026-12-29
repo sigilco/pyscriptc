@@ -527,6 +527,51 @@ class ExprsMixin(EmitterBase):
                 self._release_str_value(val_v)
         return reg
 
+    def _seq_scalar_fast_get(self, seq: str, index: str, elem: dict[str, Any]) -> str | None:
+        """An inline scalar list read: bounds-checked, negative-index exact.
+
+        `ps_seq_get` is a correct but opaque runtime call. Numeric loops pay
+        that call once per element read although the sequence layout is the
+        fixed rc/len/elem/data header. Keep the runtime discipline here:
+        normalize a negative index, raise the same list IndexError through
+        the sequence unit, then load the scalar cell directly. Only flat scalar
+        elements take this lane; str and object cells keep the runtime copy.
+        """
+        kind: str = tacc(elem, "kind")
+        if kind not in {"int", "float", "bool"}:
+            return None
+        mem = _memory_type(elem)
+        len_ptr = self.tmp()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        bad = self.fresh("seq.index.bad")
+        good = self.fresh("seq.index.ok")
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self.terminated = 1
+        self.block(bad)
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.terminated = 1
+        self.block(good)
+        data_slot = self.tmp()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp()
+        self.line(f"{cell} = getelementptr {mem}, ptr {data}, i64 {normalized}")
+        value = self.tmp()
+        self.line(f"{value} = load {mem}, ptr {cell}")
+        return value
+
     def emit_subscript(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)
         value = self.emit_expr(dict_to_dict(node.value))
@@ -541,6 +586,9 @@ class ExprsMixin(EmitterBase):
         if kind == "list":
             slot: dict[str, Any] = tacc(vt, "elem")
             self.needed.add("seq")
+            fast = self._seq_scalar_fast_get(value, index, slot)
+            if fast is not None:
+                return fast
             out = self._alloca(_memory_type(out_t))
             self.line(f"call void @ps_seq_get(ptr {value}, i64 {index}, ptr {out})")
             return self._widen_cell(out_t, out, slot if vt_t.elem is not None and vt_t.elem.kind == "any" else None)
