@@ -36,6 +36,11 @@
     "threads",
     "log-info",
     "echo-out",
+    "dict-64k",
+    "set-20k",
+    "json-64k",
+    "copyfile-128mb",
+    "sha256-8k",
     "pipeline"
   ],
   "catalog": "benchmarks/runtime/workloads.json"
