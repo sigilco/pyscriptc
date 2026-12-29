@@ -457,8 +457,16 @@ class StmtAMixin:
 
     def _narrowed_nonzero(self, names: set[str], scope: list[ast.stmt] | ast.expr, body: Any) -> Any:
         """Run `body()` with the phantom nonzero proofs `names` carries."""
-        scopes = scope if isinstance(scope, list) else [scope]
-        usable = {name for name in names if self._nonzero_local(name) and not self._key_rebinds(name, scopes)}
+        if isinstance(scope, list):
+            # A statement-list scope does not refuse the proof over a later
+            # rebinding: the `_body` loop invalidates the fact statement by
+            # statement, so a use before the rebinding still lowers under
+            # the proof and a use after it does not.
+            usable = {name for name in names if self._nonzero_local(name)}
+        else:
+            # An expression scope has no per-statement flow, so it keeps
+            # the blanket rebinding refusal.
+            usable = {name for name in names if self._nonzero_local(name) and not self._key_rebinds(name, [scope])}
         saved = set(self.nonzero_ints)
         self.nonzero_ints.update(usable)
         try:

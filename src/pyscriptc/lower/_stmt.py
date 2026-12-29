@@ -539,10 +539,15 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     self.prelude = saved_prelude
                 when_true, _ = self._narrow_names(stmt.test)
                 dyn_true, _ = self._narrow_dyn_names(stmt.test)
-                inner = self._narrowed(
-                    when_true,
+                nz_true, _ = self._nonzero_names(stmt.test)
+                inner = self._narrowed_nonzero(
+                    nz_true,
                     stmt.body,
-                    lambda: self._narrowed_dyn(dyn_true, stmt.body, lambda: self._body(list(stmt.body))),
+                    lambda: self._narrowed(
+                        when_true,
+                        stmt.body,
+                        lambda: self._narrowed_dyn(dyn_true, stmt.body, lambda: self._body(list(stmt.body))),
+                    ),
                 )
                 body = [*self._continue_reset(span), *inner]
                 out = self._user_while(cond, body, span, cond_pre=cond_pre)

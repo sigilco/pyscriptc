@@ -120,3 +120,49 @@ def test_closure_cells_keep_the_checked_division(tmp_path: Path) -> None:
     )
     assert "call i64 @ps.floordivnz(" not in llvm
     assert "call i64 @ps.floordiv(" in llvm
+
+
+def test_a_while_condition_proves_the_body_entry(tmp_path: Path) -> None:
+    llvm = _llvm(
+        tmp_path,
+        "whilenz.py",
+        "def countdown(a: int, b: int) -> int:\n"
+        "    total = 0\n"
+        "    while b != 0:\n"
+        "        total += a // b\n"
+        "        b = b - 1\n"
+        "    return total\n"
+        "print(countdown(10, 3))\n",
+    )
+    assert "call i64 @ps.floordivnz(" in llvm
+    assert "call i64 @ps.floordiv(" not in llvm
+
+
+def test_a_use_after_the_rebinding_keeps_the_runtime_zero_test(tmp_path: Path) -> None:
+    llvm = _llvm(
+        tmp_path,
+        "nzrebind.py",
+        "def wrong(a: int, b: int) -> int:\n"
+        "    while b != 0:\n"
+        "        b = b - b\n"
+        "        return a // b\n"
+        "    return 0\n"
+        "print(wrong(10, 3))\n",
+    )
+    assert "call i64 @ps.floordivnz(" not in llvm
+
+
+def test_the_while_proof_byte_matches_cpython(tmp_path: Path) -> None:
+    source = (
+        "def countdown(a: int, b: int) -> int:\n"
+        "    total = 0\n"
+        "    while b != 0:\n"
+        "        total += a // b\n"
+        "        b = b - 1\n"
+        "    return total\n"
+        "print(countdown(10, 3))\n"
+    )
+    path = write_case(tmp_path, "countdown.py", source)
+    out = str(tmp_path / "countdown.bin")
+    got = run_cli("compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", out)
+    assert (got.returncode, got.stdout.strip()) == (0, "18")
