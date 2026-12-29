@@ -343,7 +343,11 @@ class ExprsMixin(EmitterBase):
         right = self.emit_expr(dict_to_dict(node.right))
         kind = left_kind
         if op in {"is", "is not"}:
-            return self._emit_identity(op, kind, left, right)
+            out = self._emit_identity(op, kind, left, right)
+            if kind in {"str", "bytes"}:
+                self._release_str_value(left)
+                self._release_str_value(right)
+            return out
         reg = self.tmp()
         if kind in {"int", "bool"}:
             self.line(f"{reg} = icmp {_ICMP[op]} {'i64' if kind == 'int' else 'i1'} {left}, {right}")
@@ -356,6 +360,12 @@ class ExprsMixin(EmitterBase):
             cmp = self._buf_cmp(left, right)
             pred = {"==": "eq", "!=": "ne", "<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}[op]
             self.line(f"{reg} = icmp {pred} i32 {cmp}, 0")
+            # The compare borrows both buffers. The evaluation references
+            # end here, exactly like the concat consumption rule above;
+            # without the pair a slice feeding the compare leaks one backing
+            # object per round (issue #2674).
+            self._release_str_value(left)
+            self._release_str_value(right)
             return reg
         if kind == "class":
             return self._emit_class_cmp(expr, left, right)
@@ -517,6 +527,51 @@ class ExprsMixin(EmitterBase):
                 self._release_str_value(val_v)
         return reg
 
+    def _seq_scalar_fast_get(self, seq: str, index: str, elem: dict[str, Any]) -> str | None:
+        """An inline scalar list read: bounds-checked, negative-index exact.
+
+        `ps_seq_get` is a correct but opaque runtime call. Numeric loops pay
+        that call once per element read although the sequence layout is the
+        fixed rc/len/elem/data header. Keep the runtime discipline here:
+        normalize a negative index, raise the same list IndexError through
+        the sequence unit, then load the scalar cell directly. Only flat scalar
+        elements take this lane; str and object cells keep the runtime copy.
+        """
+        kind: str = tacc(elem, "kind")
+        if kind not in {"int", "float", "bool"}:
+            return None
+        mem = _memory_type(elem)
+        len_ptr = self.tmp()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        bad = self.fresh("seq.index.bad")
+        good = self.fresh("seq.index.ok")
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self.terminated = 1
+        self.block(bad)
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.terminated = 1
+        self.block(good)
+        data_slot = self.tmp()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp()
+        self.line(f"{cell} = getelementptr {mem}, ptr {data}, i64 {normalized}")
+        value = self.tmp()
+        self.line(f"{value} = load {mem}, ptr {cell}")
+        return value
+
     def emit_subscript(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)
         value = self.emit_expr(dict_to_dict(node.value))
@@ -531,6 +586,9 @@ class ExprsMixin(EmitterBase):
         if kind == "list":
             slot: dict[str, Any] = tacc(vt, "elem")
             self.needed.add("seq")
+            fast = self._seq_scalar_fast_get(value, index, slot)
+            if fast is not None:
+                return fast
             out = self._alloca(_memory_type(out_t))
             self.line(f"call void @ps_seq_get(ptr {value}, i64 {index}, ptr {out})")
             return self._widen_cell(out_t, out, slot if vt_t.elem is not None and vt_t.elem.kind == "any" else None)
@@ -548,11 +606,15 @@ class ExprsMixin(EmitterBase):
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
             self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
-            return self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            out = self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            self._release_str_value(value)
+            return out
         if kind == "bytes":
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
-            return self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            out = self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            self._release_str_value(value)
+            return out
         if kind == "bytearray":
             # The packed byte read (issue #2477): the runtime op carries the
             # normalization and bounds, the byte widens into the int lane.

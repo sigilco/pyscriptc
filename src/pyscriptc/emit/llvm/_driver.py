@@ -80,6 +80,21 @@ WASM_RUNTIME_EXCLUDED_SOURCES = (
     "ps_stream.c",
 )
 
+# The compile flags of every wasm object: wasm exception handling plus the
+# SJLJ lowering the try/binding guards use. Shared by the binary link and
+# the static-library lane so both object sets carry the same ABI.
+WASM_COMPILE_FLAGS = [
+    "-mllvm",
+    "-wasm-enable-sjlj",
+    "-mllvm",
+    "-wasm-use-legacy-eh=false",
+    "-D__wasm_exception_handling__",
+    "-Xclang",
+    "-target-feature",
+    "-Xclang",
+    "+exception-handling",
+]
+
 _THREAD_SYMBOLS = (
     "ps_thread_start2",
     "ps_thread_new",
@@ -252,6 +267,72 @@ def refuse_unsupported_target(text: str, target: str | None) -> None:
     )
 
 
+def refuse_wasm_runtime_surface(text: str, target: str | None) -> None:
+    """Refuse runtime surfaces WASI does not carry before the target artifact links.
+
+    The thread refusal above covers the primitives that would fail inside
+    wasi-libc. This refusal covers surfaces whose runtime units are omitted
+    from wasm links and archives altogether. It runs against the emitted IR
+    so a module that never calls them still produces the smaller artifact.
+    """
+    if target is None or not target.startswith(_WASM_TARGET_PREFIX):
+        return
+    # fork/exec (ps_sub.c) and dlopen (ps_mix.c) have no WASI preview1
+    # story. ps_thread.c stays: the Lock/RLock primitives are real mutexes
+    # and work on the one thread a WASI program has.
+    refused = sorted(
+        {
+            symbol
+            for symbol in ("ps_sub_", "ps_mix_", "ps_island_", "ps_aproc_", "ps_popen_", "ps_pipe_")
+            if symbol in text
+        }
+    )
+    if refused:
+        what = ", ".join([f"{symbol[:-1]}*" for symbol in refused])
+        raise IRError(
+            f"target {target or ''} refuses {what}: WASI has no subprocess, dynamic-loading "
+            "or island story (see docs/divergences.md)"
+        )
+    # socket.socket lowers onto the ps_sock_* helpers; WASI has no socket
+    # story. The asyncio stream surface rides the same socket.
+    sock_refused = [
+        symbol
+        for symbol in ("ps_sock_new", "ps_sock_bind", "ps_sock_connect", "ps_stream_open")
+        if f"@{symbol}(" in text
+    ]
+    if sock_refused:
+        raise IRError(
+            f"target {target or ''} refuses {', '.join(sock_refused)}: WASI has no "
+            "socket story the runtime lowers (see docs/divergences.md)"
+        )
+    # The wasi stubs in ps_compat.c exist only so ps_path.c compiles. A use
+    # of the link/pipe/descriptor-copy surface is a target refusal instead.
+    link_refused = [
+        symbol
+        for symbol in ("ps_os_symlink", "ps_os_readlink", "ps_os_pipe", "ps_os_dup", "ps_os_dup2")
+        if f"@{symbol}(" in text
+    ]
+    if link_refused:
+        raise IRError(
+            f"target {target or ''} refuses {', '.join(link_refused)}: WASI has no "
+            "symbolic-link story the runtime lowers (see docs/divergences.md)"
+        )
+    # WASI has no process identifiers.
+    kill_refused = [symbol for symbol in ("ps_os_kill", "ps_os_killpg") if f"@{symbol}(" in text]
+    if kill_refused:
+        raise IRError(
+            f"target {target or ''} refuses {', '.join(kill_refused)}: WASI has no "
+            "process-identifier story the runtime lowers (see docs/divergences.md)"
+        )
+    # os.system shells out.
+    system_refused = [symbol for symbol in ("ps_os_system",) if f"@{symbol}(" in text]
+    if system_refused:
+        raise IRError(
+            f"target {target or ''} refuses {', '.join(system_refused)}: WASI has no "
+            "subprocess story the runtime lowers (see docs/divergences.md)"
+        )
+
+
 def refuse_windows_host(target: str | None, driver: str = "zig") -> None:
     """Refuse an emitted-program build on a native Windows host under the
     clang driver (PS4305).
@@ -421,21 +502,7 @@ def link_binary(
     # TODO(zig-0.18): drop -D__wasm_exception_handling__ and the target-feature
     # pair if zig 0.18 (LLVM 23) defaults them; keep the -mllvm pair only as
     # long as zig still needs it.
-    wasm_flags: list[str] = (
-        [
-            "-mllvm",
-            "-wasm-enable-sjlj",
-            "-mllvm",
-            "-wasm-use-legacy-eh=false",
-            "-D__wasm_exception_handling__",
-            "-Xclang",
-            "-target-feature",
-            "-Xclang",
-            "+exception-handling",
-        ]
-        if (is_wasm or is_wasi_p2)
-        else []
-    )
+    wasm_flags: list[str] = WASM_COMPILE_FLAGS if (is_wasm or is_wasi_p2) else []
     if (is_wasm or is_wasi_p2) and output.suffix != ".wasm":
         output = output.with_suffix(".wasm")
     san_flags = sanitize_flags(sanitize)
@@ -574,70 +641,7 @@ def link_binary(
     else:
         sources = [source for source in sources if not source.endswith("ps_island.c")]
     if is_wasm or is_wasi_p2:
-        # fork/exec (ps_sub.c) and dlopen (ps_mix.c) have no WASI preview1
-        # story; ps_island.c is already gone above. ps_thread.c stays: the
-        # Lock/RLock primitives are real mutexes and work on the one thread a
-        # WASI program has (Thread/Condition/Event/Semaphore stay fenced by
-        # the lowerer), and a 0.2 component has no thread world to spawn into.
-        refused = sorted(
-            {
-                symbol
-                for symbol in ("ps_sub_", "ps_mix_", "ps_island_", "ps_aproc_", "ps_popen_", "ps_pipe_")
-                if symbol in text
-            }
-        )
-        if refused:
-            what = ", ".join([f"{symbol[:-1]}*" for symbol in refused])
-            raise IRError(
-                f"target {target or ''} refuses {what}: WASI has no subprocess, dynamic-loading "
-                "or island story (see docs/divergences.md)"
-            )
-        # socket.socket lowers onto the ps_sock_* helpers; WASI has no socket
-        # story, so a socket call is refused here like the subprocess one.
-        # The asyncio stream surface (#1281) rides the same socket, so its
-        # helpers are refused by the same probe.
-        sock_refused = [
-            symbol
-            for symbol in ("ps_sock_new", "ps_sock_bind", "ps_sock_connect", "ps_stream_open")
-            if f"@{symbol}(" in text
-        ]
-        if sock_refused:
-            raise IRError(
-                f"target {target or ''} refuses {', '.join(sock_refused)}: WASI has no "
-                "socket story the runtime lowers (see docs/divergences.md)"
-            )
-        # os.symlink/os.readlink lower onto ps_os_symlink/ps_os_readlink; the
-        # wasi stubs in ps_compat.c exist only so ps_path.c compiles, and a
-        # program that calls them is refused here, before the sysroot runs.
-        # os.pipe/os.dup/os.dup2 have no WASI story either (wasi-libc keeps
-        # pipe and dup out of the surface), so the ps_osfd.c trio refuses the
-        # same way.
-        link_refused = [
-            symbol
-            for symbol in ("ps_os_symlink", "ps_os_readlink", "ps_os_pipe", "ps_os_dup", "ps_os_dup2")
-            if f"@{symbol}(" in text
-        ]
-        if link_refused:
-            raise IRError(
-                f"target {target or ''} refuses {', '.join(link_refused)}: WASI has no "
-                "symbolic-link story the runtime lowers (see docs/divergences.md)"
-            )
-        # os.kill/os.killpg lower onto ps_os_kill/ps_os_killpg; WASI has no
-        # process identifiers, so a kill call is refused here too.
-        kill_refused = [symbol for symbol in ("ps_os_kill", "ps_os_killpg") if f"@{symbol}(" in text]
-        if kill_refused:
-            raise IRError(
-                f"target {target or ''} refuses {', '.join(kill_refused)}: WASI has no "
-                "process-identifier story the runtime lowers (see docs/divergences.md)"
-            )
-        # os.system lowers onto ps_os_system, which shells out; WASI has no
-        # subprocess story, so the call is refused here too.
-        system_refused = [symbol for symbol in ("ps_os_system",) if f"@{symbol}(" in text]
-        if system_refused:
-            raise IRError(
-                f"target {target or ''} refuses {', '.join(system_refused)}: WASI has no "
-                "subprocess story the runtime lowers (see docs/divergences.md)"
-            )
+        refuse_wasm_runtime_surface(text, target)
         sources = [source for source in sources if not source.endswith(WASM_RUNTIME_EXCLUDED_SOURCES)]
         sources.append(str(runtime / "wasm" / "rt_wasm.c"))
     # The compile-time permission manifest (issue #1686 layer 1) joins the
