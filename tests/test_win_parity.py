@@ -3,6 +3,7 @@
 
 import ast
 import importlib.util
+import inspect
 import subprocess
 from pathlib import Path
 
@@ -64,6 +65,7 @@ def test_native_arm64_helper_reuses_the_cross_compiled_fixture(tmp_path: Path, m
 
 
 def test_cross_helper_build_carries_both_windows_architectures(tmp_path: Path, monkeypatch) -> None:
+    win_parity._HELPER_TARGET_BUILDS.clear()
     commands = []
 
     def fake_run(cmd, **kwargs):
@@ -75,3 +77,24 @@ def test_cross_helper_build_carries_both_windows_architectures(tmp_path: Path, m
     assert win_parity.compile_helper("subreturn", tmp_path, native=False) == ""
     targets = [cmd[cmd.index("-target") + 1] for cmd in commands]
     assert targets == ["x86_64-windows-gnu", "aarch64-windows-gnu"]
+
+
+def test_prewarmed_helper_is_not_rebuilt_inside_the_probe(tmp_path: Path, monkeypatch) -> None:
+    win_parity._HELPER_TARGET_BUILDS.clear()
+    commands = []
+
+    def fake_run(cmd, **kwargs):
+        commands.append(cmd)
+        Path(cmd[-1]).write_bytes(b"fixture")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(win_parity.subprocess, "run", fake_run)
+    assert win_parity.prewarm_helpers(tmp_path) == ""
+    assert win_parity.compile_helper("subreturn", tmp_path / "subreturn", native=False) == ""
+    targets = [cmd[cmd.index("-target") + 1] for cmd in commands]
+    assert targets == ["x86_64-windows-gnu", "aarch64-windows-gnu"]
+
+
+def test_build_all_prewarms_helpers_before_the_probe_pool() -> None:
+    source = inspect.getsource(win_parity.build_all)
+    assert source.index("prewarm_helpers(out)") < source.index("ThreadPoolExecutor")
