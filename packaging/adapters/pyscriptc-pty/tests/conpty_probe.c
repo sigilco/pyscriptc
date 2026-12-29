@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     path = getenv("PATH");
     if (path == NULL || path[0] == 0) path = "C:\\Windows\\System32;C:\\Windows";
 
-    add(&p, "C:\\Windows");
+    add(&p, system_root);
     add(&p, child);
     *p++ = 0;
     snprintf(envline, sizeof(envline), "SystemRoot=%s", system_root);
