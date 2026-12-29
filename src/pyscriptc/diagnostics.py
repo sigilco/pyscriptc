@@ -98,8 +98,9 @@ _ENTRIES = (
         ),
         (
             "Annotate the name with int, float, bool, str, bytes, list[T], dict[K, V], "
-            "tuple[...], or a class the compiler takes. File objects annotate as "
-            "typing.TextIO; class instances as their class. Never object or Any - those do not lower."
+            "tuple[...], object, bare Any, or a class the compiler takes. File objects annotate as "
+            "typing.TextIO; class instances as their class. Object and bare Any erase to the tagged "
+            "dynamic value; Any inside a container stays an unresolved slot whose reads need proof."
         ),
         kind="respell",
         before="def process(stream, state):\n    ...",
@@ -158,11 +159,12 @@ _ENTRIES = (
         "PS1104",
         "dynamic or structural annotation",
         (
-            "object, Any, Protocol, TypeVar, Generic, Callable and ABC bases name "
-            "dynamic shapes the IR has no slot for. Typing names are annotation-only: "
-            "they steer compilation, they are never runtime values."
+            "Protocol, TypeVar, Generic, Callable and ABC bases name dynamic shapes "
+            "the IR has no slot for. Typing names are annotation-only: they steer "
+            "compilation, they are never runtime values."
         ),
-        "Annotate with the concrete type the function really takes.",
+        "Annotate with the concrete type the function really takes; object and bare Any are the tagged "
+        "dynamic value, not this fence.",
     ),
     Diagnostic(
         "PS1107",
