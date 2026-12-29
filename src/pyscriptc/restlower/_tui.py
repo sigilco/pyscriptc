@@ -5,11 +5,11 @@ packaging/tui as real python importing this seam, so applications write
 against library code and the intrinsics stay an implementation detail.
 
 The immediate-mode terminal library lowers its POSIX seam to the runtime
-intrinsics in `runtime/ps_tui.c`: raw mode, screen size and byte reads.
-The alternate screen, the line padding and the line-diff renderer are plain
-stdout writes and stay Python-side. The public package decodes the byte
-reads into streaming input events, so terminal input policy is Python code
-rather than a tiny hard-coded C key reader.
+intrinsics in `runtime/ps_tui.c`: raw mode, screen size, byte reads and the
+cross-thread wake pipe. The alternate screen, the line padding and the
+line-diff renderer are plain stdout writes and stay Python-side. The public
+package decodes the byte reads into streaming input events, so terminal
+input policy is Python code rather than a tiny hard-coded C key reader.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower._shared import _t_leaf
 
-_SUBSET = ("enter_raw", "exit_raw", "width", "height", "read_byte", "poll_byte")
+_SUBSET = ("enter_raw", "exit_raw", "width", "height", "read_byte", "poll_byte", "wake")
 _INT_ROWS = ("width", "height", "read_byte", "poll_byte")
 
 

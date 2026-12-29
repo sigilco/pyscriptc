@@ -4,9 +4,9 @@ The public package over the `_tui` intrinsic seam. Compiled, the seam is
 the runtime's ps_tui.c intrinsics; interpreted under CPython or PyPy for
 debugging, the same functions ride the pure-python termios fallback in
 `_posix`. Byte reads are decoded by `tui.input`: a streaming CSI/SS3,
-Kitty-key, mouse, paste, focus, reply and resize event surface. The legacy
-small integer `read_key`/`poll_key` API remains as a compatibility adapter
-over that decoder.
+Kitty-key, mouse, paste, focus, reply, resize and cross-thread wake event
+surface. The legacy small integer `read_key`/`poll_key` API remains as a
+compatibility adapter over that decoder.
 """
 
 try:
@@ -28,6 +28,7 @@ from tui.input import (
     EV_REPLY,
     EV_RESIZE,
     EV_TEXT,
+    EV_WAKE,
     K_BACKTAB,
     K_DELETE,
     K_DOWN,
@@ -75,6 +76,7 @@ __all__ = [
     "EV_REPLY",
     "EV_RESIZE",
     "EV_TEXT",
+    "EV_WAKE",
     "K_BACKTAB",
     "K_DELETE",
     "K_DOWN",
@@ -117,6 +119,7 @@ __all__ = [
     "poll_event",
     "read_key",
     "poll_key",
+    "wake",
 ]
 
 _decoder = InputDecoder()
@@ -146,6 +149,11 @@ def _eof_event() -> InputEvent:
     return make_event(EV_EOF)
 
 
+def wake() -> None:
+    """Wake a blocked input read from another thread, answering EV_WAKE."""
+    _seam.wake()
+
+
 def read_event() -> InputEvent:
     """Read one decoded input event, blocking until one completes."""
     while True:
@@ -154,6 +162,8 @@ def read_event() -> InputEvent:
             return _eof_event()
         if byte == 256:
             return _decoder.inject_resize(width(), height())
+        if byte == 257:
+            return make_event(EV_WAKE)
         ev = _decoder.feed_byte(byte)
         if ev.kind != EV_NONE:
             return ev
@@ -174,6 +184,8 @@ def poll_event(ms: int) -> InputEvent:
             return _eof_event()
         if byte == 256:
             return _decoder.inject_resize(width(), height())
+        if byte == 257:
+            return make_event(EV_WAKE)
         ev = _decoder.feed_byte(byte)
         if ev.kind != EV_NONE:
             return ev

@@ -16,8 +16,9 @@ optional-import guard - while the interpreted world imports it for real.
   (stdout winsize, 80x24 default), `read_event`/`poll_event` answering a
   closed tagged `InputEvent` record. POSIX `enter_raw` installs a SIGWINCH
   wake pipe and `exit_raw` tears it down before restoring termios in inverse
-  order. `read_key`/`poll_key` remain as a compatibility adapter over the
-  event stream.
+  order. `wake` writes an application wake byte from any thread and a blocked
+  input read answers `EV_WAKE`. `read_key`/`poll_key` remain as a
+  compatibility adapter over the event stream.
 - `tui.input` - the streaming input decoder. The host seam reads bytes;
   this layer owns terminal input policy. Covered shapes: printable UTF-8,
   CSI/SS3 navigation and function keys, xterm modifiers, basic Kitty
@@ -46,6 +47,9 @@ optional-import guard - while the interpreted world imports it for real.
   the wake pipe in both worlds and surfaces the new 100x30 winsize as
   `EV_RESIZE`; teardown restores the prior signal state and termios in
   inverse order.
+- `tests/test_wake.py` - a worker thread wakes a blocked input poll in both
+  worlds and the public event is `EV_WAKE`, with resize and application wake
+  bytes distinguished rather than merged.
 - `tests/test_screen.py` - the diff emission fed through the vtlib
   oracle reproduces the back buffer exactly, and the frame scenario is
   byte-identical compiled and interpreted.
@@ -79,9 +83,8 @@ optional-import guard - while the interpreted world imports it for real.
 
 ## Not yet
 
-Host lifecycle consolidation is partly open: resize wakeups now use the
-wake pipe, but teardown after fatal signals is still application-owned and
-the wake pipe is not yet a general cross-thread application wake primitive.
-Rendering is still line damage, not packed cell damage with scroll bands.
-Windows remains unimplemented rather than being faked through POSIX
-termios.
+Host lifecycle consolidation is partly open: resize and cross-thread
+application wakeups now use the wake pipe, but teardown after fatal signals
+is still application-owned. Rendering is still line damage, not packed cell
+damage with scroll bands. Windows remains unimplemented rather than being
+faked through POSIX termios.

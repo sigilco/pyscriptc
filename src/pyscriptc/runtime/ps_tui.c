@@ -25,6 +25,7 @@
 
 void ps_tui_enter_raw(void) {}
 void ps_tui_exit_raw(void) {}
+void ps_tui_wake(void) {}
 long ps_tui_width(void) { return 80; }
 long ps_tui_height(void) { return 24; }
 long ps_tui_read_byte(void) { return -1; }
@@ -39,12 +40,21 @@ static struct sigaction ps_tui_old_winch;
 static int ps_tui_have_old_winch = 0;
 
 /* The wake pipe is the host lifecycle seam: SIGWINCH cannot be decoded from
-   the input byte stream, so the handler writes one byte here and the byte
-   reader surfaces the out-of-band value 256. Values 0-255 remain input. */
+   the input byte stream, so wake bytes surface out-of-band. Ordinary signal
+   bytes mean resize (256); byte 165 is the application wake (257). Values
+   0-255 remain input. One byte is consumed per readiness notification so a
+   resize and an application wake cannot swallow each other. */
 static void ps_tui_on_winch(int sig) {
     (void)sig;
     if (ps_tui_wake_fds[1] >= 0) {
         unsigned char b = 1;
+        (void)write(ps_tui_wake_fds[1], &b, 1);
+    }
+}
+
+void ps_tui_wake(void) {
+    if (ps_tui_wake_fds[1] >= 0) {
+        unsigned char b = 165;
         (void)write(ps_tui_wake_fds[1], &b, 1);
     }
 }
@@ -107,7 +117,8 @@ static unsigned char ps_tui_input[1024];
 static long ps_tui_input_pos = 0;
 static long ps_tui_input_len = 0;
 
-/* 0 means stdin is ready, -1 error/eof, -2 timeout and 256 a resize wake. */
+/* 0 means stdin is ready, -1 error/eof, -2 timeout, 256 a resize wake and
+   257 an application wake. */
 static long ps_tui_wait_input(long ms) {
     struct pollfd pfds[2];
     pfds[0].fd = 0;
@@ -124,9 +135,9 @@ static long ps_tui_wait_input(long ms) {
     }
     if (ready == 0) return -2;
     if (count == 2 && (pfds[1].revents & POLLIN)) {
-        unsigned char buf[32];
-        (void)read(pfds[1].fd, buf, sizeof(buf));
-        return 256;
+        unsigned char b = 0;
+        long n = (long)read(pfds[1].fd, &b, 1);
+        if (n == 1) return b == 165 ? 257 : 256;
     }
     if (pfds[0].revents & (POLLIN | POLLHUP | POLLERR)) return 0;
     return -1;

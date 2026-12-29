@@ -94,15 +94,34 @@ def height() -> int:
         return 24
 
 
-def _take_resize() -> bool:
+def _take_wake() -> int:
     wake = _state["wake_r"]
     if wake < 0:
-        return False
+        return 0
     try:
-        os.read(wake, 32)
-        return True
+        data = os.read(wake, 1)
     except BlockingIOError:
-        return False
+        return 0
+    if not data:
+        return 0
+    return data[0]
+
+
+def _wake_value(byte: int) -> int:
+    if byte == 165:
+        return 257
+    return 256
+
+
+def wake() -> None:
+    """Wake a blocked reader from another thread; no-op before enter_raw."""
+    fd = _state["wake_w"]
+    if fd < 0:
+        return
+    try:
+        os.write(fd, bytes([165]))
+    except (BlockingIOError, OSError):
+        pass
 
 
 def _read_input() -> int:
@@ -121,21 +140,23 @@ def _read_input() -> int:
 
 
 def read_byte() -> int:
-    """Read one input byte, blocking; -1 on end of input, 256 on resize."""
+    """Read one input byte, blocking; -1 eof, 256 resize, 257 app wake."""
     if _state["input_pos"] < len(_state["input"]):
         return _read_input()
     wake = _state["wake_r"]
     fds = [0, wake] if wake >= 0 else [0]
     while True:
         ready = select.select(fds, [], [])[0]
-        if wake >= 0 and wake in ready and _take_resize():
-            return 256
+        if wake >= 0 and wake in ready:
+            code = _take_wake()
+            if code:
+                return _wake_value(code)
         if 0 in ready:
             return _read_input()
 
 
 def poll_byte(ms: int) -> int:
-    """Read one byte with a timeout; -2 timeout, -1 eof, 256 resize."""
+    """Read one byte with a timeout; -2 timeout, -1 eof, 256 resize, 257 app wake."""
     if _state["input_pos"] < len(_state["input"]):
         return _read_input()
     wake = _state["wake_r"]
@@ -143,8 +164,10 @@ def poll_byte(ms: int) -> int:
     ready = select.select(fds, [], [], ms / 1000.0)[0]
     if not ready:
         return -2
-    if wake >= 0 and wake in ready and _take_resize():
-        return 256
+    if wake >= 0 and wake in ready:
+        code = _take_wake()
+        if code:
+            return _wake_value(code)
     if 0 in ready:
         return _read_input()
     return -2

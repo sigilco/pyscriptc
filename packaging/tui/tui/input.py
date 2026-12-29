@@ -18,6 +18,7 @@ EV_FOCUS = 5
 EV_RESIZE = 6
 EV_REPLY = 7
 EV_EOF = 8
+EV_WAKE = 9
 
 K_UP = 1000
 K_DOWN = 1001
@@ -70,7 +71,7 @@ class InputEvent:
     `kind` is one of the EV_* constants. Key events use `key` and `mods`;
     text and paste use `text`; mouse uses `x`, `y`, `button`, `action` and
     `mods`; focus uses `value` (1 in, 0 out); resize uses `x`/`y`; terminal
-    replies keep their full sequence in `text`.
+    replies keep their full sequence in `text`; wake events carry no payload.
     """
 
     kind: int
