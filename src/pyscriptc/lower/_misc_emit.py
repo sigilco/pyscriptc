@@ -773,7 +773,9 @@ class MiscEmitMixin:
                 self.fail(stmt, "PS2002", "a module assignment must be a constant")
             elems.append(value)
         typ = self._tuple_type([tacc(elem, "type") for elem in elems], node)
-        self._store_constant(name, {"kind": "tuple-const", "elems": elems, "type": typ}, stmt)
+        self._store_constant(
+            name, {"kind": "tuple-const", "elems": elems, "type": typ, "span": span_of(node, self.filename)}, stmt
+        )
 
     def _is_none(self, node: ast.Compare, span: dict[str, Any], negated: bool) -> dict[str, Any]:
         left, right = node.left, node.comparators[0]

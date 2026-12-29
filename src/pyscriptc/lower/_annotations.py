@@ -1447,8 +1447,15 @@ class AnnotationMixin:
         return self._opt_type(self._annotation(rest[0]), node)
 
     def _opt_type(self, elem: dict[str, Any], node: ast.AST) -> dict[str, Any]:
-        if tacc(elem, "kind") == "none":
+        kind = tacc(elem, "kind")
+        if kind == "none":
             return _type({"kind": "none"})
+        if kind == "dynval":
+            # `object` and bare `Any` erase to the tagged dynamic sum, whose
+            # arms already include None. Adding `| None` therefore names the
+            # same type; wrapping it in opt_dynval would only hide the
+            # narrowing dynval already has.
+            return elem
         if tget(elem, "optional"):
             return elem
         name = "opt_" + _type_slug(elem)

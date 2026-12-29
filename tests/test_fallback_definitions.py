@@ -829,6 +829,29 @@ if __name__ == "__main__":
     assert native.stdout == cpython.stdout == "10 20\nPoint(x=10, y=20)\nTrue\n"
 
 
+def test_island_function_seed_carries_a_referenced_native_class(tmp_path: Path) -> None:
+    """A native class named by an island-demoted function exists island-side (issue #2493)."""
+    source_text = """from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True)
+class Plain:
+    x: int
+    name: str
+
+
+def main() -> None:
+    print(replace(Plain(1, "a"), x=2), eval("40 + 2"))
+
+
+main()
+"""
+    native, cpython = _compile_and_compare(tmp_path, source_text, name="native_class_seed")
+    assert cpython.returncode == 0, cpython.stderr
+    assert native.returncode == 0, native.stderr
+    assert native.stdout == cpython.stdout == "Plain(x=2, name='a') 42\n"
+
+
 def test_fallback_island_class_method_body_fence(tmp_path: Path) -> None:
     """A class that only fences while its methods lower joins the island (issue #628)."""
     source_text = """class Widget:
