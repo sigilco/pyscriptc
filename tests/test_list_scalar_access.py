@@ -49,6 +49,21 @@ def _compile_with_mir(tmp_path: Path, path: Path, mir: str) -> subprocess.Comple
     )
 
 
+APPEND = "\n".join(
+    [
+        "def main() -> int:",
+        "    xs: list[int] = []",
+        "    for i in range(40):",
+        "        xs.append(i)",
+        "    before = 1 if 10 in xs else 0",
+        "    xs.append(99)",
+        "    xs[5] = 77",
+        "    return before * 1000 + (1 if 99 in xs else 0) * 100 + (1 if 77 in xs else 0) * 10 + xs[-1]",
+        "",
+    ]
+)
+
+
 def test_scalar_list_reads_inline_in_the_mir_lane(tmp_path: Path) -> None:
     path = write_case(tmp_path, "scalar_access.py", ACCESS)
     got = compile_run(tmp_path, path, "main")
@@ -134,6 +149,7 @@ def test_object_list_writes_keep_the_runtime_cell_copy(tmp_path: Path) -> None:
         [
             "def main() -> int:",
             "    xs: list[object] = [1, 2]",
+            "    xs.append(4)",
             "    xs[0] = 3",
             "    x = xs[0]",
             "    if isinstance(x, int):",
@@ -149,7 +165,9 @@ def test_object_list_writes_keep_the_runtime_cell_copy(tmp_path: Path) -> None:
         assert got.stdout == "3\n"
         llvm = (tmp_path / "main.ll").read_text(encoding="utf-8")
         inline_label = "seqset" if mir == "1" else ".seq.set"
+        push_label = "seqpush" if mir == "1" else ".seq.push"
         assert inline_label not in llvm
+        assert push_label not in llvm
 
 
 def test_inline_write_keeps_the_index_error_contract(tmp_path: Path) -> None:
@@ -167,3 +185,23 @@ def test_inline_write_keeps_the_index_error_contract(tmp_path: Path) -> None:
         got = _compile_with_mir(tmp_path, path, mir)
         assert got.returncode == 1
         assert got.stderr.strip() == "IndexError: list index out of range"
+
+
+def test_scalar_list_appends_inline_spare_capacity_in_the_mir_lane(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "scalar_appends.py", APPEND)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "1209\n"
+    llvm = (tmp_path / "main.ll").read_text(encoding="utf-8")
+    assert "Lps.seqpush" in llvm
+    assert "call void @ps_seq_push" in llvm
+
+
+def test_scalar_list_appends_inline_spare_capacity_in_the_direct_lane(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "scalar_appends.py", APPEND)
+    got = _compile_with_mir(tmp_path, path, "0")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "1209\n"
+    llvm = (tmp_path / "main.ll").read_text(encoding="utf-8")
+    assert ".seq.push.fast" in llvm
+    assert "call void @ps_seq_push" in llvm
