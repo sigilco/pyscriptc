@@ -6,6 +6,7 @@ and the same probe is byte-identical compiled and interpreted. Run with
 Exits 0 on pass, 1 otherwise."""
 
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -122,9 +123,39 @@ def oracle_scroll() -> bool:
             if t.line_text(y) != expect[y]:
                 print(direction, "oracle row", y, "want", repr(expect[y]), "got", repr(t.line_text(y)))
                 ok = False
-    if ok:
-        print("scroll-band vtlib oracle: PASS")
-    return ok
+    if not ok:
+        return False
+
+    # Deterministic randomized scroll/damage replay. The oracle sees only
+    # the emitted stream, so CSI S/T scroll mirroring mistakes surface as
+    # row-text divergence here.
+    random.seed(12345)
+    for trial in range(10):
+        s = Screen(30, 8)
+        t = Terminal(30, 8)
+        p = Parser(t)
+        rows = ["" for _ in range(8)]
+        for step in range(100):
+            if step % 10 == 9:
+                rows = rows[1:] + ["n" + str(trial) + "_" + str(step) + "x" * random.randrange(10)]
+                for y, row_text in enumerate(rows):
+                    s.write_text(0, y, row_text, -1, -1, 0)
+            else:
+                y = random.randrange(8)
+                x = random.randrange(20)
+                n = random.randrange(1, 15)
+                text = "".join(chr(random.randrange(33, 127)) for _ in range(n))
+                old = rows[y]
+                rows[y] = (old[:x] + text + old[x + len(text) :])[:30]
+                s.write_text(x, y, text, -1, -1, 0)
+            p.feed(s.diff())
+            for y in range(8):
+                want = "".join(s.bchars[y * s.cols + x] for x in range(s.cols)).rstrip()
+                if t.line_text(y) != want:
+                    print("random oracle row", y, "want", repr(want), "got", repr(t.line_text(y)))
+                    return False
+    print("scroll-band vtlib oracle: PASS")
+    return True
 
 
 def two_worlds() -> bool:

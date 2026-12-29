@@ -99,6 +99,24 @@ optional-import guard - while the interpreted world imports it for real.
   documents split across any chunk boundary; the live SSE transport
   rides #1835.
 
+## Rendering measurements (2026-12-29)
+
+Measured on this host against the pre-consolidation line-diff renderer,
+same 80x24 or 120x40 screen workloads in both worlds:
+
+- Sparse one-cell frames: compiled 13.30s to 0.050s for 10k frames
+  (264x faster); interpreted 4.37s to 0.030s for 5k frames (148x
+  faster). This is the dirty-span win the packed renderer exists for.
+- Full-frame ASCII rewrites: compiled 0.342s to 0.378s for 500 frames
+  (0.90x, a 10 percent compute cost); interpreted 0.144s to 0.171s for
+  200 frames (0.84x). The new stream is smaller - about 101 output bytes
+  per frame against 187 - because packed runs and scroll-band emission
+  avoid reprinting unchanged cells.
+- Scroll-shaped rewrites: interpreted 0.354s to 0.418s for 500 frames
+  (0.85x) with the same byte reduction. The residual compute cost is the
+  width-policy and overlap-aware write path; correctness is oracle-backed
+  and output bytes are the terminal bandwidth the renderer is optimizing.
+
 ## Not yet
 
 Host lifecycle consolidation now covers resize, application wakeups and
