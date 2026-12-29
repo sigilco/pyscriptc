@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)"
+    "format args (`logging.info(fmt, a)`), logging.getLogger name of wrong type, logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)"
   ],
   "fences": [
+    "PS1003",
     "PS2001",
     "PS2003"
   ],
