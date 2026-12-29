@@ -127,7 +127,20 @@ def main() -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = os.path.join(repo, "src")
     proc = subprocess.run(
-        [compiler, "-m", "pyscriptc", "compile", prog, "--skip-check", "--emit", "bin", "-o", binary],
+        [
+            compiler,
+            "-m",
+            "pyscriptc",
+            "build",
+            prog,
+            "--skip-check",
+            "--emit",
+            "bin",
+            "--embed-python",
+            "host",
+            "-o",
+            binary,
+        ],
         capture_output=True,
         timeout=900,
         env=env,
