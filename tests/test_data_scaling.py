@@ -97,7 +97,7 @@ CASES = [
         total = total + x
     return total + len(xs)
 """,
-        50000,
+        500000,
         1.4,
     ),
     (
