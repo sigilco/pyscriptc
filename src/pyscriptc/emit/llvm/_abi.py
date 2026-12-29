@@ -1193,7 +1193,29 @@ class AbiMixin(EmitterBase):
         handoff queue. The pair is void env-first because the lowering only
         accepts None-returning callbacks with every argument bound."""
         meta: dict[str, Any] = _node_thread(expr)
-        pair = self.emit_closure(_thread_closure(meta))
+        closure = _thread_closure(meta)
+        pair = self.emit_closure(closure)
+        env_slot = self.tmp()
+        env = self.tmp()
+        self.line(f"{env_slot} = getelementptr ptr, ptr {pair}, i64 1")
+        self.line(f"{env} = load ptr, ptr {env_slot}")
+        # The producer may end its own reference before the loop drains the
+        # row. Explicit str/bytes arguments therefore acquire one bridge-owned
+        # backing reference in addition to the closure cell.
+        for index, item in enumerate(closure.get("env") or []):
+            if item.get("init") is None or self._t_kind(item.get("type")) not in {"str", "bytes"}:
+                continue
+            entry = env if index == 0 else self.tmp()
+            if index != 0:
+                self.line(f"{entry} = getelementptr ptr, ptr {env}, i64 {index}")
+            cell = self.tmp()
+            data_slot = self.tmp()
+            data = self.tmp()
+            self.line(f"{cell} = load ptr, ptr {entry}")
+            self.line(f"{data_slot} = getelementptr %ps.buf, ptr {cell}, i32 0, i32 1")
+            self.line(f"{data} = load ptr, ptr {data_slot}")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {data})")
         self._abi_decl("ps_loop_call_threadsafe", "void", ["ptr", "ptr"])
         self._call_void("ps_loop_call_threadsafe", [f"ptr {values[0]}", f"ptr {pair}"])
         return ""

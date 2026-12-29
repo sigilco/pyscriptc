@@ -43,13 +43,19 @@ def worker(loop: asyncio.AbstractEventLoop) -> None:
     except RuntimeError:
         print("worker no loop")
     loop.call_soon_threadsafe(callback, 42)
-    loop.call_soon_threadsafe(callback_mixed, 7, 2.5, True, "abc", b"xy")
+    text_value: str = "a"
+    text_value += "bc"
+    data_value: bytes = b"x"
+    data_value += b"y"
+    loop.call_soon_threadsafe(callback_mixed, 7, 2.5, True, text_value, data_value)
     prefix: str = "captured"
 
     def closure_callback(value: str) -> None:
         print(prefix, value)
 
-    loop.call_soon_threadsafe(closure_callback, "state")
+    state_value: str = "st"
+    state_value += "ate"
+    loop.call_soon_threadsafe(closure_callback, state_value)
     ftext: concurrent.futures.Future[str] = asyncio.run_coroutine_threadsafe(text(), loop)
     print("text", ftext.result())
     fbad: concurrent.futures.Future[int] = asyncio.run_coroutine_threadsafe(bad(), loop)
