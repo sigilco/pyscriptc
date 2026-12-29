@@ -213,14 +213,17 @@ def test_isinstance_against_a_newtype_stays_a_honest_fence() -> None:
 
 
 def test_a_phantom_fills_a_base_slot_inside_a_generic_call() -> None:
-    assert _lowered_fences(
-        "from typing import NewType, TypeVar\n"
-        "UserId = NewType('UserId', int)\n"
-        "T = TypeVar('T')\n"
-        "def f(x: int, y: T) -> T:\n"
-        "    return y\n"
-        "print(f(UserId(1), 'a'))\n"
-    ) == []
+    assert (
+        _lowered_fences(
+            "from typing import NewType, TypeVar\n"
+            "UserId = NewType('UserId', int)\n"
+            "T = TypeVar('T')\n"
+            "def f(x: int, y: T) -> T:\n"
+            "    return y\n"
+            "print(f(UserId(1), 'a'))\n"
+        )
+        == []
+    )
     fences = _lowered_fences(
         "from typing import NewType, TypeVar\n"
         "UserId = NewType('UserId', int)\n"
@@ -245,3 +248,19 @@ def test_a_typevar_binds_the_phantom_and_byte_matches(tmp_path: Path) -> None:
     out = str(tmp_path / "tvnt.bin")
     got = run_cli("compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", out)
     assert (got.returncode, got.stdout.strip()) == (0, "1 2")
+
+
+def test_isinstance_against_the_base_narrows_a_phantom_union_arm(tmp_path: Path) -> None:
+    source = (
+        "from typing import NewType\n"
+        "UserId = NewType('UserId', int)\n"
+        "def run(x: UserId | str) -> int:\n"
+        "    if isinstance(x, int):\n"
+        "        return x + 1\n"
+        "    return len(x)\n"
+        "print(run(UserId(3)), run('hello'))\n"
+    )
+    path = write_case(tmp_path, "ntunion.py", source)
+    out = str(tmp_path / "ntunion.bin")
+    got = run_cli("compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", out)
+    assert (got.returncode, got.stdout.strip()) == (0, "4 5")

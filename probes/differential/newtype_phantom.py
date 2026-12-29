@@ -51,6 +51,12 @@ def run() -> int:
         total += opt
     print(total, ys)
     print(tag.upper(), len(blob), score * 2, flag)
+    mix: UserId | str = UserId(3)
+    if isinstance(mix, int):
+        print("int-arm", mix + 1)
+    mix = "hello"
+    if not isinstance(mix, int):
+        print("str-arm", len(mix))
     return 0
 
 
