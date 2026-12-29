@@ -48,6 +48,14 @@ def main() -> None:
     print((-0.0,) in floats)
     print(floats[(-0.0,)])
 
+    # The unboxed lane cannot carry CPython's float-object identity into a
+    # copied key record. Bitwise NaN equality keeps the same key findable.
+    nan: float = float("nan")
+    nan_key: tuple[float] = (nan,)
+    floats[nan_key] = 8
+    print(nan_key in floats)
+    print(floats[nan_key])
+
     try:
         print(sources["gamma", "one"])
     except KeyError as err:

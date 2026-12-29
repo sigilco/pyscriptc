@@ -290,11 +290,19 @@ static int ps_tk_field_eq(int32_t kind, const uint8_t *a, const uint8_t *b) {
             memcpy(&x, a, 8);
             memcpy(&y, b, 8);
             /* CPython compares floats by value, and 0.0 == -0.0 while their
-               bit patterns differ, so the comparison is on the value. */
+               bit patterns differ, so the comparison is on the value. NaN
+               is the one place the unboxed native lane cannot reproduce
+               CPython's object-identity tuple shortcut: packing copies the
+               double, so identity is already gone. The honest value-semantics
+               answer is bitwise equality between two NaNs, which keeps a key
+               reproducible instead of making even the same tuple unfindable. */
             double dx;
             double dy;
             memcpy(&dx, a, 8);
             memcpy(&dy, b, 8);
+            if (dx != dx || dy != dy) {
+                return dx != dx && dy != dy && x == y;
+            }
             return dx == dy;
         }
         case PS_TK_BOOL:
