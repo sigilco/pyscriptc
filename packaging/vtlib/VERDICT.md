@@ -98,6 +98,18 @@ quadratic, a 10x cliff exactly at the threshold, now flat-scaling. The
 uniform throughput across shapes is the healthy-pipeline signature: no
 input class hits a pathological path.
 
+Update (2026-12-29, terminal consolidation spike): the parser no longer
+materializes or consults dispatch dictionaries. Escape, control and CSI
+final-byte handling is a static direct-call chain on the concrete listener,
+the compile-native analogue of Rust's `Perform` parameterization and
+Ghostty's compile-time stream handler. On a 619,850-byte scroll-heavy
+colored-row workload (12000 rows, 80x24 plus 1000 scrollback, 64 KiB
+chunks), five interleaved compiled runs measured median 4.67 MB/s with
+the instance dispatch tables and 5.32 MB/s with static dispatch, a 1.14x
+parser-pipeline improvement. The xterm/headless bar remains the recorded
+67 MB/s, so this is a measured consolidation step for #1947 rather than
+parity. The 64-case xterm corpus stayed byte-identical in both worlds.
+
 ## Performance evidence (2026-12-15)
 
 Mixed realistic workload (113 KB, 2000 rows with SGR/color/positioning/erase
