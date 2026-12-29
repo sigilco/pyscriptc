@@ -2580,13 +2580,23 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             pinned = self._pin(source, self.prelude, span)
             elems = [_attr(pinned, tacc(field, "name"), tacc(field, "type"), span) for field in fields]
             return _ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span))
-        if _type_kind(src_t) in {"str", "bytes"}:
-            # list of a str is the list of its one-character strs, of bytes
-            # the list of its byte ints - exactly what iterating either
-            # yields, so the lowering is the comprehension the user could
-            # have written. The source pins once so its side effects run
-            # once; the comprehension target sits in the comprehension's own
-            # scope, so nothing outside observes it.
+        if _type_kind(src_t) == "str":
+            # list of a str is the list of its one-character strs. The
+            # comprehension spelling is semantically exact but pays the
+            # iteration temporaries and append growth per cell; the runtime
+            # expansion materializes the same fresh backing copies in one
+            # pre-sized sequence (issue #2158).
+            elem = _t_leaf("str")
+            typ = _t_list(elem)
+            if expect is not None and _type_kind(expect) == "list":
+                self._expect(node, typ, expect, "list")
+            return self._abi_call("builtins", "list", [source], typ, "ps_str_chars", span)
+        if _type_kind(src_t) == "bytes":
+            # list of bytes is the list of its byte ints - exactly what
+            # iterating it yields, so the lowering is the comprehension the
+            # user could have written. The source pins once so its side
+            # effects run once; the comprehension target sits in the
+            # comprehension's own scope, so nothing outside observes it.
             pinned = self._pin(source, self.prelude, span)
             comp = ast.copy_location(
                 ast.ListComp(
