@@ -33,7 +33,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pyscriptc import rtcache
-from pyscriptc.emit.llvm._driver import runtime_dir, sanitize_flags
+from pyscriptc.emit.llvm._driver import (
+    WASM_COMPILE_FLAGS,
+    WASM_RUNTIME_EXCLUDED_SOURCES,
+    refuse_wasm_runtime_surface,
+    runtime_dir,
+    sanitize_flags,
+)
 from pyscriptc.errors import IRError
 from pyscriptc.mobile import ANDROID_API_DEFAULT, MobileTarget, excluded_sources
 from pyscriptc.tacc import tget, tset
@@ -42,6 +48,22 @@ from pyscriptc.tacc import tget, tset
 LIB_NAME = "libpyscriptc.a"
 HEADER_NAME = "pyscriptc.h"
 MODULEMAP_NAME = "module.modulemap"
+
+# The base ABI a browser reactor exports besides the typed functions. The
+# `_initialize` export comes from wasi-libc's reactor CRT; memory is exported
+# by the linker. The `ps_bind_*` calls are the exception-inspection and
+# ownership surface documented in pyscriptc.h.
+WASM_REACTOR_BASE_EXPORTS = [
+    "pyscriptc_init",
+    "pyscriptc_main",
+    "ps_bind_init",
+    "ps_bind_pending",
+    "ps_bind_name",
+    "ps_bind_message",
+    "ps_bind_clear",
+    "ps_bind_alloc",
+    "ps_bind_free",
+]
 
 
 @dataclass(frozen=True)
@@ -152,6 +174,11 @@ def toolchain_for(target: MobileTarget) -> MobileToolchain:
     )
 
 
+def _wasm_library_target(target: str) -> bool:
+    """True when a static archive target is the preview1 browser-library lane."""
+    return target in {"wasm32-wasi", "wasm32-wasi-musl", "wasm32-wasip1"}
+
+
 def desktop_toolchain(target: str | None, driver: str) -> MobileToolchain:
     """The toolchain a desktop `--emit lib` compiles with.
 
@@ -161,8 +188,25 @@ def desktop_toolchain(target: str | None, driver: str) -> MobileToolchain:
     archiver follows the driver: `zig ar` is the llvm-ar zig bundles, so a
     zig-driven build needs no second toolchain anywhere, Windows included;
     a cc-driven build uses the system `ar`. Both take the llvm-ar positional
-    form (`ar rcs archive objects...`).
+    form (`ar rcs archive objects...`). The wasm preview1 lane is different:
+    like the binary link it uses the pinned wasi-sdk clang and archiver,
+    because zig neither carries the target sysroot the runtime needs nor
+    enables the exception-handling object ABI consistently across versions.
     """
+
+    if target is not None and target.startswith("wasm32"):
+        if driver != "zig":
+            raise IRError("--target requires --driver zig (the wasm lane selects the pinned wasi-sdk itself)")
+        if not _wasm_library_target(target):
+            raise IRError(f"--emit lib for {target} is not a browser-library target: use wasm32-wasi-musl")
+        from pyscriptc import wasisdk
+
+        return MobileToolchain(
+            cc=(wasisdk.clang(),),
+            target_flags=("-target", "wasm32-wasip1", *WASM_COMPILE_FLAGS),
+            archive=(wasisdk.llvm_ar(), "rcs"),
+            archive_output_style="positional",
+        )
 
     target_flags: tuple[str, ...] = ("-target", target) if target else ()
     if driver == "zig":
@@ -194,19 +238,25 @@ def library_flags(sanitize: list[str] | None = None) -> list[str]:
     return ["-O2", "-ffp-contract=off", "-fvisibility=hidden", *sanitize_flags(sanitize)]
 
 
-def desktop_runtime_sources(include_island: bool) -> list[Path]:
+def desktop_runtime_sources(include_island: bool, target: str | None = None) -> list[Path]:
     """The runtime `.c` files a desktop library compiles: the same set the
     binary link uses, sorted. `ps_island.c` joins only when the module
     references the island; the consumer of an island-carrying archive links
     libpython themselves (the archive cannot run the linker). Static
     archives drop unreferenced members, so the full set costs nothing when
-    a surface goes unused.
+    a surface goes unused. The wasm lane is the exception: an object that
+    cannot compile at all (fork/exec, sockets or dynamic loading) must not
+    enter the archive, exactly as in the binary and browser runtime-pack
+    lanes.
     """
 
     runtime = runtime_dir()
     out = sorted(runtime.glob("*.c"))
     if not include_island:
         out = [path for path in out if path.name != "ps_island.c"]
+    if target is not None and target.startswith("wasm32"):
+        out = [path for path in out if path.name not in WASM_RUNTIME_EXCLUDED_SOURCES]
+        out.append(runtime / "wasm" / "rt_wasm.c")
     return out
 
 
@@ -222,6 +272,62 @@ def runtime_sources(target: MobileTarget) -> list[Path]:
     return sorted(path for path in runtime.glob("*.c") if path not in excluded and path.name != "ps_island.c")
 
 
+def _wasm_reactor_link(
+    archive: Path,
+    output: Path,
+    exports: list[str],
+    record: list[list[str]] | None,
+) -> Path:
+    """Link the static wasm archive into the browser-callable reactor module.
+
+    The archive remains the platform-neutral embedding artifact. On the
+    preview1 wasm lane it is also one link away from the artifact a web page
+    can instantiate: a WASI reactor with no command entry, `_initialize` for
+    libc setup, `pyscriptc_init` for runtime setup, and the typed exports.
+    Keeping that link inside pyscriptc is what makes the lane discoverable;
+    asking every web consumer to reproduce the exact wasm-ld line would be a
+    trapdoor behind an otherwise successful archive build.
+    """
+    from pyscriptc import wasisdk
+
+    root = wasisdk.sdk_dir()
+    linker = root / "bin" / ("wasm-ld.exe" if os.name == "nt" else "wasm-ld")
+    sysroot_lib = root / "share" / "wasi-sysroot" / "lib" / "wasm32-wasip1"
+    builtins_candidates = sorted((root / "lib" / "clang").glob("*/lib/wasm32-unknown-wasip1"))
+    crt = sysroot_lib / "crt1-reactor.o"
+    if not linker.is_file() or not crt.is_file() or not builtins_candidates:
+        raise IRError(f"the pinned wasi-sdk tree at {root} is incomplete for the wasm library reactor link")
+    builtins = builtins_candidates[0]
+    reactor = output / "libpyscriptc.wasm"
+    export_flags: list[str] = []
+    for symbol in dict.fromkeys([*WASM_REACTOR_BASE_EXPORTS, *exports]):
+        export_flags.append(f"--export={symbol}")
+    argv = [
+        str(linker),
+        "--no-entry",
+        *export_flags,
+        "-z",
+        "stack-size=1048576",
+        "--max-memory=268435456",
+        f"-L{sysroot_lib}",
+        f"-L{builtins}",
+        str(crt),
+        str(archive),
+        "-lc",
+        "-lm",
+        "-lclang_rt.builtins",
+        "-o",
+        str(reactor),
+    ]
+    if record is not None:
+        record.append([str(arg) for arg in argv])
+    proc = subprocess.run(argv, capture_output=True, text=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        raise IRError(f"wasm-ld failed to link the browser library reactor: {detail}")
+    return reactor
+
+
 def build_library(
     llvm_path: Path,
     output: Path,
@@ -235,6 +341,7 @@ def build_library(
     toolchain: MobileToolchain | None = None,
     extra_units: list[Path] | None = None,
     export_block: str = "",
+    export_symbols: list[str] | None = None,
     version: str = "",
     desktop: bool = False,
     include_island: bool = False,
@@ -253,6 +360,8 @@ def build_library(
             "--emit lib for a mobile target compiles through clang with an explicit sysroot "
             "(Xcode SDK or NDK); zig bundles neither bionic nor the Apple SDKs"
         )
+    if desktop and desktop_target is not None and desktop_target.startswith("wasm32"):
+        refuse_wasm_runtime_surface(llvm_path.read_text(encoding="utf-8"), desktop_target)
     output.mkdir(parents=True, exist_ok=True)
     archive = output / LIB_NAME
     header = output / HEADER_NAME
@@ -303,7 +412,7 @@ def build_library(
         use_cache = rtcache.prepare()
     runtime = runtime_dir()
     hits = 0
-    sources = desktop_runtime_sources(include_island) if desktop else runtime_sources(target)
+    sources = desktop_runtime_sources(include_island, desktop_target) if desktop else runtime_sources(target)
     for source in sources:
         if use_cache:
             final = rtcache.object_path(source, runtime, chain.cc, cc_argv)
@@ -343,12 +452,26 @@ def build_library(
         if desktop:
             # A desktop triple is a zig triple already (the same strings the
             # binary lane's `-target` takes); the host build drops the flag.
+            # The wasm lanes compile the zig units for the preview1 core in
+            # single-threaded form, matching the binary link.
             ztriple = desktop_target or ""
+            wasm_zflags: list[str] = []
+            if ztriple.startswith("wasm32"):
+                ztriple = "wasm32-wasi"
+                wasm_zflags = ["-fsingle-threaded"]
         else:
             ztriple = "aarch64-linux-android"
+            wasm_zflags = []
             if target.family == "ios":
                 ztriple = "aarch64-ios-simulator" if target.cc_target.endswith("-simulator") else "aarch64-ios"
-        zflags = ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", *(["-target", ztriple] if ztriple else [])]
+        zflags = [
+            "-O",
+            "ReleaseSafe",
+            "-lc",
+            "-fno-stack-check",
+            *(["-target", ztriple] if ztriple else []),
+            *wasm_zflags,
+        ]
         zig_cc = [zig_bin, "build-obj"]
         for source in zig_sources:
             if use_cache:
@@ -392,7 +515,10 @@ def build_library(
 
     header.write_text(render_header(export_block, version))
     modulemap.write_text(render_modulemap())
-    return {"archive": archive, "header": header, "modulemap": modulemap}
+    artifacts = {"archive": archive, "header": header, "modulemap": modulemap}
+    if desktop and desktop_target is not None and _wasm_library_target(desktop_target):
+        artifacts["wasm"] = _wasm_reactor_link(archive, output, export_symbols or [], record)
+    return artifacts
 
 
 def render_header(export_block: str = "", version: str = "") -> str:
@@ -451,7 +577,8 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
         base += (
             "\n/* The typed exports of the module. Input buffers are copied into\n"
             "   runtime-owned immutable storage; result buffers are caller-owned\n"
-            "   storage released with ps_bind_free. After a call that returned its\n"
+            "   storage allocated with ps_bind_alloc and released with ps_bind_free.\n"
+            "   After a call that returned its\n"
             "   zero value, ps_bind_pending/name/message read the parked exception\n"
             "   and ps_bind_clear drops it. */\n"
             "typedef struct {\n"
@@ -464,6 +591,7 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
             "const char *ps_bind_name(void);\n"
             "const char *ps_bind_message(void);\n"
             "void ps_bind_clear(void);\n"
+            "void *ps_bind_alloc(int64_t len);\n"
             "void ps_bind_free(void *ptr);\n\n" + export_block + "\n"
         )
     base += """

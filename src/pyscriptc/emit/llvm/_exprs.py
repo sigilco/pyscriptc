@@ -343,7 +343,11 @@ class ExprsMixin(EmitterBase):
         right = self.emit_expr(dict_to_dict(node.right))
         kind = left_kind
         if op in {"is", "is not"}:
-            return self._emit_identity(op, kind, left, right)
+            out = self._emit_identity(op, kind, left, right)
+            if kind in {"str", "bytes"}:
+                self._release_str_value(left)
+                self._release_str_value(right)
+            return out
         reg = self.tmp()
         if kind in {"int", "bool"}:
             self.line(f"{reg} = icmp {_ICMP[op]} {'i64' if kind == 'int' else 'i1'} {left}, {right}")
@@ -356,6 +360,12 @@ class ExprsMixin(EmitterBase):
             cmp = self._buf_cmp(left, right)
             pred = {"==": "eq", "!=": "ne", "<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}[op]
             self.line(f"{reg} = icmp {pred} i32 {cmp}, 0")
+            # The compare borrows both buffers. The evaluation references
+            # end here, exactly like the concat consumption rule above;
+            # without the pair a slice feeding the compare leaks one backing
+            # object per round (issue #2674).
+            self._release_str_value(left)
+            self._release_str_value(right)
             return reg
         if kind == "class":
             return self._emit_class_cmp(expr, left, right)

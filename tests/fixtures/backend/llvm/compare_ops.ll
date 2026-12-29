@@ -35,6 +35,7 @@ declare i32 @ps_str_cmp(i64, ptr, i64, ptr)
 declare void @ps_str_upper(i64, ptr, ptr)
 declare void @ps_str_lower(i64, ptr, ptr)
 declare void @ps_str_replace(i64, ptr, i64, ptr, i64, ptr, ptr)
+declare void @ps_rt_str_release(ptr)
 
 define void @compare_ops() {
 entry:
@@ -77,10 +78,14 @@ entry:
   %t31 = extractvalue %ps.str %t26, 1
   %t32 = call i32 @ps_str_cmp(i64 %t28, ptr %t29, i64 %t30, ptr %t31)
   %t27 = icmp eq i32 %t32, 0
+  %t33 = extractvalue %ps.str %t22, 1
+  call void @ps_rt_str_release(ptr %t33)
+  %t34 = extractvalue %ps.str %t26, 1
+  call void @ps_rt_str_release(ptr %t34)
   store i1 %t27, ptr %t8
-  %t33 = load ptr, ptr %t10
-  %t34 = load ptr, ptr %t10
-  %t35 = icmp eq ptr %t33, %t34
-  store i1 %t35, ptr %t9
+  %t35 = load ptr, ptr %t10
+  %t36 = load ptr, ptr %t10
+  %t37 = icmp eq ptr %t35, %t36
+  store i1 %t37, ptr %t9
   ret void
 }

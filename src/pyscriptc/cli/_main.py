@@ -3503,6 +3503,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 debug_info=debug_info,
                 extra_units=export_units,
                 export_block=export_block,
+                export_symbols=_libbind.export_symbols(emitted_lib),
                 version=_resolve_version(),
                 desktop=mobile is None,
                 include_island=uses_island,
@@ -3517,6 +3518,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(outputs, "lib", str(tacc(artifacts, "archive")))
             tset(outputs, "header", str(tacc(artifacts, "header")))
             tset(outputs, "modulemap", str(tacc(artifacts, "modulemap")))
+            wasm_artifact = artifacts.get("wasm")
+            if wasm_artifact is not None:
+                tset(outputs, "wasm", str(wasm_artifact))
             log.info("archive.library", output=str(tacc(artifacts, "archive")), target=args.target)
             print(str(tacc(artifacts, "archive")))
             if mobile is not None and mobile.family == "android":
