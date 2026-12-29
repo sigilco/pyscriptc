@@ -889,11 +889,17 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         # runtime and answer a bool; the consumption release of the
         # operands is the emission's, the same contract the compare
         # helper documents.
-        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "bool":
+        if len(args) not in (2, 4) or _type_kind(tacc(expr, "type")) != "bool":
             return False
         pred_arg: Dict[str, Any] = args[1]
         if _type_kind(tacc(pred_arg, "type")) != "str":
             return False
+        # The HIR side only produces the four-value form after proving both
+        # bounds int; the lane question here is only whether their expressions
+        # are in the MIR subset.
+        for bound in args[2:]:
+            if not supported_expr(bound):
+                return False
         return supported_expr(args[0]) and supported_expr(pred_arg)
     if name in (
         "isdigit",
