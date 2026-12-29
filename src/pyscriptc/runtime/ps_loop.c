@@ -369,7 +369,7 @@ static pthread_t ps_loop_owner;
 static uint64_t ps_loop_generation = 0;
 static int32_t ps_loop_bridge_enabled = 0;
 
-#if !defined(__wasi__) && !defined(_WIN32)
+#if !defined(__wasi__) && !defined(__wasm__) && !defined(_WIN32)
 #define PS_LOOP_HAS_POLLER 1
 #else
 #define PS_LOOP_HAS_POLLER 0
@@ -380,10 +380,10 @@ static void ps_loop_open(void) {
     if (handle == NULL) {
         abort();
     }
-    ps_loop_generation++;
-    handle->generation = ps_loop_generation;
     handle->open = 1;
     pthread_mutex_lock(&ps_bridge_lock);
+    ps_loop_generation++;
+    handle->generation = ps_loop_generation;
     ps_loop_current = handle;
     ps_loop_owner = pthread_self();
     pthread_mutex_unlock(&ps_bridge_lock);
@@ -433,7 +433,8 @@ static int32_t ps_bridge_push(void *loop, int32_t kind, void *first, void *secon
     row->first = first;
     row->second = second;
     pthread_mutex_lock(&ps_bridge_lock);
-    int32_t ok = loop != NULL && loop == ps_loop_current && ps_loop_current->open;
+    int32_t ok = loop != NULL && loop == ps_loop_current && ((PsLoopId *)loop)->generation == ps_loop_generation
+        && ps_loop_current->open;
     if (ok) {
         if (ps_bridge_tail == NULL) {
             ps_bridge_head = ps_bridge_tail = row;
@@ -454,7 +455,8 @@ static int32_t ps_bridge_push(void *loop, int32_t kind, void *first, void *secon
 
 int64_t ps_loop_is_closed(void *loop) {
     pthread_mutex_lock(&ps_bridge_lock);
-    int64_t closed = loop == NULL || loop != ps_loop_current || !((PsLoopId *)loop)->open;
+    int64_t closed = loop == NULL || loop != ps_loop_current || ((PsLoopId *)loop)->generation != ps_loop_generation
+        || !((PsLoopId *)loop)->open;
     pthread_mutex_unlock(&ps_bridge_lock);
     return closed;
 }
