@@ -302,6 +302,26 @@ static int64_t ps_run_shutdown_len;
 static int32_t ps_run_shutdown_waiting;
 static PsTask *ps_run_shutdown_barrier;
 
+/* The deterministic test clock (PYSC_ASYNC_VIRTUAL_CLOCK=1). The mode is
+   deliberately explicit: production runs keep CLOCK_MONOTONIC, while an
+   opt-in test run starts at virtual time zero and jumps to the next timer
+   only when no ready task remains. External event sources are refused in
+   this mode because their completion has no deterministic virtual time. */
+static double ps_virtual_now;
+static int32_t ps_virtual_active = -1;
+
+static int32_t ps_virtual_clock_on(void) {
+    if (ps_virtual_active < 0) {
+        const char *v = getenv("PYSC_ASYNC_VIRTUAL_CLOCK");
+        ps_virtual_active = (v != NULL && v[0] != '\0' && !(v[0] == '0' && v[1] == '\0')) ? 1 : 0;
+    }
+    return ps_virtual_active;
+}
+
+int32_t ps_loop_test_clock(void) {
+    return ps_virtual_clock_on();
+}
+
 /* The task that is running right now. The cooperative primitives in
 ps_async.c park the running task, so they need to name it. */
 void *ps_loop_current_task(void) {
@@ -734,6 +754,7 @@ static void ps_bridge_drain(void) {
 }
 
 void ps_loop_reset(void) {
+    ps_virtual_now = 0.0;
     ps_ready_head = ps_ready_tail = NULL;
     ps_timer_len = 0;
     ps_timer_seq = 0;
@@ -801,6 +822,9 @@ static void ps_ready_push(PsTask *task) {
    descriptor becomes readable (or the drive times out, whichever comes
    first). The rows are the loop's own; the poller only sees the fds. */
 static void ps_loop_wait_fd_events(int fd, int32_t events) {
+    if (ps_virtual_clock_on()) {
+        ps_raise_cstr(PS_RUNTIME, "the deterministic asyncio test clock does not model file-descriptor waits");
+    }
     PsTask *task = ps_current_task;
     if (task == NULL) {
         return;
@@ -1329,6 +1353,9 @@ void ps_await_raise(void *child) {
 
 
 static double ps_now(void) {
+    if (ps_virtual_clock_on()) {
+        return ps_virtual_now;
+    }
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
@@ -1713,7 +1740,17 @@ static void ps_loop_drive(int32_t blocking) {
            spin, so an idle loop costs one syscall, not a core. */
         int timeout_ms = -1;
         double now = ps_now();
-        if (earliest >= 0.0 && earliest > now) {
+        if (ps_virtual_clock_on() && earliest >= 0.0) {
+            /* Timer-only deterministic mode: the loop is idle, so time may
+               jump straight to the next deadline. Tasks that became ready
+               during the drain already ran above; refusing fd, subprocess
+               and to_thread waits keeps every remaining event inside the
+               virtual scheduler. */
+            if (earliest > ps_virtual_now) {
+                ps_virtual_now = earliest;
+            }
+            timeout_ms = 0;
+        } else if (earliest >= 0.0 && earliest > now) {
             double wait = earliest - now;
             timeout_ms = (int)(wait * 1000.0);
             if (timeout_ms < 0) {
