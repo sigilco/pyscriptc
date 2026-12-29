@@ -12,6 +12,7 @@ Date: 2026-12-29. Status: spike for issue #2726, written after reading the curre
 - The closure machinery already proves that callables plus bound arguments can cross into a worker for `threading.Thread` and `asyncio.to_thread`. The same representation is the natural input for callbacks going back to the loop.
 - The memory model is SC-DRF. Containers perform no internal locking. The safe shapes are immutable snapshots, owned handoff and locked sharing. There is no relaxed user-facing atomic tier, and this spike does not propose one.
 - WASM preview1 in the current lane has no sockets, user threads, dynamic loading or subprocesses. The fd poller is a stub. Timer-only and internal cooperative asyncio shapes still run inside the module's own scheduler; a queue handoff between two internal tasks was verified in a `wasm32-wasi-musl` command module during the spike.
+- The run boundary itself is not yet strong enough for a reverse bridge. `ps_loop_drive` returns when no timer, fd, thread or subprocess row remains, even if the root task is still parked on an internal primitive. It also lacks the shutdown pass that cancels outstanding tasks after the root completes. The spike reproduced the first shape with an `asyncio.Event` wait returning success from `asyncio.run`; issue #2728 tracks the run-boundary fix.
 
 ## Decision: no goroutines
 
@@ -28,7 +29,7 @@ The user-facing goal is the CPython pair:
 - `loop.call_soon_threadsafe(callback, *args)` for fire-and-forget callbacks,
 - `asyncio.run_coroutine_threadsafe(coro, loop)` for coroutines with a thread-safe future result.
 
-The implementation should be staged. Skipping the early stages would hide the hard parts in the largest stage.
+The implementation should be staged. Skipping the early stages would hide the hard parts in the largest stage. Issue #2728 is a prerequisite rather than a polish item: an external thread can only wake a loop whose lifetime is still defined, and a loop that can return while the root task is parked cannot honor the bridge contract.
 
 ### Stage R1: loop identity
 
@@ -109,10 +110,11 @@ For the reactor library lane, the export ABI is synchronous today: initialize, t
 
 1. Land deterministic timer-only testing independently (issue #2720).
 2. Land exact boundary typing everywhere a callable crosses threads (issue #2725 is the first hole found).
-3. Add loop identity and `call_soon_threadsafe` for `None`-returning callables, with callback exception semantics explicitly decided.
-4. Add structured worker-pool helpers only if they reduce duplicated user thread graphs; do not let them become a second concurrency model.
-5. Add `run_coroutine_threadsafe` with the future protocol narrowed to ownership-safe result types.
-6. Extend deterministic testing to scripted bridge events.
-7. Design proof types only after the handoff paths are stable.
+3. Fix the `asyncio.run` lifetime boundary (issue #2728): cancel outstanding tasks at root completion and keep an unfinished root alive.
+4. Add loop identity and `call_soon_threadsafe` for `None`-returning callables, with callback exception semantics explicitly decided.
+5. Add structured worker-pool helpers only if they reduce duplicated user thread graphs; do not let them become a second concurrency model.
+6. Add `run_coroutine_threadsafe` with the future protocol narrowed to ownership-safe result types.
+7. Extend deterministic testing to scripted bridge events.
+8. Design proof types only after the handoff paths are stable.
 
 This order keeps the reverse bridge small, keeps green threads out, and avoids promising ownership properties the compiler cannot yet prove.
