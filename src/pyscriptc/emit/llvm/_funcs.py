@@ -246,6 +246,16 @@ class FuncsMixin(EmitterBase):
                     child_borrow_context = "borrowed"
             elif kind == "subscript" and child_key == "value" and borrow_context == "borrowed":
                 child_borrow_context = "borrowed"
+            elif kind == "assign" and child_key == "value":
+                target_value: Any = node["target"] if "target" in node else ""
+                if isinstance(target_value, str) and (
+                    target_value.startswith(".ps_printarg") or target_value.startswith(".ps_printkw")
+                ):
+                    # The print evaluation pin is a transient borrow: print
+                    # consumes it in the next call and the pin never retains
+                    # or releases the payload. Treating it as an assignment
+                    # escape would disable the optional-cell counting lane.
+                    child_borrow_context = "borrowed"
             if isinstance(child, (dict, list)):
                 if not self._optional_escape_node(child, kind, child_key, node, targets, child_borrow_context):
                     return False
