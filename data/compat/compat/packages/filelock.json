@@ -6,18 +6,18 @@
   "island": "runs",
   "plane": {
     "definitions": 641,
-    "native": 390,
+    "native": 392,
     "island": 4,
-    "blocked": 247
+    "blocked": 245
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 583,
+  "fences": 586,
   "definitions": 641,
-  "fenced_definitions": 231,
+  "fenced_definitions": 229,
   "top_families": [
     {
       "family": "construct-other",
-      "count": 70
+      "count": 74
     },
     {
       "family": "field-lookup",
@@ -25,21 +25,21 @@
     },
     {
       "family": "unlowered-type-name",
-      "count": 39
+      "count": 36
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 322
+      "count": 326
     },
     {
       "code": "PS2001",
-      "count": 110
+      "count": 113
     },
     {
-      "code": "PS1106",
-      "count": 39
+      "code": "PS1001",
+      "count": 36
     }
   ],
   "pypi": "https://pypi.org/project/filelock/"

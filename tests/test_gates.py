@@ -42,6 +42,7 @@ QUEUE = (
     "logging",
     "asyncio",
     "asyncio.subprocess",
+    "concurrent.futures",
     "subprocess",
     "socket",
     "ssl",

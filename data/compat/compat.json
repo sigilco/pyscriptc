@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-29",
-  "commit": "5078bb5855159d325248a8ba831be178442dc8a1",
+  "commit": "3eb8513e49ffbbf617bc0b5778865c16affa8179",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-29",
-    "commit": "5078bb5855159d325248a8ba831be178442dc8a1",
+    "commit": "3eb8513e49ffbbf617bc0b5778865c16affa8179",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -26,13 +26,13 @@
     "builtins_partial": 8,
     "builtins_none": 1,
     "stdlib_full": 1,
-    "stdlib_partial": 73,
+    "stdlib_partial": 74,
     "stdlib_none": 0,
     "packages_full": 3,
     "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 1985.5,
-    "fences": 3314
+    "fences": 3317
   },
   "builtins": [
     {
@@ -978,6 +978,24 @@
       "note": ""
     },
     {
+      "id": "stdlib.concurrent-futures",
+      "kind": "stdlib",
+      "label": "`concurrent.futures`",
+      "names": [
+        "concurrent.futures"
+      ],
+      "status": "partial",
+      "count": 1,
+      "unsupported": [
+        "ThreadPoolExecutor and ProcessPoolExecutor, container results crossing the bridge"
+      ],
+      "fences": [
+        "PS1106",
+        "PS2002"
+      ],
+      "note": ""
+    },
+    {
       "id": "stdlib.queue",
       "kind": "stdlib",
       "label": "`queue`",
@@ -1865,18 +1883,18 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 390,
+        "native": 392,
         "island": 4,
-        "blocked": 247
+        "blocked": 245
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 583,
+      "fences": 586,
       "definitions": 641,
-      "fenced_definitions": 231,
+      "fenced_definitions": 229,
       "top_families": [
         {
           "family": "construct-other",
-          "count": 70
+          "count": 74
         },
         {
           "family": "field-lookup",
@@ -1884,21 +1902,21 @@
         },
         {
           "family": "unlowered-type-name",
-          "count": 39
+          "count": 36
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 322
+          "count": 326
         },
         {
           "code": "PS2001",
-          "count": 110
+          "count": 113
         },
         {
-          "code": "PS1106",
-          "count": 39
+          "code": "PS1001",
+          "count": 36
         }
       ],
       "pypi": "https://pypi.org/project/filelock/"
@@ -2845,13 +2863,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1674,
+      "count": 1678,
       "packages": 17
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 409,
+      "count": 412,
       "packages": 17
     },
     {
@@ -2863,19 +2881,19 @@
     {
       "code": "PS1106",
       "title": "annotation names a type the compiler does not take",
-      "count": 320,
+      "count": 317,
       "packages": 12
     },
     {
       "code": "PS1103",
       "title": "generic alias annotation",
-      "count": 135,
+      "count": 133,
       "packages": 11
     },
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 124,
+      "count": 125,
       "packages": 12
     },
     {
@@ -3047,12 +3065,12 @@
     },
     {
       "date": "2026-12-29",
-      "commit": "5078bb5855159d325248a8ba831be178442dc8a1",
+      "commit": "3eb8513e49ffbbf617bc0b5778865c16affa8179",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
       "packages_none": 8,
-      "fences": 3314
+      "fences": 3317
     }
   ]
 }
