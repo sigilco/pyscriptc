@@ -638,18 +638,16 @@ class AnnotationMixin:
     def _any_annotation(self, node: ast.AST) -> dict[str, Any]:
         """The value slot of an Any container annotation (issue #781).
 
-        A concrete type annotates through unchanged; bare `Any` becomes the
-        `any` placeholder instead of a PS1104 fence: the container's shape is
-        known (the key type, the element slots), only the value type is not,
-        and every read of the container proves it from a local source or
-        fences with PS1107 at the read site. `object` resolves to the
-        tagged dynamic value (issue #1226): the container's shape is known
-        and so is the value's shape, a sum. The structural names
+        A concrete type annotates through unchanged. Bare `Any` resolves to
+        the tagged dynamic value inside a container, the same representation
+        `object` already carries (issues #1226 and #2540): writes box into a
+        tagged cell, dynamic reads dispatch on the tag, and a concrete read
+        projects through a runtime tag test. The structural names
         (Protocol, TypeVar, Callable and friends) keep their own fence:
-        they describe a shape, not an unresolved value.
+        they describe a shape, not a dynamic value.
         """
         if isinstance(node, ast.Name) and node.id == "Any":
-            return _type({"kind": _UNRESOLVED_KIND})
+            return _type({"kind": "dynval"})
         if isinstance(node, ast.Name) and node.id == "object":
             return _type({"kind": "dynval"})
         if isinstance(node, ast.Name) and node.id in _DYNAMIC_ANNOTATIONS:
@@ -1454,8 +1452,15 @@ class AnnotationMixin:
         return self._opt_type(self._annotation(rest[0]), node)
 
     def _opt_type(self, elem: dict[str, Any], node: ast.AST) -> dict[str, Any]:
-        if tacc(elem, "kind") == "none":
+        kind = tacc(elem, "kind")
+        if kind == "none":
             return _type({"kind": "none"})
+        if kind == "dynval":
+            # `object` and bare `Any` erase to the tagged dynamic sum, whose
+            # arms already include None. Adding `| None` therefore names the
+            # same type; wrapping it in opt_dynval would only hide the
+            # narrowing dynval already has.
+            return elem
         if tget(elem, "optional"):
             return elem
         name = "opt_" + _type_slug(elem)

@@ -647,6 +647,7 @@ void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_release_scalars(PsSeq *s);
 void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_get(PsSeq *s, int64_t i, void *out);
+void ps_seq_index_error(void);
 void ps_seq_set(PsSeq *s, int64_t i, void *src);
 void ps_seq_set_str(PsSeq *s, int64_t i, void *src);
 void ps_seq_push(PsSeq *s, const void *src);
@@ -682,11 +683,15 @@ void ps_map_reset(PsMap *m);
    type); the runtime hashes and compares the record field-wise, the way
    CPython hashes and compares a tuple.
 
-   `ps_tuple_key_new` allocates the record for `n` fields of the given
-   kinds, `ps_tuple_key_data` hands the compiler the payload buffer and
-   `ps_tuple_key_offset` the offset of one field in it. The hash and the
-   equality are the map's key functions for this kind. */
+   `ps_tuple_key_new` allocates the rc-first record for `n` fields of the
+   given kinds, `ps_tuple_key_data` hands the compiler the payload buffer
+   and `ps_tuple_key_offset` the offset of one field in it. Map operations
+   consume the freshly packed record: stores transfer it into the row or end
+   it on overwrite, while lookup, membership and delete probes end it after
+   the probe, including the raising paths. The hash and the equality are the
+   map's key functions for this kind. */
 void *ps_tuple_key_new(int64_t n, int32_t *kinds);
+void ps_tuple_key_release(void *key);
 void *ps_tuple_key_data(void *key);
 int64_t ps_tuple_key_offset(void *key, int64_t i);
 int64_t ps_tuple_key_hash(void *key);
@@ -763,6 +768,10 @@ int64_t ps_buf_islower(int64_t n, const char *p);
 void ps_buf_upper(int64_t n, const char *p, PsBuf *out);
 void ps_buf_lower(int64_t n, const char *p, PsBuf *out);
 void ps_buf_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out);
+int32_t ps_str_slice_eq(
+    int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t othern,
+    const char *otherp
+);
 void ps_str_slice(
     int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step, PsBuf *out
 );
@@ -821,6 +830,10 @@ void ps_str_lstrip(int64_t n, char *p, PsBuf *out);
 void ps_str_rstrip(int64_t n, char *p, PsBuf *out);
 int32_t ps_str_startswith(int64_t n, char *p, int64_t pn, char *pp);
 int32_t ps_str_endswith(int64_t n, char *p, int64_t pn, char *pp);
+int32_t ps_str_startswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
+int32_t ps_str_endswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
+int32_t ps_buf_startswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
+int32_t ps_buf_endswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
 int64_t ps_str_find(int64_t n, char *p, int64_t pn, char *pp);
 /* `s.find(needle, start)`: the start is a code-point index that wraps
    like a subscript (issue #1246). */

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Static guards for the pull-request workflow's required-check mirrors."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,3 +17,27 @@ def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
     assert "needs: [unit-shards, changes]" in CI
     assert "Download this shard's result" in CI
     assert 'echo "shard $GROUP/3: skipped (compiler lanes disabled)"' in CI
+
+
+def test_root_architecture_doc_is_in_the_documentation_bubble() -> None:
+    """Issue #2626: architecture prose must not wake the compiler matrix."""
+    match = re.search(r"^\s*bubble='([^']+)'", CI, re.MULTILINE)
+    assert match is not None
+    bubble = match.group(1)
+    assert re.match(bubble, "ARCHITECTURE.md")
+    assert re.match(bubble, "docs/guide/python-subset.md")
+    assert not re.match(bubble, "README.md")
+    assert not re.match(bubble, "src/pyscriptc/compile.py")
+
+
+def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
+    """Issue #1946's capacity direction: one queued macOS job, same coverage."""
+    assert "- name: Build the Apple mobile archives and link-check them" in CI
+    assert "run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh" in CI
+    platform = CI.split("  macos-platform:", 1)[1]
+    platform = platform.split("\n  linux-container-suite:", 1)[0]
+    assert "runs-on: macos-15" in platform
+    mobile = CI.split("  mobile-archives:", 1)[1]
+    mobile = mobile.split("\n  # The library receipt", 1)[0]
+    assert "os: macos-26" not in mobile
+    assert "- os: ubuntu-24.04" in mobile

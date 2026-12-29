@@ -21,7 +21,6 @@ from pyscriptc.sigrec import (
     optional,
     sig_for,
     t_class,
-    t_dict,
     t_leaf,
     t_list,
 )
@@ -118,66 +117,13 @@ def canonical_module(name: str) -> str:
     return MODULE_ALIASES.get(name, name)
 
 
-_F: T = t_leaf("float")
 _I: T = t_leaf("int")
-_B: T = t_leaf("bool")
 
 
 def _fixed(params: list, ret) -> Sig:
     """A wave row: fully fixed, no symbol key."""
     return Sig(list(params), ret, None, None, -1, None)
 
-
-def _fixed_sig(params: list, ret, symbol: str = "") -> Sig:
-    """A math row: fully fixed with an ABI symbol ("" keys the symbol
-    pair, the spelling the isnan family and the wave rows carry)."""
-    return Sig(list(params), ret, None, None, -1, symbol or "")
-
-
-# Domain checks live in ps_rt.c. The symbol is the C function LLVM calls.
-MATH_FUNCTIONS: dict[str, Sig] = {
-    "sqrt": _fixed_sig([_F], _F, "ps_math_sqrt"),
-    "fabs": _fixed_sig([_F], _F, "ps_math_fabs"),
-    "sin": _fixed_sig([_F], _F, "ps_math_sin"),
-    "cos": _fixed_sig([_F], _F, "ps_math_cos"),
-    "tan": _fixed_sig([_F], _F, "ps_math_tan"),
-    "exp": _fixed_sig([_F], _F, "ps_math_exp"),
-    "log": _fixed_sig([_F], _F, "ps_math_log"),
-    "log2": _fixed_sig([_F], _F, "ps_math_log2"),
-    "log10": _fixed_sig([_F], _F, "ps_math_log10"),
-    "hypot": _fixed_sig([_F, _F], _F, "ps_math_hypot"),
-    "pow": _fixed_sig([_F, _F], _F, "ps_math_pow"),
-    "atan2": _fixed_sig([_F, _F], _F, "ps_math_atan2"),
-    "floor": _fixed_sig([_F], _I, "ps_math_floor"),
-    "ceil": _fixed_sig([_F], _I, "ps_math_ceil"),
-    "trunc": _fixed_sig([_F], _I, "ps_math_trunc"),
-    "asin": _fixed_sig([_F], _F, "ps_math_asin"),
-    "acos": _fixed_sig([_F], _F, "ps_math_acos"),
-    "atan": _fixed_sig([_F], _F, "ps_math_atan"),
-    "sinh": _fixed_sig([_F], _F, "ps_math_sinh"),
-    "cosh": _fixed_sig([_F], _F, "ps_math_cosh"),
-    "tanh": _fixed_sig([_F], _F, "ps_math_tanh"),
-    "asinh": _fixed_sig([_F], _F, "ps_math_asinh"),
-    "acosh": _fixed_sig([_F], _F, "ps_math_acosh"),
-    "atanh": _fixed_sig([_F], _F, "ps_math_atanh"),
-    "degrees": _fixed_sig([_F], _F, "ps_math_degrees"),
-    "radians": _fixed_sig([_F], _F, "ps_math_radians"),
-    "fmod": _fixed_sig([_F, _F], _F, "ps_math_fmod"),
-    "factorial": _fixed_sig([_I], _I, "ps_math_factorial"),
-    "lcm": _fixed_sig([_I, _I], _I, "ps_math_lcm"),
-    "comb": _fixed_sig([_I, _I], _I, "ps_math_comb"),
-    "perm": _fixed_sig([_I, _I], _I, "ps_math_perm"),
-    "isqrt": _fixed_sig([_I], _I, "ps_math_isqrt"),
-    "copysign": _fixed_sig([_F, _F], _F, "ps_math_copysign"),
-    "cbrt": _fixed_sig([_F], _F, "ps_math_cbrt"),
-    "erf": _fixed_sig([_F], _F, "ps_math_erf"),
-    "erfc": _fixed_sig([_F], _F, "ps_math_erfc"),
-    "gamma": _fixed_sig([_F], _F, "ps_math_gamma"),
-    "lgamma": _fixed_sig([_F], _F, "ps_math_lgamma"),
-    "isnan": _fixed_sig([_F], _B),
-    "isinf": _fixed_sig([_F], _B),
-    "isfinite": _fixed_sig([_F], _B),
-}
 
 # repr() of the CPython 3.14 constants. inf and nan go through float() at emit.
 MATH_CONSTANTS: dict[str, str] = {
@@ -193,11 +139,8 @@ _BYTES: T = t_leaf("bytes")
 _BUF: T = t_leaf("buf")
 _LIST_STR: T = t_list(_STR)
 _HASH: T = t_class("Hash")
-_PATTERN: T = t_class("Pattern")
 _SPLIT: T = t_class("SplitResult")
 _PARSE: T = t_class("ParseResult")
-_DICT_STR: T = t_dict(_STR, _STR)
-_QS: T = t_dict(_STR, _LIST_STR)
 
 
 def _optional(params: list, ret, defaults: list[str], names: list[str] | None = None) -> Sig:
@@ -210,43 +153,7 @@ def _optional(params: list, ret, defaults: list[str], names: list[str] | None = 
 # lowerer: loads follows the annotation, and struct follows a literal format.
 WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
     "re": {
-        "escape": _fixed([_STR], _STR),
         "findall": _optional([_STR, _STR, _I], _LIST_STR, ["0"], ["pattern", "string", "flags"]),
-        "sub": _optional(
-            [_STR, _STR, _STR, _I, _I],
-            _STR,
-            ["0", "0"],
-            ["pattern", "repl", "string", "count", "flags"],
-        ),
-        "split": _optional(
-            [_STR, _STR, _I, _I],
-            _LIST_STR,
-            ["0", "0"],
-            ["pattern", "string", "maxsplit", "flags"],
-        ),
-        "compile": _optional([_STR, _I], _PATTERN, ["0"], ["pattern", "flags"]),
-    },
-    "base64": {
-        "b64encode": _fixed([_BYTES], _BYTES),
-        "standard_b64encode": _fixed([_BYTES], _BYTES),
-        "urlsafe_b64encode": _fixed([_BYTES], _BYTES),
-        "b64decode": _fixed([_BUF], _BYTES),
-        "standard_b64decode": _fixed([_BUF], _BYTES),
-        "urlsafe_b64decode": _fixed([_BUF], _BYTES),
-    },
-    # The hashlib rows keep the one-arg fixed shape (issue #1248): the
-    # zero-argument streaming form is the lowerer's call site, where the
-    # constructor picks the streaming hash object over the one-shot call.
-    "hashlib": {name: _fixed([_BUF], _HASH) for name in ("md5", "sha1", "sha256", "sha384", "sha512")},
-    "urllib.parse": {
-        "quote": _optional([_STR, _STR], _STR, ["/"], ["string", "safe"]),
-        "quote_plus": _optional([_STR, _STR], _STR, [""], ["string", "safe"]),
-        "unquote": _fixed([_STR], _STR),
-        "unquote_plus": _fixed([_STR], _STR),
-        "urlencode": _fixed([_DICT_STR], _STR),
-        "parse_qs": _fixed([_STR], _QS),
-        "urlsplit": _fixed([_STR], _SPLIT),
-        "urlparse": _fixed([_STR], _PARSE),
     },
 }
 
@@ -254,24 +161,13 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
 SPECIAL_FUNCTIONS: dict[str, frozenset[str]] = {
     "json": frozenset({"loads", "dumps", "load", "dump"}),
     "struct": frozenset({"pack", "unpack"}),
-    "re": frozenset({"search", "match", "fullmatch", "subn"}),
+    "re": frozenset({"subn"}),
 }
 
 # Curated distribution packages (pyscriptc-jwt, pyscriptc-orjson) kept as narrow
 # exceptions under explicit alias imports (packs track dropped per 2026-10-25 decision).
 # The calls lower onto the curated runtime symbols, not onto a stdlib module.
 PACK_MODULES: frozenset[str] = frozenset({"jwt", "orjson", "pyscriptc_ndarray"})
-
-
-def math_function(name: str) -> dict[str, object] | None:
-    """The dict row of a math call, `sig_for`-cached on first use.
-
-    The record-to-dict boundary for `MATH_FUNCTIONS`: the table stores `Sig`
-    records, the lowerer and the LLVM emitter read the dict shape.
-    """
-
-    row = MATH_FUNCTIONS.get(name)
-    return None if row is None else sig_for(row)
 
 
 def wave_function(module: str, name: str) -> dict[str, object] | None:

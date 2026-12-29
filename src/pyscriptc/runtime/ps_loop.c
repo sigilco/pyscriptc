@@ -294,6 +294,13 @@ static int32_t ps_run_shutdown;
    does not add them to the cancellation gather: they are dropped if still
    pending when the original cleanup tasks finish. */
 static int64_t ps_run_shutdown_len;
+/* The root completion is not the cancellation itself: CPython first runs
+   the ready tasks that were already queued when that completion was
+   observed, then the run shutdown begins. `barrier` is the tail of that
+   queue segment; tasks appended behind it are outside the pre-shutdown
+   drain. */
+static int32_t ps_run_shutdown_waiting;
+static PsTask *ps_run_shutdown_barrier;
 
 /* The task that is running right now. The cooperative primitives in
 ps_async.c park the running task, so they need to name it. */
@@ -739,6 +746,8 @@ void ps_loop_reset(void) {
     ps_fd_wait_len = 0;
     ps_run_shutdown = 0;
     ps_run_shutdown_len = -1;
+    ps_run_shutdown_waiting = 0;
+    ps_run_shutdown_barrier = NULL;
     pthread_mutex_lock(&ps_bridge_lock);
     PsBridgeRow *stale = ps_bridge_head;
     ps_bridge_head = ps_bridge_tail = NULL;
@@ -1575,10 +1584,23 @@ static int32_t ps_loop_run_finished(void) {
     return finished;
 }
 
-/* Start the run shutdown once the root task has completed. Tasks already on
-   the ready queue drain before this is checked, which preserves CPython's
-   ordering: a task created just before the root returns gets its first step,
-   and only then does the run cancellation land. */
+/* Arm the shutdown boundary when the root completes. The barrier is the
+   queue tail at that instant, matching the ordering of CPython's stop
+   callback: tasks queued up to it run first, while tasks appended behind it
+   meet the cancellation gather instead. */
+static void ps_loop_run_shutdown_arm(void) {
+    if (ps_root_frame == NULL || ps_run_shutdown || ps_run_shutdown_waiting) {
+        return;
+    }
+    PsTask *root = ps_task_for_frame(ps_root_frame);
+    if (root == NULL || !root->done) {
+        return;
+    }
+    ps_run_shutdown_waiting = 1;
+    ps_run_shutdown_barrier = ps_ready_tail;
+}
+
+/* Start the run shutdown after the barrier task has stepped. */
 static void ps_loop_run_shutdown_start(void) {
     if (ps_root_frame == NULL || ps_run_shutdown) {
         return;
@@ -1587,6 +1609,8 @@ static void ps_loop_run_shutdown_start(void) {
     if (root == NULL || !root->done) {
         return;
     }
+    ps_run_shutdown_waiting = 0;
+    ps_run_shutdown_barrier = NULL;
     ps_run_shutdown = 1;
     ps_run_shutdown_len = ps_task_len;
     for (int64_t i = 0; i < ps_task_len; i++) {
@@ -1604,6 +1628,12 @@ shutdown cancellation drain, not merely an empty event-source table.
 `blocking` picks run-to-completion (1) or a single drain (0). */
 static void ps_loop_drive(int32_t blocking) {
     for (;;) {
+        if (blocking) {
+            ps_loop_run_shutdown_arm();
+            if (ps_run_shutdown_waiting && ps_run_shutdown_barrier == NULL) {
+                ps_loop_run_shutdown_start();
+            }
+        }
         /* Expired wait_for deadlines fire before the queue drains: a
            deadline in the past cancels its task and re-queues the awaiter,
            so an awaiter parked on a past deadline never reads a result
@@ -1617,15 +1647,11 @@ static void ps_loop_drive(int32_t blocking) {
            the task parked on its wait(), the same wake-before-drain order. */
         ps_aproc_pump();
         /* Reverse-bridge rows are loop work too: only this thread pops the
-           synchronized FIFO, creates coroutine tasks and runs callbacks. */
+           synchronized FIFO, creates coroutine tasks and runs callbacks. Do
+           not start shutdown here: rows behind the root-completion barrier
+           meet the cancellation gather, and a row racing the snapshot is
+           cancelled by the next bridge drain. */
         ps_bridge_drain();
-        if (blocking) {
-            /* Shutdown starts after the bridge drain. A coroutine row that
-               slips between the drain and this snapshot is cancelled at the
-               next drain instead: either way its external future reaches a
-               completion state instead of dangling outside the gather. */
-            ps_loop_run_shutdown_start();
-        }
         /* Readiness first: rows the last poll marked fire before the queue
            drains, so a socket with data is read before any timer. */
         for (int64_t i = 0; i < ps_fd_wait_len; i++) {
@@ -1647,11 +1673,18 @@ static void ps_loop_drive(int32_t blocking) {
             ps_current_task = task;
             ps_task_step(task);
             ps_current_task = saved;
+            if (blocking) {
+                ps_loop_run_shutdown_arm();
+                if (ps_run_shutdown_waiting
+                    && (ps_run_shutdown_barrier == NULL || task == ps_run_shutdown_barrier)) {
+                    ps_loop_run_shutdown_start();
+                }
+            }
         }
         /* The root can complete inside the drain above. Start shutdown before
            choosing the next wait: without this edge the loop would sleep on a
            cancelled task's timer instead of cancelling it first. */
-        if (blocking) {
+        if (blocking && ps_run_shutdown_waiting && ps_run_shutdown_barrier == NULL) {
             ps_loop_run_shutdown_start();
         }
         if (ps_loop_run_finished()) {

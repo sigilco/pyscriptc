@@ -4,9 +4,10 @@ An unknown-name READ on a class whose MRO defines a plain
 `def __getattr__(self, name: str) -> T` method lowers as a direct
 two-argument call of the first definer, with the attribute name as a
 compile-time string constant. Known fields, `@property` getters and
-methods resolve first. The hook's declared return type must cover the
-read site exactly: a mismatch, `None`, `bool` or an optional return is a
-named `PS4204` fence, never a silent wrong-type load.
+methods resolve first. The hook's declared return type must cover a typed
+read site exactly: a mismatch, `None` or an optional return is a named
+`PS4204` fence, never a silent wrong-type load. Conditions use Python
+truthiness rather than narrowing the hook read to bool.
 
 D1's refusal is lifted only for this one shape. A `@property` /
 `@staticmethod` / `@classmethod` `__getattr__`, a generator hook, a wrong
@@ -154,8 +155,8 @@ def test_an_optional_return_is_refused(tmp_path: Path) -> None:
     assert "the return type must cover the read site exactly" in got.stderr, got.stderr
 
 
-def test_the_condition_context_expects_bool(tmp_path: Path) -> None:
-    """`if c.flag` passes its bool expectation down: an int hook fences there."""
+def test_the_condition_context_uses_truthiness(tmp_path: Path) -> None:
+    """`if c.flag` applies Python truthiness to the hook's int result."""
     source = _proxy_source(
         [
             "",
@@ -170,10 +171,9 @@ def test_the_condition_context_expects_bool(tmp_path: Path) -> None:
         ],
     )
     path = write_case(tmp_path, "cond.py", source)
-    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "out.ll"))
-    assert got.returncode == 3, got.stderr
-    assert "PS4204" in got.stderr, got.stderr
-    assert "the read site expects bool" in got.stderr, got.stderr
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
 
 
 def test_a_bool_hook_in_a_condition_matches_cpython(tmp_path: Path) -> None:
