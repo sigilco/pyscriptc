@@ -2816,7 +2816,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         """True when this is re.compile of one str constant plus constant flags.
 
         That is the call a function already lowers to a Pattern, keywords
-        included — the wave fills them before the value reaches here. The
+        included — the fill lane fills them before the value reaches here. The
         stored value is that call, copied at each use. Anything else is not
         this form.
         """
@@ -2828,17 +2828,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if len(node.args) == 2:
             lowered_args = tget(value, "args") or []
             flag = lowered_args[1] if len(lowered_args) == 2 else None
-            if not isinstance(flag, dict) or _maybe_node_kind(flag) != "const" or _maybe_node_type_kind(flag) != "int":
+            if _maybe_node_kind(flag) != "const" or _maybe_node_type_kind(flag) != "int":
                 return False
         if _maybe_node_kind(value) != "call":
             return False
         callee = tget(value, "callee")
-        if not isinstance(callee, dict):
-            return False
         if _maybe_node_kind(callee) != "module" or tget(callee, "module") != "re" or tget(callee, "name") != "compile":
             return False
         typ = tget(value, "type")
-        return isinstance(typ, dict) and _maybe_type_kind(typ) == "class" and tget(typ, "name") == "Pattern"
+        return _maybe_type_kind(typ) == "class" and tget(typ, "name") == "Pattern"
 
     def _all_any(self, node: ast.Call, span: dict[str, Any], want_all: bool) -> dict[str, Any]:
         label = "all" if want_all else "any"

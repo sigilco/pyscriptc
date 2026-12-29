@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import textwrap
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,8 @@ from pyscriptc.sigrec import sig_to_dict
 from pyscriptc.sigregistry import LoweringSignature, Refusal, SignatureRegistry, kind_accepts
 from pyscriptc.stdlib_queue import WAVE_FUNCTIONS
 from pyscriptc.stubs import STDLIB_SUBSET, discover_roots, find_stub, load_stub, stdlib_available
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _write(path: Path, text: str) -> Path:
@@ -215,7 +218,16 @@ def test_registry_agrees_with_closed_table(module: str, name: str) -> None:
         assert list(got.names[:width]) == row["names"]
 
 
-def test_re_sub_matches_hand_row_exactly() -> None:
+def test_re_sub_matches_fill_row_exactly() -> None:
+    rows = tomllib.loads((ROOT / "lowering" / "re.toml").read_text())
+    row = next(member for member in rows["member"] if member["name"] == "sub")
+    params = row["params"]
     got = _registry().lowering("re", "sub", ["str", "str", "str"])
     assert isinstance(got, LoweringSignature)
-    assert got.spec() == sig_to_dict(WAVE_FUNCTIONS["re"]["sub"])
+    assert got.spec() == {
+        "params": [{"kind": param["type"]} for param in params],
+        "return": {"kind": row["returns"]},
+        "min": sum(1 for param in params if "default" not in param),
+        "defaults": [str(param["default"]) for param in params if "default" in param],
+        "names": [param["name"] for param in params],
+    }
