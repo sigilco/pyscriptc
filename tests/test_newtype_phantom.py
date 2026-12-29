@@ -210,3 +210,38 @@ def test_isinstance_against_a_newtype_stays_a_honest_fence() -> None:
         "from typing import NewType\nUserId = NewType('UserId', int)\nprint(isinstance(1, UserId))\n"
     )
     assert any(code in {"PS2001", "PS2002"} for code, _ in fences)
+
+
+def test_a_phantom_fills_a_base_slot_inside_a_generic_call() -> None:
+    assert _lowered_fences(
+        "from typing import NewType, TypeVar\n"
+        "UserId = NewType('UserId', int)\n"
+        "T = TypeVar('T')\n"
+        "def f(x: int, y: T) -> T:\n"
+        "    return y\n"
+        "print(f(UserId(1), 'a'))\n"
+    ) == []
+    fences = _lowered_fences(
+        "from typing import NewType, TypeVar\n"
+        "UserId = NewType('UserId', int)\n"
+        "T = TypeVar('T')\n"
+        "def g(x: UserId, y: T) -> T:\n"
+        "    return y\n"
+        "print(g(1, 'a'))\n"
+    )
+    assert any(code == "PS1003" for code, _ in fences)
+
+
+def test_a_typevar_binds_the_phantom_and_byte_matches(tmp_path: Path) -> None:
+    source = (
+        "from typing import NewType, TypeVar\n"
+        "UserId = NewType('UserId', int)\n"
+        "T = TypeVar('T')\n"
+        "def h(x: T) -> T:\n"
+        "    return x\n"
+        "print(h(UserId(1)), h(2))\n"
+    )
+    path = write_case(tmp_path, "tvnt.py", source)
+    out = str(tmp_path / "tvnt.bin")
+    got = run_cli("compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", out)
+    assert (got.returncode, got.stdout.strip()) == (0, "1 2")

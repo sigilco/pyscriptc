@@ -985,7 +985,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # A plain value or None for a `T | None` parameter boxes into
                 # the concrete optional once T is bound (issue #412).
                 got = self._opt_box(got, want, span_of(node, self.filename))
-            if not _has_typevar(want) and not types_equal(tacc(got, "type"), want):
+            if (
+                not _has_typevar(want)
+                and not types_equal(tacc(got, "type"), want)
+                and not self._accepts_phantom(want, tacc(got, "type"))
+            ):
                 self.fail(node, "PS1003", f"argument {tacc(param, 'name')} of {what} has the wrong type")
             args.append(got)
         if var_index is not None:
