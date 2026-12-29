@@ -88,9 +88,7 @@ def test_argparse_default_prog_is_the_invoked_binary_name(tmp_path: Path) -> Non
         ],
     )
     binary = tmp_path / "binary_size"
-    got = run_cli(
-        "compile", "--fallback=cpython", "--allow-host-libpython", str(path), "--emit", "bin", "-o", str(binary)
-    )
+    got = run_cli("compile", "--fallback=cpython", "--embed-python=host", str(path), "--emit", "bin", "-o", str(binary))
     assert got.returncode == 0, got.stderr
     native = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
     oracle = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60)
