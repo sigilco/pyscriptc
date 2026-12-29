@@ -98,8 +98,11 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # fallback lives in the already imported urllib module. The re.escape row
     # adds one generated handler reached through the lowerer's direct re seam.
     # The hash constructor rows add one generated handler: 157 modules.
+    # emit/_direct_borrow.py joins the kernel with the direct-lane ownership
+    # proof: it is the lightweight scan the LLVM emitter uses, deliberately
+    # independent of the host-only MIR adapter.
     assert (
-        len(payload["modules"]) <= 157
+        len(payload["modules"]) <= 158
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -152,8 +155,10 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # rows add the generated handler and the leaf metadata module: 177 entries.
     # The urllib.parse rows add one generated handler: 178 entries. The
     # re.escape row adds one generated handler: 179 entries. The hash
-    # constructor rows add one generated handler: 180 entries.
-    assert metadata["entries"] < 181
+    # constructor rows add one generated handler: 180 entries. The direct-lane
+    # borrow proof adds one lightweight emitter module without the MIR adapter:
+    # 181 entries.
+    assert metadata["entries"] < 182
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

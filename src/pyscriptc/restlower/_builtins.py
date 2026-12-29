@@ -101,13 +101,13 @@ def _or_bool(lo: Any, parts: list[dict[str, Any]], span: dict[str, Any]) -> dict
     if not parts:
         return None
     result = lo._temp("typeor")
-    tset(lo.locals, result, {"kind": "bool"})
+    tset(lo.locals, result, _t_leaf("bool"))
     lo.prelude.append(_assign(result, parts[0], span))
     for part in parts[1:]:
-        current = _name(result, {"kind": "bool"}, span)
+        current = _name(result, _t_leaf("bool"), span)
         undecided = _compare("==", current, _const_bool(False, span), span)
         lo.prelude.append(_if_stmt(undecided, [_assign(result, part, span)], [], span))
-    return _name(result, {"kind": "bool"}, span)
+    return _name(result, _t_leaf("bool"), span)
 
 
 def _and_bool(left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -127,7 +127,7 @@ def _isinstance_want(
             # every dispatch it needs stay inside the present branch because
             # the empty optional carries no `_val` cell.
             result = lo._temp("optisinst")
-            tset(lo.locals, result, {"kind": "bool"})
+            tset(lo.locals, result, _t_leaf("bool"))
             lo.prelude.append(_assign(result, _const_bool(False, span), span))
             payload = _field(obj, "_val", elem, span)
             saved = lo.prelude
@@ -139,7 +139,7 @@ def _isinstance_want(
                 lo.prelude = saved
             tag = _field(obj, "_tag", _t_leaf("bool"), span)
             lo.prelude.append(_if_stmt(tag, [*inner_pre, _assign(result, inner, span)], [], span))
-            return _name(result, {"kind": "bool"}, span)
+            return _name(result, _t_leaf("bool"), span)
         # `isinstance(x, T)` on `T | None` is the tag: the value is exactly
         # its element type or it is None.
         if lo._isinstance_holds(elem, want):
