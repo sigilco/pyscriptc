@@ -2397,6 +2397,11 @@ def _note_module_names(span_file: str | None, source_path: Path) -> set[str]:
 def _apply_env_defaults(args: argparse.Namespace) -> None:
     """Fill unset toolchain flags from PYSC_CC / PYSC_LINKER / PYSC_TARGET; explicit flags win."""
     strict_modules_given: bool = bool(str(getattr(args, "strict_modules", "") or "").strip())
+    # `--no-strict` is an explicit re-ask for the island even on targets whose
+    # default posture is strict. Keep that fact before the environment default
+    # rewrites None; strict-modules also normalizes to False without being a
+    # global no-strict request.
+    args.strict_no_explicit = getattr(args, "strict", None) is False
     if getattr(args, "strict", None) is None:
         # Issue #2231: PYSC_STRICT is the ambient spelling of --strict, the
         # PYTHONWARNINGS-shaped knob: one setting covers every compile in
@@ -2426,6 +2431,21 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
     # `[tool.pyscriptc.island] embed` key resolves the same way.
     if getattr(args, "embed_python", None) == "host" and hasattr(args, "allow_host_libpython"):
         args.allow_host_libpython = True
+
+
+def _island_fallback_default(
+    args: argparse.Namespace, config_fallback: bool, cross_target: bool, unproven_island_host: bool
+) -> bool:
+    """Whether the compile defaults unlowered units into the island."""
+    strict_mode: bool = bool(getattr(args, "strict", False))
+    return (
+        (not strict_mode and not cross_target and not unproven_island_host)
+        or bool(getattr(args, "strict_no_explicit", False))
+        or getattr(args, "fallback", None) == "cpython"
+        or bool(getattr(args, "island", False))
+        or bool(getattr(args, "force_island", False))
+        or config_fallback
+    )
 
 
 def _compile_env_defaults(args: argparse.Namespace) -> None:
@@ -2915,12 +2935,8 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # and --no-strict re-asks for the island explicitly (issue #2231,
         # issue #2264).
         unproven_island_host: bool = sys.platform == "win32" and platform.machine().lower() in {"arm64", "aarch64"}
-        fallback: bool = (
-            (not strict_mode and not cross_target and not unproven_island_host)
-            or getattr(args, "fallback", None) == "cpython"
-            or bool(getattr(args, "island", False))
-            or bool(getattr(args, "force_island", False))
-            or config.fallback_definitions()
+        fallback: bool = _island_fallback_default(
+            args, config.fallback_definitions(), cross_target, unproven_island_host
         )
         # N2 (issue #1308): the default island routing is on, so an import
         # outside the closed table routes to the island with no flag. A
