@@ -13,9 +13,17 @@ optional-import guard - while the interpreted world imports it for real.
 
 - `tui` - the seam: `enter_raw`/`exit_raw` (ICANON|ECHO off, VMIN=1,
   TCSAFLUSH, best-effort inert on a non-terminal stdin), `width`/`height`
-  (stdout winsize, 80x24 default), `read_key`/`poll_key` answering small
-  int keycodes - printable ascii as itself; `K_UP` 1000, `K_DOWN` 1001,
-  `K_RIGHT` 1002, `K_LEFT` 1003, `K_ENTER` 1004, `K_ESC` 1005, `K_EOF` -1.
+  (stdout winsize, 80x24 default), `read_event`/`poll_event` answering a
+  closed tagged `InputEvent` record. POSIX `enter_raw` installs a SIGWINCH
+  wake pipe and `exit_raw` tears it down before restoring termios in inverse
+  order. `read_key`/`poll_key` remain as a compatibility adapter over the
+  event stream.
+- `tui.input` - the streaming input decoder. The host seam reads bytes;
+  this layer owns terminal input policy. Covered shapes: printable UTF-8,
+  CSI/SS3 navigation and function keys, xterm modifiers, basic Kitty
+  `CSI u` keys, X10 and SGR mouse, bracketed paste, focus in/out, cursor
+  position/device replies, and injected resize events. The tagged record
+  is the compile-native stand-in for the eventual closed multi-arm union.
 - `tui.screen` - the line-diff screen model: two flat cell buffers in
   vtlib's parallel-array model, a diff pass emitting the minimal escape
   stream transforming front into back. Untouched cells cost nothing;
@@ -28,8 +36,16 @@ optional-import guard - while the interpreted world imports it for real.
 
 ## Correctness evidence
 
-- `tests/test_two_worlds.py` - the seam probe byte-identical both
-  worlds over piped stdin.
+- `tests/test_two_worlds.py` - the legacy key adapter probe byte-identical
+  both worlds over piped stdin.
+- `tests/test_input.py` - the protocol matrix plus a 14-event public seam
+  probe byte-identical compiled and interpreted: CSI/SS3 keys, modifiers,
+  Kitty keyboard, SGR mouse, focus, bracketed paste, cursor replies and
+  UTF-8 text.
+- `tests/test_resize.py` - SIGWINCH wakes a blocked `read_event` through
+  the wake pipe in both worlds and surfaces the new 100x30 winsize as
+  `EV_RESIZE`; teardown restores the prior signal state and termios in
+  inverse order.
 - `tests/test_screen.py` - the diff emission fed through the vtlib
   oracle reproduces the back buffer exactly, and the frame scenario is
   byte-identical compiled and interpreted.
@@ -63,5 +79,9 @@ optional-import guard - while the interpreted world imports it for real.
 
 ## Not yet
 
-Resize events, mouse. The screen model re-queries size only at `enter`;
-a resize mid-session is not yet a frame event.
+Host lifecycle consolidation is partly open: resize wakeups now use the
+wake pipe, but teardown after fatal signals is still application-owned and
+the wake pipe is not yet a general cross-thread application wake primitive.
+Rendering is still line damage, not packed cell damage with scroll bands.
+Windows remains unimplemented rather than being faked through POSIX
+termios.

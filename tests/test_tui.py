@@ -1,11 +1,10 @@
 """tui lowers its POSIX seam to the runtime intrinsics (issue #1865).
 
-The shim (`runtime/ps_tui.c`) owns raw mode, the screen size and the escape
-sequence parsing; everything else - the alternate screen, the line-diff
-renderer - is plain stdout writes in the program. The behavioral harness
-drives the compiled binary under a real pty: arrow keys parsed as keycodes,
-state updates rendering, the diff engine verifiably suppressing static-row
-redraws measured from the byte stream.
+The shim (`runtime/ps_tui.c`) owns raw mode, the screen size and byte reads;
+input decoding lives in the public package. These compiler tests use a tiny
+test-local key adapter over the byte seam while driving the compiled binary
+under a real pty: state updates render and the diff engine verifiably
+suppresses static-row redraws measured from the byte stream.
 """
 
 from __future__ import annotations
@@ -78,6 +77,26 @@ def render_diff(lines: list[str], prev: list[str], width: int) -> list[str]:
     return out
 
 
+def read_key() -> int:
+    c: int = _tui.read_byte()
+    if c != 27:
+        if c == 13 or c == 10:
+            return 1004
+        return c
+    a: int = _tui.read_byte()
+    b: int = _tui.read_byte()
+    if a == 91:
+        if b == 65:
+            return 1000
+        if b == 66:
+            return 1001
+        if b == 67:
+            return 1002
+        if b == 68:
+            return 1003
+    return 1005
+
+
 def main() -> None:
     width: int = _tui.width()
     count: int = 0
@@ -86,7 +105,7 @@ def main() -> None:
     sys.stdout.write("\\x1b[?1049h")
     prev: list[str] = render_first(view(count), width)
     while running:
-        key: int = _tui.read_key()
+        key: int = read_key()
         if key == 113:
             running = False
         elif key == K_UP:
@@ -183,19 +202,31 @@ import _tui
 K_UP: int = 1000
 
 
+def key_from_first(first: int) -> int:
+    if first != 27:
+        return first
+    a: int = _tui.read_byte()
+    b: int = _tui.read_byte()
+    if a == 91 and b == 65:
+        return K_UP
+    return 1005
+
+
 def main() -> None:
     ticks: int = 0
     ups: int = 0
     running: bool = True
     _tui.enter_raw()
     while running and ticks < 400:
-        key: int = _tui.poll_key(10)
-        if key == 0:
+        first: int = _tui.poll_byte(10)
+        if first == -2:
             ticks += 1
-        elif key == 113:
-            running = False
-        elif key == K_UP:
-            ups += 1
+        else:
+            key: int = key_from_first(first)
+            if key == 113:
+                running = False
+            elif key == K_UP:
+                ups += 1
     _tui.exit_raw()
     print("ticks:", ticks, "ups:", ups)
 
@@ -205,8 +236,8 @@ main()
 
 
 def test_poll_key_times_out_and_interrupts(tmp_path: Path) -> None:
-    """poll_key(10) answers 0 on timeout so the animation loop advances,
-    and a key arriving inside the window interrupts the frame."""
+    """poll_byte(10) answers -2 on timeout so the animation loop advances,
+    and input arriving inside the window interrupts the frame."""
     source = write_case(tmp_path, "polldemo.py", POLL_DEMO)
     binary = tmp_path / "polldemo"
     proc = run_cli("compile", str(source), "-o", str(binary), "--emit", "bin", "--skip-check")

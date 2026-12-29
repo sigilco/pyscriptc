@@ -2,19 +2,25 @@
 
 Mirrors `runtime/ps_tui.c` exactly: raw mode is ICANON|ECHO off with
 VMIN=1/VTIME=0 on fd 0, the size answers the stdout winsize with an 80x24
-default, and key reads return small int keycodes - printable ascii as
-itself, 1000 up, 1001 down, 1002 right, 1003 left, 1004 enter, 1005 esc,
--1 eof. This module never executes when compiled: the optional-import
+default, and byte reads expose the input stream without terminal-protocol
+policy. This module never executes when compiled: the optional-import
 guard binds the `_tui` intrinsics branch statically, so the island notes
 its stdlib imports draw here are inert.
 """
 
 import os
 import select
+import signal
 import sys
 import termios
 
-_state = {"saved": None}
+_state = {"saved": None, "input": b"", "input_pos": 0, "wake_r": -1, "wake_w": -1, "old_winch": None, "old_wakeup": -1}
+
+
+def _winch(_signum, _frame) -> None:
+    # The wakeup pipe carries the event; the handler only has to exist so
+    # Python writes the signal byte there.
+    return
 
 
 def enter_raw() -> None:
@@ -24,16 +30,48 @@ def enter_raw() -> None:
     try:
         saved = termios.tcgetattr(0)
     except (OSError, termios.error):
-        return
-    _state["saved"] = saved
-    raw = termios.tcgetattr(0)
-    raw[3] = raw[3] & ~(termios.ICANON | termios.ECHO)
-    raw[6][termios.VMIN] = 1
-    raw[6][termios.VTIME] = 0
-    termios.tcsetattr(0, termios.TCSAFLUSH, raw)
+        saved = None
+    if saved is not None:
+        _state["saved"] = saved
+        raw = termios.tcgetattr(0)
+        raw[3] = raw[3] & ~(termios.ICANON | termios.ECHO)
+        raw[6][termios.VMIN] = 1
+        raw[6][termios.VTIME] = 0
+        termios.tcsetattr(0, termios.TCSAFLUSH, raw)
+
+    if _state["wake_r"] < 0:
+        read_fd = -1
+        write_fd = -1
+        try:
+            read_fd, write_fd = os.pipe()
+            os.set_blocking(read_fd, False)
+            os.set_blocking(write_fd, False)
+            old_wakeup = signal.set_wakeup_fd(write_fd)
+            old_winch = signal.getsignal(signal.SIGWINCH)
+            signal.signal(signal.SIGWINCH, _winch)
+            _state["wake_r"] = read_fd
+            _state["wake_w"] = write_fd
+            _state["old_wakeup"] = old_wakeup
+            _state["old_winch"] = old_winch
+        except (OSError, ValueError):
+            if read_fd >= 0:
+                os.close(read_fd)
+            if write_fd >= 0:
+                os.close(write_fd)
 
 
 def exit_raw() -> None:
+    # inverse order of enter: signal hook and wake pipe first, termios last
+    if _state["old_winch"] is not None:
+        signal.signal(signal.SIGWINCH, _state["old_winch"])
+        _state["old_winch"] = None
+    if _state["wake_w"] >= 0:
+        signal.set_wakeup_fd(_state["old_wakeup"])
+        os.close(_state["wake_r"])
+        os.close(_state["wake_w"])
+        _state["wake_r"] = -1
+        _state["wake_w"] = -1
+        _state["old_wakeup"] = -1
     saved = _state["saved"]
     if saved is not None:
         try:
@@ -56,38 +94,57 @@ def height() -> int:
         return 24
 
 
-def _key_of(c):
-    if c != 0x1B:
-        if c in (13, 10):
-            return 1004
-        return c
-    seq = os.read(0, 2)
-    if len(seq) < 2:
-        return 1005
-    if seq[0:1] == b"[":
-        if seq[1:2] == b"A":
-            return 1000
-        if seq[1:2] == b"B":
-            return 1001
-        if seq[1:2] == b"C":
-            return 1002
-        if seq[1:2] == b"D":
-            return 1003
-    return 1005
+def _take_resize() -> bool:
+    wake = _state["wake_r"]
+    if wake < 0:
+        return False
+    try:
+        os.read(wake, 32)
+        return True
+    except BlockingIOError:
+        return False
 
 
-def read_key() -> int:
-    data = os.read(0, 1)
+def _read_input() -> int:
+    data = _state["input"]
+    pos = _state["input_pos"]
+    if pos < len(data):
+        byte = data[pos]
+        _state["input_pos"] = pos + 1
+        return byte
+    data = os.read(0, 1024)
     if not data:
         return -1
-    return _key_of(data[0])
+    _state["input"] = data
+    _state["input_pos"] = 1
+    return data[0]
 
 
-def poll_key(ms: int) -> int:
-    ready = select.select([0], [], [], ms / 1000.0)[0]
+def read_byte() -> int:
+    """Read one input byte, blocking; -1 on end of input, 256 on resize."""
+    if _state["input_pos"] < len(_state["input"]):
+        return _read_input()
+    wake = _state["wake_r"]
+    fds = [0, wake] if wake >= 0 else [0]
+    while True:
+        ready = select.select(fds, [], [])[0]
+        if wake >= 0 and wake in ready and _take_resize():
+            return 256
+        if 0 in ready:
+            return _read_input()
+
+
+def poll_byte(ms: int) -> int:
+    """Read one byte with a timeout; -2 timeout, -1 eof, 256 resize."""
+    if _state["input_pos"] < len(_state["input"]):
+        return _read_input()
+    wake = _state["wake_r"]
+    fds = [0, wake] if wake >= 0 else [0]
+    ready = select.select(fds, [], [], ms / 1000.0)[0]
     if not ready:
-        return 0
-    data = os.read(0, 1)
-    if not data:
-        return -1
-    return _key_of(data[0])
+        return -2
+    if wake >= 0 and wake in ready and _take_resize():
+        return 256
+    if 0 in ready:
+        return _read_input()
+    return -2

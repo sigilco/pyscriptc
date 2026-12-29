@@ -5,8 +5,8 @@ own loop. `enter` puts the terminal on the alternate screen with the
 cursor hidden and raw mode on, and answers the screen model sized to the
 terminal; `emit` writes one frame's diff; `leave` restores everything in
 the inverse order. The frame shape between them is the app's own: read
-keys with `poll_key`/`read_key`, write the frame declaratively into the
-screen, emit the diff. No callbacks and no subclassing - the composition
+input with `poll_event`/`read_event` (or the legacy key adapters), write
+the frame declaratively into the screen, emit the diff. No callbacks and no subclassing - the composition
 is explicit because virtual dispatch is compile-refused in the subset.
 """
 

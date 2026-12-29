@@ -3,8 +3,10 @@
 The public package over the `_tui` intrinsic seam. Compiled, the seam is
 the runtime's ps_tui.c intrinsics; interpreted under CPython or PyPy for
 debugging, the same functions ride the pure-python termios fallback in
-`_posix`. Key reads return small int keycodes: printable ascii as itself;
-K_UP/K_DOWN/K_RIGHT/K_LEFT, K_ENTER, K_ESC; K_EOF on end of input.
+`_posix`. Byte reads are decoded by `tui.input`: a streaming CSI/SS3,
+Kitty-key, mouse, paste, focus, reply and resize event surface. The legacy
+small integer `read_key`/`poll_key` API remains as a compatibility adapter
+over that decoder.
 """
 
 try:
@@ -16,13 +18,108 @@ except ImportError:
 
     _COMPILED = False
 
-K_UP = 1000
-K_DOWN = 1001
-K_RIGHT = 1002
-K_LEFT = 1003
-K_ENTER = 1004
-K_ESC = 1005
-K_EOF = -1
+from tui.input import (
+    EV_EOF,
+    EV_FOCUS,
+    EV_KEY,
+    EV_MOUSE,
+    EV_NONE,
+    EV_PASTE,
+    EV_REPLY,
+    EV_RESIZE,
+    EV_TEXT,
+    K_BACKTAB,
+    K_DELETE,
+    K_DOWN,
+    K_END,
+    K_ENTER,
+    K_EOF,
+    K_ESC,
+    K_F1,
+    K_F2,
+    K_F3,
+    K_F4,
+    K_F5,
+    K_F6,
+    K_F7,
+    K_F8,
+    K_F9,
+    K_F10,
+    K_F11,
+    K_F12,
+    K_HOME,
+    K_INSERT,
+    K_LEFT,
+    K_PGDN,
+    K_PGUP,
+    K_RIGHT,
+    K_UP,
+    MOD_ALT,
+    MOD_CTRL,
+    MOD_SHIFT,
+    MOD_SUPER,
+    MOUSE_PRESS,
+    MOUSE_RELEASE,
+    InputDecoder,
+    InputEvent,
+    make_event,
+)
+
+__all__ = [
+    "EV_EOF",
+    "EV_FOCUS",
+    "EV_KEY",
+    "EV_MOUSE",
+    "EV_NONE",
+    "EV_PASTE",
+    "EV_REPLY",
+    "EV_RESIZE",
+    "EV_TEXT",
+    "K_BACKTAB",
+    "K_DELETE",
+    "K_DOWN",
+    "K_END",
+    "K_ENTER",
+    "K_EOF",
+    "K_ESC",
+    "K_F1",
+    "K_F2",
+    "K_F3",
+    "K_F4",
+    "K_F5",
+    "K_F6",
+    "K_F7",
+    "K_F8",
+    "K_F9",
+    "K_F10",
+    "K_F11",
+    "K_F12",
+    "K_HOME",
+    "K_INSERT",
+    "K_LEFT",
+    "K_PGDN",
+    "K_PGUP",
+    "K_RIGHT",
+    "K_UP",
+    "MOD_ALT",
+    "MOD_CTRL",
+    "MOD_SHIFT",
+    "MOD_SUPER",
+    "MOUSE_PRESS",
+    "MOUSE_RELEASE",
+    "InputDecoder",
+    "InputEvent",
+    "enter_raw",
+    "exit_raw",
+    "width",
+    "height",
+    "read_event",
+    "poll_event",
+    "read_key",
+    "poll_key",
+]
+
+_decoder = InputDecoder()
 
 
 def enter_raw() -> None:
@@ -45,11 +142,61 @@ def height() -> int:
     return _seam.height()
 
 
+def _eof_event() -> InputEvent:
+    return make_event(EV_EOF)
+
+
+def read_event() -> InputEvent:
+    """Read one decoded input event, blocking until one completes."""
+    while True:
+        byte = _seam.read_byte()
+        if byte < 0:
+            return _eof_event()
+        if byte == 256:
+            return _decoder.inject_resize(width(), height())
+        ev = _decoder.feed_byte(byte)
+        if ev.kind != EV_NONE:
+            return ev
+
+
+def poll_event(ms: int) -> InputEvent:
+    """Read one decoded input event with a millisecond timeout.
+
+    The answer is EV_NONE when the frame expires. A pending lone ESC flushes
+    as K_ESC on timeout; incomplete sequence state otherwise stays buffered
+    for the next read.
+    """
+    while True:
+        byte = _seam.poll_byte(ms)
+        if byte == -2:
+            return _decoder.flush()
+        if byte == -1:
+            return _eof_event()
+        if byte == 256:
+            return _decoder.inject_resize(width(), height())
+        ev = _decoder.feed_byte(byte)
+        if ev.kind != EV_NONE:
+            return ev
+
+
+def _keycode_of(ev: InputEvent) -> int:
+    if ev.kind == EV_EOF:
+        return K_EOF
+    if ev.kind == EV_KEY:
+        return ev.key
+    if ev.kind == EV_TEXT and len(ev.text) == 1:
+        return ord(ev.text)
+    return 0
+
+
 def read_key() -> int:
-    """Read one key, blocking; the keycode constants name the specials."""
-    return _seam.read_key()
+    """Compatibility adapter: read events until one maps to a legacy keycode."""
+    while True:
+        key = _keycode_of(read_event())
+        if key != 0:
+            return key
 
 
 def poll_key(ms: int) -> int:
-    """Read one key with a millisecond timeout; 0 when the frame expires."""
-    return _seam.poll_key(ms)
+    """Compatibility adapter over poll_event; 0 when no keycode is ready."""
+    return _keycode_of(poll_event(ms))
