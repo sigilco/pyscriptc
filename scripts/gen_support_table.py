@@ -51,7 +51,7 @@ class P:
 """
 SIGNATURE = (
     "def f(s: str, b: bytes, n: int, x: float, t: bool, xs: list[int], ss: list[str],"
-    " d: dict[str, int], st: set[int], p: P) -> None:"
+    " d: dict[str, int], ds: dict[str, str], dls: dict[str, list[str]], st: set[int], p: P) -> None:"
 )
 
 

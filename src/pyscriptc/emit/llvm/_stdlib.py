@@ -8,6 +8,8 @@ import struct
 from typing import Any
 
 from pyscriptc._irnode import F_TOPT
+from pyscriptc._rows_math import ROW_RETURNS as MATH_ROW_RETURNS
+from pyscriptc._rows_math import ROW_SYMBOLS as MATH_ROW_SYMBOLS
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.emit._ir import (
     _field_type,
@@ -20,8 +22,6 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
-from pyscriptc.sigrec import sig_for
-from pyscriptc.stdlib_queue import MATH_FUNCTIONS
 from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_type
 
@@ -60,7 +60,6 @@ class StdlibMixin(EmitterBase):
         return bool(record.flags & F_TOPT)
 
     def _emit_math(self, name: str, values: list[str]) -> str:
-        spec = sig_for(MATH_FUNCTIONS[name])
         if name == "isnan":
             reg = self.tmp()
             self.line(f"{reg} = fcmp uno double {values[0]}, 0.0")
@@ -86,12 +85,12 @@ class StdlibMixin(EmitterBase):
             self.line(f"{reg} = and i1 {nn}, {ni}")
             return reg
         self.needed.add("math")
-        return self._call_ret(tacc(spec, "llvm"), tacc(spec, "symbol"), [f"double {value}" for value in values])
+        llvm = "double" if tacc(MATH_ROW_RETURNS[name], "kind") == "float" else "i64"
+        return self._call_ret(llvm, MATH_ROW_SYMBOLS[name], [f"double {value}" for value in values])
 
     def _emit_math_int(self, symbol: str, values: list[str]) -> str:
         """The `_abi_call` math symbols (`factorial`, `lcm`): i64 params in
-        and out, declared from the call shape, not the `MATH_FUNCTIONS`
-        float table."""
+        and out, declared from the call shape."""
         self.needed.add("math")
         self._abi_decl(symbol, "i64", ["i64"] * len(values))
         return self._call_ret("i64", symbol, [f"i64 {value}" for value in values])

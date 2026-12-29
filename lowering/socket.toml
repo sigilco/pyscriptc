@@ -7,7 +7,6 @@ runtime = "ps_island.c"
 doc = "the socket fixed shape"
 
 [[member]]
-emit = false
 name = "gethostname"
 kind = "function"
 class = "pure"
