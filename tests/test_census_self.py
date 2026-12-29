@@ -254,7 +254,7 @@ def test_self_census_ballpark() -> None:
     # Dogfood blockers (#595, #596): stdlib keyword calls and Path/exc f-strings drop 19 self-host fences.
     # Island return unmarshalling (#602): +5 self-host fences across _stdlib.py and _abi.py.
     # Island floor granularity (#612): boxed.py adds 1 module and 8 fences;
-    # the --fallback/--island CLI flags add 4 in cli.py, the island emit
+    # the --fallback CLI flag adds 4 in cli.py, the island emit
     # helpers add 2 in emit/llvm/_abi.py, 2 in lower/_stdlib.py and 3 in
     # lower/__init__.py (the probe, the seed helpers and their annotations).
     # Plane map and run --report (#614): per-definition plane map in assess.py,
