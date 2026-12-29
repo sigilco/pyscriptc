@@ -218,6 +218,99 @@ async def main() -> int:
 print(asyncio.run(main()))
 """
 
+# `asyncio.run` cancels an outstanding task once the root completes. The
+# task gets its first step first because it was already queued when the root
+# finished, then shutdown cancellation lands at its sleep.
+RUN_SHUTDOWN_CANCEL = """\
+import asyncio
+
+
+async def orphan() -> None:
+    try:
+        await asyncio.sleep(2.0)
+    except asyncio.CancelledError:
+        print("cancelled")
+        raise
+
+
+async def main() -> int:
+    t: asyncio.Task[None] = asyncio.create_task(orphan())
+    print("root done")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+# A task that absorbs shutdown cancellation still finishes before the run
+# returns: asyncio.run waits for the cancellation cleanup it started.
+RUN_SHUTDOWN_SWALLOW = """\
+import asyncio
+
+
+async def orphan() -> None:
+    try:
+        await asyncio.sleep(2.0)
+    except asyncio.CancelledError:
+        print("swallowed")
+
+
+async def main() -> int:
+    t: asyncio.Task[None] = asyncio.create_task(orphan())
+    print("root done")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+# Shutdown cancellation does not kill the worker behind `to_thread`: the
+# awaiting task ends cancelled, while asyncio.run still waits for the worker
+# to finish before returning.
+RUN_SHUTDOWN_TO_THREAD = """\
+import asyncio
+import time
+
+
+def work() -> int:
+    time.sleep(0.2)
+    print("worker done")
+    return 3
+
+
+async def orphan() -> None:
+    try:
+        v: int = await asyncio.to_thread(work)
+        print("got", v)
+    except asyncio.CancelledError:
+        print("cancelled")
+        raise
+
+
+async def main() -> int:
+    t: asyncio.Task[None] = asyncio.create_task(orphan())
+    print("root done")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+# A root task parked on a primitive with no event rows is a live deadlock,
+# not a completed run. The test runs this shape under a timeout below.
+ROOT_PARKED = """\
+import asyncio
+
+
+async def main() -> int:
+    ev: asyncio.Event = asyncio.Event()
+    await ev.wait()
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
 # A task cancelled before its first step never runs its body.
 CANCEL_BEFORE_RUN = """\
 import asyncio
@@ -488,6 +581,9 @@ asyncio.run(main())
         ("cancel_lifecycle", CANCEL_LIFECYCLE),
         ("cancel_before_run", CANCEL_BEFORE_RUN),
         ("await_cancelled", AWAIT_CANCELLED),
+        ("run_shutdown_cancel", RUN_SHUTDOWN_CANCEL),
+        ("run_shutdown_swallow", RUN_SHUTDOWN_SWALLOW),
+        ("run_shutdown_to_thread", RUN_SHUTDOWN_TO_THREAD),
         ("delivery", DELIVERY),
         ("swallow", SWALLOW),
         ("timeout_ctx", TIMEOUT_CTX),
@@ -502,6 +598,38 @@ def test_wait_for_matches_cpython(tmp_path: Path, name: str, source: str) -> Non
     got, expected = _run_both(tmp_path, name, source)
     assert expected
     assert got == expected
+
+
+def test_parked_root_does_not_complete_the_run(tmp_path: Path) -> None:
+    """An empty event-source table is not a completed asyncio.run: the root
+    task is still parked, so the binary stays inside the run until the test
+    kills it."""
+    path = tmp_path / "root_parked.py"
+    path.write_text(ROOT_PARKED, encoding="utf-8")
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "root_parked"),
+        ],
+        cwd=ROOT,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    try:
+        subprocess.run([str(tmp_path / "root_parked")], capture_output=True, text=True, timeout=0.5)
+    except subprocess.TimeoutExpired:
+        return
+    raise AssertionError("asyncio.run returned while its root task was still parked")
 
 
 def test_uncaught_timeout_names_the_error(tmp_path: Path) -> None:
