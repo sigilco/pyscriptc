@@ -35,6 +35,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from pyscriptc.dwarf import DwarfEmitter
+from pyscriptc.emit._direct_borrow import _direct_lane_borrow_summary
 from pyscriptc.emit._ir import (
     _class_fields,
     _counted_class_fields,
@@ -52,7 +53,7 @@ from pyscriptc.emit._ir import (
     _opt_str_or_none,
     _safe,
 )
-from pyscriptc.emit._mir_in import _direct_lane_borrow_summary, plan_module
+from pyscriptc.emit._mir_in import plan_module
 from pyscriptc.emit.llvm._driver import Emitter
 from pyscriptc.emit.llvm._tupkey import TupleKeyMixin
 from pyscriptc.errors import IRError

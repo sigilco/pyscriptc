@@ -55,7 +55,7 @@ The third-party inventory of the first pack build is confirmed with the project 
 pyscriptc can compile itself into a binary that needs no Python, uv or pip on the host. The build is one command from a checkout:
 
 ```sh
-pyscriptc compile src/pyscriptc --program --skip-check --island --emit bin \
+pyscriptc compile src/pyscriptc --program --skip-check --fallback=cpython --emit bin \
   --embed-python bundle --embed-headers -o dist/selfbin
 ```
 
@@ -83,7 +83,7 @@ The optional mypy bridge needs no exclusion flag: every import of it sits behind
 flag needs `--embed-python=bundle`.
 
 ```sh
-pyscriptc compile src/pyscriptc --program --skip-check --island --emit bin \
+pyscriptc compile src/pyscriptc --program --skip-check --fallback=cpython --emit bin \
   --embed-python bundle --embed-headers --embed-stdlib minimal \
   --onefile --strip-runtime -o dist/selfbin-onefile
 ```

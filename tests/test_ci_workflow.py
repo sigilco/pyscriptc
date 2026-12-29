@@ -37,6 +37,8 @@ def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
     platform = CI.split("  macos-platform:", 1)[1]
     platform = platform.split("\n  linux-container-suite:", 1)[0]
     assert "runs-on: macos-15" in platform
+    assert "group: ci-macos-platform" in platform
+    assert "cancel-in-progress: false" in platform
     mobile = CI.split("  mobile-archives:", 1)[1]
     mobile = mobile.split("\n  # The library receipt", 1)[0]
     assert "os: macos-26" not in mobile

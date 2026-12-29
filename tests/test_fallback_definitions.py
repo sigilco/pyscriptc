@@ -17,7 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-FALLBACK_FLAGS = ("--fallback=cpython", "--allow-host-libpython")
+FALLBACK_FLAGS = ("--fallback=cpython", "--embed-python=host")
 
 
 def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -84,43 +84,6 @@ if __name__ == "__main__":
     assert cpython.returncode == 0, cpython.stderr
     assert native.stdout == cpython.stdout
     assert native.stdout == "a=3,b=3\n42\n"
-
-
-def test_fallback_island_alias_flag(tmp_path: Path) -> None:
-    """`--island` is an alias for `--fallback=cpython` (Decision C)."""
-    src = tmp_path / "alias.py"
-    src.write_text(
-        """def helper(x):
-    return x + 1
-
-
-def main() -> None:
-    out: int = helper(41)
-    print(out)
-
-
-if __name__ == "__main__":
-    main()
-""",
-        encoding="utf-8",
-    )
-    for flags in (
-        (
-            "--fallback=cpython",
-            "--allow-host-libpython",
-        ),
-        (
-            "--island",
-            "--allow-host-libpython",
-        ),
-    ):
-        binary = tmp_path / "alias_bin"
-        comp = _run_cli("compile", str(src), *flags, "--emit", "bin", "-o", str(binary), cwd=tmp_path)
-        assert comp.returncode == 0, comp.stderr
-        run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
-        assert run.returncode == 0, run.stderr
-        assert run.stdout == "42\n"
-        binary.unlink()
 
 
 def test_fallback_native_caller_island_callee(tmp_path: Path) -> None:

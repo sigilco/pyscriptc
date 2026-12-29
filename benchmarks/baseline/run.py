@@ -277,7 +277,7 @@ def _run_workload(work: Path, workload: dict[str, Any], runs: int) -> dict[str, 
         # The island benches measure the island tier, and on a bench runner the
         # host libpython IS the island, so the post-link audit from #1247/#1250
         # does not apply to them (#1442).
-        allow_host_libpython=workload.get("group") == "island",
+        embed_python_host=workload.get("group") == "island",
     )
     compile_ms = (time.perf_counter() - started) * 1000.0
     row: dict[str, Any] = {
