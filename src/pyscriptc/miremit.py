@@ -891,6 +891,7 @@ class MirEmitter:
         self._instr_block = []
         self._used_vids_cache: Dict[str, set[int]] = {}
         self._seqget_lid = 0
+        self._seqset_lid = 0
 
     # ---- module driver ----
 
@@ -2267,6 +2268,8 @@ class MirEmitter:
             self.needed = needed
             value_tag: int = self._operand_tag(fn, a3)
             value = self.operand(fn, a3)
+            if self._emit_seqset_scalar_fast(fn, a1, a2, value, value_tag):
+                return
             slot: str = self._own_stash_cell_tag(value_tag, value)
             if value_tag == MIR_S:
                 self._abi_decl("ps_seq_set_str", "void", ["ptr", "i64", "ptr"])
@@ -3237,6 +3240,76 @@ class MirEmitter:
         value = self.tmp_reg()
         self.line(f"{value} = load {llvm}, ptr {cell}")
         tset(self.reg, dst, value)
+        return True
+
+    def _emit_seqset_scalar_fast(self, fn: MirFunction, a1: int, a2: int, value: str, tag: int) -> bool:
+        """An inline scalar list write in the MIR lane.
+
+        The store is direct only for flat scalar cells. A write also drops
+        the #382 membership index when one exists; testing the cached slot
+        in line keeps that invalidation call out of ordinary numeric lists.
+        """
+        if tag not in (MIR_W, MIR_D, MIR_B):
+            return False
+        # Unlike a scalar read, a scalar write must know the container's
+        # static element type: `MIR_SEQSET` does not carry it, and an Any or
+        # object cell is wider than the scalar SSA value. Only slot types are
+        # available in the MIR; a temporary container falls back to the
+        # runtime cell copy, exactly like the shell-ownership proof above.
+        typ = self.slot_type.get(a1)
+        if typ is None or tacc(typ, "kind") != "list":
+            return False
+        elem = tacc(typ, "elem")
+        if elem is None:
+            return False
+        expected = {"int": MIR_W, "float": MIR_D, "bool": MIR_B}.get(tacc(elem, "kind"))
+        if expected is None or tag != expected:
+            return False
+        seq = self.operand(fn, a1)
+        index = self.operand(fn, a2)
+        llvm = _tag_llvm(tag)
+        len_ptr = self.tmp_reg()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp_reg()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp_reg()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp_reg()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp_reg()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp_reg()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        self._seqset_lid += 1
+        bad = f"Lps.seqset{self._seqset_lid}.bad"
+        good = f"Lps.seqset{self._seqset_lid}.ok"
+        invalidate = f"Lps.seqset{self._seqset_lid}.invalidate"
+        done = f"Lps.seqset{self._seqset_lid}.done"
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self._in_entry = 0
+        self.out.append(f"{bad}:")
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.out.append(f"{good}:")
+        data_slot = self.tmp_reg()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp_reg()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp_reg()
+        self.line(f"{cell} = getelementptr {llvm}, ptr {data}, i64 {normalized}")
+        self.line(f"store {llvm} {value}, ptr {cell}")
+        idx_slot = self.tmp_reg()
+        self.line(f"{idx_slot} = getelementptr i8, ptr {seq}, i64 40")
+        idx = self.tmp_reg()
+        self.line(f"{idx} = load ptr, ptr {idx_slot}")
+        has_idx = self.tmp_reg()
+        self.line(f"{has_idx} = icmp ne ptr {idx}, null")
+        self.line(f"br i1 {has_idx}, label %{invalidate}, label %{done}")
+        self.out.append(f"{invalidate}:")
+        self._abi_decl("ps_seq_index_invalidate", "void", ["ptr"])
+        self.line(f"call void @ps_seq_index_invalidate(ptr {seq})")
+        self.line(f"br label %{done}")
+        self.out.append(f"{done}:")
         return True
 
     def _emit_strget(self, fn: MirFunction, dst: int, args_i: list[int]) -> None:

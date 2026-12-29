@@ -273,3 +273,42 @@ def test_a_manifest_with_a_missing_source_is_refused(tmp_path: Path) -> None:
     assert proc.returncode == 1
     assert "PS4009" in proc.stderr
     assert "gone.c" in proc.stderr
+
+
+def test_framework_flags_reach_compile_and_link_lines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`-F` resolves framework headers in the unit compile; `-framework` links."""
+    unit = tmp_path / "vendor" / "demo.c"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("int demo(void) { return 0; }\n", encoding="utf-8")
+    jobs: list[list[str]] = []
+
+    def capture_jobs(job_rows: list[tuple[list[str], Path | None]]):
+        jobs.extend([list(argv) for argv, _final in job_rows])
+        return None
+
+    linked: list[list[str]] = []
+
+    def capture_link(argv, *args, **kwargs):
+        linked.append([str(arg) for arg in argv])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    import pyscriptc.emit.llvm._driver as driver
+    from pyscriptc import rtcache
+
+    monkeypatch.setattr(rtcache, "run_jobs", capture_jobs)
+    monkeypatch.setattr(driver.subprocess, "run", capture_link)
+    link_binary(
+        _ll(tmp_path),
+        tmp_path / "a",
+        record=None,
+        compile_units=[unit],
+        link_flags=["-F/opt/frameworks", "-framework", "Accelerate"],
+    )
+    compile_cmd = next(argv for argv in jobs if str(unit) in argv)
+    assert "-F/opt/frameworks" in compile_cmd
+    assert "-framework" not in compile_cmd
+    link = linked[-1]
+    assert "-F/opt/frameworks" in link
+    framework_at = link.index("-framework")
+    assert link[framework_at + 1] == "Accelerate"
+    assert framework_at < link.index("-lm")
