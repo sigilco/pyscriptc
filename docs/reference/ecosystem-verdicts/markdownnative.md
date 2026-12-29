@@ -27,9 +27,6 @@ native:
   the respell is plain loops, no semantic cost.
 - **Tuple returns with full annotations** - `atx_of`/`list_marker` answer
   `tuple[...] | None`, the optional-tuple shape the subset lowers.
-- **No positional-start `str.startswith`** - the two-argument form does
-  not lower; the slice comparison `text[i:i+2] == ch*2` is the compilable
-  spelling, same cost.
 - Lists nest by indent comparison against the list's base indent: a
   marker deeper than the base is continuation content, a marker at or
   below it is a sibling, a flipped ordered/unordered type closes the list.
