@@ -29,7 +29,6 @@ The parser modules are written to the subset discipline regardless - the class-b
 
 - Mutually recursive closures do not lower; method dispatch on a scanner class carries the same recursion natively.
 - `in` lowers for `str`, `bytes`, `list` and `dict` - not for tuple membership tests.
-- `str.startswith` with an offset argument is not lowered; a slice comparison is.
 - `str.splitlines` is wrong for a Python tokenizer: it breaks on unicode line boundaries (`\x85`, `\u2028`) that are ordinary string content to the language.
 - Module-level constants read from functions belong in compile-time-constant shapes (tuples), not mutable list bindings.
 

@@ -5,41 +5,41 @@
   "status": "partial",
   "island": "unmeasured",
   "plane": {
-    "definitions": 617,
-    "native": 393,
+    "definitions": 524,
+    "native": 349,
     "island": 2,
-    "blocked": 222
+    "blocked": 173
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 519,
-  "definitions": 617,
-  "fenced_definitions": 207,
+  "fences": 381,
+  "definitions": 524,
+  "fenced_definitions": 161,
   "top_families": [
     {
-      "family": "construct-other",
-      "count": 66
+      "family": "unlowered-type-name",
+      "count": 53
     },
     {
-      "family": "unlowered-type-name",
-      "count": 60
+      "family": "construct-other",
+      "count": 50
     },
     {
       "family": "dynamic-annotation",
-      "count": 22
+      "count": 12
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 313
+      "count": 237
     },
     {
       "code": "PS1106",
-      "count": 60
+      "count": 53
     },
     {
       "code": "PS2001",
-      "count": 54
+      "count": 35
     }
   ],
   "pypi": "https://pypi.org/project/urllib3/"

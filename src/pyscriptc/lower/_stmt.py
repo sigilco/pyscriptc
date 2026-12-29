@@ -589,7 +589,13 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             if stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None):
                 if tget(ret, "optional"):
                     return [_ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span))]
-                if _type_kind(ret) != "none":
+                ret_kind = _type_kind(ret)
+                if ret_kind == "dynval":
+                    # The dynamic sum's first arm is None, so a bare or
+                    # explicit None return is already in the annotation.
+                    none = _const_none(span)
+                    return [_ir.return_stmt(dict_to_node(self._dyn_box(none, span, stmt)), _mk_span_of(span))]
+                if ret_kind != "none":
                     self.fail(stmt, "PS1003", "bare return is None, and this function does not return None")
                 return [_ir.return_stmt(dict_to_node(_const_none(span)), _mk_span_of(span))]
             value = self._expr(stmt.value, ret)

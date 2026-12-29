@@ -5,41 +5,41 @@
   "status": "partial",
   "island": "unmeasured",
   "plane": {
-    "definitions": 319,
-    "native": 210,
+    "definitions": 270,
+    "native": 198,
     "island": 0,
-    "blocked": 109
+    "blocked": 72
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 308,
-  "definitions": 319,
-  "fenced_definitions": 104,
+  "fences": 195,
+  "definitions": 270,
+  "fenced_definitions": 67,
   "top_families": [
     {
       "family": "unlowered-type-name",
-      "count": 44
+      "count": 36
     },
     {
       "family": "construct-other",
-      "count": 26
+      "count": 15
     },
     {
-      "family": "unlowered-call",
-      "count": 12
+      "family": "stdlib:urllib.request",
+      "count": 5
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 184
+      "count": 123
     },
     {
       "code": "PS1106",
-      "count": 44
+      "count": 36
     },
     {
       "code": "PS2001",
-      "count": 32
+      "count": 19
     }
   ],
   "pypi": "https://pypi.org/project/requests/"

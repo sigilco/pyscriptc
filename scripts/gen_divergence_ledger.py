@@ -294,8 +294,9 @@ ROWS: list[dict[str, Any]] = [
         "*-windows-* targets produce a Win32 PE with a smaller than POSIX surface",
         None,
         docs=f"{DOC}#33",
-        note="cross-target divergence; the runtime surface is byte-compared against the oracle by "
-        "scripts/win_parity.py (18 probes) on a real windows-2022 CI runner, and the native-compile leg "
+        note="cross-target divergence; the runtime surface is verified by "
+        "scripts/win_parity.py (22 probes, with explicit expectations on the platform-shaped rows) "
+        "on a real windows-2022 CI runner, and the native-compile leg "
         "builds the same battery on the Windows host itself through zig cc (clang is refused with PS4305: "
         "MSVC headers lack the runtime's POSIX surface)",
     ),
@@ -482,10 +483,17 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D131",
+        "tomllib date/time scalars are str values normalized to CPython's str() text; "
+        "equality and type-sensitive operations expose the representation",
+        "d131_tomllib_temporal_representation.py",
+        docs=f"{DOC}#131",
+    ),
+    _row(
+        "D132",
         "a concrete typed read out of the dynamic value enforces its annotation at runtime: a payload in "
         "the wrong arm raises TypeError where CPython binds it because annotations do not enforce types",
-        "d131_dyn_checked_projection.py",
-        docs=f"{DOC}#131",
+        "d132_dyn_checked_projection.py",
+        docs=f"{DOC}#132",
     ),
     _row(
         "D45",
@@ -1065,7 +1073,7 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#105",
         note="the running surface (the container reads, the isinstance narrowing, the class attribute and "
         "the JSON round trip in the probe) is byte-identical; the seams are the compile-time fences and "
-        "the checked projection of divergence 131",
+        "the checked projection of divergence 132",
     ),
     _row(
         "D107",

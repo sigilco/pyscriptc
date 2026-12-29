@@ -1,0 +1,47 @@
+---
+// Packaging comparison: the launch head-to-head against PyInstaller
+// onefile. The section carries the two wins and the losses in one rows
+// block, with the full method and raw data one link away.
+import { siteLinks } from "../../config/links";
+import { useI18n } from "../../i18n";
+
+const i18n = useI18n();
+
+const rows = [
+  {
+    name: i18n.landing.packagingWarmName,
+    desc: i18n.landing.packagingWarmDesc,
+  },
+  {
+    name: i18n.landing.packagingTmpName,
+    desc: i18n.landing.packagingTmpDesc,
+  },
+  {
+    name: i18n.landing.packagingTradeoffName,
+    desc: i18n.landing.packagingTradeoffDesc,
+  },
+];
+---
+
+<section class="ld-wrap" aria-labelledby="landing-packaging">
+  <div class="ld-h2-row">
+    <h2 id="landing-packaging" class="ld-h2">{i18n.landing.packagingHeading}</h2>
+    <a
+      href={siteLinks.pyinstallerComparison}
+      class="ld-link"
+      data-ph-event="outbound_click"
+      data-ph-label="landing_pyinstaller_comparison"
+    >
+      {i18n.landing.packagingLink}
+    </a>
+  </div>
+  <div class="ld-rows">
+    {rows.map((row) => (
+      <div class="ld-row">
+        <span class="ld-row-name">{row.name}</span>
+        <span class="ld-row-desc">{row.desc}</span>
+      </div>
+    ))}
+  </div>
+  <p class="ld-teaser-sub">{i18n.landing.packagingNote}</p>
+</section>

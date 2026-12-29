@@ -26,7 +26,7 @@ A code is never reused or renumbered; the stability contract is in [Stability an
 
 | Code | What it means | How to change your code |
 | ---- | ------------- | ---------------------- |
-| `PS1001` | A parameter, return, or variable needs an annotation the subset can read, or an annotation form has no more specific code. | Annotate the name with int, float, bool, str, bytes, list[T], dict[K, V], tuple[...], or a class the compiler takes. File objects annotate as typing.TextIO; class instances as their class. Never object or Any - those do not lower. |
+| `PS1001` | A parameter, return, or variable needs an annotation the subset can read, or an annotation form has no more specific code. | Annotate the name with int, float, bool, str, bytes, list[T], dict[K, V], tuple[...], object, bare Any, or a class the compiler takes. File objects annotate as typing.TextIO; class instances as their class. Object and bare Any erase to the tagged dynamic value; Any inside a container stays an unresolved slot whose reads need proof. |
 | `PS1003` | An operation received a type the compiler does not accept for it. | Convert the operand explicitly, for example int(flag) before math calls. For dict entries mixing int and float literals, unify the literals to one numeric type - 1 and 1.0 multiply identically; when the int-ness matters (int division, %), convert at the use site instead. |
 | `PS1004` | A function with a non-None return type has a path that reaches the end without a return. | End every path with a return or a raise. |
 | `PS1102` | An optional of one type (`T | None`, `Optional[T]`) compiles. `A | B | None` and `Union[A, B, None]` need a multi-arm union, which the IR does not have yet. | Narrow to `T | None` with one arm, or split the function per arm. |

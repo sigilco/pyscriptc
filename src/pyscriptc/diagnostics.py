@@ -98,8 +98,9 @@ _ENTRIES = (
         ),
         (
             "Annotate the name with int, float, bool, str, bytes, list[T], dict[K, V], "
-            "tuple[...], or a class the compiler takes. File objects annotate as "
-            "typing.TextIO; class instances as their class. Never object or Any - those do not lower."
+            "tuple[...], object, bare Any, or a class the compiler takes. File objects annotate as "
+            "typing.TextIO; class instances as their class. Object and bare Any erase to the tagged "
+            "dynamic value; Any inside a container stays an unresolved slot whose reads need proof."
         ),
         kind="respell",
         before="def process(stream, state):\n    ...",
