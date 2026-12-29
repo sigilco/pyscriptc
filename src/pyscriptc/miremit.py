@@ -133,7 +133,7 @@ from pyscriptc.mir import (
     op_result_type,
 )
 from pyscriptc.mirlower import _param_tag
-from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # The MIR lane switch. One variable, three values the contract names:
 #   PYSC_MIR=1  (MIR_ON)  force the MIR lane
@@ -892,6 +892,7 @@ class MirEmitter(TupleKeyMixin):
         self._used_vids_cache: Dict[str, set[int]] = {}
         self._seqget_lid = 0
         self._seqset_lid = 0
+        self._seqpush_lid = 0
 
     # ---- module driver ----
 
@@ -2299,7 +2300,8 @@ class MirEmitter(TupleKeyMixin):
             shell_member = value_tag == MIR_P and self._shell_elem_container(a1)
             if shell_member:
                 self._retain_obj_value(value)
-            self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
+            if not self._emit_seqpush_scalar_fast(fn, a1, value, slot, value_tag):
+                self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             if value_tag == MIR_S:
                 self._release_str_value(value)
             if shell_member and a2 in self._obj_consumable:
@@ -3312,6 +3314,69 @@ class MirEmitter(TupleKeyMixin):
         self.out.append(f"{invalidate}:")
         self._abi_decl("ps_seq_index_invalidate", "void", ["ptr"])
         self.line(f"call void @ps_seq_index_invalidate(ptr {seq})")
+        self.line(f"br label %{done}")
+        self.out.append(f"{done}:")
+        return True
+
+    def _emit_seqpush_scalar_fast(self, fn: MirFunction, a1: int, value: str, slot: str, tag: int) -> bool:
+        """An inline scalar list append in the MIR lane.
+
+        Only the no-growth, no-membership-index case is inlined. Growth and
+        indexed sequences keep the runtime call, whose overflow, reserve and
+        incremental index behavior stays untouched.
+        """
+        if tag not in (MIR_W, MIR_D, MIR_B):
+            return False
+        typ = self.slot_type.get(a1)
+        if typ is None or tacc(typ, "kind") != "list":
+            return False
+        elem = tacc(typ, "elem") if thas(typ, "elem") else None
+        if elem is None or not thas(elem, "kind"):
+            return False
+        expected = {"int": MIR_W, "float": MIR_D, "bool": MIR_B}.get(tacc(elem, "kind"))
+        if expected is None or tag != expected:
+            return False
+        seq = self.operand(fn, a1)
+        llvm = _tag_llvm(tag)
+        len_ptr = self.tmp_reg()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp_reg()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        cap_ptr = self.tmp_reg()
+        self.line(f"{cap_ptr} = getelementptr i8, ptr {seq}, i64 32")
+        cap = self.tmp_reg()
+        self.line(f"{cap} = load i64, ptr {cap_ptr}")
+        idx_slot = self.tmp_reg()
+        self.line(f"{idx_slot} = getelementptr i8, ptr {seq}, i64 40")
+        idx = self.tmp_reg()
+        self.line(f"{idx} = load ptr, ptr {idx_slot}")
+        room = self.tmp_reg()
+        self.line(f"{room} = icmp ult i64 {length}, {cap}")
+        no_idx = self.tmp_reg()
+        self.line(f"{no_idx} = icmp eq ptr {idx}, null")
+        can_inline = self.tmp_reg()
+        self.line(f"{can_inline} = and i1 {room}, {no_idx}")
+        self._seqpush_lid += 1
+        fast = f"Lps.seqpush{self._seqpush_lid}.fast"
+        fallback = f"Lps.seqpush{self._seqpush_lid}.call"
+        done = f"Lps.seqpush{self._seqpush_lid}.done"
+        self.line(f"br i1 {can_inline}, label %{fast}, label %{fallback}")
+        self._in_entry = 0
+        self.out.append(f"{fast}:")
+        data_slot = self.tmp_reg()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp_reg()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp_reg()
+        self.line(f"{cell} = getelementptr {llvm}, ptr {data}, i64 {length}")
+        self.line(f"store {llvm} {value}, ptr {cell}")
+        next_len = self.tmp_reg()
+        self.line(f"{next_len} = add i64 {length}, 1")
+        self.line(f"store i64 {next_len}, ptr {len_ptr}")
+        self.line(f"br label %{done}")
+        self.out.append(f"{fallback}:")
+        self._abi_decl("ps_seq_push", "void", ["ptr", "ptr"])
+        self.line(f"call void @ps_seq_push(ptr {seq}, ptr {slot})")
         self.line(f"br label %{done}")
         self.out.append(f"{done}:")
         return True
