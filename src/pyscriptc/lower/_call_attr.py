@@ -1577,10 +1577,20 @@ class CallAttrMixin:
         if not implementations or expected_params is None or expected_ret is None:
             self.fail(node, "PS2001", f"union method {method} is not a method")
         params = [param for param in expected_params if tacc(param, "name") != "self"]
+        # The receiver is bound before argument lowering, even when it is a
+        # plain name: CPython loads the receiver before the arguments, while
+        # a walrus in an argument can rebind that same name. The dispatch
+        # chain below reads the pinned temp, never the post-argument slot.
+        if _maybe_node_kind(receiver) == "name":
+            recv_name = self._temp("urecv")
+            tset(self.locals, recv_name, tacc(receiver, "type"))
+            self.prelude.append(_assign(recv_name, receiver, span))
+            recv = _name(recv_name, tacc(receiver, "type"), span)
+        else:
+            recv = self._pin(receiver, self.prelude, span)
         filled = self._fill_args(node, params, f"union.{method}")
         if filled is None:
             self.fail(node, "PS2001", f"union method {method} is not a method")
-        recv = self._pin(receiver, self.prelude, span)
         args = [self._pin(arg, self.prelude, span) for arg in filled]
         ret = expected_ret
         result: str | None = None

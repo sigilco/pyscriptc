@@ -58,6 +58,14 @@ def toucher(x: Cat | Dog) -> None:
     x.touch()
 
 
+def make_dog() -> Cat | Dog:
+    return Dog()
+
+
+def render_rebinding_argument(x: Cat | Dog) -> str:
+    return x.sound((x := make_dog()) is not None)
+
+
 def main() -> int:
     c: Cat | Dog = Cat()
     d: Cat | Dog = Dog()
@@ -67,6 +75,7 @@ def main() -> int:
     print(render_keyword(d))
     print(make(0).sound())
     print(render(make(1), side()))
+    print(render_rebinding_argument(Cat()))
     toucher(c)
     toucher(d)
     if isinstance(c, Cat):
