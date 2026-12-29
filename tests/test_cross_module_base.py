@@ -167,6 +167,110 @@ def test_a_method_inherited_through_two_modules_keeps_its_owner(tmp_path: Path) 
     assert out == "child>mid3\n3\n"
 
 
+def test_a_generic_specialization_keeps_the_inherited_layout_spine(tmp_path: Path) -> None:
+    """A `G[T]` copy keeps the transitive base chain its layout already has.
+
+    Issue #2517: the copy used to record only `[G_int, G]` and `{G_int}`.
+    An inherited method owned by a transitive base then looked off-spine,
+    the drain tried to re-lower that owner's body, and a cross-module owner
+    without a local AST crashed the compile with `KeyError`.
+    """
+    generic = (
+        "from typing import Generic, TypeVar\n"
+        "\n"
+        "from mid import Mid\n"
+        "\n"
+        'T = TypeVar("T")\n'
+        "\n"
+        "\n"
+        "class G(Mid, Generic[T]):\n"
+        "    def __init__(self, item: T) -> None:\n"
+        "        self.item = item\n"
+        "\n"
+        "\n"
+        "def make() -> G[int]:\n"
+        "    return G(3)\n"
+    )
+    mid = "from base import Base\n\n\nclass Mid(Base):\n    pass\n"
+    base = "class Base:\n    def value(self) -> int:\n        return 7\n"
+    entry = "from gen import make\n\n\ndef main() -> None:\n    print(make().value())\n\n\nmain()\n"
+    root = _program(tmp_path, {"__main__.py": entry, "base.py": base, "mid.py": mid, "gen.py": generic})
+    out = _compare(tmp_path, root)
+    assert out == "7\n"
+
+
+def test_an_off_spine_cross_module_method_is_a_fence_not_a_crash(tmp_path: Path) -> None:
+    """A genuinely off-spine owner body cannot be invented from the export shape.
+
+    The export table deliberately drops class ASTs. When multiple inheritance
+    makes such a method need monomorphization, the compiler refuses the class
+    honestly instead of indexing the missing registry row or scanning the
+    subclass body as a false fallback.
+    """
+    base = "class Base:\n    def value(self) -> int:\n        return 7\n"
+    mid = "from base import Base\n\n\nclass Mid(Base):\n    pass\n"
+    left = "class Left:\n    pass\n"
+    child = "from left import Left\nfrom mid import Mid\n\n\nclass Child(Left, Mid):\n    pass\n"
+    entry = "from child import Child\n\n\ndef main() -> None:\n    print(Child().value())\n\n\nmain()\n"
+    root = _program(
+        tmp_path, {"__main__.py": entry, "base.py": base, "mid.py": mid, "left.py": left, "child.py": child}
+    )
+    binary = tmp_path / "bin"
+    comp = _cli("compile", str(root), "--program", "--skip-check", "--strict", "--emit", "bin", "-o", str(binary))
+    assert comp.returncode != 0
+    assert "PS2002: Child.value needs the body of cross-module base method Base.value" in comp.stderr
+    assert "KeyError" not in comp.stderr
+    assert "Traceback" not in comp.stderr
+
+
+def test_the_fenced_off_spine_class_runs_when_the_entry_island_routes(tmp_path: Path) -> None:
+    """The honest fence feeds the island lane instead of crashing the compile."""
+    base = "class Base:\n    def value(self) -> int:\n        return 7\n"
+    mid = "from base import Base\n\n\nclass Mid(Base):\n    pass\n"
+    left = "class Left:\n    pass\n"
+    child = "from left import Left\nfrom mid import Mid\n\n\nclass Child(Left, Mid):\n    pass\n"
+    entry = (
+        "import io\n"
+        "import tokenize\n"
+        "\n"
+        '_tokens = len(list(tokenize.generate_tokens(io.StringIO("x=1").readline)))\n'
+        "if _tokens < 0:\n"
+        "    raise SystemExit(1)\n"
+        "\n"
+        "from child import Child\n"
+        "\n"
+        "\n"
+        "def main() -> None:\n"
+        "    print(Child().value())\n"
+        "\n"
+        "\n"
+        "main()\n"
+    )
+    root = _program(
+        tmp_path, {"__main__.py": entry, "base.py": base, "mid.py": mid, "left.py": left, "child.py": child}
+    )
+    binary = tmp_path / "bin-island"
+    comp = _cli(
+        "compile",
+        str(root),
+        "--program",
+        "--skip-check",
+        "--fallback=cpython",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    want = subprocess.run(
+        [sys.executable, str(root / "__main__.py")], capture_output=True, text=True, timeout=60, cwd=root
+    )
+    assert (got.returncode, got.stdout, got.stderr) == (want.returncode, want.stdout, want.stderr)
+    assert got.stdout == "7\n"
+
+
 def test_a_package_shaped_tree_lowers_the_cross_module_base(tmp_path: Path) -> None:
     """The `pkg.mod` spelling resolves the same way."""
     root = tmp_path / "prog"
