@@ -137,13 +137,26 @@ def probe() -> int:
     assert {"takes", "probe"} <= supported
 
 
-def test_union_identity_equality_releases_both_projections(tmp_path: Path) -> None:
+def test_direct_lane_releases_a_borrowed_union_argument(tmp_path: Path) -> None:
     source = (
         "class Base:\n"
-        "    pass\n\n"
-        "def same(x: Base | str, y: Base | str) -> bool:\n"
-        "    return x == y\n"
+        "    def __repr__(self) -> str:\n"
+        '        return "Base"\n\n'
+        "def show(x: bool | bytes | float | dict[str, int] | Base) -> str:\n"
+        '    return str(x) + "|" + repr(x) + "|" + f"{x}"\n\n'
+        "print(show(True))\n"
     )
+    path = write_case(tmp_path, "direct_union_argument.py", source)
+    ll = tmp_path / "direct_union_argument.ll"
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(ll))
+    assert got.returncode == 0, got.stderr
+    text = ll.read_text(encoding="utf-8")
+    call = text.index("call %ps.str @show(")
+    assert "ps_obj_release" in text[call : call + 180]
+
+
+def test_union_identity_equality_releases_both_projections(tmp_path: Path) -> None:
+    source = "class Base:\n    pass\n\ndef same(x: Base | str, y: Base | str) -> bool:\n    return x == y\n"
     path = write_case(tmp_path, "union_identity_equality.py", source)
     ll = tmp_path / "union_identity_equality.ll"
     got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(ll))

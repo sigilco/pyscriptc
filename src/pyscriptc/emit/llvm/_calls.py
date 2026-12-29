@@ -26,6 +26,7 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit._ir import (
     _has as _ir_has,
 )
+from pyscriptc.emit._mir_in import _direct_lane_borrow_summary
 
 # boxed:begin
 from pyscriptc.emit.llvm._base import EmitterBase
@@ -124,7 +125,39 @@ class CallsMixin(EmitterBase):
             # island and the merged module emits no body for it. A crash
             # here is a planning hole; name the callee instead.
             raise IRError(f"call to {cname} has no lowered body (its module planned it for the island floor)")
-        return self.call_function(fn, values)
+        result = self.call_function(fn, values)
+        self._release_borrowed_union_args(cname, args, values)
+        return result
+
+    def _release_borrowed_union_args(self, cname: str, args: list[dict[str, Any]], values: list[str]) -> None:
+        """End caller-owned union construction temporaries passed to proven borrows.
+
+        The direct lane passes object-shaped parameters as borrows. A union
+        construction written directly in the argument list therefore has no
+        owner left once the call returns: unlike a scalar argument, lowering
+        it allocated a cell. Release only the exact temporary shape and only
+        when the whole-program borrow proof says the callee never moves that
+        parameter past the call; every other shape keeps the conservative
+        leak rather than risking a use-after-free.
+        """
+        releasable: list[str] = []
+        for index, (arg, value) in enumerate(zip(args, values, strict=True)):
+            if tget(arg, "kind") != "call":
+                continue
+            if not str(tget(arg, "symbol") or "").startswith("ps_union_new_"):
+                continue
+            summary = self._dl_borrow_summary
+            if summary is None:
+                summary = _direct_lane_borrow_summary(self.module, set())
+                self._dl_borrow_summary = summary
+            if index not in summary.get(cname, set()):
+                continue
+            releasable.append(value)
+        if not releasable:
+            return
+        self._abi_decl("ps_obj_release", "void", ["ptr"])
+        for value in releasable:
+            self.line(f"call void @ps_obj_release(ptr {value})")
 
     def emit_builtin(self, name: str, values: list[str], arg_types: list[dict[str, Any]], expr: dict[str, Any]) -> str:
         if name == "print":
