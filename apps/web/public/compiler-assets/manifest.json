@@ -3,11 +3,11 @@
   "generatedBy": "packaging/wasm",
   "assets": [
     {
-      "file": "clang22.zst",
-      "compressedBytes": 10662939,
-      "bytes": 36037953,
-      "sha256": "3f3da7691ecc5d02d7f056ba849eed408fcf494656ad65b5756ba285e59d30a5",
-      "compressedSha256": "f785f40b3cdff789327225ba5b32ad212bb9035d6e5c5e4d227e7135a03e1d7d"
+      "file": "ir2obj22.zst",
+      "compressedBytes": 5944839,
+      "bytes": 19829472,
+      "sha256": "db99b61293834529b68bdfb96eb98c6f929f376f18e3e5bb58f9812d2c097701",
+      "compressedSha256": "3368de4640c32b467e4432802fcfc0fa2e8db7e733264ace5c173be4e2eaf699"
     },
     {
       "file": "lld22.zst",
@@ -25,17 +25,17 @@
     },
     {
       "file": "pyscriptc-runtime-wasm32-wasi.tar.zst",
-      "compressedBytes": 1114926,
-      "bytes": 3553280,
-      "sha256": "94c36576ba0288cc38ff6b410412adb3391d28bf0f739eb11c322f87a94b1628",
-      "compressedSha256": "4014fd60a27f29aa33a41d392334577105cb5ce299db50f82720079a26db04e0"
+      "compressedBytes": 1411545,
+      "bytes": 4526080,
+      "sha256": "b65ca1a75a3f62aa48e9f542c98d2c97ccdd4a73ba90d23758a6376f3d534e83",
+      "compressedSha256": "b0425c01f348c7581962f9417031a9fd13297c587c6c20f314f6028e729935e2"
     },
     {
       "file": "pyscriptc-web.tar.zst",
-      "compressedBytes": 459538,
-      "bytes": 2846720,
-      "sha256": "6ae9fa1123f5239682bfb3b330d3e4061b86b97d539788ebf3dc3f7e9652c496",
-      "compressedSha256": "2e4e35100fa57133f52584834eeac4a15e421cb901f7525ad167317ae34ce564"
+      "compressedBytes": 667224,
+      "bytes": 4085760,
+      "sha256": "d5d49f92374c6e70709dbddf27bd6d017f59078b6f58efaa7a9a50063230a803",
+      "compressedSha256": "3321390bfa4850e1efd7bac3fab337e5be1fe6369db8a17d8ca31a4ee0af4606"
     },
     {
       "file": "sysroot22.tar.zst",

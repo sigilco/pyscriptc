@@ -56,6 +56,23 @@ def test_third_party_roots_skip_vendored_units(tmp_path: Path) -> None:
     assert "nonexistent_dep_emb660" in roots
 
 
+def test_program_dir_name_does_not_hide_a_same_named_dependency(tmp_path: Path) -> None:
+    root = tmp_path / "sqlite_utils"
+    root.mkdir()
+    (root / "main.py").write_text("import sqlite_utils\n", encoding="utf-8")
+    assert sitedeps.third_party_roots(root) == ["sqlite_utils"]
+
+
+def test_program_dir_name_does_not_hide_an_optional_dependency(tmp_path: Path) -> None:
+    root = tmp_path / "sqlite_utils"
+    root.mkdir()
+    (root / "__main__.py").write_text(
+        "try:\n    import sqlite_utils\nexcept ImportError:\n    sqlite_utils = None\n",
+        encoding="utf-8",
+    )
+    assert sitedeps.optional_third_party_roots(root) == {"sqlite_utils"}
+
+
 def test_distributions_of_maps_a_root_to_its_distribution() -> None:
     # `packaging` is a pyscriptc dependency, always installed in the venv.
     assert "packaging" in sitedeps.distributions_of("packaging")

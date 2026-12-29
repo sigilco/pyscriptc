@@ -51,7 +51,7 @@ Matching tags are necessary, not sufficient. Whether a wheel loads is proven by 
 
 ## Manifest schema, version 1
 
-`ArtifactManifest.to_json()` is deterministic: sorted keys, artifacts sorted by distribution, one trailing newline, no timestamps, paths or URLs.
+The machine-readable contract is `schema/bundle-artifacts.schema.json`; the prose below is its meaning. `ArtifactManifest.to_json()` is deterministic: sorted keys, artifacts sorted by distribution, one trailing newline, no timestamps, paths or URLs.
 
 | Key | Type | Meaning |
 | --- | ---- | ------- |

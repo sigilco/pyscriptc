@@ -308,6 +308,30 @@ def test_non_identifier_dotted_names_are_skipped_not_units(tmp_path: Path) -> No
     ]
 
 
+def test_program_root_name_need_not_be_an_identifier(tmp_path: Path) -> None:
+    """A program root is not a module namespace, so checkout hyphens do not matter."""
+    from pyscriptc.package import _discover
+
+    root = tmp_path / "yt-dlp"
+    root.mkdir()
+    (root / "__main__.py").write_text("import util\n\nprint(util.twice(2))\n", encoding="utf-8")
+    (root / "util.py").write_text("def twice(n: int) -> int:\n    return n * 2\n", encoding="utf-8")
+    units, skipped = _discover(root)
+    assert {name for name, _path, _is_package in units} == {"__main__", "util"}
+    assert skipped == []
+
+
+def test_package_root_name_still_must_be_an_identifier(tmp_path: Path) -> None:
+    from pyscriptc.errors import IRError
+    from pyscriptc.package import _discover
+
+    root = tmp_path / "bad-name"
+    root.mkdir()
+    (root / "__init__.py").write_text("", encoding="utf-8")
+    with pytest.raises(IRError, match="package directory bad-name is not an identifier"):
+        _discover(root)
+
+
 def test_compile_skips_non_identifier_package_dirs(tmp_path: Path) -> None:
     root = tmp_path / "pkg"
     (root / "sub-dir").mkdir(parents=True)
