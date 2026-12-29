@@ -1,0 +1,154 @@
+# The hashlib constructor rows (issue #2232 migration wave). Every algorithm
+# shares the streaming-constructor shape: no argument opens the hash context,
+# one buffer argument opens the same context, folds the buffer and returns it.
+# The Hash.update/digest/hexdigest method rows stay handwritten attribute
+# vocabulary.
+schema = 1
+
+[module]
+name = "hashlib"
+runtime = "ps_hash.c"
+doc = "the streaming hash constructors"
+
+[[member]]
+name = "md5"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 1
+probe = "y: bytes = hashlib.md5(b).digest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha1"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 2
+probe = "y: str = hashlib.sha1(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha256"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 3
+probe = "y: str = hashlib.sha256(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha384"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 4
+probe = "y: str = hashlib.sha384(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha512"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 5
+probe = "y: str = hashlib.sha512(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "blake2b"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 6
+probe = "y: str = hashlib.blake2b(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "blake2s"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 7
+probe = "y: str = hashlib.blake2s(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha3_224"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 8
+probe = "y: str = hashlib.sha3_224(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha3_256"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 9
+probe = "y: str = hashlib.sha3_256(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha3_384"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 10
+probe = "y: str = hashlib.sha3_384(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]
+
+[[member]]
+name = "sha3_512"
+kind = "function"
+class = "hash-constructor"
+returns = "class:Hash"
+symbol = "ps_hash_new"
+update_symbol = "ps_hash_update"
+algorithm = 11
+probe = "y: str = hashlib.sha3_512(b).hexdigest()"
+params = [
+  { name = "data", type = "buf" },
+]

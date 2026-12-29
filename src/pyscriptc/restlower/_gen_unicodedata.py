@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.tacc import tacc
 
 
@@ -129,6 +130,16 @@ def _lower_normalize(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str,
     return lo._abi_call("unicodedata", "normalize", [arg0, arg1], {"kind": "str"}, "ps_unicode_normalize", span)
 
 
+def _lower_numeric(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "unicodedata.numeric expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") != "str":
+        lo.fail(node, "PS1003", f"unicodedata.numeric argument is {_show(tacc(arg0, 'type'))}, expected str")
+    return lo._abi_call("unicodedata", "numeric", [arg0], {"kind": "float"}, "ps_unicode_numeric", span)
+
+
 def _unicodedata_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
     if attr == "bidirectional":
         return _lower_bidirectional(lo, node, span)
@@ -152,5 +163,7 @@ def _unicodedata_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) 
         return _lower_mirrored(lo, node, span)
     elif attr == "normalize":
         return _lower_normalize(lo, node, span)
+    elif attr == "numeric":
+        return _lower_numeric(lo, node, span)
     lo.fail(node, "PS2001", f"unicodedata.{attr} is not in the lowered subset of unicodedata")
     raise AssertionError("unreachable")
