@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset"
+    "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset, time.mktime t of wrong type"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""
