@@ -617,6 +617,13 @@ jobs:
     # iOS 15 and the release matrix keeps the macos-26 coverage.
     name: macos platform tests
     runs-on: macos-15
+    # Keep every pull request and master in one Apple queue. Without this,
+    # simultaneous PRs race for the scarce runner pool and the queued jobs are
+    # cancelled before their first step; the lane is already serial within
+    # itself, so waiting behind one repository-wide queue costs no coverage.
+    concurrency:
+      group: ci-macos-platform
+      cancel-in-progress: false
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
     timeout-minutes: 60
