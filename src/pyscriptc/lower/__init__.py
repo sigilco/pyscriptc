@@ -467,7 +467,7 @@ class Lowerer(
         # boxed:end
         # The boxed per-definition fallback tier (issue #612): when true, a
         # definition whose body fences is planned for the island instead of
-        # refusing the compile. Set by `--fallback=cpython` / `--island`
+        # refusing the compile. Set by `--fallback=cpython`
         # through `boxed_definitions`.
         from pyscriptc.boxed import definitions_tier
 
@@ -2911,6 +2911,7 @@ def lower_file(
     dep_lane_report: dict[str, dict[str, str]] | None = None,
     resource_root: str = "",
     config: Any = None,
+    staged_data: list[tuple[Path, bytes]] | None = None,
     bridged: bool = False,
 ) -> tuple[dict[str, Any], str]:
     """Lower one script file, with the dependency roots as extra modules.
@@ -3021,6 +3022,9 @@ def lower_file(
         catalog_units=catalogued,
         resource_root=resource_root,
         config=config,
+        path0=script.parent,
+        staged_data=staged_data or [],
+        payload_root=script.parent if staged_data else None,
         bridged=bridged,
     )
     # Island-seed divergence guard: when the entry module itself falls to
@@ -3055,6 +3059,9 @@ def lower_file(
             catalog_units=catalogued,
             resource_root=resource_root,
             config=config,
+            path0=script.parent,
+            staged_data=staged_data or [],
+            payload_root=script.parent if staged_data else None,
             bridged=bridged,
         )
     tset(merged, "sourceFile", str(script))

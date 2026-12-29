@@ -303,6 +303,7 @@ def _lower_units(
     main_package: str = "",
     path0: Path | None = None,
     staged_data: list[tuple[Path, bytes]] | None = None,
+    payload_root: Path | None = None,
     package_mode: bool = False,
     unit_failures: list[dict[str, Any]] | None = None,
     roots: RootSet | None = None,
@@ -332,8 +333,9 @@ def _lower_units(
     # sibling data files threads the compile-time root and the program name
     # into every unit, so `__file__` and the constants folded from it emit
     # the relocation rebase instead of the bare frozen path.
-    data_rebase_root = os.path.abspath(str(root)) if staged_data else ""
-    data_rebase_name = root.name if staged_data else ""
+    data_base = payload_root if payload_root is not None else root
+    data_rebase_root = os.path.abspath(str(data_base)) if staged_data else ""
+    data_rebase_name = data_base.name if staged_data else ""
 
     # A bridge is built per file: mypy's TypeMap covers one module, so a
     # package tree runs the checker once per unit and lowering consults the
@@ -388,7 +390,7 @@ def _lower_units(
     if program and _boxed.force_island():
         forced = _program_island(
             units,
-            root,
+            data_base,
             entry,
             main_package,
             path0,
@@ -426,7 +428,7 @@ def _lower_units(
             # boxed:begin
             island = _program_island(
                 units,
-                root,
+                data_base,
                 entry,
                 main_package,
                 path0,
@@ -611,7 +613,7 @@ def _lower_units(
         if not split_ready:
             island = _program_island(
                 units,
-                root,
+                data_base,
                 entry,
                 main_package,
                 path0,
