@@ -98,7 +98,6 @@ jobs:
             target: windows-x86_64
             artifact: pyscriptc-windows-x86_64.exe
             platform: windows
-            experimental: true
           # The #2294 probe leg: clang-backend nuitka on the arm64 runner.
           # experimental until the smoke matrix passes.
           - runner: windows-11-arm
@@ -449,7 +448,9 @@ jobs:
           fi
           (
             cd bundle
-            sha256sum pyscriptc-* pyscriptc-runtime-* | LC_ALL=C sort -k2 > sha256sums.txt
+            # `pyscriptc-*` already covers the runtime and wasm assets. Naming
+            # the runtime family again checksums those files twice.
+            sha256sum pyscriptc-* | LC_ALL=C sort -k2 > sha256sums.txt
             cat sha256sums.txt
           )
 

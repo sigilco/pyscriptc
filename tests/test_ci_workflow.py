@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Static guards for the pull-request workflow's required-check mirrors."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,17 @@ def test_windows_wheel_smoke_is_a_ci_lane() -> None:
     assert (
         '& "$work\\venv\\Scripts\\pyscriptc.exe" compile "$work\\hello.py" --emit bin -o "$work\\hello-bin.exe"' in CI
     )
+
+
+def test_root_architecture_doc_is_in_the_documentation_bubble() -> None:
+    """Issue #2626: architecture prose must not wake the compiler matrix."""
+    match = re.search(r"^\s*bubble='([^']+)'", CI, re.MULTILINE)
+    assert match is not None
+    bubble = match.group(1)
+    assert re.match(bubble, "ARCHITECTURE.md")
+    assert re.match(bubble, "docs/guide/python-subset.md")
+    assert not re.match(bubble, "README.md")
+    assert not re.match(bubble, "src/pyscriptc/compile.py")
 
 
 def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:

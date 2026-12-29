@@ -156,9 +156,9 @@ static int ps_buf_eq(PsBuf a, PsBuf b) {
    is a static emission choice - vals must be pointer-sized shells, and
    the guard below keeps a mistagged call leak-safe instead of corrupt.
    Str keys are container-owned since the owning put retains them, so the
-   walk ends that reference per live row; int keys carry no memory and
-   tuple keys stay out of the counting discipline entirely (their records
-   have no rc word). */
+   walk ends that reference per live row; int keys carry no memory. Tuple
+   keys are rc-first runtime records in the PS_LAYOUT_TUPLE_KEY family, so the
+   zig map walk ends their container reference the same way. */
 /* Delete the key the probe finds: the dense row is marked dead and its slot
    becomes a tombstone, so the probe chain of the other keys stays intact and
    the survivors keep their insertion order. The order cache is stale after
@@ -2343,6 +2343,38 @@ void ps_buf_slice(
     q[count] = '\0';
     out->len = count;
     out->data = q;
+}
+
+int32_t ps_str_slice_eq(
+    int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t othern,
+    const char *otherp
+) {
+    /* Equality of a step-1 slice without materializing the slice. The
+       selected code points are contiguous in UTF-8, so after the bounds
+       map to bytes the comparison is the same length+memcmp equality the
+       copied form would answer. */
+    int64_t lo = 0;
+    int64_t hi = 0;
+    int64_t at = 0;
+    int64_t end = 0;
+    if (ps_all_ascii(n, p)) {
+        ps_slice_bounds(n, start, stop, has_start, has_stop, &lo, &hi);
+        at = lo;
+        end = hi;
+    } else {
+        int64_t chars = ps_str_nchars(n, p);
+        ps_slice_bounds(chars, start, stop, has_start, has_stop, &lo, &hi);
+        at = ps_str_offset(n, p, lo);
+        end = hi >= chars ? n : ps_str_offset(n, p, hi);
+    }
+    int64_t width = end - at;
+    if (width != othern) {
+        return 0;
+    }
+    if (width == 0) {
+        return 1;
+    }
+    return memcmp(p + at, otherp, (size_t)width) == 0;
 }
 
 void ps_str_slice(

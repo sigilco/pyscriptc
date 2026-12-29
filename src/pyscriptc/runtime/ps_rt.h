@@ -678,11 +678,15 @@ void ps_map_reset(PsMap *m);
    type); the runtime hashes and compares the record field-wise, the way
    CPython hashes and compares a tuple.
 
-   `ps_tuple_key_new` allocates the record for `n` fields of the given
-   kinds, `ps_tuple_key_data` hands the compiler the payload buffer and
-   `ps_tuple_key_offset` the offset of one field in it. The hash and the
-   equality are the map's key functions for this kind. */
+   `ps_tuple_key_new` allocates the rc-first record for `n` fields of the
+   given kinds, `ps_tuple_key_data` hands the compiler the payload buffer
+   and `ps_tuple_key_offset` the offset of one field in it. Map operations
+   consume the freshly packed record: stores transfer it into the row or end
+   it on overwrite, while lookup, membership and delete probes end it after
+   the probe, including the raising paths. The hash and the equality are the
+   map's key functions for this kind. */
 void *ps_tuple_key_new(int64_t n, int32_t *kinds);
+void ps_tuple_key_release(void *key);
 void *ps_tuple_key_data(void *key);
 int64_t ps_tuple_key_offset(void *key, int64_t i);
 int64_t ps_tuple_key_hash(void *key);
@@ -759,6 +763,10 @@ int64_t ps_buf_islower(int64_t n, const char *p);
 void ps_buf_upper(int64_t n, const char *p, PsBuf *out);
 void ps_buf_lower(int64_t n, const char *p, PsBuf *out);
 void ps_buf_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out);
+int32_t ps_str_slice_eq(
+    int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t othern,
+    const char *otherp
+);
 void ps_str_slice(
     int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step, PsBuf *out
 );
