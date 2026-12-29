@@ -15,10 +15,13 @@ optional-import guard - while the interpreted world imports it for real.
   TCSAFLUSH, best-effort inert on a non-terminal stdin), `width`/`height`
   (stdout winsize, 80x24 default), `read_event`/`poll_event` answering a
   closed tagged `InputEvent` record. POSIX `enter_raw` installs a SIGWINCH
-  wake pipe and `exit_raw` tears it down before restoring termios in inverse
-  order. `wake` writes an application wake byte from any thread and a blocked
-  input read answers `EV_WAKE`. `read_key`/`poll_key` remain as a
-  compatibility adapter over the event stream.
+  wake pipe and fatal-signal hooks for SIGHUP/SIGINT/SIGQUIT/SIGTERM.
+  Fatal delivery restores the saved termios mode first, then redelivers the
+  original signal semantics; `exit_raw` tears down the wake pipe, restores
+  termios and then disarms the fatal hooks. `wake` writes an application wake
+  byte from any thread and a blocked input read answers `EV_WAKE`.
+  `read_key`/`poll_key` remain as a compatibility adapter over the event
+  stream.
 - `tui.input` - the streaming input decoder. The host seam reads bytes;
   this layer owns terminal input policy. Covered shapes: printable UTF-8,
   CSI/SS3 navigation and function keys, xterm modifiers, basic Kitty
@@ -50,6 +53,9 @@ optional-import guard - while the interpreted world imports it for real.
 - `tests/test_wake.py` - a worker thread wakes a blocked input poll in both
   worlds and the public event is `EV_WAKE`, with resize and application wake
   bytes distinguished rather than merged.
+- `tests/test_fatal.py` - SIGTERM against a raw-mode child on a real pty
+  leaves the slave termios mode restored in both worlds while the child still
+  exits by SIGTERM.
 - `tests/test_screen.py` - the diff emission fed through the vtlib
   oracle reproduces the back buffer exactly, and the frame scenario is
   byte-identical compiled and interpreted.
@@ -83,8 +89,9 @@ optional-import guard - while the interpreted world imports it for real.
 
 ## Not yet
 
-Host lifecycle consolidation is partly open: resize and cross-thread
-application wakeups now use the wake pipe, but teardown after fatal signals
-is still application-owned. Rendering is still line damage, not packed cell
-damage with scroll bands. Windows remains unimplemented rather than being
-faked through POSIX termios.
+Host lifecycle consolidation now covers resize, application wakeups and
+fatal-termios restoration; alternate-screen output repair after a fatal
+signal remains application-owned because the host seam does not know whether
+`tui.loop` entered the alternate screen. Rendering is still line damage,
+not packed cell damage with scroll bands. Windows remains unimplemented
+rather than being faked through POSIX termios.

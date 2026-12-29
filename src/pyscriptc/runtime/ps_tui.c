@@ -34,10 +34,15 @@ long ps_tui_poll_byte(long ms) { (void)ms; return -2; }
 #else
 
 static struct termios ps_tui_saved;
-static int ps_tui_have_saved = 0;
+static volatile sig_atomic_t ps_tui_have_saved = 0;
 static int ps_tui_wake_fds[2] = {-1, -1};
 static struct sigaction ps_tui_old_winch;
 static int ps_tui_have_old_winch = 0;
+
+#define PS_TUI_FATAL_COUNT 4
+static const int ps_tui_fatal_sigs[PS_TUI_FATAL_COUNT] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM};
+static struct sigaction ps_tui_old_fatal[PS_TUI_FATAL_COUNT];
+static int ps_tui_have_old_fatal[PS_TUI_FATAL_COUNT] = {0, 0, 0, 0};
 
 /* The wake pipe is the host lifecycle seam: SIGWINCH cannot be decoded from
    the input byte stream, so wake bytes surface out-of-band. Ordinary signal
@@ -59,6 +64,59 @@ void ps_tui_wake(void) {
     }
 }
 
+static int ps_tui_fatal_index(int sig) {
+    int i;
+    for (i = 0; i < PS_TUI_FATAL_COUNT; i++) {
+        if (ps_tui_fatal_sigs[i] == sig) return i;
+    }
+    return -1;
+}
+
+/* Fatal terminal signals are process-lifecycle events, not input. Restore
+   the saved mode first, then restore the prior disposition and redeliver so
+   the exit status and any outer handler still mean the original signal. */
+static void ps_tui_on_fatal(int sig) {
+    int index;
+    if (ps_tui_have_saved) {
+        (void)tcsetattr(0, TCSAFLUSH, &ps_tui_saved);
+        ps_tui_have_saved = 0;
+    }
+    index = ps_tui_fatal_index(sig);
+    if (index >= 0 && ps_tui_have_old_fatal[index]) {
+        (void)sigaction(sig, &ps_tui_old_fatal[index], 0);
+    }
+    (void)kill(getpid(), sig);
+    _exit(128 + sig);
+}
+
+static void ps_tui_install_fatal(void) {
+    struct sigaction sa;
+    struct sigaction old;
+    int i;
+    if (!ps_tui_have_saved) return;
+    sa.sa_handler = ps_tui_on_fatal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    for (i = 0; i < PS_TUI_FATAL_COUNT; i++) {
+        if (ps_tui_have_old_fatal[i]) continue;
+        if (sigaction(ps_tui_fatal_sigs[i], 0, &old) != 0) continue;
+        if (old.sa_handler == SIG_IGN) continue;
+        if (sigaction(ps_tui_fatal_sigs[i], &sa, &ps_tui_old_fatal[i]) == 0) {
+            ps_tui_have_old_fatal[i] = 1;
+        }
+    }
+}
+
+static void ps_tui_restore_fatal(void) {
+    int i;
+    for (i = 0; i < PS_TUI_FATAL_COUNT; i++) {
+        if (ps_tui_have_old_fatal[i]) {
+            (void)sigaction(ps_tui_fatal_sigs[i], &ps_tui_old_fatal[i], 0);
+            ps_tui_have_old_fatal[i] = 0;
+        }
+    }
+}
+
 void ps_tui_enter_raw(void) {
     struct termios raw;
     if (tcgetattr(0, &ps_tui_saved) == 0) {
@@ -69,6 +127,8 @@ void ps_tui_enter_raw(void) {
         raw.c_cc[VTIME] = 0;
         tcsetattr(0, TCSAFLUSH, &raw);
     }
+
+    ps_tui_install_fatal();
 
     if (ps_tui_wake_fds[0] < 0 && pipe(ps_tui_wake_fds) == 0) {
         int flags0 = fcntl(ps_tui_wake_fds[0], F_GETFL, 0);
@@ -84,7 +144,9 @@ void ps_tui_enter_raw(void) {
 }
 
 void ps_tui_exit_raw(void) {
-    /* Inverse order of enter: signal hook and wake pipe first, termios last. */
+    /* Resize/application wake first, then termios. Fatal hooks stay armed
+       until after the mode restore so a concurrent fatal signal cannot leave
+       the terminal half-restored. */
     if (ps_tui_have_old_winch) {
         sigaction(SIGWINCH, &ps_tui_old_winch, 0);
         ps_tui_have_old_winch = 0;
@@ -99,6 +161,7 @@ void ps_tui_exit_raw(void) {
         tcsetattr(0, TCSAFLUSH, &ps_tui_saved);
         ps_tui_have_saved = 0;
     }
+    ps_tui_restore_fatal();
 }
 
 long ps_tui_width(void) {

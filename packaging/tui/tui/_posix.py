@@ -14,13 +14,51 @@ import signal
 import sys
 import termios
 
-_state = {"saved": None, "input": b"", "input_pos": 0, "wake_r": -1, "wake_w": -1, "old_winch": None, "old_wakeup": -1}
+_state = {
+    "saved": None,
+    "input": b"",
+    "input_pos": 0,
+    "wake_r": -1,
+    "wake_w": -1,
+    "old_winch": None,
+    "old_wakeup": -1,
+    "old_fatal": {},
+}
 
 
 def _winch(_signum, _frame) -> None:
     # The wakeup pipe carries the event; the handler only has to exist so
     # Python writes the signal byte there.
     return
+
+
+def _fatal(signum, _frame) -> None:
+    # Fatal terminal signals are process lifecycle, not input. Restore the
+    # mode first, then redeliver the original semantics. Python's default
+    # SIGINT handler raises KeyboardInterrupt after the terminal is safe.
+    old = _state["old_fatal"].get(signum, signal.SIG_DFL)
+    exit_raw()
+    if callable(old):
+        old(signum, _frame)
+        raise SystemExit(128 + signum)
+    os.kill(os.getpid(), signum)
+    os._exit(128 + signum)
+
+
+def _install_fatal() -> None:
+    if _state["saved"] is None:
+        return
+    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
+        if sig in _state["old_fatal"]:
+            continue
+        try:
+            old = signal.getsignal(sig)
+            if old == signal.SIG_IGN:
+                continue
+            previous = signal.signal(sig, _fatal)
+            _state["old_fatal"][sig] = previous
+        except (OSError, ValueError):
+            pass
 
 
 def enter_raw() -> None:
@@ -38,6 +76,8 @@ def enter_raw() -> None:
         raw[6][termios.VMIN] = 1
         raw[6][termios.VTIME] = 0
         termios.tcsetattr(0, termios.TCSAFLUSH, raw)
+
+    _install_fatal()
 
     if _state["wake_r"] < 0:
         read_fd = -1
@@ -76,8 +116,15 @@ def exit_raw() -> None:
     if saved is not None:
         try:
             termios.tcsetattr(0, termios.TCSAFLUSH, saved)
+            _state["saved"] = None
         except (OSError, termios.error):
             pass
+    for sig, old in list(_state["old_fatal"].items()):
+        try:
+            signal.signal(sig, old)
+        except (OSError, ValueError):
+            pass
+    _state["old_fatal"] = {}
 
 
 def width() -> int:
