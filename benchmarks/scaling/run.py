@@ -35,6 +35,7 @@ CASES: list[tuple[str, str, list[int]]] = [
     ("numeric", "sum_squares", S),
     ("numeric", "floor_sum", S),
     ("numeric", "horner", S),
+    ("numeric", "dot_product", S),
     ("numeric", "repeat_len", [100, 200, 400, 800]),
     ("data", "dict_grow", S_DATA),
     ("data", "set_grow", S_DATA),
@@ -44,6 +45,7 @@ CASES: list[tuple[str, str, list[int]]] = [
     ("data", "str_build", S_DATA),
     ("data", "copyfile", S_COPY),
     ("data", "sha256_blocks", S_SHA),
+    ("data", "bytes_rfind", S_DATA),
 ]
 
 
