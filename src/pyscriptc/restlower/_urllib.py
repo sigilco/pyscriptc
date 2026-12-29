@@ -1,4 +1,4 @@
-"""urllib.request call lowering.
+"""urllib.request call lowering and the urllib.parse wave fallback.
 
 `urlopen(url)` lowers to `ps_http_request(url, "GET", b"", "", 0.0) ->
 HttpResponse`: the C client in `runtime/ps_http.c` performs the request and
@@ -18,6 +18,10 @@ and `.body` are fields, `getcode()` reads the status, `info()` reads the
 headers, `read()` reads the body. 4xx and 5xx raise HTTPError semantics
 through OSError (the class the runtime hierarchy carries); the body stays
 readable on the record the runtime filled before raising.
+
+The generated urllib.parse rows answer the fixed positional members first;
+the fallback here keeps the remaining wave rows on their legacy fixed lane
+while their keyword and container shapes stay outside the row grammar.
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.stdlib_queue import wave_function
 from pyscriptc.tacc import tacc, tget, tmerge
 from pyscriptc.tirserde import dict_to_node
 
@@ -279,4 +284,14 @@ def _urllib_request_call(
         fields = _split_args(lo, node, "Request", ("headers",))
         return _request_record(lo, node, span, fields)
     lo.fail(node, "PS2001", f"urllib.request.{attr} is not in the lowered subset of urllib.request")
+    raise AssertionError("unreachable")
+
+
+def _urllib_parse_wave(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
+) -> dict[str, Any]:
+    spec = wave_function("urllib.parse", attr)
+    if spec is not None:
+        return lo._fixed_call(node, span, "urllib.parse", attr, spec)
+    lo.fail(node, "PS2001", f"urllib.parse.{attr} is not in the lowered subset of urllib.parse")
     raise AssertionError("unreachable")

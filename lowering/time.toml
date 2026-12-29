@@ -39,6 +39,17 @@ symbol = "ps_time_process_time"
 params = []
 
 [[member]]
+name = "mktime"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "float"
+symbol = "ps_time_mktime"
+params = [
+  { name = "t", type = "class:StructTime" },
+]
+
+[[member]]
 emit = false
 name = "perf_counter_ns"
 kind = "unsupported"
