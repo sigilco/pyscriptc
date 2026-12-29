@@ -18,10 +18,10 @@
 
 #include <stdint.h>
 
-/* The layout ids of the builtin types, fixed small numbers so the
- * insertion pass can special-case the immortal kinds without a table
- * read. User classes count from the emitted-class base the compiler
- * assigns. */
+/* The layout ids of the builtin types and runtime-internal fixed layouts,
+ * fixed small numbers so the insertion pass can special-case the immortal
+ * kinds without a table read. User classes count from the emitted-class
+ * base the compiler assigns. */
 enum {
     PS_LAYOUT_NONE = 0,
     PS_LAYOUT_STR = 1,
@@ -35,6 +35,7 @@ enum {
     PS_LAYOUT_BOOL = 9,
     PS_LAYOUT_ITER = 10,
     PS_LAYOUT_BYTEARRAY = 11,
+    PS_LAYOUT_TUPLE_KEY = 12,
     PS_LAYOUT_USER_BASE = 16
 };
 

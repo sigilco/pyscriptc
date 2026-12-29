@@ -429,6 +429,9 @@ def test_manifest_without_link_flags_has_none() -> None:
     parsed = parse_manifest_text(manifest())
     assert parsed.libs == ()
     assert parsed.lib_dirs == ()
+    assert parsed.frameworks == ()
+    assert parsed.framework_dirs == ()
+    assert parsed.msvc_libs == ()
     assert parsed.link_flags() == []
 
 
@@ -462,6 +465,54 @@ def test_libs_must_be_a_list_of_strings() -> None:
 def test_lib_dirs_must_be_a_list_of_strings() -> None:
     fails(manifest("lib_dirs = 3\n"), "PS4005")
     fails(manifest('lib_dirs = ["/opt", 3]\n'), "PS4005")
+
+
+def test_manifest_frameworks_become_link_flags() -> None:
+    parsed = parse_manifest_text(
+        manifest('frameworks = ["Accelerate", "Metal"]\nframework_dirs = ["/opt/frameworks"]\n')
+    )
+    assert parsed.frameworks == ("Accelerate", "Metal")
+    assert parsed.framework_dirs == ("/opt/frameworks",)
+    assert parsed.link_flags() == ["-F/opt/frameworks", "-framework", "Accelerate", "-framework", "Metal"]
+
+
+def test_relative_framework_dirs_resolve_against_the_manifest(tmp_path: Path) -> None:
+    path = write(tmp_path, manifest('framework_dirs = ["vendor/frameworks"]\n'))
+    parsed = load_manifest(path)
+    assert parsed.link_flags() == [f"-F{tmp_path / 'vendor' / 'frameworks'}"]
+
+
+def test_a_framework_entry_with_the_dash_is_refused() -> None:
+    error = fails(manifest('frameworks = ["-framework"]\n'), "PS4005")
+    assert "bare framework name" in error.message
+
+
+def test_a_framework_dir_entry_with_the_dash_is_refused() -> None:
+    error = fails(manifest('framework_dirs = ["-F/opt"]\n'), "PS4005")
+    assert "bare directory path" in error.message
+
+
+def test_frameworks_and_dirs_must_be_lists_of_strings() -> None:
+    fails(manifest("frameworks = 3\n"), "PS4005")
+    fails(manifest('frameworks = ["Accelerate", 3]\n'), "PS4005")
+    fails(manifest("framework_dirs = 3\n"), "PS4005")
+    fails(manifest('framework_dirs = ["/opt", 3]\n'), "PS4005")
+
+
+def test_msvc_libs_use_the_lib_spelling() -> None:
+    parsed = parse_manifest_text(manifest('msvc_libs = ["sqlite3", "user32"]\n'))
+    assert parsed.msvc_libs == ("sqlite3", "user32")
+    assert parsed.link_flags() == ["sqlite3.lib", "user32.lib"]
+
+
+def test_an_msvc_lib_entry_with_the_file_name_is_refused() -> None:
+    error = fails(manifest('msvc_libs = ["sqlite3.lib"]\n'), "PS4005")
+    assert "bare library name" in error.message
+
+
+def test_msvc_libs_must_be_a_list_of_strings() -> None:
+    fails(manifest("msvc_libs = 3\n"), "PS4005")
+    fails(manifest('msvc_libs = ["sqlite3", 3]\n'), "PS4005")
 
 
 # --- include dirs ----------------------------------------------------------

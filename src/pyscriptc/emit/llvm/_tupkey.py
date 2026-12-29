@@ -146,8 +146,9 @@ class TupleKeyMixin:
     def _own_map_key(self, key_type: dict[str, Any], value: str) -> str:
         """The owning-store twin of `_stash_map_key` for scalar keys.
 
-        Tuple-key packing is still the borrowed stage-2 gap; scalar str and
-        bytes keys retain like every other owning container store."""
+        A tuple-key store transfers the freshly packed record's constructor
+        reference to the map; scalar str and bytes keys retain like every
+        other owning container store."""
         if self._map_key_kind(key_type) == 4:
             slot = self._alloca("ptr")
             rec = self._pack_tuple_key(tacc(key_type, "name"), value)
@@ -219,6 +220,8 @@ class TupleKeyMixin:
             data_ptr = self.tmp()
             self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
             self.line(f"{ptr} = load ptr, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
             self._store_tuple_key_bytes(data, offset, "i64", length)
             self._store_tuple_key_bytes(data, offset + 8, "ptr", ptr)
             return
@@ -267,6 +270,8 @@ class TupleKeyMixin:
             data_ptr = self.tmp()
             self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {arm_slot}, i32 0, i32 1")
             self.line(f"{ptr} = load ptr, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
             self._store_tuple_key_bytes(data, offset + 1, "i64", length)
             self._store_tuple_key_bytes(data, offset + 9, "ptr", ptr)
             return
