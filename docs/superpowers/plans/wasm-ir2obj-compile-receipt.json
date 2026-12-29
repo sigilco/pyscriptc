@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-12-27T14:05:00Z",
+  "artifact": {
+    "file": "ir2obj22.zst",
+    "shape": "single wasm-only LLVM binary running the fixed opt pipeline and wasm object emission in one invocation",
+    "uncompressedBytes": 19829472,
+    "uncompressedSha256": "db99b61293834529b68bdfb96eb98c6f929f376f18e3e5bb58f9812d2c097701",
+    "compressedBytes": 5944839,
+    "compressedSha256": "3368de4640c32b467e4432802fcfc0fa2e8db7e733264ace5c173be4e2eaf699",
+    "llvmVersion": "22.1.8",
+    "postprocess": "llvm-strip followed by wasm-opt -Oz --all-features --disable-compact-imports"
+  },
+  "strictSplitMeasurement": {
+    "opt22CompressedBytes": 5938513,
+    "llc22CompressedBytes": 5983390,
+    "separateCompressedBytes": 11921903,
+    "jointTarCompressedBytes": 11788890,
+    "clang22CompressedBytes": 10662939,
+    "conclusion": "the literal two-binary opt+llc swap is larger than clang because each binary carries the shared LLVM core; the single fixed-pipeline artifact avoids that duplication"
+  },
+  "objectEquivalence": [
+    {
+      "input": "math-loop compiler-generated LLVM",
+      "objectBytes": 763,
+      "browserClangSha256": "6e2c326ad98fe334b9a8f4bcce6fefe799f28c9541601d4b581833cf6bc80594",
+      "ir2objSha256": "6e2c326ad98fe334b9a8f4bcce6fefe799f28c9541601d4b581833cf6bc80594",
+      "bitIdentical": true
+    },
+    {
+      "input": "string-slicing compiler-generated LLVM",
+      "objectBytes": 1333,
+      "browserClangSha256": "87071f58c14a29a25fb3c46885fc25b1f1756bacd0bb6c4496b49c6d9ce32a7a",
+      "ir2objSha256": "87071f58c14a29a25fb3c46885fc25b1f1756bacd0bb6c4496b49c6d9ce32a7a",
+      "bitIdentical": true
+    },
+    {
+      "input": "list-mutation compiler-generated LLVM",
+      "objectBytes": 1039,
+      "browserClangSha256": "2f9b8f78a135cfe39d0682f847ed018d458dcee22de13849de9e8955f3bf5298",
+      "ir2objSha256": "2f9b8f78a135cfe39d0682f847ed018d458dcee22de13849de9e8955f3bf5298",
+      "bitIdentical": true
+    }
+  ],
+  "sameLinkEquivalence": {
+    "input": "math-loop compiler-generated LLVM",
+    "wasmBytes": 2189060,
+    "browserClangLinkSha256": "7c9d27d38576a0fbc86256e8935a0074398dd26b3b06afbe34cdbe68309da1b8",
+    "ir2objLinkSha256": "7c9d27d38576a0fbc86256e8935a0074398dd26b3b06afbe34cdbe68309da1b8",
+    "bitIdentical": true,
+    "harness": "browser-shaped Node memfs/WASI harness with the same runtime objects, sysroot and wasm-ld inputs"
+  },
+  "wasmtimeCheck": "wasmtime v50 ran the optimized artifact on all three inputs and produced the same object hashes",
+  "repeatCompileCheck": "two sequential compiles in one browser-shaped memfs/WASI API instance produced the same math-loop object hash",
+  "reproducibility": "packaging/wasm/build_ir2obj_asset.py rebuilt the checked-in zstd asset byte-identically from the wasm-only LLVM build tree used for the receipt",
+  "browserEndToEnd": "the built Chromium compiler smoke passed after the explicit compiler load: the reference program printed the expected output and a live-preview edit recompiled to live 42"
+}

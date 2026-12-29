@@ -334,7 +334,11 @@ void ps_path_norm(int64_t n, const char *s, PsBuf *out) {
 #endif
     for (p = 0; p < count; p++) {
 #ifdef _WIN32
-        if (!(absolute && p == 0 && drive_len == 0)) {
+        /* A drive-relative path keeps the drive glued to its first segment:
+           `C:foo` is relative to the drive's current directory, while
+           `C:/foo` is absolute. Inserting a separator here would change the
+           path's meaning, not merely its spelling. */
+        if (!(absolute && p == 0 && drive_len == 0) && !(p == 0 && drive_len > 0 && !absolute)) {
             if (g.len > 0 && !IS_DIR_SEP(g.data[g.len - 1])) {
                 ps_grow_byte(&g, '/');
             }
