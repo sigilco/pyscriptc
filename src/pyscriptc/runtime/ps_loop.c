@@ -279,6 +279,22 @@ static void *ps_current_task;
    calling frame after the loop drains, CPython's propagation across the
    run boundary. */
 static void *ps_root_frame;
+/* Set once the root task has completed and the run has cancelled the rest.
+   `asyncio.run` is not done when the event rows happen to be empty: it is
+   done when the root has completed and shutdown cancellation has drained. */
+static int32_t ps_run_shutdown;
+/* The task-table length when run shutdown started. Tasks created by cleanup
+   after that point may run while the shutdown drain is active, but CPython
+   does not add them to the cancellation gather: they are dropped if still
+   pending when the original cleanup tasks finish. */
+static int64_t ps_run_shutdown_len;
+/* The root completion is not the cancellation itself: CPython first runs
+   the ready tasks that were already queued when that completion was
+   observed, then the run shutdown begins. `barrier` is the tail of that
+   queue segment; tasks appended behind it are outside the pre-shutdown
+   drain. */
+static int32_t ps_run_shutdown_waiting;
+static PsTask *ps_run_shutdown_barrier;
 
 /* The deterministic test clock (PYSC_ASYNC_VIRTUAL_CLOCK=1). The mode is
    deliberately explicit: production runs keep CLOCK_MONOTONIC, while an
@@ -327,6 +343,10 @@ void ps_loop_reset(void) {
     ps_cancel_len = 0;
     ps_gather_len = 0;
     ps_fd_wait_len = 0;
+    ps_run_shutdown = 0;
+    ps_run_shutdown_len = -1;
+    ps_run_shutdown_waiting = 0;
+    ps_run_shutdown_barrier = NULL;
     ps_poller_reset();
     for (int64_t i = 0; i < ps_task_len; i++) {
         free(ps_tasks[i]->waiters);
@@ -460,7 +480,7 @@ void ps_loop_wake_task(void *task) {
         return;
     }
     PsTask *t = (PsTask *)task;
-    if (t->queued) {
+    if (t->queued || t->done) {
         return;
     }
     ps_ready_push(t);
@@ -1112,11 +1132,71 @@ static void ps_ready_task(void *frame) {
     ps_ready_push(task);
 }
 
+static int32_t ps_loop_run_finished(void) {
+    if (ps_root_frame == NULL || !ps_run_shutdown) {
+        return 0;
+    }
+    for (int64_t i = 0; i < ps_run_shutdown_len; i++) {
+        if (!ps_tasks[i]->done) {
+            return 0;
+        }
+    }
+    /* `asyncio.run` shutdown also waits for the executor-like external work
+       the runtime has already started. Cancelling the awaiting task does not
+       kill a `to_thread` worker or a child process. */
+    return !ps_threads_pending() && !ps_aproc_pending();
+}
+
+/* Arm the shutdown boundary when the root completes. The barrier is the
+   queue tail at that instant, matching the ordering of CPython's stop
+   callback: tasks queued up to it run first, while tasks appended behind it
+   meet the cancellation gather instead. */
+static void ps_loop_run_shutdown_arm(void) {
+    if (ps_root_frame == NULL || ps_run_shutdown || ps_run_shutdown_waiting) {
+        return;
+    }
+    PsTask *root = ps_task_for_frame(ps_root_frame);
+    if (root == NULL || !root->done) {
+        return;
+    }
+    ps_run_shutdown_waiting = 1;
+    ps_run_shutdown_barrier = ps_ready_tail;
+}
+
+/* Start the run shutdown after the barrier task has stepped. */
+static void ps_loop_run_shutdown_start(void) {
+    if (ps_root_frame == NULL || ps_run_shutdown) {
+        return;
+    }
+    PsTask *root = ps_task_for_frame(ps_root_frame);
+    if (root == NULL || !root->done) {
+        return;
+    }
+    ps_run_shutdown_waiting = 0;
+    ps_run_shutdown_barrier = NULL;
+    ps_run_shutdown = 1;
+    ps_run_shutdown_len = ps_task_len;
+    for (int64_t i = 0; i < ps_task_len; i++) {
+        PsTask *task = ps_tasks[i];
+        if (task != root && !task->done) {
+            ps_task_cancel(task);
+        }
+    }
+}
+
 /* Drain the ready queue once: every task runs until it suspends (sleep) or
-finishes. Then sleep until the earliest timer and repeat until everything is
-done. `blocking` picks run-to-completion (1) or a single drain (0). */
+finishes. Then wait for the next timer or external event and repeat. In a
+blocking run the end condition is the root task's completion plus the
+shutdown cancellation drain, not merely an empty event-source table.
+`blocking` picks run-to-completion (1) or a single drain (0). */
 static void ps_loop_drive(int32_t blocking) {
     for (;;) {
+        if (blocking) {
+            ps_loop_run_shutdown_arm();
+            if (ps_run_shutdown_waiting && ps_run_shutdown_barrier == NULL) {
+                ps_loop_run_shutdown_start();
+            }
+        }
         /* Expired wait_for deadlines fire before the queue drains: a
            deadline in the past cancels its task and re-queues the awaiter,
            so an awaiter parked on a past deadline never reads a result
@@ -1150,9 +1230,21 @@ static void ps_loop_drive(int32_t blocking) {
             ps_current_task = task;
             ps_task_step(task);
             ps_current_task = saved;
+            if (blocking) {
+                ps_loop_run_shutdown_arm();
+                if (ps_run_shutdown_waiting
+                    && (ps_run_shutdown_barrier == NULL || task == ps_run_shutdown_barrier)) {
+                    ps_loop_run_shutdown_start();
+                }
+            }
         }
-        if (ps_timer_len == 0 && !ps_deadlines_pending() && !ps_threads_pending() && !ps_fd_waits_pending()
-            && !ps_aproc_pending()) {
+        /* The root can complete inside the drain above. Start shutdown before
+           choosing the next wait: without this edge the loop would sleep on a
+           cancelled task's timer instead of cancelling it first. */
+        if (blocking && ps_run_shutdown_waiting && ps_run_shutdown_barrier == NULL) {
+            ps_loop_run_shutdown_start();
+        }
+        if (ps_loop_run_finished()) {
             return;
         }
         if (!blocking) {
@@ -1257,20 +1349,30 @@ static void ps_loop_drive(int32_t blocking) {
                 nanosleep(&pause, NULL);
             }
         } else if (timeout_ms != 0) {
-            /* Timers only: sleep the gap, as before. The poller is not
-               involved because there is no fd to wait for. A live worker
-               or child caps the gap at the pump's 1ms cadence (issue
-               #400): sleeping the whole timer gap would delay the record
-               completion, and a wait_for deadline would fire while the
-               task was already done. */
-            double wait = earliest - now;
-            if ((ps_threads_pending() || ps_aproc_pending()) && wait > 0.001) {
-                wait = 0.001;
+            if (timeout_ms < 0) {
+                /* No event row is pending, but the root task is not done:
+                   that is a live deadlock, not a completed run. CPython
+                   stays inside `asyncio.run`; the reverse bridge will need
+                   a real wakeup channel here, while the 1ms cadence keeps
+                   the current boundary honest without a spin. */
+                struct timespec pause = {0, 1000000};
+                nanosleep(&pause, NULL);
+            } else {
+                /* Timers only: sleep the gap, as before. The poller is not
+                   involved because there is no fd to wait for. A live worker
+                   or child caps the gap at the pump's 1ms cadence (issue
+                   #400): sleeping the whole timer gap would delay the record
+                   completion, and a wait_for deadline would fire while the
+                   task was already done. */
+                double wait = earliest - now;
+                if ((ps_threads_pending() || ps_aproc_pending()) && wait > 0.001) {
+                    wait = 0.001;
+                }
+                struct timespec req;
+                req.tv_sec = (time_t)wait;
+                req.tv_nsec = (long)((wait - (double)req.tv_sec) * 1e9);
+                nanosleep(&req, NULL);
             }
-            struct timespec req;
-            req.tv_sec = (time_t)wait;
-            req.tv_nsec = (long)((wait - (double)req.tv_sec) * 1e9);
-            nanosleep(&req, NULL);
         }
         ps_fire_due();
         ps_fire_deadlines();
