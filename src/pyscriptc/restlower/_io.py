@@ -168,10 +168,14 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 "PS2002",
                 "print of a positional spread is not lowered; join the values or pass them one by one",
             )
+    ordered = len(expanded) + len(pending) > 1
     args = []
     for raw in expanded:
         value = lo._expr(raw)
-        if value["kind"] not in {"const", "name"}:
+        if ordered and value["kind"] not in {"const", "name"}:
+            # Several print values evaluate left to right. Pin each complex
+            # value before lowering the next one so a later argument's
+            # dispatch prelude cannot run before an earlier call or mutation.
             pin = lo._temp("printarg")
             tset(lo.locals, pin, tacc(value, "type"))
             lo.prelude.append(_asg(pin, value, span))
@@ -181,7 +185,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         value = lo._expr(raw)
         if _node_type_kind(value) != "str":
             lo.fail(kw, "PS1003", f"print {key}= takes a str")
-        if value["kind"] not in {"const", "name"}:
+        if ordered and value["kind"] not in {"const", "name"}:
             pin = lo._temp("printkw")
             tset(lo.locals, pin, tacc(value, "type"))
             lo.prelude.append(_asg(pin, value, span))

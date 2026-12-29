@@ -29,10 +29,13 @@ fn main() -> void {
   c1 = w 2
   c2 = w 3
 b0 entry():
-  v1:w = call @q(c0)
-  v3:w = call @r(c0)
-  v5:w = call @mul(c1, c2)
-  v-1:void = call @print(v1, v3, v5)
+  v4:w = call @q(c0)
+  v0:w = copy v4
+  v6:w = call @r(c0)
+  v1:w = copy v6
+  v8:w = call @mul(c1, c2)
+  v2:w = copy v8
+  v-1:void = call @print(v4, v6, v8)
   ret
 }
 
