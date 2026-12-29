@@ -467,8 +467,10 @@ def test_self_census_ballpark() -> None:
     # exclusions, the reactor link and the shared refusal surface - measures
     # 143,012. Direct optional-shell ownership (#2221) adds the scanner-admission,
     # rebind and scope-exit machinery in the emitter and measures 143,046,
-    # so the ceiling moves to 144k.
-    assert 11_000 <= census["lines"] <= 144_000
+    # so the ceiling moves to 144k. The scalar-list write and append fast lanes
+    # (#2714/#2716) measure 144,110 over the merged master repair wave, so the
+    # ceiling moves to 145k.
+    assert 11_000 <= census["lines"] <= 145_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
