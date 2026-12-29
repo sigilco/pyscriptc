@@ -22,11 +22,14 @@ The cache directory is the payload's sha256, so a rebuild with any byte changed
 extracts beside the old tree instead of over it, and a run that races another
 first run loses the atomic rename and execs the winner's directory.
 
-The stub links zlib and nothing else: `tar` would be a runtime dependency the
-payload's host may not have, and the archive format is ours, so the stub reads
-it directly. The archive is a flat record stream: a path length, a mode, a
-size, the path, then the bytes. Paths are relative and never absolute, and a
-path with a `..` component is refused by the stub before it is written.
+The stub dynamically loads the target host's zlib and nothing else: `tar` would
+be a runtime dependency the payload's host may not have, and the archive format
+is ours, so the stub reads it directly. Loading zlib dynamically keeps the
+build host free of zlib development files; the payload host still needs only
+the shared zlib library slim containers already carry. The archive is a flat
+record stream: a path length, a mode, a size, the path, then the bytes. Paths
+are relative and never absolute, and a path with a `..` component is refused by
+the stub before it is written.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from pyscriptc.tacc import tget, thas
+from pyscriptc.tacc import tget
 
 MAGIC = b"PS1FILE\n"
 FOOTER = len(MAGIC) + 8 + 65  # magic, payload length (LE uint64), 64 hex chars + newline
@@ -82,13 +85,71 @@ STUB_SOURCE = r"""
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
-#include <zlib.h>
+#include <dlfcn.h>
+
+/* zlib's stream ABI is stable, and declaring it here keeps the build host
+   free of zlib development files. The library itself is loaded from the
+   target host at first extraction: slim containers carry libz.so.1 even when
+   they do not carry zlib headers or the libz.so linker symlink. */
+typedef void *(*ps_zalloc_fn)(void *, unsigned, unsigned);
+typedef void (*ps_zfree_fn)(void *, void *);
+typedef struct ps_zstream_s {
+    const unsigned char *next_in;
+    unsigned avail_in;
+    unsigned long total_in;
+    unsigned char *next_out;
+    unsigned avail_out;
+    unsigned long total_out;
+    const char *msg;
+    void *state;
+    ps_zalloc_fn zalloc;
+    ps_zfree_fn zfree;
+    void *opaque;
+    int data_type;
+    unsigned long adler;
+    unsigned long reserved;
+} ps_zstream;
+
+#define Z_NO_FLUSH 0
+#define Z_OK 0
+#define Z_STREAM_END 1
+#define Z_BUF_ERROR (-5)
+#define Z_NULL 0
+
+typedef const char *(*ps_zlib_version_fn)(void);
+typedef int (*ps_inflate_init_fn)(ps_zstream *, const char *, int);
+typedef int (*ps_inflate_fn)(ps_zstream *, int);
+typedef int (*ps_inflate_end_fn)(ps_zstream *);
+
+static ps_zlib_version_fn ps_zlib_version_impl;
+static ps_inflate_init_fn ps_inflate_init_impl;
+static ps_inflate_fn ps_inflate_impl;
+static ps_inflate_end_fn ps_inflate_end_impl;
+
+static int ps_zlib_open(void) {
+    if (ps_inflate_impl) return 1;
+    void *lib = dlopen("libz.so.1", RTLD_LAZY | RTLD_LOCAL);
+#if defined(__APPLE__)
+    if (!lib) lib = dlopen("libz.1.dylib", RTLD_LAZY | RTLD_LOCAL);
+    if (!lib) lib = dlopen("libz.dylib", RTLD_LAZY | RTLD_LOCAL);
+#endif
+    if (!lib) return 0;
+    ps_zlib_version_impl = (ps_zlib_version_fn)dlsym(lib, "zlibVersion");
+    ps_inflate_init_impl = (ps_inflate_init_fn)dlsym(lib, "inflateInit_");
+    ps_inflate_impl = (ps_inflate_fn)dlsym(lib, "inflate");
+    ps_inflate_end_impl = (ps_inflate_end_fn)dlsym(lib, "inflateEnd");
+    return ps_zlib_version_impl && ps_inflate_init_impl && ps_inflate_impl && ps_inflate_end_impl;
+}
+
+static int ps_inflate_init(ps_zstream *stream) {
+    return ps_inflate_init_impl(stream, ps_zlib_version_impl(), (int)sizeof(ps_zstream));
+}
 
 #define PS_TAIL 8
 #define PS_FOOTER (PS_TAIL + 8 + 64 + 1)
 
 /* The inflated stream: zlib in, files out. */
-static z_stream ps_zs;
+static ps_zstream ps_zs;
 static FILE *ps_payload;
 static long long ps_left;
 static int ps_eof;
@@ -111,7 +172,7 @@ static int ps_fill(unsigned char *buf, unsigned len) {
             ps_zs.next_in = ps_in;
             ps_zs.avail_in = (unsigned)got;
         }
-        int rc = inflate(&ps_zs, Z_NO_FLUSH);
+        int rc = ps_inflate_impl(&ps_zs, Z_NO_FLUSH);
         if (rc == Z_STREAM_END) { ps_eof = 1; break; }
         if (rc != Z_OK && rc != Z_BUF_ERROR) {
             fprintf(stderr, "onefile: the payload does not inflate (%d)\n", rc);
@@ -359,12 +420,16 @@ int main(int argc, char **argv) {
         ps_zs.zalloc = Z_NULL;
         ps_zs.zfree = Z_NULL;
         ps_zs.opaque = Z_NULL;
-        if (inflateInit(&ps_zs) != Z_OK) {
+        if (!ps_zlib_open()) {
+            fprintf(stderr, "onefile: cannot load the host zlib library\n");
+            return 2;
+        }
+        if (ps_inflate_init(&ps_zs) != Z_OK) {
             fprintf(stderr, "onefile: cannot start the inflater\n");
             return 2;
         }
         int failed = ps_unpack(dir);
-        inflateEnd(&ps_zs);
+        ps_inflate_end_impl(&ps_zs);
         fclose(f);
         if (failed != 0) return 2;
         if (rename(dir, target) != 0 && errno != ENOTEMPTY && errno != EEXIST) {
@@ -388,35 +453,38 @@ int main(int argc, char **argv) {
 
 
 def _compile_stub(entry: str, workdir: Path) -> Path:
-    """Compile the stub `main` with the host cc; returns the stub binary.
+    """Compile the stub `main` with cc or zig; returns the stub binary.
 
     `cc` (not the program's own link driver) is enough: the stub is plain
     POSIX C with no pyscriptc runtime in it, and it has to run on the target
-    host before anything else does. The stub links zlib, so the build host
-    needs zlib's development files (`libz-dev` on Debian, `zlib-devel` on
-    Fedora); the runtime needs only `libz.so.1`, which every glibc host and
-    every slim container image carries.
+    host before anything else does. When the build host has no system compiler,
+    the required `ziglang` dependency is a sufficient fallback. The stub loads
+    zlib dynamically at extraction time, so the build host needs neither zlib
+    headers nor the linker symlink.
     """
     import shutil as _shutil
 
+    from pyscriptc import zigshim
+
     cc = _shutil.which("cc") or _shutil.which("gcc") or _shutil.which("clang")
-    if cc is None:
-        raise OnefileError("onefile needs a C compiler (cc, gcc or clang) on PATH to build the stub")
+    command = [cc] if cc is not None else None
+    if command is None:
+        zig = zigshim.resolve_zig()
+        if zig is not None:
+            command = [zig, "cc"]
+    if command is None:
+        raise OnefileError("onefile needs a C compiler (cc, gcc, clang or zig) on PATH to build the stub")
     source = workdir / "onefile_stub.c"
     source.write_text(STUB_SOURCE.replace("@@ENTRY@@", entry), encoding="utf-8")
     stub = workdir / "onefile_stub"
     done = subprocess.run(
-        [cc, "-O2", "-o", str(stub), str(source), "-lz"],
+        [*command, "-O2", "-o", str(stub), str(source)],
         capture_output=True,
         text=True,
         timeout=120,
     )
     if done.returncode != 0:
         message = done.stderr.strip()
-        if thas(message, "zlib.h") or thas(message, "cannot find -lz"):
-            raise OnefileError(
-                "the onefile stub needs zlib's development files (libz-dev on Debian, zlib-devel on Fedora): " + message
-            )
         raise OnefileError(f"the onefile stub failed to compile: {message}")
     return stub
 
