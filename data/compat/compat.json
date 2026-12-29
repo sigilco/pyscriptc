@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-29",
-  "commit": "df8147fc2ea2076c9b92187b669122836f3dcc79",
+  "commit": "645e65e474fdead7a260b35fc5d53cba34e187bd",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-29",
-    "commit": "df8147fc2ea2076c9b92187b669122836f3dcc79",
+    "commit": "645e65e474fdead7a260b35fc5d53cba34e187bd",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -2171,40 +2171,40 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 297,
+        "native": 299,
         "island": 0,
-        "blocked": 261
+        "blocked": 259
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
       "fences": 486,
       "definitions": 558,
-      "fenced_definitions": 246,
+      "fenced_definitions": 244,
       "top_families": [
         {
           "family": "unlowered-type-name",
-          "count": 84
+          "count": 80
+        },
+        {
+          "family": "construct-other",
+          "count": 55
         },
         {
           "family": "generic-alias",
           "count": 55
-        },
-        {
-          "family": "construct-other",
-          "count": 54
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 169
+          "count": 168
         },
         {
           "code": "PS2001",
-          "count": 91
+          "count": 92
         },
         {
           "code": "PS1106",
-          "count": 89
+          "count": 85
         }
       ],
       "pypi": "https://pypi.org/project/packaging/"
@@ -2845,25 +2845,25 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1705,
+      "count": 1704,
       "packages": 17
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 399,
+      "count": 400,
       "packages": 17
     },
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 382,
+      "count": 384,
       "packages": 15
     },
     {
       "code": "PS1106",
       "title": "annotation names a type the compiler does not take",
-      "count": 343,
+      "count": 339,
       "packages": 12
     },
     {
@@ -2875,7 +2875,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 132,
+      "count": 134,
       "packages": 12
     },
     {
@@ -3047,7 +3047,7 @@
     },
     {
       "date": "2026-12-29",
-      "commit": "df8147fc2ea2076c9b92187b669122836f3dcc79",
+      "commit": "645e65e474fdead7a260b35fc5d53cba34e187bd",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
