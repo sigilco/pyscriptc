@@ -37,6 +37,7 @@ CASES: list[tuple[str, str, list[int]]] = [
     ("numeric", "horner", S),
     ("numeric", "dot_product", S),
     ("numeric", "writeback", S),
+    ("numeric", "refill", S),
     ("numeric", "repeat_len", [100, 200, 400, 800]),
     ("data", "dict_grow", S_DATA),
     ("data", "set_grow", S_DATA),
