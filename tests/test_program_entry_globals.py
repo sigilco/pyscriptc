@@ -68,3 +68,28 @@ def test_annotated_nonempty_list_initializer_runs_in_program_mode(tmp_path: Path
     rc, out = _compare(tmp_path, {"__main__.py": ANNOTATED_NONEMPTY})
     assert rc == 0
     assert out == "appended: 4\n"
+
+
+def test_package_module_tuple_constants_validate_in_init(tmp_path: Path) -> None:
+    """The pygments/gTTS shape: a package module's list of tuples enters the
+    synthesized `__init__`, so every compile-time record needs a source span."""
+    rc, out = _compare(
+        tmp_path,
+        {
+            "__main__.py": (
+                "from pkg.table import total\n"
+                "\n"
+                "def main() -> None:\n"
+                "    print(total())\n"
+                "\n"
+                'if __name__ == "__main__":\n'
+                "    main()\n"
+            ),
+            "pkg/__init__.py": "",
+            "pkg/table.py": (
+                "_ROWS = [(10, 20), (30, 40)]\n\ndef total() -> int:\n    return _ROWS[0][0] + _ROWS[1][1]\n"
+            ),
+        },
+    )
+    assert rc == 0
+    assert out == "50\n"

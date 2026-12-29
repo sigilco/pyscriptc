@@ -98,7 +98,6 @@ jobs:
             target: windows-x86_64
             artifact: pyscriptc-windows-x86_64.exe
             platform: windows
-            experimental: true
           # The #2294 probe leg: clang-backend nuitka on the arm64 runner.
           # experimental until the smoke matrix passes.
           - runner: windows-11-arm

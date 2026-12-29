@@ -358,7 +358,10 @@ def compile_program(
         args.append("--skip-check")
     if program.strict:
         args.append("--strict")
-    args += ["--emit", "bin", "-o", str(output)]
+    # The lane compiles and runs on the same host, so an island-routed probe
+    # may link that host's libpython. This is an acceptance of the local run,
+    # not a statement that the probe artifact is relocatable.
+    args += ["--emit", "bin", "--embed-python=host", "-o", str(output)]
     return subprocess.run(
         args,
         cwd=ROOT,
