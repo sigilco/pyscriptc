@@ -20,7 +20,7 @@ A local first bound to a value cannot be widened later; declare the optional up 
 `object | None` is the same type as `object`: the dynamic sum already contains `None`, so return `None` directly.
 `A | B` over supported scalar, list, dict and class arms lowers to a closed tagged union; `A | B | None` wraps that union in a tagged optional. Tuple, set, nested-union and other unnarrowable arms keep the erasure or the `PS1102` optional fence.
 5. Narrow with `is None` / `is not None`, and combine with `and`, `or`, early returns and loops; it all lowers.
-`isinstance` narrowing does not: `isinstance` takes scalar and class names only, never generics (`isinstance(v, list[int])` fences `PS2001`).
+`isinstance` narrowing lowers for closed union arms and bare class patterns, but `isinstance` still takes scalar and class names only, never generics (`isinstance(v, list[int])` fences `PS2001`).
 6. Iteration shapes are erased to list forms.
 `Iterator[int]`, `Iterable[int]`, `Sequence[int]`, `Generator[int, None, None]` all lower in annotations.
 Spell them from `typing` or `collections.abc` in any import shape (`from`, `import collections.abc`, an alias, `if TYPE_CHECKING:`); `collections.abc` is annotation-only like `typing` (issue #412).

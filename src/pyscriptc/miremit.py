@@ -2604,6 +2604,12 @@ class MirEmitter(TupleKeyMixin):
             reg = self.tmp_reg()
             lt = self._operand_tag(fn, a1)
             rt = self._operand_tag(fn, a2)
+            if lt == MIR_P and rt == MIR_P:
+                # Class identity equality is a pointer compare. Ordering and
+                # structural class compares never enter this word-op slice.
+                self.line(f"{reg} = icmp {_ICMP_W[op]} ptr {left}, {right}")
+                tset(self.reg, dst, reg)
+                return
             if lt == MIR_B or rt == MIR_B:
                 # Bool operands are i1 in the lane: a bool-equality compare
                 # needs the i1 width (the groupby key comparison), and a
@@ -2893,6 +2899,21 @@ class MirEmitter(TupleKeyMixin):
             "str.splitlines",
         )
 
+        compare_ops = (
+            MIR_CLTW,
+            MIR_CLEW,
+            MIR_CGTW,
+            MIR_CGEW,
+            MIR_CEQW,
+            MIR_CNEW,
+            MIR_CLTD,
+            MIR_CLED,
+            MIR_CGTD,
+            MIR_CGED,
+            MIR_CEQD,
+            MIR_CNED,
+        )
+
         def is_read_op(op: int) -> bool:
             return (
                 op == MIR_SEQGET
@@ -2901,6 +2922,7 @@ class MirEmitter(TupleKeyMixin):
                 or op == MIR_MAP_LEN
                 or op == MIR_MAP_HAS
                 or op == MIR_GETATTR
+                or op in compare_ops
             )
 
         mutation_ops = (MIR_SEQSET, MIR_SEQPUSH, MIR_MAP_PUT)
@@ -3041,6 +3063,10 @@ class MirEmitter(TupleKeyMixin):
                         if vid not in borrow_vids:
                             ok = False
                             break
+                    elif op_j in compare_ops:
+                        # Both compare positions are pure reads: identity
+                        # equality never keeps either object past the icmp.
+                        pass
                     elif not (is_read_op(op_j) or op_j in mutation_ops) or fn.arg1[j] != vid:
                         ok = False
                         break

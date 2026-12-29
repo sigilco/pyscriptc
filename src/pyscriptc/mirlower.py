@@ -115,6 +115,7 @@ from pyscriptc.mir import (
     MirFunction,
     MirModule,
 )
+from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tacc import tacc, tget, thas, tisnode, titems, tset
 from pyscriptc.tirserde import dict_to_node
 
@@ -1737,6 +1738,14 @@ def _supported_compare(expr: Dict[str, Any]) -> bool:
         if op not in ("==", "!=", "<", "<=", ">", ">="):
             return False
         return supported_expr(left) and supported_expr(right)
+    if lkind == "class" and op in ("==", "!="):
+        # A user class without __eq__ compares by identity. The standard
+        # value classes spell the same node shape for structural compares,
+        # so they stay outside this pointer-equality slice.
+        name = str(tget(ltyp, "name"))
+        if name == str(tget(rtyp, "name")) and name not in COMPARE_CLASSES and name not in {"Path", "TimeZone"}:
+            return supported_expr(left) and supported_expr(right)
+        return False
     if op not in _W_CMPOPS:
         return False
     if lkind not in ("int", "float", "bool"):
