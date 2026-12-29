@@ -5,6 +5,11 @@ export const siteLinks = {
   compare: import.meta.env.PUBLIC_COMPARE_URL || "/compare/",
   github: import.meta.env.PUBLIC_GITHUB_URL || "https://github.com/sigilco/pyscriptc",
   pypi: import.meta.env.PUBLIC_PYPI_URL || "https://pypi.org/project/pyscriptc/",
+  pyinstallerComparison:
+    import.meta.env.PUBLIC_PYINSTALLER_COMPARISON_URL ||
+    "https://github.com/sigilco/pyscriptc-growth/blob/main/launch/comparison-table.md",
+  validationCorpus:
+    import.meta.env.PUBLIC_VALIDATION_CORPUS_URL || "https://github.com/sigilco/pyscriptc-growth",
   x: import.meta.env.PUBLIC_X_URL || "https://x.com/josocjoq",
   linkedin: import.meta.env.PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/in/quinoterrasa",
   privacy:
