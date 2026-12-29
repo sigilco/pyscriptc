@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 
 from pyscriptc import rtcache
+from pyscriptc.emit.llvm import emit_llvm
 from pyscriptc.errors import IRError
 from pyscriptc.llvm import link_binary, sanitize_flags
+from pyscriptc.lower import lower_source
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -99,6 +101,38 @@ def test_sanitized_binary_runs_clean(tmp_path: Path) -> None:
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout == "total 6\n"
     assert "AddressSanitizer" not in ran.stderr
+    assert "runtime error" not in ran.stderr
+
+
+@needs_clang
+def test_optional_return_inside_try_frees_the_shell(tmp_path: Path) -> None:
+    """An early return through a try outline still releases the optional cell."""
+    source = tmp_path / "optional_return.py"
+    source.write_text(
+        "def main() -> None:\n"
+        "    try:\n"
+        "        row: list[int] | None = [1]\n"
+        "        if row is not None:\n"
+        "            print(row[0])\n"
+        "            return\n"
+        "    finally:\n"
+        "        if row is not None:\n"
+        "            print('done', row[0])\n"
+        "\n"
+        "main()\n",
+        encoding="utf-8",
+    )
+    module = lower_source(source.read_text(encoding="utf-8"), "optional_return.py")
+    assert module["fences"] == [], [fence["message"] for fence in module["fences"]]
+    ll = tmp_path / "optional_return.ll"
+    ll.write_text(emit_llvm(module, standalone=True), encoding="utf-8")
+    binary = tmp_path / "optional-return-san"
+    link_binary(ll, binary, sanitize=["address", "undefined"])
+    ran = subprocess.run([str(binary)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "1\ndone 1\n"
+    assert "AddressSanitizer" not in ran.stderr
+    assert "LeakSanitizer" not in ran.stderr
     assert "runtime error" not in ran.stderr
 
 
