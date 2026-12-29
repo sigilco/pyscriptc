@@ -17,6 +17,7 @@ Frame it exactly that way in answers and commits: typing is how to lower, not a 
 A local first bound to a value cannot be widened later; declare the optional up front: `p: Path | None = None`.
 4. Optionals are single-arm only.
 `T | None`, `Optional[T]`, `Union[T, None]` lower to a tagged optional.
+`object | None` is the same type as `object`: the dynamic sum already contains `None`, so return `None` directly.
 `A | B` fences `PS1101`, `A | B | None` fences `PS1102`; split the function per arm or pick one arm.
 5. Narrow with `is None` / `is not None`, and combine with `and`, `or`, early returns and loops; it all lowers.
 `isinstance` narrowing does not: `isinstance` takes scalar and class names only, never generics (`isinstance(v, list[int])` fences `PS2001`).
@@ -38,6 +39,7 @@ Use a plain `str` parameter for modes and the class name (quoted only inside its
 `Final`, `ClassVar`, `Annotated` unwrap to their inner annotation and lower; a bare `X: Final = value` takes the value's type (module, function and plain-class scope; a dataclass body fences it).
 10. `TYPE_CHECKING` bodies never lower and their imports stay erased; use the guard for annotation-only imports.
 `from __future__ import annotations` is accepted and avoids forward-reference fences (`PS1105`) for self-referencing classes.
+Declare every plain-class instance field in the class body (`x: T`); a bare `self.x` write is not the declaration.
 11. Runtime introspection is island material, not a typing failure.
 `get_type_hints`, `__annotations__` reads, `inspect.signature`, `**kwargs` forwarding fence with `PS2002` naming the island lane; when a script needs them, say "this routes to the island under `--fallback=cpython`", not "typing is unsupported".
 12. When a fence appears, the first fence is the cause and the rest are cascades; fix the first, then re-run `pyscriptc coverage FILE`.
