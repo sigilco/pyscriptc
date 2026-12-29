@@ -138,6 +138,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare ptr @ps_seq_new(i64, i64)",
                 "declare i64 @ps_seq_len(ptr)",
                 "declare void @ps_seq_get(ptr, i64, ptr)",
+                "declare void @ps_seq_index_error() noreturn",
                 "declare void @ps_seq_set(ptr, i64, ptr)",
                 "declare void @ps_seq_set_str(ptr, i64, ptr)",
                 "declare i32 @ps_seq_has_i64(ptr, i64)",

@@ -465,18 +465,14 @@ def test_self_census_ballpark() -> None:
     # measures 142,032: the ceiling moves to 143k.
     # The browser-callable wasm library lane (#2666) - the preview1 archive
     # exclusions, the reactor link and the shared refusal surface - measures
-    # 143,012. The positional pure-row migration (#2232) generates the scalar,
-    # list[str] and class-returning member handlers, measuring 143,174:
-    # the ceiling moves to 144k. The math rows generate their handler plus the
-    # leaf registry metadata module, measuring 144,389: the ceiling moves to 145k.
-    # The scalar-tail rows move the handwritten calls behind the generated
-    # dispatcher while preserving use-site declarations, measuring 144,631
-    # inside the same ceiling. The fixed scalar rows retire the legacy math
-    # table and measure 144,663. The scalar-pair rows retire modf/frexp and
-    # measure 144,925 inside the same ceiling. The hash constructor rows
-    # generate the streaming-constructor handlers and measure 145,399: the
-    # ceiling moves to 146k.
-    assert 11_000 <= census["lines"] <= 146_000
+    # 143,012. Direct optional-shell ownership (#2221) adds the scanner-admission,
+    # rebind and scope-exit machinery in the emitter; over the scalar-list write
+    # and append fast lanes (#2714/#2716) the merged master repair wave measures
+    # 144,110, so the ceiling moves to 145k. The positional pure-row migration
+    # train (#2232) generates the scalar, list[str], class-returning, math,
+    # urllib, re, time, shutil and hashlib member handlers; over that merged
+    # master the integrated train measures 146,661, so the ceiling moves to 147k.
+    assert 11_000 <= census["lines"] <= 147_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
@@ -564,6 +560,13 @@ def test_self_census_ballpark() -> None:
     # The dependency-payload byte compilation (#2408): embed.py's local
     # compileall import and directory walk add one dynamic row in a boxed-only
     # module: embed 31 -> 32.
+    # The mechanical return-annotation pass (#2295): the annotated SDK parser
+    # factory drops sdk 57 -> 51; coro's `_own_nodes` retires the last
+    # critical-path missing-return fence without moving its module ceiling.
+    # The tagged Any-container representation (#2540): explicit Any inside a
+    # container lowers as dynval, typed reads carry the runtime tag proof and
+    # concrete scalar containers copy into the dynamic element layout. Over the
+    # merged tree the census measures 6373 fences.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.

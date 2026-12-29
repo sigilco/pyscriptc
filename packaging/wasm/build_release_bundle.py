@@ -2,7 +2,7 @@
 """Assemble the versioned browser-compiler release bundle.
 
 The bundle is the consumption unit for embedders and pinned playground
-deploys: the hash-pinned compiler assets (clang, lld, sysroot, memfs, the
+deploys: the hash-pinned compiler assets (ir2obj, wasm-ld, sysroot, memfs, the
 runtime pack and the pyscriptc payload), the worker drivers, the wasi
 shim and the pyodide runtime the sync step copies out of the pinned npm
 dependencies, plus a manifest naming the version and every file's
