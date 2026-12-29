@@ -267,7 +267,7 @@
     },
     {
       "id": "D14",
-      "seam": "ABC/ABCMeta/Protocol/@abstractmethod compile as plain classes with no runtime semantics",
+      "seam": "ABC/ABCMeta/Protocol/@abstractmethod erase their runtime metaclass machinery while method/property contracts dispatch closed-world",
       "listed": true,
       "docs": "docs/reference/divergences.md#14",
       "probe": "probes/divergences/d14_abc.py",
@@ -1439,7 +1439,7 @@
     },
     {
       "id": "D70",
-      "seam": "dispatch is static: a subclass value in a base-annotated parameter is refused (PS1003), where CPython dispatches on the value's real class",
+      "seam": "nominal subclass and structural method/property Protocol dispatch are closed-world; secondary-base views, Protocol data attributes, mixed Protocol union arms and reflected-operation priority keep their documented seams",
       "listed": true,
       "docs": "docs/reference/divergences.md#70",
       "probe": "probes/divergences/d69_covariant_slot.py",
@@ -1450,12 +1450,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "compile",
-        "exit": 3,
-        "stdout": "",
-        "stderr": "probes/divergences/d69_covariant_slot.py:12:12: PS2001: Sender.send dispatches statically but Logging overrides it; a method call on an inherited receiver has no virtual call (use the concrete type)\n      return s.send(msg)\n             ^\nprobes/divergences/d69_covariant_slot.py:15:7: PS1003: argument s of deliver has the wrong type\n  print(deliver(Logging(), \"x\"))\n        ^\n"
+        "stage": "run",
+        "exit": 0,
+        "stdout": "log:x\n",
+        "stderr": ""
       },
-      "status": "fenced"
+      "status": "identical"
     },
     {
       "id": "D71",

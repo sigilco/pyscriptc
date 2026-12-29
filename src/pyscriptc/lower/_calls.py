@@ -1353,8 +1353,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     )
                 else:
                     got = tacc(param, "default")
-            if not types_equal(tacc(got, "type"), tacc(param, "type")) and not self._accepts_protocol(
-                tacc(param, "type"), tacc(got, "type")
+            if (
+                not types_equal(tacc(got, "type"), tacc(param, "type"))
+                and not self._accepts_protocol(tacc(param, "type"), tacc(got, "type"))
+                and not self._accepts_nominal(tacc(param, "type"), tacc(got, "type"))
             ):
                 self.fail(node, "PS1003", f"argument {tacc(param, 'name')} of {what} has the wrong type")
             if self._needs_frame_copy(tacc(param, "type"), tacc(got, "type")):

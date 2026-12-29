@@ -4,9 +4,10 @@
 and `@overload` erase before LLVM emission: the class lowers as a plain
 class, the decorator drops off the list, an overload-declared signature
 disappears so only the final implementation lowers. Static constructs only —
-there is no runtime enforcement: `ABC()` instantiates, declaration-only
-(`...`/`pass`) bodies are skipped rather than emitted, and a protocol-typed
-parameter accepts any class value (the erased class is an empty marker).
+abstract contracts now carry compile-time enforcement: instantiating a
+Protocol or a class with an unimplemented declaration-only method fences,
+and a base/protocol-typed parameter dispatches closed-world over the
+concrete subclasses.
 `@runtime_checkable` and `isinstance` on a Protocol stay fenced. Each probe
 diffs stdout against the CPython oracle; fence cases assert the diagnostic.
 """
@@ -145,12 +146,9 @@ def test_t2_protocol_annotation_is_permissive(tmp_path: Path) -> None:
 
 
 @pytest.mark.linux_container
-def test_t2_protocol_receiver_with_override_fences(tmp_path: Path) -> None:
-    # Issue #801: a Protocol with a concrete body plus a subclass override.
-    # Method calls lower statically (`cls.{owner}.{method}`), so a Protocol-
-    # typed receiver dispatched to the Protocol body and printed PROTO where
-    # CPython prints IMPL. There is no virtual call yet, so the call fences
-    # instead of silently miscompiling.
+def test_t2_protocol_receiver_with_override_dispatches(tmp_path: Path) -> None:
+    # Issue #801: a Protocol with a concrete body plus a subclass override
+    # dispatches on the exact runtime layout, so the receiver answers IMPL.
     path = write_case(
         tmp_path,
         "proto_override.py",
@@ -177,11 +175,9 @@ def test_t2_protocol_receiver_with_override_fences(tmp_path: Path) -> None:
         ),
     )
     got = compile_run(tmp_path, path, "run")
-    assert got.returncode != 0
-    assert "PS2001" in got.stderr
-    assert "Protocol-typed receiver" in got.stderr
-    assert "PROTO" not in got.stdout
-    assert "IMPL" not in got.stdout
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+    assert "IMPL" in got.stdout
 
 
 @pytest.mark.linux_container

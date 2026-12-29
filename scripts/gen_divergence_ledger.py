@@ -150,7 +150,8 @@ ROWS: list[dict[str, Any]] = [
     _row("D13", "is on a scalar is refused; only x is None compiles (as ==)", "d13_is_scalar.py", docs=f"{DOC}#13"),
     _row(
         "D14",
-        "ABC/ABCMeta/Protocol/@abstractmethod compile as plain classes with no runtime semantics",
+        "ABC/ABCMeta/Protocol/@abstractmethod erase their runtime metaclass machinery while method/property "
+        "contracts dispatch closed-world",
         "d14_abc.py",
         docs=f"{DOC}#14",
     ),
@@ -661,8 +662,9 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D70",
-        "dispatch is static: a subclass value in a base-annotated parameter is refused (PS1003), where CPython "
-        "dispatches on the value's real class",
+        "nominal subclass and structural method/property Protocol dispatch are closed-world; secondary-base views, "
+        "Protocol data attributes, mixed Protocol union arms and reflected-operation priority keep their documented "
+        "seams",
         "d69_covariant_slot.py",
         docs=f"{DOC}#70",
     ),

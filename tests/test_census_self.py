@@ -471,7 +471,10 @@ def test_self_census_ballpark() -> None:
     # (#2714/#2716) measure 144,110 over the merged master repair wave, so the
     # ceiling moves to 145k. The closed scalar/mixed union representation and
     # its MIR ownership lane measure 145,227, so the ceiling moves to 146k.
-    assert 11_000 <= census["lines"] <= 146_000
+    # The closed-world class/protocol dispatch lane (virtual dispatch entries,
+    # structural Protocol conformance, contract signatures and abstract
+    # enforcement) measures 146,065, so the ceiling moves to 147k.
+    assert 11_000 <= census["lines"] <= 147_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
