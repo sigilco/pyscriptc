@@ -50,7 +50,7 @@ PYSC_ASYNC_VIRTUAL_CLOCK=1 ./app
 
 The clock starts at zero and jumps straight to the next timer only when no ready task remains.
 Task ordering, cancellation delivery and timer tie-breaking stay deterministic, while a test no longer waits out the real delay.
-This is not a semantic compatibility mode: it is a test harness for reproducing interleavings. `asyncio.timeout_at` reads its deadline on the virtual timeline, and event sources whose completion is external to the loop — `asyncio.to_thread`, subprocesses and file-descriptor waits — raise `RuntimeError` in this mode rather than mixing real and virtual time.
+This is not a semantic compatibility mode: it is a test harness for reproducing interleavings. `asyncio.timeout_at` reads its deadline on the virtual timeline, and event sources whose completion is external to the loop (`asyncio.to_thread`, subprocesses and file-descriptor waits) raise `RuntimeError` in this mode rather than mixing real and virtual time.
 
 ## Step 3: shrink the reproducer with pyscriptc reduce
 
