@@ -163,13 +163,32 @@ static int append_ch(char *out, size_t cap, size_t *pos, char ch) {
     return 0;
 }
 
-/* Windows command-line quoting: backslashes are doubled only when they
-   precede a quote or the closing quote. Every argument is quoted, which is
-   always legal and keeps empty arguments representable. */
+static int needs_quotes(const char *arg) {
+    const char *p = arg;
+    if (*p == 0) return 1;
+    while (*p != 0) {
+        if (*p == ' ' || *p == '\t' || *p == '"') return 1;
+        p++;
+    }
+    return 0;
+}
+
+/* Windows command-line quoting: quote only arguments that need it, then
+   double backslashes only when they precede a quote or the closing quote.
+   Besides being the standard CreateProcess shape, this keeps the common
+   `cmd.exe /c ...` shell invocation in the form cmd's nonstandard parser
+   accepts. */
 static int append_arg(char *out, size_t cap, size_t *pos, const char *arg) {
     const char *p = arg;
     int slashes = 0;
     int i;
+    if (!needs_quotes(arg)) {
+        while (*p != 0) {
+            if (append_ch(out, cap, pos, *p) != 0) return -1;
+            p++;
+        }
+        return 0;
+    }
     if (append_ch(out, cap, pos, '"') != 0) return -1;
     while (*p != 0) {
         if (*p == '\\') {
