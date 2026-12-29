@@ -1,10 +1,9 @@
-"""Optional widening (Stage U): nested `None` arms, container payloads, PS1102.
+"""Optional widening and closed scalar/mixed union representation.
 
 `int | None | None` and `None | int` collapse to the same tagged optional as
-`int | None`. `list[int | None]` and the boolop joins of two optionals were
-already lowered; they are pinned here with emitted-IR and run tests. An
-optional of a multi-arm union (`int | str | None`) fences as PS1102; a plain
-multi-arm union erases to its first arm (issue #413).
+`int | None`. A scalar or mixed multi-arm union forms the closed tagged union
+instead of erasing, and an optional of one composes the optional proof with
+the union payload proof.
 """
 
 from __future__ import annotations
@@ -48,46 +47,38 @@ def test_boolop_join_of_two_optionals_is_optional() -> None:
     assert mod["fences"] == []
 
 
-@pytest.mark.parametrize(
-    ("annotation", "code"),
-    [
-        ("int | str | None", "PS1102"),
-        ("None | int | str", "PS1102"),
-        ("Union[int, str, None]", "PS1102"),
-    ],
-)
-def test_multi_arm_fences_pick_the_right_code(annotation: str, code: str) -> None:
-    source = f"from typing import Union\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
-    mod = lower_source(source, "case.py")
-    assert {fence["function"]: fence["code"] for fence in mod["fences"]} == {"f": code}
-
-
-@pytest.mark.parametrize("annotation", ["int | str", "Union[int, str]", "int | str | bytes"])
-def test_multi_arm_union_erases_to_its_first_arm(annotation: str) -> None:
-    # Issue #413: a multi-arm union without a `None` arm erases to its
-    # first arm. The annotation is annotation-only: the emitted slot
-    # carries the first arm's layout.
+@pytest.mark.parametrize("annotation", ["int | str | None", "None | int | str", "Union[int, str, None]"])
+def test_optional_multi_arm_union_composes_the_two_tags(annotation: str) -> None:
     source = f"from typing import Union\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
     mod = lower_source(source, "case.py")
     assert mod["fences"] == []
     fn = next(f for f in mod["functions"] if f["name"] == "f")
-    assert fn["params"][0]["type"]["kind"] == "int"
+    typ = fn["params"][0]["type"]
+    assert typ["optional"] is True
+    assert typ["elem"]["kind"] == "union"
 
 
-def test_an_erased_union_takes_the_first_arm_only() -> None:
-    # Issue #413: the erased union carries the first arm's layout, so a
-    # value of a later arm does not fit the slot. The refusal is at the
-    # call site (PS1003), never a silent widening: the emitted binary would
-    # carry the wrong width.
-    source = "def f(x: int | str) -> int:\n    return 1\n\ndef main() -> int:\n    return f('text')\n"
+@pytest.mark.parametrize(("annotation", "count"), [("int | str", 2), ("Union[int, str]", 2), ("int | str | bytes", 3)])
+def test_multi_arm_union_forms_the_closed_tagged_type(annotation: str, count: int) -> None:
+    source = f"from typing import Union\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
     mod = lower_source(source, "case.py")
-    codes = {fence["code"] for fence in mod["fences"]}
-    assert codes == {"PS1003"}
-    # The first arm fits.
-    first = lower_source(
-        "def f(x: int | str) -> int:\n    return 1\n\ndef main() -> int:\n    return f(1)\n", "case.py"
-    )
-    assert first["fences"] == []
+    assert mod["fences"] == []
+    fn = next(f for f in mod["functions"] if f["name"] == "f")
+    typ = fn["params"][0]["type"]
+    assert typ["kind"] == "union"
+    assert len(typ["arms"]) == count
+
+
+def test_a_union_admits_its_arms_and_refuses_other_types() -> None:
+    source = "def f(x: int | str) -> int:\n    return 1\n\ndef main() -> int:\n    return f(1.5)\n"
+    mod = lower_source(source, "case.py")
+    assert {fence["code"] for fence in mod["fences"]} == {"PS1003"}
+    for value in ("1", "'text'"):
+        fits = lower_source(
+            f"def f(x: int | str) -> int:\n    return 1\n\ndef main() -> int:\n    return f({value})\n",
+            "case.py",
+        )
+        assert fits["fences"] == []
 
 
 def test_nested_none_arms_run_matches_cpython(tmp_path: Path) -> None:

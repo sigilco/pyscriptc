@@ -210,14 +210,11 @@ class AnnotationMixin:
             ret = bridged
         else:
             ret = self._annotation(fn.returns)
-            # Issue #1243's covariant carve-out, signature side: a body
-            # whose every return constructs the same nominal subclass of
-            # the annotated class proves the concrete return type, so the
-            # call sites dispatch statically on the subclass. The
-            # annotation is the accepted contract and rides on the type.
-            covariant = self._covariant_return_type(fn, ret)
-            if covariant is not None:
-                ret = covariant
+            # A nominal subclass return keeps the annotated base type.
+            # Closed-world virtual dispatch reads the runtime layout at the
+            # use site, so widening the signature no longer loses the
+            # override and a factory may answer different subclasses over
+            # the same annotation.
             # The generator-frame return (G3b, issue #442): a def whose
             # every `return` hands back one generator frame under an
             # iterator-shaped annotation keeps the frame as the signature's
@@ -537,16 +534,13 @@ class AnnotationMixin:
             raise
 
     def _union_annotation(self, node: ast.BinOp) -> dict[str, Any]:
-        """A multi-arm union without a `None` arm erases to its first arm (issue #413).
+        """A multi-arm union annotation.
 
-        The annotation is annotation-only: the emitted binary carries the
-        first arm's layout, so value flow lowers exactly like the
-        hand-narrowed spelling of that arm. The union is not a runtime
-        value and never widens a slot: every value crossing an erased
-        union's slot still carries the first arm's type and a value of
-        another arm fences at its use site with PS1003. The
-        `None`-armed floor keeps PS1102: an optional of a multi-arm union
-        still has no representation.
+        Class-only unions keep the direct tagged record of issue #1677. A
+        scalar or mixed union is a closed tagged cell (`kind` `union`): the
+        representation stores the original arm value, never a dynval copy,
+        so narrowing preserves both object identity and the arm's static
+        container type.
         """
         return self._union_tagged_or_erased(self._union_arms(node), node)
 
@@ -568,11 +562,21 @@ class AnnotationMixin:
         except Fence:
             del self.caught[caught_len:]
             return self._annotation(arms[0])
+        unique_types = []
+        seen_keys = set()
+        for typ in types:
+            key = type_key(typ)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                unique_types.append(typ)
+        types = unique_types
+        if len(types) == 1:
+            return types[0]
         if len(types) >= 2 and all(
             tacc(typ, "kind") == "class"
             and not tget(typ, "optional")
             and not tget(typ, "union")
-            and not tget(typ, "tuple")
+            and not self._tuple_arm(typ)
             for typ in types
         ):
             # Discriminated unions (issue #1677): a union of model classes is
@@ -580,7 +584,47 @@ class AnnotationMixin:
             # a `_tag` arm index and a `_val` payload - uniform because every
             # class value is a pointer at the LLVM level.
             return self._union_type(types, node)
-        return self._annotation(arms[0])
+        return self._mixed_union_type(types, node)
+
+    def _mixed_union_type(self, arms: list[dict[str, Any]], node: ast.AST) -> dict[str, Any]:
+        """The closed tagged union for scalar or mixed arms.
+
+        The payload is the original value: scalars ride the cell's integer
+        word, str/bytes their buffer prefix, and every heap object its
+        pointer. That representation is why a parameterized list or dict arm
+        can narrow back to its exact static type; no dynval copy ever
+        intervenes. Arms outside the isinstance-testable lowered types stay
+        erased rather than smuggling an uninspectable value into the sum.
+        """
+        supported = {"bool", "int", "float", "str", "bytes", "list", "dict", "class"}
+        if len(arms) < 2 or any(
+            tacc(typ, "kind") not in supported
+            or tget(typ, "optional")
+            or tget(typ, "union")
+            or tget(typ, "set")
+            or (tacc(typ, "kind") == "class" and self._tuple_arm(typ))
+            for typ in arms
+        ):
+            return arms[0]
+        keyed = sorted(arms, key=type_key)
+        keys = [type_key(typ) for typ in keyed]
+        if len(set(keys)) != len(keys):
+            self.fail(node, "PS1103", "a union's arms must be distinct types")
+        label = " | ".join(_show(typ) for typ in keyed)
+        return _type({"kind": "union", "label": label, "union": True, "arms": keyed})
+
+    def _tuple_arm(self, typ: dict[str, Any]) -> bool:
+        """Whether a class-shaped arm is the synthetic tuple record.
+
+        The tuple fact lives on the class declaration, not on the type
+        dict the annotation returns, so the union arm check must consult
+        the table. Tuples stay outside mixed unions because the subset has
+        no runtime `isinstance(x, tuple)` proof for them.
+        """
+        if tget(typ, "tuple") or tget(typ, "tuple_template") is not None:
+            return True
+        info = self.classes.get(str(tget(typ, "name") or ""))
+        return bool(info is not None and tget(info, "tuple"))
 
     def _union_type(self, arms: list[dict[str, Any]], node: ast.AST) -> dict[str, Any]:
         """Declare or reuse the tagged-sum class for a union of class arms (issue #1677).
@@ -1045,7 +1089,11 @@ class AnnotationMixin:
                     if isinstance(part, ast.Constant) and part.value is None:
                         return self._opt_type(self._annotation(parts[1 - i]), node)
             if any(isinstance(part, ast.Constant) and part.value is None for part in parts):
-                self.fail(node, "PS1102", "an optional of a multi-arm union is not in the IR")
+                rest = [part for part in parts if not (isinstance(part, ast.Constant) and part.value is None)]
+                union = self._union_tagged_or_erased(rest, node)
+                if tget(union, "union"):
+                    return self._opt_type(union, node)
+                self.fail(node, "PS1102", "an optional union with an unsupported arm is not in the IR")
             # A multi-arm union without a `None` arm means exactly what the
             # `A | B` spelling means: the tagged sum when every arm is a
             # lowered class, the first arm's erasure otherwise.
@@ -1439,7 +1487,13 @@ class AnnotationMixin:
         rest = [arm for arm in arms if not (isinstance(arm, ast.Constant) and arm.value is None)]
         distinct = {ast.dump(arm) for arm in rest}
         if len(distinct) > 1:
-            self.fail(node, "PS1102", "an optional of a multi-arm union is not in the IR")
+            union = self._union_tagged_or_erased(rest, node)
+            if tget(union, "union"):
+                # `Cat | Dog | None` and supported scalar/mixed unions are
+                # the tagged optional of the tagged union: one outer
+                # empty/present cell whose payload is the union cell.
+                return self._opt_type(union, node)
+            self.fail(node, "PS1102", "an optional union with an unsupported arm is not in the IR")
         if not rest:
             return None
         return self._opt_type(self._annotation(rest[0]), node)

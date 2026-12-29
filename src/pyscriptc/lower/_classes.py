@@ -227,6 +227,8 @@ def _self_param(class_name: str) -> dict[str, Any]:
 
 def _type_kind(typ: dict[str, Any]) -> str:
     """The kind tag of a type record, read off the typed `T` record."""
+    if isinstance(typ, dict) and "kind" in typ:
+        return typ["kind"]
     return _mk_type(typ).kind
 
 
@@ -870,6 +872,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         self.fail(stmt, "PS1003", f"default_factory={name} needs a matching container annotation")
 
     def _collect_class(self, node: ast.ClassDef) -> None:
+        abc_meta = any(self._is_abcmeta_keyword(kw) for kw in node.keywords)
         keywords = [kw for kw in node.keywords if not self._is_abcmeta_keyword(kw)]
         if keywords:
             if any(kw.arg == "metaclass" for kw in keywords):
@@ -889,6 +892,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         bases: list[dict[str, str]] = []
         type_params: list[str] = []
         protocol = False
+        abc_base = abc_meta
         # The enum-as-int mixin spelling (issue #1314): `class C(int, Enum)`
         # is CPython's documented IntEnum spelling, so the bare `int` base
         # erases here and the enum base drives the enum collection. The
@@ -931,6 +935,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             erased = self._erased_base_name(base_node)
             if erased is not None:
                 protocol = protocol or erased == "Protocol"
+                abc_base = True
                 continue
             resolved = self._resolve_base(base_node)
             if _base_kind(resolved) != "class" and len(node.bases) > 1:
@@ -1014,6 +1019,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # attribute reads through a runtime slot keyed `C.x`. The statements
         # are recorded here; `_lower_class_attrs` lowers them.
         runtime_attrs: list[tuple[str, ast.stmt]] = []
+        # Declaration-only Protocol/ABC methods carry no emitted body, but
+        # their signatures are still the dispatch contract a concrete
+        # implementation must meet. The AST rows stay out of the emitted
+        # method list; the signature pass below records them separately.
+        declaration_methods: list[ast.FunctionDef] = []
+        abstract_methods: set[str] = set()
         # The cached properties of this class (issue #440): each one owns a
         # hidden value slot and a hidden computed flag in the class's struct
         # layout, so the value survives the first read per instance.
@@ -1302,6 +1313,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 if isinstance(stmt, ast.FunctionDef) or (isinstance(stmt, ast.AsyncFunctionDef) and coro.enabled()):
                     decos = {self._erased_deco_name(d) for d in stmt.decorator_list}
                     decos.discard(None)
+                    if thas(decos, "abstractmethod"):
+                        abstract_methods.add(stmt.name)
                     if thas(decos, "overload"):
                         # typing.overload declares the shape; only the final
                         # undecorated implementation lowers.
@@ -1309,7 +1322,20 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     if (protocol or thas(decos, "abstractmethod")) and self._declaration_only(stmt):
                         # `def f(self) -> T: ...` on a Protocol or an
                         # abstractmethod declares the method; there is no
-                        # body to emit and no runtime check to honor.
+                        # body to emit and no runtime check to honor. A
+                        # plain instance-method declaration still leaves
+                        # its signature behind as the closed-dispatch
+                        # contract; decorated declaration shapes keep the
+                        # old erasure.
+                        unknown_decorators = [
+                            d
+                            for d in stmt.decorator_list
+                            if self._erased_deco_name(d) is None and self._shadow_deco_name(d) is None
+                        ]
+                        if not unknown_decorators or all(
+                            isinstance(d, ast.Name) and d.id == "property" for d in unknown_decorators
+                        ):
+                            declaration_methods.append(stmt)
                         continue
                     code = _REFUSED_HOOKS.get(stmt.name)
                     if code is not None:
@@ -1541,6 +1567,21 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 # fence lands in the module fence list, both passes abort the
                 # class export, and a shape the subset cannot spell is never
                 # silently dropped from user code.
+                if self.module_name in self.program_roots:
+                    sig_fences += 1
+                    tolerated_sigs += 1
+                    self._tolerated_methods.append((node.name, method.name))
+                    self._tolerated_method_fences.append(exc)
+                else:
+                    self.caught.append(exc)
+                    sig_fences += 1
+        contract_sigs: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
+        for method in declaration_methods:
+            try:
+                contract_kind = self._method_decorator(method)
+                contract_sigs[method.name] = self._signature(method, node.name, contract_kind)
+                kinds[method.name] = contract_kind
+            except Fence as exc:
                 if self.module_name in self.program_roots:
                     sig_fences += 1
                     tolerated_sigs += 1
@@ -1831,6 +1872,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             "constants": class_constants,
             "const_types": const_types,
             "methods": method_sigs,
+            "contract_methods": contract_sigs,
             "method_kind": kinds,
             "method_owner": owners,
             "setters": setter_sigs,
@@ -1866,6 +1908,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             tset(info, "typevars", type_params)
         if protocol:
             tset(info, "protocol", True)
+        capable = abc_base or bool(parent is not None and tget(parent, "abstract_capable"))
+        if not capable:
+            for extra in bases[1:]:
+                capable = capable or bool(tget(self.classes.get(tacc(extra, "name"), {}), "abstract_capable"))
+        if capable:
+            tset(info, "abstract_capable", True)
+        if abstract_methods:
+            tset(info, "abstract_methods", sorted(abstract_methods))
         if runtime_attrs:
             # The class-body assignments whose value the compiler computes.
             # They lower after the signature pass (the value may call a
@@ -2602,13 +2652,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         caller keeps its existing fence. Signature checks stay here so every
         dispatch site reports the same arity/type failures.
         """
-        info = self.classes.get(tacc(tacc(receiver, "type"), "name"))
-        if info is None or tacc(info, "methods").get(name) is None:
+        class_name = tacc(tacc(receiver, "type"), "name")
+        info = self.classes.get(class_name)
+        if info is None:
+            return None
+        sig = tacc(info, "methods").get(name)
+        if sig is None:
+            sig = self._contract_method_sig(class_name, name)
+        if sig is None:
             return None
         if tget(info, "method_kind", {}).get(name, "method") != "method":
             return None
-        class_name = tacc(tacc(receiver, "type"), "name")
-        params, ret = tacc(tacc(info, "methods"), name)
+        params, ret = sig
         if len(params) - 1 != len(args):
             self.fail(node, "PS2003", f"{class_name}.{name} takes {len(params) - 1} argument(s)")
         for arg, param in zip(args, params[1:], strict=True):
@@ -2632,6 +2687,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             self.fail(node, "PS1003", f"{class_name}.{name} returns {_show(ret)}, not {want}")
         if name == "__exit__" and not _exit_returns_bool(ret):
             self.fail(node, "PS1003", f"{class_name}.__exit__ returns {_show(ret)}, not bool")
+        sig = (params, ret)
+        entries, mismatch = self._virtual_dispatch_entries(class_name, name, sig)
+        if mismatch is not None:
+            self.fail(
+                node,
+                "PS2001",
+                f"{class_name}.{name} has a closed-world override on {mismatch} with a different signature",
+            )
+        if entries:
+            return self._virtual_dispatch_prepared(span, receiver, class_name, name, sig, entries, args)
         emit = self._emit_owner(class_name, name)
         return _function_call(f"cls.{emit}.{name}", [receiver, *args], ret, span)
 
@@ -2685,6 +2750,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         inner: dict[str, Any] | None = None
         if _type_kind(elem) in {"str", "int", "float", "bool", "bytes"}:
             inner = self._as_str(_attr_node(arg, "_val", elem, span), node)
+        elif _type_kind(elem) == "union":
+            # The empty optional has no `_val` payload at all. Keep the whole
+            # union pin/projection dispatch inside the present branch; preparing
+            # it in the outer prelude would dereference the absent payload.
+            body = self._union_str_statements(_attr_node(arg, "_val", elem, span), res, node, span)
+            self.prelude.append(_if_node(tag, body, [], span))
+            return _name_node(res, {"kind": "str"}, span)
         elif _type_kind(elem) == "class" and not tget(elem, "optional"):
             inner = self._dunder_call(
                 node, _attr_node(arg, "_val", elem, span), "__str__", [], span
@@ -3838,8 +3910,41 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 self.fail(default_node, "PS2002", "a default must be a constant")
             tset(param, "default", value)
 
+    def _missing_contract(self, class_name: str) -> str | None:
+        """The first unresolved abstract/Protocol contract of `class_name`.
+
+        The scan walks the MRO from nearest to farthest. A concrete method
+        settles its name before an older declaration can mark it abstract;
+        a declaration-only row or a method still marked `@abstractmethod`
+        marks it abstract until a nearer concrete row settles it. This keeps
+        both CPython shapes honest: an abstract method may carry a body, and
+        a nearer class may re-abstract an inherited concrete method.
+        """
+        info = self.classes.get(class_name)
+        if info is None or (not tget(info, "protocol") and not tget(info, "abstract_capable")):
+            return None
+        resolved: set[str] = set()
+        for ancestor in tget(info, "mro", [class_name]):
+            ainfo = self.classes.get(ancestor, {})
+            direct_abstract = set(tget(ainfo, "abstract_methods", [])) | set(tget(ainfo, "contract_methods", {}))
+            for method in sorted(direct_abstract - resolved):
+                return f"{ancestor}.{method}"
+            for method, owner in tget(ainfo, "method_owner", {}).items():
+                if method not in resolved and owner == ancestor:
+                    resolved.add(method)
+        return None
+
     def _construct(self, node: ast.Call, span: dict[str, Any], name: str) -> dict[str, Any]:
         info = self.classes[name]
+        if tget(info, "protocol"):
+            self.fail(node, "PS2001", f"cannot instantiate protocol {name}")
+        missing_contract = self._missing_contract(name)
+        if missing_contract is not None:
+            self.fail(
+                node,
+                "PS2001",
+                f"cannot instantiate {name}: {missing_contract} remains abstract",
+            )
         if tget(info, "namedtuple"):
             return self._construct_namedtuple(node, span, name, info)
         init = tget(tacc(info, "methods"), "__init__")
@@ -4274,6 +4379,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return None
         if not types_equal(tacc(params[0], "type"), tacc(right, "type")):
             return None
+        entries, mismatch = self._virtual_dispatch_entries(left_name, dunder, sig)
+        if mismatch is not None:
+            self.fail(
+                node,
+                "PS2001",
+                f"{left_name}.{dunder} has a closed-world override on {mismatch} with a different signature",
+            )
+        if entries:
+            return self._virtual_dispatch_prepared(span, left, left_name, dunder, sig, entries, [right])
         owner = self._emit_owner(left_name, dunder)
         return _function_call(f"cls.{owner}.{dunder}", [left, right], sig[1], span)
 
@@ -4281,8 +4395,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         self, node: ast.BinOp, rdunder: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
     ) -> dict[str, Any] | None:
         """`a + b` where `a` carries no matching dunder tries `b`'s reflected
-        `__radd__` next, exactly like CPython's second arm: statically, to the
-        right operand owner's body, with `b` as self and `a` as the parameter.
+        `__radd__` next, exactly like CPython's second arm: closed-world on
+        the exact runtime layout, with `b` as self and `a` as the parameter.
 
         The narrowing matches the forward dispatch: the operand must type-match
         the annotation or the operator keeps its fence. CPython's subclass
@@ -4303,6 +4417,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return None
         if not types_equal(tacc(params[0], "type"), tacc(left, "type")):
             return None
+        entries, mismatch = self._virtual_dispatch_entries(right_name, rdunder, sig)
+        if mismatch is not None:
+            self.fail(
+                node,
+                "PS2001",
+                f"{right_name}.{rdunder} has a closed-world override on {mismatch} with a different signature",
+            )
+        if entries:
+            return self._virtual_dispatch_prepared(span, right, right_name, rdunder, sig, entries, [left])
         owner = self._emit_owner(right_name, rdunder)
         return _function_call(f"cls.{owner}.{rdunder}", [right, left], sig[1], span)
 
@@ -4592,8 +4715,26 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             if dispatched is not None:
                 return dispatched
             return self._class_attr_read(owner, name, attr_type, span)
-        if tget(info, "method_kind", {}).get(name) == "property":
-            sig = tacc(tacc(info, "methods"), name)
+        property_sig = tget(info, "methods", {}).get(name)
+        property_contract = False
+        if property_sig is None:
+            property_sig = self._contract_method_sig(class_name, name)
+            property_contract = property_sig is not None
+        if tget(info, "method_kind", {}).get(name) == "property" and property_sig is not None:
+            sig = property_sig
+            entries, mismatch = self._virtual_dispatch_entries(class_name, name, sig, "property")
+            if mismatch is not None:
+                self.fail(
+                    node,
+                    "PS2001",
+                    f"{class_name}.{name} has a property override on {mismatch} with a different signature",
+                )
+            if entries:
+                return self._virtual_dispatch_prepared(span, obj, class_name, name, sig, entries, [], property_contract)
+            if property_contract:
+                message = dict_to_node(_const_str(f"{class_name}.{name} has no concrete implementation", span))
+                chain = [_ir.raise_stmt("AttributeError", _mk_span(span), -1, message)]
+                return _ir.chain_node(chain, _name("unreachable", sig[1], span), sig[1], span)
             owner = self._emit_owner(class_name, name)
             return _function_call(f"cls.{owner}.{name}", [obj], sig[1], span)
         if tget(info, "method_kind", {}).get(name) == "cached_property":

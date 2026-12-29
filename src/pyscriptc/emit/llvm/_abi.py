@@ -810,7 +810,11 @@ class AbiMixin(EmitterBase):
             for cls in _items(self.module, "classes"):
                 cls_name = _opt_str(cls, "name")
                 if cls_name and cls_name not in ids:
-                    ids[cls_name] = next_id if next_id < 64 else 0
+                    # The rc word carries thirty layout bits. The runtime's
+                    # first 64 rows are its fast table; larger user layouts
+                    # register in its exact overflow rows, so class identity
+                    # must never collapse onto zero.
+                    ids[cls_name] = next_id if next_id < (1 << 30) else 0
                     next_id += 1
             self._class_layout_ids = ids
         ids: dict[str, int] = self._class_layout_ids
@@ -890,7 +894,7 @@ class AbiMixin(EmitterBase):
         if kind in {"str", "bytes"}:
             length, ptr = self._buf_parts(value)
             return [(f"i64 {length}", "i64"), (f"ptr {ptr}", "ptr")]
-        if kind in {"list", "dict", "class", "exc", "func", "dynval", "iter", "bytearray"}:
+        if kind in {"list", "dict", "class", "exc", "func", "dynval", "union", "iter", "bytearray"}:
             return [(f"ptr {value}", "ptr")]
         raise IRError(f"cannot pass {kind} to a runtime call")
 
@@ -960,7 +964,13 @@ class AbiMixin(EmitterBase):
             self._abi_decl(symbol, "void", types)
             self._call_void(symbol, rendered)
             return finish("")
-        if kind in {"list", "dict", "func", "exc", "dynval", "iter", "bytearray"} or (
+        if symbol == "ps_union_ptr":
+            # Unlike a class constructor helper, the union projection returns
+            # the payload pointer itself; the class-allocation/out-parameter
+            # ABI would fabricate a fresh shell and destroy object identity.
+            self._abi_decl(symbol, "ptr", types)
+            return finish(self._call_ret("ptr", symbol, rendered))
+        if kind in {"list", "dict", "func", "exc", "dynval", "union", "iter", "bytearray"} or (
             kind == "class"
             and (
                 _opt_str_or_none(ret, "name")

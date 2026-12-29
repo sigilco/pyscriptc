@@ -29,6 +29,7 @@ from pyscriptc.lower._core import (
     _any_accepts,
     _assign,
     _attr,
+    _compare,
     _const_bool,
     _const_int,
     _const_none,
@@ -1463,13 +1464,36 @@ class CallAttrMixin:
         if class_name not in self.classes:
             self.fail(node, "PS2002", f"{class_name} did not lower")
         info = self.classes[class_name]
+        if tget(info, "union"):
+            return self._union_method_call(node, span, receiver, method, info)
         sig = tacc(info, "methods").get(method)
+        contract_only = False
+        if sig is None:
+            sig = self._contract_method_sig(class_name, method)
+            contract_only = sig is not None
         kind = tget(info, "method_kind", {}).get(method, "method")
+        virtual_entries: list[tuple[str, str, str, tuple[list[dict[str, Any]], dict[str, Any]]]] = []
+        virtual_mismatch: str | None = None
+        if kind == "method" and sig is not None and method != "__init__":
+            virtual_entries, virtual_mismatch = self._virtual_dispatch_entries(class_name, method, sig)
+        if virtual_mismatch is not None:
+            self.fail(
+                node,
+                "PS2001",
+                f"{class_name}.{method} has a closed-world override on {virtual_mismatch} with a different signature",
+            )
+        if virtual_entries or (contract_only and kind == "method" and sig is not None):
+            # An empty entry list under a declaration-only contract is dead
+            # code in every valid program (no implementor exists to build
+            # the receiver from), but the shape still must compile: the
+            # contract-only fallback chain lowers it instead of emitting a
+            # call to a body that does not exist.
+            return self._virtual_method_call(
+                node, span, receiver, class_name, method, sig, virtual_entries, contract_only
+            )
         if tget(info, "protocol") and kind == "method" and self._concrete_protocol_impl(class_name, method) is not None:
-            # Issue #801: method calls lower statically (`cls.{owner}.{method}`),
-            # so a Protocol-typed receiver dispatches to the Protocol body even
-            # when the value's real class overrides the method: silent wrong
-            # answer. Fence until dispatch through the concrete record exists.
+            # A protocol member whose override shape the closed-world ladder
+            # cannot carry stays fenced rather than statically misdispatched.
             self.fail(
                 node,
                 "PS2001",
@@ -1479,12 +1503,6 @@ class CallAttrMixin:
         if not tget(info, "protocol"):
             override = self._descendant_override(class_name, method)
             if override is not None:
-                # Issue #2064: the same static-dispatch wrong answer as the
-                # Protocol case, through inheritance instead. `self` inside an
-                # inherited method can carry the subclass instance even though
-                # the rest of the type discipline is exact, and the statically
-                # bound body is the base's: the override never runs and the
-                # compile stays silent. Fence until virtual dispatch exists.
                 self.fail(
                     node,
                     "PS2001",
@@ -1516,6 +1534,10 @@ class CallAttrMixin:
         else:
             owner = self._emit_owner(class_name, method)
             params = [param for param in sig[0] if tacc(param, "name") != "self"]
+            if node.args or node.keywords:
+                # Explicit arguments can rebind a plain receiver name; pin
+                # it before evaluating them. A zero-argument call cannot.
+                receiver = self._pin_strict(receiver, self.prelude, span)
             filled = self._fill_args(node, params, f"{class_name}.{method}")
             if filled is None:
                 # A generator frame crossed into an iterator-shaped
@@ -1524,6 +1546,342 @@ class CallAttrMixin:
                 return self._frame_method_call(node, span, class_name, owner, method, params, sig[1])
             args = [receiver, *filled]
         return _function_call_node(f"cls.{owner}.{method}", args, sig[1], span)
+
+    def _contract_method_sig(self, class_name: str, method: str) -> tuple[list[dict[str, Any]], dict[str, Any]] | None:
+        """The nearest declaration-only contract of `method` in `class_name`'s MRO.
+
+        Contract rows deliberately do not join `methods`: they have no body
+        to emit. Dispatch still resolves them through the same MRO as a
+        concrete member, so an abstract declaration inherited through an
+        intermediate abstract class remains callable when a concrete
+        descendant implements it.
+        """
+        info = self.classes.get(class_name)
+        if info is None:
+            return None
+        for ancestor in tget(info, "mro", [class_name]):
+            ainfo = self.classes.get(ancestor)
+            if ainfo is None:
+                continue
+            sig = tget(ainfo, "contract_methods", {}).get(method)
+            if sig is not None:
+                return sig
+        return None
+
+    def _virtual_dispatch_entries(
+        self,
+        class_name: str,
+        method: str,
+        sig: tuple[list[dict[str, Any]], dict[str, Any]],
+        want_kind: str = "method",
+    ) -> tuple[list[tuple[str, str, str, tuple[list[dict[str, Any]], dict[str, Any]]]], str | None]:
+        """The concrete override table of one closed-world virtual call.
+
+        Every entry is `(runtime class, emitted owner, effective owner,
+        method signature)`. Exact layout ids are unique, so the emission
+        order of the entries is semantically irrelevant. A descendant that
+        still resolves to the static owner needs no row: the fallback call
+        already answers the same body. An override whose signature drifts
+        cannot share the monomorphic call shape, so the caller keeps the
+        fence rather than selecting a body CPython would call with the
+        wrong argument contract.
+        """
+        info = self.classes[class_name]
+        static_owner = tget(info, "method_owner", {}).get(method, class_name)
+        entries: list[tuple[str, str, str, tuple[list[dict[str, Any]], dict[str, Any]]]] = []
+        mismatch: str | None = None
+        scan_classes: dict[str, dict[str, Any]] = {}
+        for export_name, export_info in getattr(self, "program_class_exports", {}).items():
+            if isinstance(export_name, str) and isinstance(export_info, dict):
+                scan_classes[export_name] = export_info
+        for local_name, local_info in self.classes.items():
+            scan_classes[local_name] = local_info
+
+        def scan_chain(class_info: dict[str, Any]) -> set[str]:
+            chain = tget(class_info, "chain", set())
+            if isinstance(chain, list):
+                return set(chain)
+            if isinstance(chain, set):
+                return chain
+            return set()
+
+        def scan_emit_owner(runtime_name: str, runtime_info: dict[str, Any]) -> str:
+            owner_name = tget(runtime_info, "method_owner", {}).get(method, runtime_name)
+            for ancestor in tget(runtime_info, "mro", [runtime_name]):
+                ancestor_info = scan_classes.get(ancestor)
+                if ancestor_info is None or not thas(tget(ancestor_info, "methods", {}), method):
+                    continue
+                if ancestor == owner_name or not thas(scan_chain(ancestor_info), owner_name):
+                    return ancestor
+            return owner_name
+
+        for name, xinfo in scan_classes.items():
+            if name == class_name or tget(xinfo, "union") or tget(xinfo, "synthetic"):
+                continue
+            if class_name not in tget(xinfo, "mro", [name]):
+                if not tget(info, "protocol") or not self._structurally_satisfies_protocol(class_name, name):
+                    continue
+            xsig = tget(xinfo, "methods", {}).get(method)
+            owner = tget(xinfo, "method_owner", {}).get(method)
+            if tget(xinfo, "method_kind", {}).get(method, "method") != want_kind:
+                # A kind-changing redefinition (a property over a method, a
+                # staticmethod over either) is an override CPython observes:
+                # the call shape diverges rather than falling back to the
+                # base body, so the closed table cannot silently skip it.
+                if xsig is not None and owner is not None and owner != static_owner:
+                    mismatch = name
+                continue
+            if xsig is None or owner is None or owner == static_owner:
+                continue
+            if not self._same_method_shape(sig[0], xsig[0], sig[1], xsig[1]):
+                # A synthesized dataclass equality narrows `other` to its own
+                # class, so the child row is not a substitutable override of
+                # the parent row. Treating it as one would pass a base-typed
+                # argument to a body that reads child-only fields. The static
+                # parent row keeps the historical approximation instead.
+                if method in {"__eq__", "__ne__"} and tget(xinfo, "generated_eq"):
+                    continue
+                mismatch = name
+                continue
+            emit_owner = scan_emit_owner(name, xinfo)
+            entries.append((name, emit_owner, owner, xsig))
+        return entries, mismatch
+
+    def _virtual_method_call(
+        self,
+        node: ast.Call,
+        span: dict[str, Any],
+        receiver: dict[str, Any],
+        class_name: str,
+        method: str,
+        sig: tuple[list[dict[str, Any]], dict[str, Any]],
+        entries: list[tuple[str, str, str, tuple[list[dict[str, Any]], dict[str, Any]]]],
+        contract_only: bool = False,
+    ) -> dict[str, Any]:
+        """A closed-world virtual instance-method call from source syntax."""
+        params = [param for param in sig[0] if tacc(param, "name") != "self"]
+        # CPython evaluates the receiver before the arguments, even when the
+        # receiver is a plain name a walrus argument later rebinds. Bind that
+        # value before `_fill_args`; the dispatch chain then reads only the
+        # pinned temporary.
+        receiver = self._pin_strict(receiver, self.prelude, span)
+        filled = self._fill_args(node, params, f"{class_name}.{method}")
+        if filled is None:
+            self.fail(node, "PS2001", f"{class_name}.{method} is not a method")
+        args = [self._pin(arg, self.prelude, span) for arg in filled]
+        return self._virtual_dispatch_prepared(
+            span,
+            receiver,
+            class_name,
+            method,
+            sig,
+            entries,
+            args,
+            contract_only,
+            receiver_prepared=True,
+        )
+
+    def _virtual_dispatch_prepared(
+        self,
+        span: dict[str, Any],
+        receiver: dict[str, Any],
+        class_name: str,
+        method: str,
+        sig: tuple[list[dict[str, Any]], dict[str, Any]],
+        entries: list[tuple[str, str, str, tuple[list[dict[str, Any]], dict[str, Any]]]],
+        args: list[dict[str, Any]],
+        contract_only: bool = False,
+        receiver_prepared: bool = False,
+    ) -> dict[str, Any]:
+        """A closed-world virtual call whose arguments already lowered.
+
+        The subset has no runtime method table and no monkeypatching, so the
+        honest dispatch object is a type switch over the classes present in
+        this program. The receiver is read once; each exact-layout arm calls
+        the effective owner directly; the final arm is the statically
+        resolved body. This is the second rung below an existential: no
+        runtime class mutation can make the table incomplete.
+        """
+        if receiver_prepared:
+            recv = receiver
+        elif _maybe_node_kind(receiver) == "name":
+            recv_name = self._temp("vrecv")
+            tset(self.locals, recv_name, tacc(receiver, "type"))
+            self.prelude.append(_assign(recv_name, receiver, span))
+            recv = _name(recv_name, tacc(receiver, "type"), span)
+        else:
+            recv = self._pin(receiver, self.prelude, span)
+        ret = sig[1]
+        result: str | None = None
+        if _type_kind(ret) != "none":
+            result = self._temp("vdisp")
+            tset(self.locals, result, ret)
+
+        def call_stmt(
+            owner: str,
+            call_ret: dict[str, Any],
+            self_type: dict[str, Any] | None = None,
+        ) -> list[dict[str, Any]]:
+            # The branch's exact-layout proof is the receiver refinement:
+            # the slot keeps the base type, while the arm passes the same
+            # pointer as the runtime class the proof just established.
+            arg0 = recv if self_type is None else _name(tacc(recv, "id"), self_type, span)
+            call = _function_call_node(f"cls.{owner}.{method}", [arg0, *args], call_ret, span)
+            if result is None:
+                return [_expr_node(call, span)]
+            return [_assign(result, call, span)]
+
+        if contract_only:
+            # Every valid program shape is covered by the concrete rows. The
+            # raise is the unreachable fallback of the erased Protocol/ABC
+            # tier: it keeps an instantiated abstract shell from falling
+            # through with an uninitialized result rather than pretending
+            # the missing body exists.
+            message = dict_to_node(_const_str(f"{class_name}.{method} has no concrete implementation", span))
+            chain = [_ir.raise_stmt("AttributeError", _mk_span(span), -1, message)]
+        else:
+            static_owner = self._emit_owner(class_name, method)
+            chain = call_stmt(static_owner, ret)
+        for runtime_name, emit_owner, _owner, xsig in reversed(entries):
+            test = self._abi_call(
+                "builtins",
+                "class.is",
+                [recv],
+                {"kind": "bool"},
+                f"ps_obj_layout_is:{runtime_name}",
+                span,
+            )
+            self_type = xsig[0][0]["type"] if xsig[0] and tacc(xsig[0][0], "name") == "self" else None
+            chain = [_if_node(test, call_stmt(emit_owner, xsig[1], self_type), chain, span)]
+        self.prelude.extend(chain)
+        if result is None:
+            return _const_none(span)
+        return _name(result, ret, span)
+
+    def _union_method_call(
+        self,
+        node: ast.Call,
+        span: dict[str, Any],
+        receiver: dict[str, Any],
+        method: str,
+        info: dict[str, Any],
+    ) -> dict[str, Any]:
+        """A common instance method on a closed union, dispatched on the union tag.
+
+        The union cell already carries the exact arm index, so this is the
+        closed-world protocol step: every arm must provide the same instance
+        method shape, arguments evaluate once before the dispatch, and each
+        tag arm calls that arm's concrete body directly. It is deliberately
+        not an existential object: a missing member, a property/static/class
+        method, or a signature drift keeps the fence rather than inventing a
+        runtime lookup.
+        """
+        arms = tget(info, "arms") or []
+        implementations: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], str]] = []
+        expected_params: list[dict[str, Any]] | None = None
+        expected_ret: dict[str, Any] | None = None
+        for arm in arms:
+            arm_name = str(tget(arm, "name") or "")
+            arm_info = self.classes.get(arm_name)
+            sig = tget(arm_info or {}, "methods", {}).get(method)
+            kind = tget(arm_info or {}, "method_kind", {}).get(method, "method")
+            if sig is None or kind != "method" or method == "__init__":
+                self.fail(
+                    node,
+                    "PS2001",
+                    f"union method {method} needs the same instance method on every arm; "
+                    f"{arm_name} does not provide it",
+                )
+            params = list(sig[0])
+            ret = sig[1]
+            if expected_params is None:
+                expected_params = params
+                expected_ret = ret
+            elif not self._same_method_shape(expected_params, params, expected_ret, ret):
+                self.fail(
+                    node,
+                    "PS2001",
+                    f"union method {method} needs one signature across every arm; {arm_name} differs",
+                )
+            implementations.append((arm, params, ret, self._emit_owner(arm_name, method)))
+        if not implementations or expected_params is None or expected_ret is None:
+            self.fail(node, "PS2001", f"union method {method} is not a method")
+        params = [param for param in expected_params if tacc(param, "name") != "self"]
+        # The receiver is bound before argument lowering, even when it is a
+        # plain name: CPython loads the receiver before the arguments, while
+        # a walrus in an argument can rebind that same name. The dispatch
+        # chain below reads the pinned temp, never the post-argument slot.
+        if _maybe_node_kind(receiver) == "name":
+            recv_name = self._temp("urecv")
+            tset(self.locals, recv_name, tacc(receiver, "type"))
+            self.prelude.append(_assign(recv_name, receiver, span))
+            recv = _name(recv_name, tacc(receiver, "type"), span)
+        else:
+            recv = self._pin(receiver, self.prelude, span)
+        filled = self._fill_args(node, params, f"union.{method}")
+        if filled is None:
+            self.fail(node, "PS2001", f"union method {method} is not a method")
+        args = [self._pin(arg, self.prelude, span) for arg in filled]
+        ret = expected_ret
+        result: str | None = None
+        if _type_kind(ret) != "none":
+            result = self._temp("udisp")
+            tset(self.locals, result, ret)
+        chain: list[dict[str, Any]] = []
+        for index in reversed(range(len(implementations))):
+            arm, _params, arm_ret, owner = implementations[index]
+            payload = _attr(recv, "_val", arm, span)
+            call = _function_call_node(f"cls.{owner}.{method}", [payload, *args], arm_ret, span)
+            if result is None:
+                body = [_expr_node(call, span)]
+            else:
+                body = [_assign(result, call, span)]
+            cond = _compare("==", _attr(recv, "_tag", {"kind": "int"}, span), _const_int(index, span), span)
+            chain = [_if_node(cond, body, chain, span)]
+        self.prelude.extend(chain)
+        if result is None:
+            return _const_none(span)
+        return _name(result, ret, span)
+
+    def _same_method_shape(
+        self,
+        left_params: list[dict[str, Any]],
+        right_params: list[dict[str, Any]],
+        left_ret: dict[str, Any],
+        right_ret: dict[str, Any],
+    ) -> bool:
+        """Whether two instance method signatures carry the same closed-dispatch shape."""
+        if not types_equal(left_ret, right_ret) or len(left_params) != len(right_params):
+            return False
+        for left, right in zip(left_params, right_params, strict=True):
+            if tacc(left, "name") != tacc(right, "name"):
+                return False
+            if tacc(left, "name") != "self" and not types_equal(tacc(left, "type"), tacc(right, "type")):
+                return False
+            for mark in ("posonly", "kwonly", "vararg", "optdefault"):
+                if bool(tget(left, mark)) != bool(tget(right, mark)):
+                    return False
+            left_default = tget(left, "default")
+            right_default = tget(right, "default")
+            if (left_default is None) != (right_default is None):
+                return False
+            if left_default is not None and self._default_shape(left_default) != self._default_shape(right_default):
+                return False
+        return True
+
+    def _default_shape(self, value: Any) -> Any:
+        """The semantic shape of a lowered constant default, without source spans."""
+        if isinstance(value, dict):
+            return tuple(
+                (key, self._default_shape(item))
+                for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
+                if key != "span"
+            )
+        if isinstance(value, list):
+            return tuple(self._default_shape(item) for item in value)
+        if isinstance(value, (str, int, float, bool, type(None))):
+            return value
+        return repr(value)
 
     def _frame_method_call(
         self,
@@ -2163,8 +2521,14 @@ class CallAttrMixin:
             # sequence the container holds, the way CPython mutates the object
             # the read produced. `hits[k].append(x)` is the deslop.py shape.
             elem = tacc(tacc(receiver, "type"), "elem")
+            receiver = self._pin_strict(receiver, self.prelude, span)
             value = self._expr(node.args[0], elem)
-            if not types_equal(tacc(value, "type"), elem) and not _any_accepts(elem, tacc(value, "type")):
+            if (
+                not types_equal(tacc(value, "type"), elem)
+                and not _any_accepts(elem, tacc(value, "type"))
+                and not self._accepts_protocol(elem, tacc(value, "type"))
+                and not self._accepts_nominal(elem, tacc(value, "type"))
+            ):
                 self.fail(node, "PS1003", "list.append takes an element of that list")
             push = _ir.call(
                 _ir.module_callee("builtins", "list.append"),

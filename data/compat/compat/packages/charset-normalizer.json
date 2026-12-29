@@ -11,7 +11,7 @@
     "blocked": 51
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 177,
+  "fences": 176,
   "definitions": 148,
   "fenced_definitions": 48,
   "top_families": [
@@ -25,7 +25,7 @@
     },
     {
       "family": "type-mismatch",
-      "count": 14
+      "count": 13
     }
   ],
   "codes": [
@@ -39,7 +39,7 @@
     },
     {
       "code": "PS1003",
-      "count": 14
+      "count": 13
     }
   ],
   "pypi": "https://pypi.org/project/charset-normalizer/"

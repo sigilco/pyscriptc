@@ -129,6 +129,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     dict so the emitter can splice them; `file` rides as a stream tag.
     """
     extras: dict[str, Any] = {}
+    pending: list[tuple[str, ast.expr, ast.keyword]] = []
     for kw in node.keywords:
         if kw.arg is None:
             lo.fail(kw, "PS2002", kwargs_call_note())
@@ -155,10 +156,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 "PS2003",
                 f"print keyword argument {kw.arg} is not lowered; print supports sep= and end= only",
             )
-        value = lo._expr(kw.value)
-        if _node_type_kind(value) != "str":
-            lo.fail(kw, "PS1003", f"print {kw.arg}= takes a str")
-        extras[kw.arg] = value
+        pending.append((kw.arg, kw.value, kw))
     expanded = lo._expand_starred(node)
     for arg in expanded:
         if isinstance(arg, ast.Starred):
@@ -170,7 +168,25 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 "PS2002",
                 "print of a positional spread is not lowered; join the values or pass them one by one",
             )
-    args = [lo._expr(arg) for arg in expanded]
+    args = []
+    for raw in expanded:
+        value = lo._expr(raw)
+        if value["kind"] not in {"const", "name"}:
+            pin = lo._temp("printarg")
+            tset(lo.locals, pin, tacc(value, "type"))
+            lo.prelude.append(_asg(pin, value, span))
+            value = _nm(pin, tacc(value, "type"), span)
+        args.append(value)
+    for key, raw, kw in pending:
+        value = lo._expr(raw)
+        if _node_type_kind(value) != "str":
+            lo.fail(kw, "PS1003", f"print {key}= takes a str")
+        if value["kind"] not in {"const", "name"}:
+            pin = lo._temp("printkw")
+            tset(lo.locals, pin, tacc(value, "type"))
+            lo.prelude.append(_asg(pin, value, span))
+            value = _nm(pin, tacc(value, "type"), span)
+        extras[key] = value
     for index, arg in enumerate(args):
         if _node_type_kind(arg) == "class" and tget(lo.classes.get(_type_name(_node_type(arg)), {}), "namedtuple"):
             # A namedtuple prints `P(x=1, y=2)` in CPython; the tuple-class
@@ -181,6 +197,9 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # str() of a dynamic value is its arm's str form (the str arm's
             # text, every other arm's repr).
             tset(args, index, lo._abi_call("builtins", "dyn.str", [arg], _t_leaf("str"), "ps_dyn_str_form", span))
+            continue
+        if _node_type_kind(arg) == "union":
+            tset(args, index, lo._union_str(arg, node, span))
             continue
         if not _printable(lo, _node_type(arg)):
             if _node_type_kind(arg) == "class":

@@ -267,7 +267,7 @@
     },
     {
       "id": "D14",
-      "seam": "ABC/ABCMeta/Protocol/@abstractmethod compile as plain classes with no runtime semantics",
+      "seam": "ABC/ABCMeta/Protocol/@abstractmethod erase their runtime metaclass machinery while method/property contracts dispatch closed-world",
       "listed": true,
       "docs": "docs/reference/divergences.md#14",
       "probe": "probes/divergences/d14_abc.py",
@@ -932,10 +932,11 @@
     },
     {
       "id": "D129",
-      "seam": "a mutation inside a print argument list is invisible to that print: the compiled plane snapshots the container argument at its own program point where CPython formats the live object after every argument evaluates",
+      "seam": "a mutation inside a print argument list was invisible to that print: the compiled plane snapshotted the container argument at its own program point where CPython formats the live object after every argument evaluates",
       "listed": true,
       "docs": "docs/reference/divergences.md#129",
       "probe": "probes/divergences/d129_print_arg_mutation.py",
+      "note": "fixed by the union implementation's evaluation-order repair: print positional arguments pin left-to-right before the call, so the row replays byte-identical",
       "cpython": {
         "stage": "run",
         "exit": 0,
@@ -945,10 +946,10 @@
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "[1, 2, 3] 3\n",
+        "stdout": "[1, 2] 3\n",
         "stderr": ""
       },
-      "status": "divergent"
+      "status": "identical"
     },
     {
       "id": "D130",
@@ -1438,7 +1439,7 @@
     },
     {
       "id": "D70",
-      "seam": "dispatch is static: a subclass value in a base-annotated parameter is refused (PS1003), where CPython dispatches on the value's real class",
+      "seam": "nominal subclass and structural method/property Protocol dispatch are closed-world; secondary-base views, Protocol data attributes, mixed Protocol union arms and reflected-operation priority keep their documented seams",
       "listed": true,
       "docs": "docs/reference/divergences.md#70",
       "probe": "probes/divergences/d69_covariant_slot.py",
@@ -1449,12 +1450,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "compile",
-        "exit": 3,
-        "stdout": "",
-        "stderr": "probes/divergences/d69_covariant_slot.py:12:12: PS2001: Sender.send dispatches statically but Logging overrides it; a method call on an inherited receiver has no virtual call (use the concrete type)\n      return s.send(msg)\n             ^\nprobes/divergences/d69_covariant_slot.py:15:7: PS1003: argument s of deliver has the wrong type\n  print(deliver(Logging(), \"x\"))\n        ^\n"
+        "stage": "run",
+        "exit": 0,
+        "stdout": "log:x\n",
+        "stderr": ""
       },
-      "status": "fenced"
+      "status": "identical"
     },
     {
       "id": "D71",
@@ -1498,7 +1499,7 @@
     },
     {
       "id": "D73",
-      "seam": "a union annotation erases to its first arm, so a call that passes a later arm's value stops the compile with PS1003 where CPython runs the program",
+      "seam": "a union annotation carrying an unsupported arm erases to its first arm, so a call that passes that arm's value stops the compile with PS1003 where CPython runs the program",
       "listed": true,
       "docs": "docs/reference/divergences.md#73",
       "probe": "probes/divergences/d73_union_first_arm.py",
@@ -1512,7 +1513,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d73_union_first_arm.py:12:11: PS1003: argument x of take has the wrong type\n      print(take(\"five\"))\n            ^\n"
+        "stderr": "probes/divergences/d73_union_first_arm.py:12:11: PS1003: argument x of take has the wrong type\n      print(take((1, \"five\")))\n            ^\n"
       },
       "status": "fenced"
     },

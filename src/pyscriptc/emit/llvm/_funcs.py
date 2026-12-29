@@ -57,6 +57,9 @@ class FuncsMixin(EmitterBase):
         fence every call site.
         """
         record: Any = dict_to_type(typ)
+        if isinstance(record, dict):
+            kind = record.get("kind", "")
+            return kind if isinstance(kind, str) else ""
         kind: str = record.kind
         return kind
 
@@ -68,6 +71,8 @@ class FuncsMixin(EmitterBase):
         mask it. A method for the reason `_type_kind` documents.
         """
         record: Any = dict_to_type(typ)
+        if isinstance(record, dict):
+            return 0
         flags: int = record.flags
         return flags
 

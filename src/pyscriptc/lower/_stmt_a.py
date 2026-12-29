@@ -539,7 +539,9 @@ class StmtAMixin:
             return trues, falses
         return none, none
 
-    def _narrow_union_names(self, test: ast.expr) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    def _narrow_union_names(
+        self, test: ast.expr, non_none: frozenset[str] = frozenset()
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
         """The discriminated-union locals an `isinstance` test proves, and the
         arm each proves (issue #1677).
 
@@ -547,52 +549,83 @@ class StmtAMixin:
         narrows x to Cat inside the taken branch, where a read projects the
         payload out of the tagged cell typed as the arm. The false side
         proves the complement arms only when exactly one remains: a two-arm
-        union minus one arm is the other arm. `not` swaps the sides, `and`
-        carries both sides' proofs, `or` carries none.
+        union minus one arm is the other arm. `not` swaps the sides. `and`
+        carries both sides' true proofs only: its false branch may be decided
+        by an earlier operand before a later test runs, so no later
+        complement proof holds there. `or` carries none.
         """
         none: dict[str, dict[str, Any]] = {}
         if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-            when_true, when_false = self._narrow_union_names(test.operand)
+            when_true, when_false = self._narrow_union_names(test.operand, non_none)
             return when_false, when_true
         if isinstance(test, ast.Call) and isinstance(test.func, ast.Name) and test.func.id == "isinstance":
-            if len(test.args) != 2 or not isinstance(test.args[0], ast.Name) or not isinstance(test.args[1], ast.Name):
+            if len(test.args) != 2 or not isinstance(test.args[0], ast.Name) or isinstance(test.args[1], ast.Tuple):
                 return none, none
             name = test.args[0].id
             typ = self.locals.get(name)
             if typ is None or name in self.fn_globals:
                 return none, none
-            uinfo = self.classes.get(tget(typ, "name") or "") if tget(typ, "kind") == "class" else None
-            if uinfo is None or not tget(uinfo, "union"):
+            effective = typ
+            if tget(typ, "optional") and (name in self.opt_unwrap or name in non_none):
+                # `Cat | Dog | None` stores the union as the optional's
+                # payload. A preceding non-None proof (including the left
+                # side of an `and` chain) makes that payload the effective
+                # union the isinstance test reads.
+                effective = tget(typ, "elem") or {}
+            if tget(effective, "kind") == "union" and tget(effective, "union"):
+                arms = tget(effective, "arms") or []
+            else:
+                uinfo = self.classes.get(tget(effective, "name") or "") if tget(effective, "kind") == "class" else None
+                if uinfo is None or not tget(uinfo, "union"):
+                    return none, none
+                arms = tget(uinfo, "arms") or []
+            try:
+                want_type = self._isinstance_type(test.args[1])
+            except Fence:
                 return none, none
-            arms = tget(uinfo, "arms") or []
-            want = test.args[1].id
-            matches = [arm for arm in arms if tget(arm, "name") == want]
-            if not matches:
-                return none, none
-            when_true = {name: matches[0]}
-            # The complement: a two-arm union minus the tested arm is exactly
-            # the other arm. Subclass overlaps make a wider complement
-            # unsound to narrow, so only the exact two-arm shape proves here.
-            rest = [arm for arm in arms if tget(arm, "name") != want]
-            when_false = {name: rest[0]} if len(arms) == 2 and len(rest) == 1 else {}
-            if not when_false:
-                when_false = {}
+            overlaps = []
+            for arm in arms:
+                if self._isinstance_holds(arm, want_type):
+                    overlaps.append(arm)
+                elif self._isinstance_holds(want_type, arm):
+                    # A base-class arm can hold the tested subclass even though
+                    # the union tag itself stays the base arm. A true test then
+                    # proves the narrower target, not the whole arm.
+                    overlaps.append(want_type)
+            when_true = {name: overlaps[0]} if len(overlaps) == 1 else {}
+            if not when_true and tget(want_type, "kind") == "int":
+                overlap_kinds = {tget(arm, "kind") for arm in overlaps}
+                if overlap_kinds and overlap_kinds <= {"bool", "int"}:
+                    # bool is an int subclass and the union scalar cell stores
+                    # both shapes in the same integer word, so an isinstance-int
+                    # proof may project either overlapping arm as int.
+                    when_true = {name: {"kind": "int"}}
+            # The complement removes every arm the test could match. It is a
+            # proof only when exactly one arm remains: `Cat | Dog` minus Cat
+            # is Dog, while a wider remainder is still a union.
+            rest = [arm for arm in arms if not self._isinstance_holds(arm, want_type)]
+            when_false = {name: rest[0]} if len(rest) == 1 else {}
             return when_true, when_false
         if isinstance(test, ast.BoolOp):
             if isinstance(test.op, ast.And):
                 trues: dict[str, dict[str, Any]] = {}
-                falses: dict[str, dict[str, Any]] = {}
+                proven_non_none = set(non_none)
                 for value in test.values:
-                    part_true, part_false = self._narrow_union_names(value)
+                    part_true, _ = self._narrow_union_names(value, frozenset(proven_non_none))
                     for key, arm in part_true.items():
                         if key in trues and not types_equal(trues[key], arm):
                             trues.pop(key)
                         elif key not in trues:
                             tset(trues, key, arm)
-                    for key, arm in part_false.items():
-                        if key not in falses:
-                            tset(falses, key, arm)
-                return trues, falses
+                    # The conjunction's false side is not a proof that any
+                    # particular operand was evaluated and failed: an earlier
+                    # operand may already have decided it. In particular
+                    # `x is not None and isinstance(x, Cat)` is false both
+                    # for None and for Dog, so the second operand's
+                    # complement must not narrow the whole false branch.
+                    opt_true, _ = self._narrow_names(value)
+                    proven_non_none.update(opt_true)
+                return trues, none
             return none, none
         return none, none
 
@@ -626,6 +659,7 @@ class StmtAMixin:
 
     def _match(self, stmt: ast.Match, span: dict[str, Any]) -> list[dict[str, Any]]:
         """`match` is an if chain; a case's prelude (binds, guard eval) runs only when earlier cases miss."""
+        subject_name = stmt.subject.id if isinstance(stmt.subject, ast.Name) else None
         subject_expr = self._expr(stmt.subject)
         temp = self._temp("subj")
         tset(self.locals, temp, tacc(subject_expr, "type"))
@@ -641,10 +675,51 @@ class StmtAMixin:
         for case in reversed(stmt.cases):
             saved, self.prelude = self.prelude, []
             cond = self._match_case(case, temp, span)
-            then = self._body(list(case.body))
+            proof = self._match_class_proof(case.pattern, subject_name)
+            if proof is None:
+                then = self._body(list(case.body))
+            else:
+                saved_narrow = dict(self.union_narrow)
+                saved_unwrap = dict(self.opt_unwrap)
+                subject_type = self.locals.get(subject_name or "", {})
+                if tget(subject_type, "optional"):
+                    self.opt_unwrap[subject_name or ""] = subject_type
+                self.union_narrow[subject_name or ""] = proof
+                try:
+                    then = self._body(list(case.body))
+                finally:
+                    self.union_narrow = saved_narrow
+                    self.opt_unwrap = saved_unwrap
             self.prelude, pre = saved, self.prelude
             chain = [*pre, _if_stmt(cond, then, span, chain)]
         return chain
+
+    def _match_class_proof(self, pat: ast.pattern, subject_name: str | None) -> dict[str, Any] | None:
+        """The one exact type a bare class pattern proves about a simple-name union subject."""
+        if subject_name is None or not isinstance(pat, ast.MatchClass) or pat.patterns or pat.kwd_attrs:
+            return None
+        try:
+            want = self._isinstance_type(pat.cls)
+        except Fence:
+            return None
+        typ = self.locals.get(subject_name)
+        if typ is None:
+            return None
+        effective = tget(typ, "elem") or {} if tget(typ, "optional") else typ
+        if tget(effective, "kind") == "union" and tget(effective, "union"):
+            arms = tget(effective, "arms") or []
+        else:
+            info = self.classes.get(tget(effective, "name") or "") if tget(effective, "kind") == "class" else None
+            if info is None or not tget(info, "union"):
+                return None
+            arms = tget(info, "arms") or []
+        overlaps = []
+        for arm in arms:
+            if self._isinstance_holds(arm, want):
+                overlaps.append(arm)
+            elif self._isinstance_holds(want, arm):
+                overlaps.append(want)
+        return overlaps[0] if len(overlaps) == 1 else None
 
     def _match_case(self, case: ast.match_case, subject: str, span: dict[str, Any]) -> dict[str, Any]:
         """A case's condition: alternatives or'd, guard and'd; a capture binds the subject."""
@@ -660,13 +735,29 @@ class StmtAMixin:
                     self.prelude.append(_assign(part.name, _name(subject, self.locals[subject], span), span))
                 always = True
                 continue
+            left = ast.copy_location(ast.Name(id=subject, ctx=ast.Load()), part)
+            if isinstance(part, ast.MatchClass) and not part.patterns and not part.kwd_attrs:
+                # A bare class pattern is exactly isinstance(subject, T). The
+                # subject stays pinned in the hidden temp, while the optional
+                # flow proof for the body is computed separately in `_match`.
+                test_call = ast.copy_location(
+                    ast.Call(func=ast.Name(id="isinstance", ctx=ast.Load()), args=[left, part.cls], keywords=[]),
+                    part,
+                )
+                if tget(self.locals.get(subject, {}), "optional"):
+                    non_null = ast.copy_location(
+                        ast.Compare(left=left, ops=[ast.IsNot()], comparators=[ast.Constant(value=None)]),
+                        part,
+                    )
+                    test_call = ast.copy_location(ast.BoolOp(op=ast.And(), values=[non_null, test_call]), part)
+                values.append(test_call)
+                continue
             if isinstance(part, ast.MatchValue) and isinstance(part.value, ast.Constant):
                 right, op = part.value, ast.Eq()
             elif isinstance(part, ast.MatchSingleton) and part.value is None:
                 right, op = ast.Constant(value=None), ast.Is()
             else:
                 self._refuse_pattern(part)
-            left = ast.copy_location(ast.Name(id=subject, ctx=ast.Load()), part)
             compare = ast.copy_location(ast.Compare(left=left, ops=[op], comparators=[right]), part)
             values.append(compare)
         test: ast.expr | None = None
@@ -1351,6 +1442,22 @@ class StmtAMixin:
     def _pin(self, value: dict[str, Any], stmts: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
         if _node_kind(value) == "name":
             return value
+        holder = self._temp("hold")
+        tset(self.locals, holder, tacc(value, "type"))
+        stmts.append(_assign(holder, value, span))
+        return _name(holder, tacc(value, "type"), span)
+
+    def _pin_strict(self, value: dict[str, Any], stmts: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
+        """Pin even a plain name, preserving the pre-side-effect binding.
+
+        `_pin` deliberately leaves names alone for the ordinary read-once
+        shape. Operator and receiver evaluation need the stronger form when
+        a later operand may rebind the same name: CPython has already loaded
+        the object reference by then, so the lowered graph must copy it into
+        a temporary before the later operand's prelude runs.
+        """
+        if _node_kind(value) != "name":
+            return self._pin(value, stmts, span)
         holder = self._temp("hold")
         tset(self.locals, holder, tacc(value, "type"))
         stmts.append(_assign(holder, value, span))

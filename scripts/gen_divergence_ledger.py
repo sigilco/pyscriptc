@@ -150,7 +150,8 @@ ROWS: list[dict[str, Any]] = [
     _row("D13", "is on a scalar is refused; only x is None compiles (as ==)", "d13_is_scalar.py", docs=f"{DOC}#13"),
     _row(
         "D14",
-        "ABC/ABCMeta/Protocol/@abstractmethod compile as plain classes with no runtime semantics",
+        "ABC/ABCMeta/Protocol/@abstractmethod erase their runtime metaclass machinery while method/property "
+        "contracts dispatch closed-world",
         "d14_abc.py",
         docs=f"{DOC}#14",
     ),
@@ -468,11 +469,13 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D129",
-        "a mutation inside a print argument list is invisible to that print: the compiled "
-        "plane snapshots the container argument at its own program point where CPython "
+        "a mutation inside a print argument list was invisible to that print: the compiled "
+        "plane snapshotted the container argument at its own program point where CPython "
         "formats the live object after every argument evaluates",
         "d129_print_arg_mutation.py",
         docs=f"{DOC}#129",
+        note="fixed by the union implementation's evaluation-order repair: print positional "
+        "arguments pin left-to-right before the call, so the row replays byte-identical",
     ),
     _row(
         "D130",
@@ -659,8 +662,9 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D70",
-        "dispatch is static: a subclass value in a base-annotated parameter is refused (PS1003), where CPython "
-        "dispatches on the value's real class",
+        "nominal subclass and structural method/property Protocol dispatch are closed-world; secondary-base views, "
+        "Protocol data attributes, mixed Protocol union arms and reflected-operation priority keep their documented "
+        "seams",
         "d69_covariant_slot.py",
         docs=f"{DOC}#70",
     ),
@@ -680,8 +684,8 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D73",
-        "a union annotation erases to its first arm, so a call that passes a later arm's value stops the "
-        "compile with PS1003 where CPython runs the program",
+        "a union annotation carrying an unsupported arm erases to its first arm, so a call that passes that "
+        "arm's value stops the compile with PS1003 where CPython runs the program",
         "d73_union_first_arm.py",
         docs=f"{DOC}#73",
     ),

@@ -115,6 +115,7 @@ from pyscriptc.mir import (
     MirFunction,
     MirModule,
 )
+from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tacc import tacc, tget, thas, tisnode, titems, tset
 from pyscriptc.tirserde import dict_to_node
 
@@ -353,6 +354,11 @@ def supported_type(typ: Dict[str, Any]) -> bool:
     kind: str = tacc(typ, "kind")
     if kind in ("int", "float", "bool", "str"):
         return True
+    if kind == "union":
+        # The closed tagged union is one rc-first pointer at the ABI. MIR
+        # carries the pointer shape only; the arm semantics stay in the
+        # lowering's tag tests and projections.
+        return True
     if kind == "class":
         return thas(typ, "name")
     if kind == "dict":
@@ -383,6 +389,8 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
     elements stay out: their records carry no rc word."""
     ekind: str = tacc(elem, "kind")
     if ekind in ("int", "float", "str", "bool"):
+        return True
+    if ekind == "union":
         return True
     if ekind in ("list", "dict", "set"):
         # The shell element kinds ride the same rc-first object-member
@@ -458,6 +466,11 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
         # death.
         return True
     if fkind == "class":
+        return supported_type(typ)
+    if fkind == "union":
+        # Optional unions store the payload cell as one rc-first pointer in
+        # the synthetic class layout; the same retain/release object-field
+        # discipline the container kinds use applies.
         return supported_type(typ)
     if fkind in ("list", "dict"):
         # The object-field read/write pair exists in the mir emission
@@ -677,7 +690,7 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
             atyp: Dict[str, Any] = tacc(arg, "type")
             akind: str = tacc(atyp, "kind")
             if (
-                akind not in ("int", "float", "bool", "str")
+                akind not in ("int", "float", "bool", "str", "union")
                 and not _is_supported_list(atyp)
                 and not _is_supported_class(atyp)
                 and akind != "dict"
@@ -1168,6 +1181,51 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(lhs_arg)
             and supported_expr(rhs_arg)
         )
+    if cmodule == "builtins" and mname == "class.is":
+        # Exact-runtime-layout proof for a class-only union arm. The class
+        # name rides the pseudo-symbol; the object argument is borrowed.
+        return (
+            len(args) == 1
+            and symbol.startswith("ps_obj_layout_is:")
+            and _type_kind(tacc(args[0], "type")) in ("class", "union")
+            and supported_expr(args[0])
+        )
+    if cmodule == "builtins" and mname.startswith("union."):
+        # The closed-union runtime surface. Constructors copy or retain
+        # their payload into the fresh cell; tag tests borrow the cell;
+        # projections copy the scalar or return one owned payload
+        # reference. MIR needs only the pointer/scalar marshalling - the
+        # arm correctness is already the lowering's proof.
+        if mname == "union.new":
+            if len(args) != 2 or _type_kind(tacc(expr, "type")) != "union":
+                return False
+            if symbol not in (
+                "ps_union_new_bool",
+                "ps_union_new_int",
+                "ps_union_new_float",
+                "ps_union_new_str",
+                "ps_union_new_bytes",
+                "ps_union_new_ptr",
+            ):
+                return False
+            return supported_expr(args[0]) and supported_expr(args[1])
+        if mname == "union.get":
+            if len(args) != 1 or symbol not in (
+                "ps_union_bool",
+                "ps_union_int",
+                "ps_union_float",
+                "ps_union_get_buf",
+                "ps_union_ptr",
+            ):
+                return False
+            return _type_kind(tacc(tacc(expr, "args")[0], "type")) == "union" and supported_expr(args[0])
+        if mname in ("union.is", "union.scalar.is", "union.class.is"):
+            if symbol not in ("ps_union_is", "ps_union_scalar_is") and not symbol.startswith("ps_union_obj_layout_is:"):
+                return False
+            if not args or _type_kind(tacc(args[0], "type")) != "union":
+                return False
+            return all(supported_expr(arg) for arg in args)
+        return False
     if cmodule == "builtins" and mname == "bytearray":
         # The constructor forms (issue #2477): the int count and the int
         # list are scalar/pointer arguments the slice already marshals;
@@ -1533,6 +1591,10 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
+    if cmodule == "builtins" and mname == "class.is":
+        return symbol
+    if cmodule == "builtins" and mname.startswith("union."):
+        return symbol
     if cmodule == "builtins" and mname == "bytearray":
         return symbol
     if cmodule == "builtins" and mname == "bytearray.append":
@@ -1574,7 +1636,9 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
 # pair set: `len` reads a str's code-point count, `str` renders a scalar
 # (a str argument is the identity), `int` converts a float or a str.
 _BUILTIN_CALLS = frozenset({"len", "str", "int"})
-_BUILTIN_CALL_ARGS = frozenset({"len:str", "str:int", "str:float", "str:bool", "str:str", "int:float", "int:str"})
+_BUILTIN_CALL_ARGS = frozenset(
+    {"len:str", "str:int", "str:float", "str:bool", "str:str", "int:float", "int:str", "int:bool"}
+)
 
 # The admitted `builtins` module calls the `_rt_call_shape` table does
 # not cover: each takes one argument and rides the direct emitter's
@@ -1641,7 +1705,10 @@ def _supported_binary(expr: Dict[str, Any]) -> bool:
         if op not in _D_BINOPS and op not in _D_HELPER_OPS:
             return False
     elif tkind == "bool" and op in ("&", "|", "^"):
-        pass
+        # The MIR op vocabulary carries bitwise ops only as i64 word ops.
+        # Keep bool bitwise in the adapter/direct lane until bool-shaped ops
+        # land; admitting it here reaches emission and fails the compile.
+        return False
     else:
         return False
     left: Dict[str, Any] = tacc(expr, "left")
@@ -1673,6 +1740,14 @@ def _supported_compare(expr: Dict[str, Any]) -> bool:
         if op not in ("==", "!=", "<", "<=", ">", ">="):
             return False
         return supported_expr(left) and supported_expr(right)
+    if lkind == "class" and op in ("==", "!="):
+        # A user class without __eq__ compares by identity. The standard
+        # value classes spell the same node shape for structural compares,
+        # so they stay outside this pointer-equality slice.
+        name = str(tget(ltyp, "name"))
+        if name == str(tget(rtyp, "name")) and name not in COMPARE_CLASSES and name not in {"Path", "TimeZone"}:
+            return supported_expr(left) and supported_expr(right)
+        return False
     if op not in _W_CMPOPS:
         return False
     if lkind not in ("int", "float", "bool"):
@@ -2167,9 +2242,17 @@ def _param_tag(kind: str) -> int:
         return MIR_D
     if kind == "bool":
         return MIR_B
-    if kind == "str":
+    if kind in ("str", "bytes"):
         return MIR_S
-    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer" or kind == "iter" or kind == "bytearray":
+    if (
+        kind == "list"
+        or kind == "dict"
+        or kind == "class"
+        or kind == "union"
+        or kind == "buffer"
+        or kind == "iter"
+        or kind == "bytearray"
+    ):
         return MIR_P
     return MIR_W
 
