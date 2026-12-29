@@ -19,7 +19,7 @@ exit_code = 0
 
 [[variants]]
 name = "bundle"
-compile = ["--skip-check", "--island", "--embed-python=bundle"]
+compile = ["--skip-check", "--fallback=cpython", "--embed-python=bundle"]
 
 [variants.planes]
 requires_libpython = true
