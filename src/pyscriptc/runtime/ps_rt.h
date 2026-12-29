@@ -817,6 +817,10 @@ void ps_str_lstrip(int64_t n, char *p, PsBuf *out);
 void ps_str_rstrip(int64_t n, char *p, PsBuf *out);
 int32_t ps_str_startswith(int64_t n, char *p, int64_t pn, char *pp);
 int32_t ps_str_endswith(int64_t n, char *p, int64_t pn, char *pp);
+int32_t ps_str_startswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
+int32_t ps_str_endswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
+int32_t ps_buf_startswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
+int32_t ps_buf_endswith_range(int64_t n, const char *p, int64_t pn, const char *pp, int64_t start, int64_t end);
 int64_t ps_str_find(int64_t n, char *p, int64_t pn, char *pp);
 /* `s.find(needle, start)`: the start is a code-point index that wraps
    like a subscript (issue #1246). */
