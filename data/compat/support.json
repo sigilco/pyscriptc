@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-26",
-  "commit": "012e132791fd01fac8bce05a377ccb7a2be94541",
+  "generated": "2026-12-29",
+  "commit": "dffa5d9286fe7e542b772fd14e377853cf652ea8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -15,7 +15,7 @@
     },
     "stdlib": {
       "green": 1,
-      "yellow": 75,
+      "yellow": 76,
       "red": 0
     },
     "operators": {
@@ -512,6 +512,16 @@
       ]
     },
     {
+      "label": "`concurrent.futures`",
+      "status": "🟡",
+      "count": 1,
+      "missing": "ThreadPoolExecutor and ProcessPoolExecutor, container results crossing the bridge",
+      "codes": [
+        "PS1106",
+        "PS2002"
+      ]
+    },
+    {
       "label": "`queue`",
       "status": "🟡",
       "count": 1,
@@ -994,9 +1004,9 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "🟡",
-      "ratio": "231/641",
-      "blocking": "construct-other (70), field-lookup (56), unlowered-type-name (39)",
-      "codes": "PS2002, PS2001, PS1106"
+      "ratio": "229/641",
+      "blocking": "construct-other (74), field-lookup (56), unlowered-type-name (36)",
+      "codes": "PS2002, PS2001, PS1001"
     },
     {
       "name": "h11",

@@ -58,7 +58,7 @@ from pyscriptc.restlower import (
 )
 from pyscriptc.restlower import method_spec as synth_method
 from pyscriptc.restlower._argparse import _add_argument, _add_parser, _add_subparsers, _parse_args
-from pyscriptc.restlower._asyncio import _task_method
+from pyscriptc.restlower._asyncio import _cfuture_method, _loop_method, _task_method
 from pyscriptc.restlower._asyncio_proc import _proc_method
 from pyscriptc.restlower._asyncio_server import _server_method
 from pyscriptc.restlower._asyncio_streams import _reader_method, _writer_method
@@ -1009,6 +1009,14 @@ class CallAttrMixin:
             # done/result/cancel calls miscompiled onto the asyncio symbols,
             # and _task_method crashed indexing the absent key (issue #2505).
             return _task_method(self, node, span, receiver)
+        if kind == "class" and tacc(tacc(receiver, "type"), "name") == "AsyncEventLoop":
+            return _loop_method(self, node, span, receiver)
+        if (
+            kind == "class"
+            and tacc(tacc(receiver, "type"), "name") == "ConcurrentFuture"
+            and thas(tacc(receiver, "type"), "elem")
+        ):
+            return _cfuture_method(self, node, span, receiver)
         if kind == "class" and tacc(tacc(receiver, "type"), "name") in {
             "AsyncLock",
             "AsyncEvent",

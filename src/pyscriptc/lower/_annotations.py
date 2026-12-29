@@ -723,6 +723,11 @@ class AnnotationMixin:
             # result type, so `await task` reads the right shape.
             elem = self._annotation(node.slice)
             return _type({"kind": "class", "name": "Task", "elem": elem})
+        if alias == "ConcurrentFuture":
+            # `concurrent.futures.Future[T]`: the reverse bridge's future
+            # carries the coroutine result type the same way a task does.
+            elem = self._annotation(node.slice)
+            return _type({"kind": "class", "name": "ConcurrentFuture", "elem": elem})
         if alias == "OrderedDict":
             if not isinstance(node.slice, ast.Tuple) or len(node.slice.elts) != 2:
                 self.fail(node, "PS1001", "OrderedDict annotations are OrderedDict[key, value]")
@@ -905,6 +910,8 @@ class AnnotationMixin:
                 return "Popen"
             if resolved[1] == "asyncio" and resolved[2] == "Task":
                 return "Task"
+            if resolved[1] == "concurrent.futures" and resolved[2] == "Future":
+                return "ConcurrentFuture"
             if resolved[1] == "asyncio" and resolved[2] in {"Lock", "Event", "Semaphore", "TaskGroup"}:
                 return alias_name(resolved[1], resolved[2])
             if resolved[1] == "asyncio" and resolved[2] == "Queue":

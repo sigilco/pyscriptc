@@ -117,7 +117,8 @@ enum {
     PS_CANCELLED = 0x7FFFFFF2,
     PS_TIMEOUT = 0x7FFFFFF3,
     PS_QUEUE_EMPTY = 0x7FFFFFF4,
-    PS_QUEUE_FULL = 0x7FFFFFF5
+    PS_QUEUE_FULL = 0x7FFFFFF5,
+    PS_CONCURRENT_CANCELLED = 0x7FFFFFF6
 };
 
 /* longjmp payload once an exception is pending; the class code lives on the
@@ -466,6 +467,10 @@ report must not quote it a second time. */
 #define PS_EXC_FLAG_EXIT_STATUS 2
 /* `raise SystemExit("bye")`: message is printed to stderr, exit 1. */
 #define PS_EXC_FLAG_EXIT_MSG 4
+/* The record is owned by a container such as a concurrent future as well as
+   by the thread that currently raised it. Handler cleanup clears the thread
+   state but must not free the shared record. */
+#define PS_EXC_FLAG_SHARED 8
 
 extern char ps_empty_backing[16];
 /* The byte answers through the backing array so the empty string is an
@@ -993,6 +998,22 @@ void ps_loop_wait(void *child, void *parent);
 void ps_coro_frame_release(void *frame);
 void ps_loop_wait_fd(int fd);
 void ps_loop_wait_fd_write(int fd);
+/* The reverse cross-thread bridge: the loop object is opaque to emitted
+   code, workers push rows through a synchronized FIFO, and only the loop
+   thread creates tasks or runs callbacks. */
+void *ps_loop_handle(void);
+int64_t ps_loop_is_closed(void *loop);
+void ps_loop_call_threadsafe(void *loop, void *pair);
+void ps_loop_submit_coroutine(void *loop, void *frame, void *future);
+void *ps_cfuture_new(int64_t size, int64_t retain);
+int64_t ps_cfuture_done(void *future);
+int64_t ps_cfuture_cancel(void *future);
+int64_t ps_cfuture_cancelled(void *future);
+void ps_cfuture_result(void *future, double timeout, int64_t size, void *out);
+void ps_cfuture_result_wait(void *future, int64_t size, void *out);
+int64_t ps_cfuture_exception_wait(void *future, double timeout);
+int64_t ps_cfuture_exception_wait_all(void *future);
+void *ps_cfuture_exception_value(void *future);
 /* `ps_loop_wait_fd(fd)`: park the running task on a descriptor. The loop
    wakes the task when the descriptor is readable, ahead of the timers on
    the same drive. */
