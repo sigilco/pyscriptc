@@ -361,6 +361,31 @@
       },
       "notes": "stage 1: ps_free(data - 8); stage 2: the decrement-and-maybe-free. THE single release point."
     },
+    "ps_str_repeat": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "count": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped, owned by caller, including the allocated zero-length repetition"
+    },
     "ps_sub_readhandle": {
       "params": {
         "h": {
