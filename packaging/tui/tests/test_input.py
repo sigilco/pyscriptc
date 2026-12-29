@@ -69,6 +69,9 @@ def unit_check() -> bool:
     rows = feed(InputDecoder(), b"\x1b[98;2u" + "é".encode())
     want("kitty-and-utf8", [(row[0], row[2], row[7]) for row in rows], [(EV_TEXT, "b", 1), (EV_TEXT, "é", 0)])
 
+    rows = feed(InputDecoder(), b"\xc0\xaf" + b"\xf7\xbf\xbf\xbf" + b"x")
+    want("malformed-utf8", rows, [(EV_TEXT, 0, "x", 0, 0, 0, 0, 0, 0)])
+
     rows = feed(InputDecoder(), b"\x1b[<0;10;20M\x1b[<0;10;20m")
     want(
         "sgr-mouse",

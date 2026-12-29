@@ -110,7 +110,12 @@ def _take_wake() -> int:
 def _wake_value(byte: int) -> int:
     if byte == 165:
         return 257
-    return 256
+    # Python's wakeup fd carries every signal number, while the compiled
+    # shim writes only its own resize byte. Filter the noise here so an
+    # unrelated signal cannot masquerade as a terminal resize.
+    if byte == signal.SIGWINCH:
+        return 256
+    return 0
 
 
 def wake() -> None:

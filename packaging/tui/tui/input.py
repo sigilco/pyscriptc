@@ -130,10 +130,12 @@ class Utf8Decoder:
 
     need: int
     cp: int
+    min_cp: int
 
     def __init__(self) -> None:
         self.need = 0
         self.cp = 0
+        self.min_cp = 0
 
     def feed(self, byte: int) -> str:
         if self.need == 0:
@@ -144,23 +146,31 @@ class Utf8Decoder:
             if byte < 0xE0:
                 self.cp = byte & 0x1F
                 self.need = 1
+                self.min_cp = 0x80
                 return ""
             if byte < 0xF0:
                 self.cp = byte & 0x0F
                 self.need = 2
+                self.min_cp = 0x800
                 return ""
             self.cp = byte & 0x07
             self.need = 3
+            self.min_cp = 0x10000
             return ""
         if byte < 0x80 or byte >= 0xC0:
             self.need = 0
             self.cp = 0
+            self.min_cp = 0
             return ""
         self.cp = (self.cp << 6) | (byte & 0x3F)
         self.need -= 1
         if self.need == 0:
             cp = self.cp
+            min_cp = self.min_cp
             self.cp = 0
+            self.min_cp = 0
+            if cp < min_cp or cp > 0x10FFFF or (0xD800 <= cp and cp <= 0xDFFF):
+                return ""
             return chr(cp)
         return ""
 
