@@ -343,7 +343,11 @@ class ExprsMixin(EmitterBase):
         right = self.emit_expr(dict_to_dict(node.right))
         kind = left_kind
         if op in {"is", "is not"}:
-            return self._emit_identity(op, kind, left, right)
+            out = self._emit_identity(op, kind, left, right)
+            if kind in {"str", "bytes"}:
+                self._release_str_value(left)
+                self._release_str_value(right)
+            return out
         reg = self.tmp()
         if kind in {"int", "bool"}:
             self.line(f"{reg} = icmp {_ICMP[op]} {'i64' if kind == 'int' else 'i1'} {left}, {right}")
@@ -356,6 +360,12 @@ class ExprsMixin(EmitterBase):
             cmp = self._buf_cmp(left, right)
             pred = {"==": "eq", "!=": "ne", "<": "slt", "<=": "sle", ">": "sgt", ">=": "sge"}[op]
             self.line(f"{reg} = icmp {pred} i32 {cmp}, 0")
+            # The compare borrows both buffers. The evaluation references
+            # end here, exactly like the concat consumption rule above;
+            # without the pair a slice feeding the compare leaks one backing
+            # object per round (issue #2674).
+            self._release_str_value(left)
+            self._release_str_value(right)
             return reg
         if kind == "class":
             return self._emit_class_cmp(expr, left, right)
@@ -548,11 +558,15 @@ class ExprsMixin(EmitterBase):
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
             self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
-            return self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            out = self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            self._release_str_value(value)
+            return out
         if kind == "bytes":
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
-            return self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            out = self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+            self._release_str_value(value)
+            return out
         if kind == "bytearray":
             # The packed byte read (issue #2477): the runtime op carries the
             # normalization and bounds, the byte widens into the int lane.

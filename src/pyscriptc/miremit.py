@@ -3191,7 +3191,9 @@ class MirEmitter:
         index: str = self.operand(fn, args_i[1])
         length, ptr = self._buf_parts(seq)
         self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
-        tset(self.reg, dst, self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"]))
+        out = self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+        self._release_str_value(seq)
+        tset(self.reg, dst, out)
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None) -> None:
         """The direct `_print_fmt`'s stdout spelling (the slice prints to stdout only)."""
