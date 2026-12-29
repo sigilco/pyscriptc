@@ -837,6 +837,8 @@ class ExprMixin(ExprCompareMixin):
             self.fail(node, "PS2002", f"{node.id} is a typing name and is not a value")
         if node.id in self.typevars:
             self.fail(node, "PS2002", f"{node.id} is a TypeVar and is not a value")
+        if node.id in self.newtypes:
+            self.fail(node, "PS2002", f"{node.id} is a NewType and is not a value")
         binding = self.bindings.get(node.id)
         if binding is not None:
             if binding.queued:

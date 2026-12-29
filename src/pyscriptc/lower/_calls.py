@@ -266,6 +266,22 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         found = builtin_call(self, node, span)
         if found is not None:
             return found
+        if name in self.newtypes:
+            # The phantom constructor is the zero-cost retyping: CPython's
+            # NewType is the identity function at runtime, so the argument
+            # expression is the whole lowering and only the compile-time
+            # type tag changes. The argument must already type as the base
+            # (exactly, or as a phantom whose chain walks through it): the
+            # constructor is the one place a plain value becomes the proof.
+            if len(node.args) != 1 or node.keywords:
+                self.fail(node, "PS2003", f"{name} takes one argument")
+            arg = self._expr(node.args[0])
+            want_base = self.newtypes[name]
+            got = tacc(arg, "type")
+            if not types_equal(got, want_base) and not self._accepts_phantom(want_base, got):
+                self.fail(node, "PS1003", f"{name} takes {_show(want_base)}, not {_show(got)}")
+            tset(arg, "type", self._phantom_type(name))
+            return arg
         if name in self.type_aliases:
             note = typing_note(name)
             if note is not None:
@@ -1357,6 +1373,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 not types_equal(tacc(got, "type"), tacc(param, "type"))
                 and not self._accepts_protocol(tacc(param, "type"), tacc(got, "type"))
                 and not self._accepts_nominal(tacc(param, "type"), tacc(got, "type"))
+                and not self._accepts_phantom(tacc(param, "type"), tacc(got, "type"))
             ):
                 self.fail(node, "PS1003", f"argument {tacc(param, 'name')} of {what} has the wrong type")
             if self._needs_frame_copy(tacc(param, "type"), tacc(got, "type")):

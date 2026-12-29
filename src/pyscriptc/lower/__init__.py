@@ -692,6 +692,12 @@ class Lowerer(
         # The aliases being resolved right now (issue #413): a cycle in the
         # alias chain fences instead of recursing forever.
         self.type_alias_stack: set[str] = set()
+        # `UserId = NewType("UserId", int)` binds a phantom type: the name is
+        # a distinct type in every annotation, its representation is the
+        # base type's unchanged, and the constructor call is the zero-cost
+        # retyping of its one argument. The value is the base type node,
+        # itself phantom-marked when the chain spells NewType over NewType.
+        self.newtypes: dict[str, dict[str, Any]] = {}
         # User exception classes take codes after the builtin table (1–8).
         self.exc_n = USER_EXC_BASE
         # TypeVar erasure (tier-2): name -> bound type or None when unbound.
@@ -1701,6 +1707,7 @@ class Lowerer(
             or _any_accepts(want, got)
             or self._accepts_protocol(want, got)
             or self._accepts_nominal(want, got)
+            or self._accepts_phantom(want, got)
         ):
             return
         added = self._nominal_subclass_field(want, got)
@@ -1719,6 +1726,7 @@ class Lowerer(
             or _any_accepts(want, got)
             or self._accepts_protocol(want, got)
             or self._accepts_nominal(want, got)
+            or self._accepts_phantom(want, got)
         ):
             return
         added = self._nominal_subclass_field(want, got)

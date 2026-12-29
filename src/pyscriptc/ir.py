@@ -156,6 +156,12 @@ def zdi_variants() -> dict[str, int]:
 
 
 def type_key(typ: dict[str, Any]) -> str:
+    key = _type_key_shaped(typ)
+    mark = tget(typ, "phantom")
+    return f"{key}#{mark}" if mark else key
+
+
+def _type_key_shaped(typ: dict[str, Any]) -> str:
     kind = _kind(typ)
     if kind == "list":
         if not thas(typ, "elem"):
