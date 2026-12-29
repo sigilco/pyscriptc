@@ -319,6 +319,53 @@ class ExprsMixin(EmitterBase):
             return self._emit_class_binary(expr, left, right)
         raise IRError(f"cannot emit {op} on {kind}")
 
+    def _emit_str_slice_compare_fast(self, node: Any) -> str | None:
+        """A `s[a:b] == other` step-1 compare without the slice copy.
+
+        The pseudo runtime-ABI call carries the slice's object and bound
+        arguments plus the other operand. `_emit_abi` therefore owns the
+        same evaluation-reference consumption as the materializing call
+        would, while the runtime compares the contiguous UTF-8 range in
+        place. Only a literal step of one is admitted; every other shape
+        keeps the copying path. The rewrite is intentionally asymmetric:
+        the hot consumer shape has the slice on the left, and the
+        right-side form keeps the existing path.
+        """
+        op: str = node.op
+        if op not in {"==", "!="}:
+            return None
+        if _type_kind_of(node.left) != "str" or _type_kind_of(node.right) != "str":
+            return None
+        left: dict[str, Any] = dict_to_dict(node.left)
+        if tacc(left, "kind") != "call" or tget(left, "symbol") != "ps_str_slice":
+            return None
+        args: list[dict[str, Any]] = tacc(left, "args")
+        if len(args) != 6:
+            return None
+        step: dict[str, Any] = args[5]
+        if tacc(step, "kind") != "const" or str(tacc(step, "value")) != "1":
+            return None
+        # The constant step has no evaluation effect; inspecting it is enough.
+        values: list[str] = []
+        for arg in args[:5]:
+            values.append(self.emit_expr(arg))
+        right_dict: dict[str, Any] = dict_to_dict(node.right)
+        values.append(self.emit_expr(right_dict))
+        call: dict[str, Any] = {
+            "kind": "call",
+            "callee": {"kind": "module", "module": "builtins", "name": "slice.eq"},
+            "args": [*args[:5], right_dict],
+            "type": {"kind": "bool"},
+            "span": tget(left, "span"),
+            "symbol": "ps_str_slice_eq",
+        }
+        out = self._emit_abi(call, values)
+        if op == "==":
+            return out
+        inverse = self.tmp()
+        self.line(f"{inverse} = xor i1 {out}, true")
+        return inverse
+
     def emit_compare(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)
         left_kind: str = _type_kind_of(node.left)
@@ -339,6 +386,9 @@ class ExprsMixin(EmitterBase):
             bit = "true" if truth else "false"
             self.line(f"{reg} = icmp eq i1 {bit}, true")
             return reg
+        fast = self._emit_str_slice_compare_fast(node)
+        if fast is not None:
+            return fast
         left = self.emit_expr(dict_to_dict(node.left))
         right = self.emit_expr(dict_to_dict(node.right))
         kind = left_kind

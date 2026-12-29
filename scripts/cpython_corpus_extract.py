@@ -14,7 +14,10 @@ rewrites what it safely can and drops everything else:
   method (skipping individual non-assert statements would corrupt state);
 * a method that references anything outside its own body, builtins and the
   probe-local bindings drops itself — class fixtures, module helpers and
-  imports the subset cannot compile would all fence anyway.
+  imports the subset cannot compile would all fence anyway;
+* simple type annotations inferred from literals and probe-local call sites are
+  added as compile scaffolding. They do not feed the printed oracle values; a
+  probe that inspects `__annotations__` is left unannotated and drops itself.
 
 The output is one probe per method under `probes/cpython/<source>/`. The
 probes are then compile-filtered: whatever the current compiler refuses is
@@ -25,11 +28,12 @@ ledger entry by construction.
         --source /tmp/cpython-tests/test_str.py --out probes/cpython/test_str
 
 With `--compile-filter` every written probe is strict-compiled after
-extraction and whatever does not produce a native binary is deleted: the
-committed corpus measures the native plane by construction, never the
-island (an island-routed probe compares CPython against itself and
-validates nothing). The filter is the same compile the probe lane runs
-for the corpus, so a probe committed here cannot surprise the lane.
+extraction and whatever does not produce a native binary, or does not match
+the pinned CPython oracle byte for byte, is deleted: the committed corpus
+measures the native plane by construction, never the island (an
+island-routed probe compares CPython against itself and validates nothing).
+The filter is the same compile and byte comparison the probe lane runs for
+the corpus, so a probe committed here cannot surprise the lane.
 """
 
 from __future__ import annotations
@@ -281,6 +285,329 @@ def rewrite_block(stmts: list[ast.stmt]) -> list[ast.stmt]:
     return out or [ast.Pass()]
 
 
+def _annotation(type_name: str) -> ast.expr:
+    return ast.parse(type_name, mode="eval").body
+
+
+def _constant_type(value: object) -> str | None:
+    if value is None:
+        return "None"
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, float):
+        return "float"
+    if isinstance(value, str):
+        return "str"
+    if isinstance(value, bytes):
+        return "bytes"
+    return None
+
+
+def _split_type_args(type_name: str) -> list[str]:
+    if "[" not in type_name or not type_name.endswith("]"):
+        return []
+    inner = type_name[type_name.index("[") + 1 : -1]
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for index, char in enumerate(inner):
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(inner[start:index].strip())
+            start = index + 1
+    parts.append(inner[start:].strip())
+    return parts
+
+
+def _same_types(types: list[str]) -> str | None:
+    return types[0] if types and all(item == types[0] for item in types) else None
+
+
+def _call_type(func: ast.expr, args: list[ast.expr], env: dict[str, str]) -> str | None:
+    if isinstance(func, ast.Name):
+        if func.id in {"bool", "isinstance"}:
+            return "bool"
+        if func.id in {"len", "int", "ord", "hash"}:
+            return "int"
+        if func.id in {"repr", "str", "hex", "bin", "oct"}:
+            return "str"
+        if func.id == "float":
+            return "float"
+        return None
+    if not isinstance(func, ast.Attribute):
+        return None
+    owner = _expr_type(func.value, env)
+    if owner == "str":
+        if func.attr in {
+            "upper",
+            "lower",
+            "capitalize",
+            "title",
+            "strip",
+            "lstrip",
+            "rstrip",
+            "swapcase",
+            "replace",
+            "join",
+        }:
+            return "str"
+        if func.attr in {"find", "count", "index", "rfind", "rindex"}:
+            return "int"
+        if func.attr in {"startswith", "endswith", "isdigit", "isalpha", "isalnum", "isspace"}:
+            return "bool"
+        if func.attr in {"split", "rsplit"}:
+            return "list[str]"
+    if owner and owner.startswith("list[") and func.attr in {"copy"}:
+        return owner
+    return None
+
+
+def _expr_type(node: ast.expr, env: dict[str, str]) -> str | None:
+    """A deliberately small type oracle for compile scaffolding annotations.
+
+    It only names types that follow directly from the expression. The empty
+    container spellings pick an arbitrary element type: an empty container has
+    no elements whose runtime semantics that choice could change, and the
+    compile filter drops the probe when a later write contradicts the pick.
+    """
+    if isinstance(node, ast.Constant):
+        return _constant_type(node.value)
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+    if isinstance(node, ast.List):
+        if not node.elts:
+            return "list[int]"
+        item_types = [_expr_type(item, env) for item in node.elts]
+        if any(item is None for item in item_types):
+            return None
+        item_type = _same_types([str(item) for item in item_types])
+        return f"list[{item_type}]" if item_type else None
+    if isinstance(node, ast.Dict):
+        if not node.keys:
+            return "dict[str, str]"
+        key_types = [_expr_type(key, env) for key in node.keys if key is not None]
+        value_types = [_expr_type(value, env) for value in node.values]
+        if len(key_types) != len(node.keys) or any(item is None for item in key_types + value_types):
+            return None
+        key_type = _same_types([str(item) for item in key_types])
+        value_type = _same_types([str(item) for item in value_types])
+        return f"dict[{key_type}, {value_type}]" if key_type and value_type else None
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd, ast.Invert)):
+        return _expr_type(node.operand, env)
+    if isinstance(node, ast.BinOp):
+        left = _expr_type(node.left, env)
+        right = _expr_type(node.right, env)
+        if left is None or right is None:
+            return None
+        if (
+            left == right
+            and left in {"int", "float", "str", "bytes"}
+            and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Mod))
+        ):
+            return left
+        if {left, right} == {"int", "float"} and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod)):
+            return "float"
+        if isinstance(node.op, ast.Mult):
+            if left == "int" and right.startswith("list["):
+                return right
+            if right == "int" and left.startswith("list["):
+                return left
+            if left == "int" and right in {"str", "bytes"}:
+                return right
+            if right == "int" and left in {"str", "bytes"}:
+                return left
+        if isinstance(node.op, ast.Add) and left == right and left.startswith("list["):
+            return left
+        return None
+    if isinstance(node, ast.Compare):
+        return "bool"
+    if isinstance(node, ast.Subscript):
+        owner = _expr_type(node.value, env)
+        if owner == "str":
+            return "str"
+        if owner and owner.startswith("list["):
+            args = _split_type_args(owner)
+            return args[0] if args else None
+        if owner and owner.startswith("dict["):
+            args = _split_type_args(owner)
+            return args[1] if len(args) == 2 else None
+        return None
+    if isinstance(node, ast.Call):
+        return _call_type(node.func, node.args, env)
+    return None
+
+
+def _scoped_statements(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    """Statements in one Python scope, without descending into nested scopes."""
+    out: list[ast.stmt] = []
+    for stmt in stmts:
+        out.append(stmt)
+        if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
+            continue
+        for field in ("body", "orelse", "finalbody"):
+            child = getattr(stmt, field, None)
+            if isinstance(child, list):
+                out.extend(_scoped_statements(child))
+        handlers = getattr(stmt, "handlers", None)
+        if handlers:
+            for handler in handlers:
+                out.extend(_scoped_statements(handler.body))
+    return out
+
+
+def _assignment_types(fn: ast.FunctionDef, seeds: dict[str, str]) -> dict[str, str]:
+    types = dict(seeds)
+    conflicts: set[str] = set()
+    assignments = [
+        stmt
+        for stmt in _scoped_statements(fn.body)
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+    ]
+    for _round in range(4):
+        changed = False
+        for stmt in assignments:
+            name = stmt.targets[0].id
+            if name in conflicts:
+                continue
+            inferred = _expr_type(stmt.value, types)
+            if inferred is None:
+                continue
+            known = types.get(name)
+            if known is None:
+                types[name] = inferred
+                changed = True
+            elif known != inferred:
+                conflicts.add(name)
+        if not changed:
+            break
+    for name in conflicts:
+        if name not in seeds:
+            types.pop(name, None)
+    return types
+
+
+def _annotate_assignment_block(stmts: list[ast.stmt], types: dict[str, str]) -> None:
+    for index, stmt in enumerate(list(stmts)):
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and stmt.targets[0].id in types
+        ):
+            stmts[index] = ast.AnnAssign(
+                target=stmt.targets[0],
+                annotation=_annotation(types[stmt.targets[0].id]),
+                value=stmt.value,
+                simple=1,
+            )
+            stmt = stmts[index]
+        if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
+            continue
+        for field in ("body", "orelse", "finalbody"):
+            child = getattr(stmt, field, None)
+            if isinstance(child, list):
+                _annotate_assignment_block(child, types)
+        handlers = getattr(stmt, "handlers", None)
+        if handlers:
+            for handler in handlers:
+                _annotate_assignment_block(handler.body, types)
+
+
+def _annotate_scope(fn: ast.FunctionDef, seeds: dict[str, str]) -> None:
+    types = _assignment_types(fn, seeds)
+    _annotate_assignment_block(fn.body, types)
+    for stmt in _scoped_statements(fn.body):
+        if isinstance(stmt, ast.FunctionDef):
+            _annotate_scope(stmt, _parameter_types(stmt))
+
+
+def _function_map(module: ast.Module) -> dict[str, ast.FunctionDef]:
+    funcs: dict[str, ast.FunctionDef] = {}
+    duplicates: set[str] = set()
+    for node in ast.walk(module):
+        if isinstance(node, ast.FunctionDef):
+            if node.name in funcs:
+                duplicates.add(node.name)
+            else:
+                funcs[node.name] = node
+    for name in duplicates:
+        funcs.pop(name, None)
+    return funcs
+
+
+def _parameter_types(fn: ast.FunctionDef) -> dict[str, str]:
+    return {arg.arg: ast.unparse(arg.annotation) for arg in fn.args.args if arg.annotation is not None}
+
+
+def _annotate_functions(module: ast.Module) -> None:
+    """Add the compiler's annotation input where the probe itself proves it.
+
+    CPython's tests are untyped because CPython does not consume annotations.
+    pyscriptc does, so extraction infers the simple cases from literals and
+    probe-local calls. This is scaffolding, like the assert-to-print rewrite:
+    it never alters a value the probe prints. A probe that inspects function
+    annotations stays unannotated, and the compile filter drops it.
+    """
+    funcs = _function_map(module)
+    annotation_reads = {
+        node.value.id
+        for node in ast.walk(module)
+        if isinstance(node, ast.Attribute) and node.attr == "__annotations__" and isinstance(node.value, ast.Name)
+    }
+    positional: dict[str, dict[int, set[str]]] = {}
+    keywords: dict[str, dict[str, set[str]]] = {}
+    for node in ast.walk(module):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in funcs):
+            continue
+        fn = funcs[node.func.id]
+        params = fn.args.args
+        pos = positional.setdefault(node.func.id, {})
+        kw = keywords.setdefault(node.func.id, {})
+        for index, arg in enumerate(node.args[: len(params)]):
+            inferred = _expr_type(arg, {})
+            if inferred is not None:
+                pos.setdefault(index, set()).add(inferred)
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                continue
+            inferred = _expr_type(keyword.value, {})
+            if inferred is not None:
+                kw.setdefault(keyword.arg, set()).add(inferred)
+    for name, fn in funcs.items():
+        if name == "probe_main" or name in annotation_reads or "__annotations__" in ast.unparse(fn):
+            continue
+        pos = positional.get(name, {})
+        kw = keywords.get(name, {})
+        for index, arg in enumerate(fn.args.args):
+            options = pos.get(index, set()) | kw.get(arg.arg, set())
+            if len(options) == 1:
+                arg.annotation = _annotation(next(iter(options)))
+        returns = [stmt for stmt in _scoped_statements(fn.body) if isinstance(stmt, ast.Return)]
+        value_types: set[str] = set()
+        unknown = False
+        for stmt in returns:
+            if stmt.value is None:
+                value_types.add("None")
+                continue
+            inferred = _expr_type(stmt.value, _parameter_types(fn))
+            if inferred is None:
+                unknown = True
+            else:
+                value_types.add(inferred)
+        if not unknown and len(value_types) == 1:
+            fn.returns = _annotation(next(iter(value_types)))
+        elif not returns:
+            fn.returns = ast.Constant(value=None)
+    for node in ast.walk(module):
+        if isinstance(node, ast.FunctionDef) and node.name == "probe_main":
+            _annotate_scope(node, {})
+
+
 ALLOWED_BUILTINS = {
     "print",
     "repr",
@@ -393,6 +720,7 @@ def extract(path: Path) -> list[tuple[str, str]]:
             )
             call = ast.Expr(value=ast.Call(func=ast.Name(id="probe_main", ctx=ast.Load()), args=[], keywords=[]))
             module = ast.Module(body=[fn, call], type_ignores=[])
+            _annotate_functions(module)
             # drop probes referencing names neither bound inside nor builtin
             bound: set[str] = {"probe_main", "print", "repr", "bool"}
             for n in ast.walk(module):
@@ -451,7 +779,8 @@ def main(argv: list[str] | None = None) -> int:
         "# Derived from the CPython 3.14.9 test suite (PSF-2.0).\n"
         f'"""Extracted from CPython 3.14.9 `{args.source.name}` by\n'
         "scripts/cpython_corpus_extract.py (#2326). The prints are the\n"
-        "assertion values under test; CPython is the oracle.\n"
+        "assertion values under test; CPython is the oracle. Simple\n"
+        "annotations are compile scaffolding inferred by extraction.\n"
         '"""\n\n\n'
     )
     seen: dict[str, int] = {}
@@ -486,10 +815,21 @@ def main(argv: list[str] | None = None) -> int:
         import subprocess
         import tempfile
 
-        kept = dropped = 0
-        for probe in sorted(args.out.glob("*.py")):
+        repo = Path(__file__).resolve().parents[1]
+        if str(repo) not in sys.path:
+            sys.path.insert(0, str(repo))
+        from benchmarks.probe_lane.lane import resolve_oracle, run_cpython, run_native
+
+        oracle = resolve_oracle()
+        if oracle is None:
+            print("compile-filter: no pinned CPython 3.14 oracle", file=sys.stderr)
+            return 2
+        kept = dropped = diverging = 0
+        for probe_path in sorted(args.out.glob("*.py")):
+            probe = probe_path.resolve()
             with tempfile.TemporaryDirectory() as tmp:
-                out = Path(tmp) / "probe.bin"
+                workdir = Path(tmp)
+                out = workdir / "probe.bin"
                 built = subprocess.run(
                     [
                         sys.executable,
@@ -508,12 +848,25 @@ def main(argv: list[str] | None = None) -> int:
                     timeout=180,
                 )
                 head = out.read_bytes()[:4] if out.exists() else b""
-                if built.returncode == 0 and head == b"\x7fELF":
+                if built.returncode != 0 or head != b"\x7fELF":
+                    probe.unlink()
+                    dropped += 1
+                    continue
+                native = run_native(out, workdir, 60.0)
+                cpython = run_cpython(probe, oracle, workdir, 60.0)
+                if (
+                    native.stdout == cpython.stdout
+                    and native.stderr == cpython.stderr
+                    and native.returncode == cpython.returncode
+                ):
                     kept += 1
                 else:
                     probe.unlink()
-                    dropped += 1
-        print(f"compile-filter: {kept} native-compiling probes kept, {dropped} dropped")
+                    diverging += 1
+        print(
+            f"compile-filter: {kept} byte-exact native probes kept, "
+            f"{dropped} compile-dropped, {diverging} diverging dropped"
+        )
     return 0
 
 

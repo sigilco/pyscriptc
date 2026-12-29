@@ -46,6 +46,7 @@ CASES: list[tuple[str, str, list[int]]] = [
     ("data", "str_build", S_DATA),
     ("data", "copyfile", S_COPY),
     ("data", "sha256_blocks", S_SHA),
+    ("data", "bytes_rfind", S_DATA),
 ]
 
 

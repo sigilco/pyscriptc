@@ -154,6 +154,15 @@ MIR_DEFAULT = True
 # and the sequence it walks. Positions are the call_args indexes.
 _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_insert_obj": (0,),
+    # The bytearray family (issue #2503): every receiver/source position
+    # is a borrow. Constructors copy into the fresh result, reads only
+    # scan the packed bytes, and the mutations write through the stable
+    # header without keeping a second reference to it.
+    "rt:ps_ba_copy_ba": (0,),
+    "rt:ps_ba_from_ints": (0,),
+    "rt:ps_ba_get": (0,),
+    "rt:ps_ba_append": (0,),
+    "rt:ps_ba_set": (0,),
     "rt:ps_seq_clear_i64": (0,),
     "rt:ps_seq_clear_f64": (0,),
     "rt:ps_seq_clear_buf": (0,),
@@ -3494,6 +3503,8 @@ class MirEmitter:
             if tags[1] == MIR_S:
                 self._release_str_value(values[1])
             return
+        if symbol == "ps_str_slice_eq":
+            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "i64", "i64", "i64", "i64", "ptr"])
         if symbol == "ps_exc_release_current":
             # The exception spike stage 1: the nullary void release - the
             # generic path renders it but only `_abi_decl` writes the
@@ -3674,10 +3685,21 @@ class MirEmitter:
             rlen, rptr = self._buf_parts(recv)
             arg = self.operand(fn, args_i[1])
             alen, aptr = self._buf_parts(arg)
-            symbol = "ps_str_" + name
-            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
-            raw = self.tmp_reg()
-            self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
+            if len(args_i) == 4:
+                symbol = "ps_str_" + name + "_range"
+                self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr", "i64", "i64"])
+                start = self.operand(fn, args_i[2])
+                end = self.operand(fn, args_i[3])
+                raw = self.tmp_reg()
+                self.line(
+                    f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr}, "
+                    f"i64 {start}, i64 {end})"
+                )
+            else:
+                symbol = "ps_str_" + name
+                self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
+                raw = self.tmp_reg()
+                self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
             reg = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)
