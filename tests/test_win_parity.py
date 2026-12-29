@@ -3,6 +3,7 @@
 
 import ast
 import importlib.util
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,3 +37,41 @@ def test_fixed_windows_expectations_record_verbatim_bytes(tmp_path: Path) -> Non
 def test_input_and_helper_rows_have_harness_inputs() -> None:
     assert win_parity.CASE_INPUT["inputuse"].endswith(b"\n")
     assert "TerminateProcess" in win_parity.CASE_HELPERS["subreturn"]
+
+
+def test_native_x64_helper_reuses_the_cross_compiled_fixture(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "helper.exe").write_bytes(b"x64 fixture")
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError("the native lane must not recompile the helper fixture")
+
+    monkeypatch.setattr(win_parity.subprocess, "run", fail_run)
+    monkeypatch.setattr(win_parity.platform, "machine", lambda: "x86_64")
+    assert win_parity.compile_helper("subreturn", tmp_path, native=True) == ""
+    assert (tmp_path / "helper.exe").read_bytes() == b"x64 fixture"
+
+
+def test_native_arm64_helper_reuses_the_cross_compiled_fixture(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "helper-aarch64.exe").write_bytes(b"arm64 fixture")
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError("the native lane must not recompile the helper fixture")
+
+    monkeypatch.setattr(win_parity.subprocess, "run", fail_run)
+    monkeypatch.setattr(win_parity.platform, "machine", lambda: "ARM64")
+    assert win_parity.compile_helper("subreturn", tmp_path, native=True) == ""
+    assert (tmp_path / "helper.exe").read_bytes() == b"arm64 fixture"
+
+
+def test_cross_helper_build_carries_both_windows_architectures(tmp_path: Path, monkeypatch) -> None:
+    commands = []
+
+    def fake_run(cmd, **kwargs):
+        commands.append(cmd)
+        Path(cmd[-1]).write_bytes(b"fixture")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(win_parity.subprocess, "run", fake_run)
+    assert win_parity.compile_helper("subreturn", tmp_path, native=False) == ""
+    targets = [cmd[cmd.index("-target") + 1] for cmd in commands]
+    assert targets == ["x86_64-windows-gnu", "aarch64-windows-gnu"]

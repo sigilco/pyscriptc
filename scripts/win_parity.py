@@ -30,6 +30,7 @@ verified.
 
 import concurrent.futures as cf
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -59,24 +60,49 @@ def zig_cc_cmd() -> list[str]:
     return [sys.executable, "-m", "ziglang", "cc"]
 
 
+def _compile_helper_target(helper_c: Path, output: Path, target: str) -> str:
+    """Compile one helper fixture target; empty on success."""
+    build = subprocess.run(
+        [*zig_cc_cmd(), "-target", target, str(helper_c), "-o", str(output)],
+        capture_output=True,
+        timeout=120,
+    )
+    if build.returncode != 0:
+        return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
+    if not output.exists():
+        return "helper compile produced no exe"
+    return ""
+
+
 def compile_helper(name: str, workdir: Path, native: bool) -> str:
-    """Compile the small C child a probe needs; empty on success or no helper."""
+    """Provide the small C child a probe needs; empty on success or no helper.
+
+    The helper is fixture scaffolding, not part of the native-compile proof:
+    the ubuntu build lane cross-compiles it for both Windows architectures,
+    and the native lanes reuse those bytes. Recompiling it on windows-2022
+    paid a cold zig link plus a fresh Defender scan for no product signal
+    and intermittently exceeded the helper timeout (issue #2739).
+    """
     source = CASE_HELPERS.get(name)
     if source is None:
         return ""
     helper_c = workdir / "helper.c"
     helper_exe = workdir / "helper.exe"
     helper_c.write_text(source, encoding="utf-8")
-    build = subprocess.run(
-        [*zig_cc_cmd(), *([] if native else ["-target", "x86_64-windows-gnu"]), str(helper_c), "-o", str(helper_exe)],
-        capture_output=True,
-        timeout=120,
-    )
-    if build.returncode != 0:
-        return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
-    if not helper_exe.exists():
-        return "helper compile produced no exe"
-    return ""
+    if native:
+        machine = platform.machine().lower()
+        if machine in {"arm64", "aarch64"}:
+            prebuilt = workdir / "helper-aarch64.exe"
+            if not prebuilt.exists():
+                return "missing cross-compiled aarch64 helper fixture"
+            shutil.copyfile(prebuilt, helper_exe)
+        if not helper_exe.exists():
+            return "missing cross-compiled helper fixture"
+        return ""
+    error = _compile_helper_target(helper_c, helper_exe, "x86_64-windows-gnu")
+    if error:
+        return error
+    return _compile_helper_target(helper_c, workdir / "helper-aarch64.exe", "aarch64-windows-gnu")
 
 
 def compile_probe(name: str, source: str, workdir: Path, native: bool = False) -> tuple[str, str]:
