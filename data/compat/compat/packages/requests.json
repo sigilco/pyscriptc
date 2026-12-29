@@ -6,14 +6,14 @@
   "island": "unmeasured",
   "plane": {
     "definitions": 319,
-    "native": 209,
+    "native": 210,
     "island": 0,
-    "blocked": 110
+    "blocked": 109
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 310,
+  "fences": 308,
   "definitions": 319,
-  "fenced_definitions": 105,
+  "fenced_definitions": 104,
   "top_families": [
     {
       "family": "unlowered-type-name",
@@ -21,7 +21,7 @@
     },
     {
       "family": "construct-other",
-      "count": 27
+      "count": 26
     },
     {
       "family": "unlowered-call",
@@ -39,7 +39,7 @@
     },
     {
       "code": "PS2001",
-      "count": 33
+      "count": 32
     }
   ],
   "pypi": "https://pypi.org/project/requests/"
