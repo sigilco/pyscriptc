@@ -1,11 +1,8 @@
-"""hashlib call lowering: the one-shot form and the streaming hash object.
+"""hashlib method lowering and the unsupported-constructor fence.
 
-The closed subset is `md5`, `sha1`, `sha256`, `sha384`, `sha512`,
-`blake2b`, `blake2s` and the `sha3` family. The
-one-shot form (`hashlib.sha256(data)`) hashes the whole buffer in one call
-and returns the digest; the streaming form (`hashlib.sha256()`) opens a hash
-object whose `update(data)` folds bytes in and whose `digest()` and
-`hexdigest()` read the result (issue #1248).
+The generated constructor rows answer the one-shot and streaming forms. The
+streaming object whose `update(data)` folds bytes in and whose `digest()` and
+`hexdigest()` read the result stays here (issue #1248).
 
 Both forms return the same runtime record: a pointer to a `PsHash` context
 (`ps_hash.c`). The one-shot call folds its argument into the context and
@@ -18,11 +15,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc import _irnode as _ir
-from pyscriptc.lower._core import _assign, _mk_span, _name
-from pyscriptc.restlower._shared import _class, _const_int, _node_type_kind, _t_leaf
-from pyscriptc.tacc import tacc, tset
-from pyscriptc.tirserde import dict_to_node
+from pyscriptc.restlower._shared import _node_type_kind, _t_leaf
 
 # The algorithm ids the runtime numbers: 1 md5, 2 sha1, 3 sha256, 4 sha384,
 # 5 sha512, 6 blake2b, 7 blake2s, 8-11 the sha3 family.
@@ -42,45 +35,14 @@ _ALGS: dict[str, int] = {
 
 
 def _hashlib_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-    """`hashlib.<alg>(data)` and `hashlib.<alg>()`.
+    """The constructor fence left after the generated rows answer.
 
-    The zero-argument form opens the streaming hash object; the one-argument
-    form hashes the buffer in one call. Both return the same record, so the
-    `hexdigest()` and `digest()` rows read it the same way.
+    The module handler still rejects keywords before the subset fence, the
+    ordering the handwritten constructor dispatcher had.
     """
     lo._reject_keywords(node)
-    alg = _ALGS.get(attr)
-    if alg is None:
-        lo.fail(node, "PS2001", f"hashlib.{attr} is not in the lowered subset of hashlib")
-    if len(node.args) > 1:
-        lo.fail(node, "PS2003", f"hashlib.{attr} expects 0 or 1 argument(s)")
-    if not node.args:
-        return lo._abi_call("hashlib", attr, [_const_int(alg, span)], _class("Hash"), "ps_hash_new", span)
-    data = lo._expr(node.args[0])
-    if _node_type_kind(data) not in {"str", "bytes"}:
-        lo.fail(node, "PS1003", f"hashlib.{attr} argument is str or bytes")
-    # The one-shot argument folds into the same context the constructor
-    # makes. The context and the data each bind to a prelude temp so the
-    # expression value stays a name: the emitted order is the constructor,
-    # the fold, then the statement's own read of the record.
-    h_t = lo._temp("hash").replace(".", "_")
-    d_t = lo._temp("hashd").replace(".", "_")
-    tset(lo.locals, h_t, _class("Hash"))
-    tset(lo.locals, d_t, tacc(data, "type"))
-    lo.prelude.append(
-        _assign(h_t, lo._abi_call("hashlib", attr, [_const_int(alg, span)], _class("Hash"), "ps_hash_new", span), span)
-    )
-    lo.prelude.append(_assign(d_t, data, span))
-    update = lo._abi_call(
-        "hashlib",
-        "Hash.update",
-        [_name(h_t, _class("Hash"), span), _name(d_t, tacc(data, "type"), span)],
-        _t_leaf("none"),
-        "ps_hash_update",
-        span,
-    )
-    lo.prelude.append(_ir.expr_stmt(dict_to_node(update), _mk_span(span)))
-    return _name(h_t, _class("Hash"), span)
+    lo.fail(node, "PS2001", f"hashlib.{attr} is not in the lowered subset of hashlib")
+    raise AssertionError("unreachable")
 
 
 def _hashlib_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:

@@ -475,7 +475,15 @@ void *ps_dyn_copy_map(void *mapv, int64_t valkind, int64_t val_stride) {
         ps_map_key_at(src, i, key);
         ps_map_val_at(src, i, val);
         PsDyn *dyn = dyn_copy_scalar(val, valkind);
-        ps_rt_str_retain((char *)((PsBuf *)key)->data);
+        if (src->key_kind == 4 && src->key_size == (int64_t)sizeof(void *)) {
+            void *rec = NULL;
+            memcpy(&rec, key, sizeof rec);
+            if (rec != NULL) {
+                ps_obj_retain(rec);
+            }
+        } else if (src->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain(((PsBuf *)key)->data);
+        }
         ps_map_put_owning(out, key, &dyn);
     }
     free(key);
