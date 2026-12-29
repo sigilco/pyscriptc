@@ -311,17 +311,14 @@ def _validate_typing(table: str, typing: Dict[str, Any]) -> None:
 def _validate_island(table: str, island: Dict[str, Any]) -> None:
     """Key and type check of the `[tool.pyscriptc.island]` subtable.
 
-    This adds the `engine` key (issue #666) and `allow_host_libpython`
-    (issue #1247); `embed` and `stdlib` are checked in
-    `Config.island_embed` / `Config.island_stdlib`.
+    `embed` and `stdlib` are checked in `Config.island_embed` /
+    `Config.island_stdlib`; the `engine` key's type is checked here.
     """
     for key, value in island.items():
-        if key not in ("embed", "stdlib", "engine", "allow_host_libpython"):
-            raise ConfigError(f"{table}: unknown key (known: allow_host_libpython, embed, engine, stdlib)")
+        if key not in ("embed", "stdlib", "engine"):
+            raise ConfigError(f"{table}: unknown key (known: embed, engine, stdlib)")
         if key == "engine" and not isinstance(value, str):
             raise ConfigError(f"{table}.engine must be str, got {type(value).__name__}")
-        if key == "allow_host_libpython" and not isinstance(value, bool):
-            raise ConfigError(f"{table}.allow_host_libpython must be bool, got {type(value).__name__}")
 
 
 def _validate(table: str, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -621,8 +618,5 @@ def apply_to_args(config: Config, args: Any) -> list[str]:
         island_engine = config.island_engine()
         if island_engine is not None:
             args.island_engine = island_engine
-    if hasattr(args, "allow_host_libpython") and not getattr(args, "allow_host_libpython", False):
-        if config.island_allow_host_libpython():
-            args.allow_host_libpython = True
     # boxed:end
     return notes

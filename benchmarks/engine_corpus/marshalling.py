@@ -134,11 +134,11 @@ def measure(calls: int, repeats: int) -> dict[str, float]:
                 "pyscriptc",
                 "compile",
                 str(entry),
-                "--island",
+                "--fallback=cpython",
                 # The micro-benchmark times the island seam on the build
                 # machine: the host libpython link is the point, so the
                 # audit's opt-out keeps it running (issue #1247).
-                "--allow-host-libpython",
+                "--embed-python=host",
                 "--emit",
                 "bin",
                 "-o",

@@ -58,8 +58,8 @@ from the repository root works the same way.
    reproducer, written to `FILE.min.py` (`--print` prints instead).
 - Code that must keep dynamic behaviour can route to the island instead of
    being rewritten: `assess` prints the exact `[tool.pyscriptc.fallback]`
-   block for `pyproject.toml`, or compile with `--fallback=cpython` /
-   `--island`. Say so plainly; it is a lane, not a failure.
+   block for `pyproject.toml`, or compile with `--fallback=cpython`.
+   Say so plainly; it is a lane, not a failure.
 - `pyscriptc logs` prints the audit-log path and tail; every invocation
    records a JSONL record under `~/.cache/pyscriptc/log/`.
 

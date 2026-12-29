@@ -113,7 +113,7 @@ def _oracle_bytes(tmp_path: Path, name: str, source: str, island: bool = False) 
     expected = subprocess.run(
         [sys.executable, "-c", runner], capture_output=True, text=True, encoding="latin-1", check=True
     ).stdout
-    extra = ["--allow-host-libpython"] if island else []
+    extra = ["--embed-python=host"] if island else []
     got = compile_run(tmp_path, path, "run", extra=extra)
     assert got.returncode == 0, got.stderr
     assert got.stdout == expected

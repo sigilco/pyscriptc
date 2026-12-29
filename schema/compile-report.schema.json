@@ -37,6 +37,11 @@
       "items": { "type": "object" },
       "description": "The FFI manifests and native libraries the artifact binds."
     },
+    "hostDependencyStaging": {
+      "type": "string",
+      "enum": ["disabled", "host-site-packages"],
+      "description": "The bundle dependency provenance: disabled when --no-host-deps suppresses the legacy compiler-host scan, host-site-packages when at least one dependency root staged from compiler-host site-packages. Absent when no legacy host staging affected the artifact."
+    },
     "notes": {
       "type": "array",
       "items": { "$ref": "diagnostic.schema.json#/$defs/note" },
