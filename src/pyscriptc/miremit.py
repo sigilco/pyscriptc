@@ -3614,10 +3614,21 @@ class MirEmitter:
             rlen, rptr = self._buf_parts(recv)
             arg = self.operand(fn, args_i[1])
             alen, aptr = self._buf_parts(arg)
-            symbol = "ps_str_" + name
-            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
-            raw = self.tmp_reg()
-            self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
+            if len(args_i) == 4:
+                symbol = "ps_str_" + name + "_range"
+                self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr", "i64", "i64"])
+                start = self.operand(fn, args_i[2])
+                end = self.operand(fn, args_i[3])
+                raw = self.tmp_reg()
+                self.line(
+                    f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr}, "
+                    f"i64 {start}, i64 {end})"
+                )
+            else:
+                symbol = "ps_str_" + name
+                self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
+                raw = self.tmp_reg()
+                self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
             reg = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)

@@ -330,3 +330,29 @@ def test_splitlines_keepends_keyword_byte_identical(tmp_path: Path) -> None:
             'print("x\\ry\\r\\nz".splitlines(keepends=True))',
         ],
     )
+
+
+def test_reverse_nonascii_slice_scan_matches_cpython_and_stays_linear(tmp_path: Path) -> None:
+    source = """def run() -> int:
+    u: str = "é" + "a" * 999999
+    total: int = 0
+    for i in range(20000):
+        j: int = 999999 - i
+        if u[j:j + 1] == "a":
+            total += 1
+    return total
+print(run())
+"""
+    path = write_case(tmp_path, "reverse_nonascii_scan.py", source)
+    expected = subprocess.run(  # noqa: S603
+        [sys.executable, str(path)], capture_output=True, check=True
+    ).stdout
+    binary = tmp_path / "reverse_nonascii_scan.bin"
+    got = run_cli("compile", str(path), "--emit", "bin", "-o", str(binary))
+    assert got.returncode == 0, got.stderr
+    binary.chmod(0o755)
+    actual = subprocess.run(  # noqa: S603
+        [str(binary)], capture_output=True, timeout=5
+    )
+    assert actual.stdout == expected
+    assert actual.returncode == 0, actual.stderr
