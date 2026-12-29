@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import ast
 
+from pyscriptc._rows_math import ROW_BINDABLE as MATH_ROW_BINDABLE
+from pyscriptc._rows_math import ROW_RETURNS as MATH_ROW_RETURNS
 from pyscriptc.errors import span_of
 from pyscriptc.ffitypes import handle_type, type_ir
 from pyscriptc.lower._core import _FUTURE_OK, Binding, Fence, _package_base
@@ -26,7 +28,6 @@ from pyscriptc.stdlib_queue import (
     canonical_module,
     dep_lanes,
     island_lane,
-    math_function,
     module_status,
     wave_function,
 )
@@ -305,11 +306,11 @@ class StdlibBindMixin:
             if status == "queued":
                 tset(self.bindings, local, Binding("func", module, alias.name, True))
                 continue
-            if module == "math" and math_function(alias.name) is not None:
+            if module == "math" and alias.name in MATH_ROW_BINDABLE:
                 tset(
                     self.bindings,
                     local,
-                    Binding("func", module, alias.name, False, tacc(math_function(alias.name), "return")),
+                    Binding("func", module, alias.name, False, MATH_ROW_RETURNS[alias.name]),
                 )
                 continue
             if module == "math" and alias.name in MATH_CONSTANTS:

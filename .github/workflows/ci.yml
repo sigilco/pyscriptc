@@ -180,10 +180,11 @@ jobs:
           #   data/              tests/test_compat_site.py and
           #                       test_compat_json.py read data/compat/
           #
-          # Only the prose under .agents/ (notes/, plans/) and the probe
-          # scripts under .agents/probes/ are free: no test reads them.
-          # The probes are Python, so they land in the lint lane below.
-          bubble='^(docs/|apps/web/|\.agents/(notes|plans|probes)/|pnpm-lock\.yaml|\.github/(ISSUE_TEMPLATE|pull_request_template)|LICENSE|NOTICE|\.gitignore)'
+          # Only the prose under .agents/ (notes/, plans/), the probe
+          # scripts under .agents/probes/ and the root architecture document
+          # are free: no test reads them. The probes are Python, so they land
+          # in the lint lane below.
+          bubble='^(docs/|apps/web/|\.agents/(notes|plans|probes)/|pnpm-lock\.yaml|\.github/(ISSUE_TEMPLATE|pull_request_template)|LICENSE|NOTICE|ARCHITECTURE\.md|\.gitignore)'
           if [ -z "$changed" ]; then
             # Empty commit: nothing to test, nothing to lint.
             compiler=false python=false
@@ -533,7 +534,8 @@ jobs:
     # test_ffi_pty) or darwin-skipped (test_tui), so macos shards ran a
     # strict subset of what ubuntu runs, at 10x the minute cost and behind
     # the macos runner queue. The genuinely darwin-specific coverage moved
-    # to the small targeted macos-platform lane below.
+    # to the small targeted macos-platform lane below, which also runs the
+    # Apple mobile archive checks serially on the same runner.
     name: unit shard ${{ matrix.group }}/3
     runs-on: ubuntu-24.04
     needs: changes
@@ -608,12 +610,16 @@ jobs:
     # lane, and the self-binary host facts. Everything else the suite pins
     # is host-portable or linux-flavoured and runs in the ubuntu shards.
     # One small lane instead of three full shards: macos minutes bill at
-    # 10x and the runner queue starves them.
+    # 10x and the runner queue starves them. The Apple mobile archive checks
+    # run here too, serially on the same runner, so each PR queues one macOS
+    # job rather than two while keeping the same coverage. The lane needs a
+    # Darwin/Xcode host, not a macOS 26 host: the simulator link target is
+    # iOS 15 and the release matrix keeps the macos-26 coverage.
     name: macos platform tests
-    runs-on: macos-26
+    runs-on: macos-15
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -633,6 +639,8 @@ jobs:
           tests/test_selfbin.py
           tests/test_embed_acceptance.py
           -m "not linux_container" -n auto
+      - name: Build the Apple mobile archives and link-check them
+        run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh
   linux-container-suite:
     # Issue #1979: the linux_container marks are a legacy of the tiny docker
     # VM era - the full suite runs in ~80s with xdist on ordinary hardware,
@@ -1532,6 +1540,27 @@ jobs:
           cat "$WORK/vgtest.err"
           [ "$status" -eq 99 ] || { echo "the deliberate use-after-free did not error (status $status)"; exit 1; }
           [ "$(grep -c 'Invalid write' "$WORK/vgtest.err")" -ge 1 ]
+      - name: Positive control - the safe-linking must catch free-list corruption
+        env:
+          WORK: ${{ runner.temp }}/safelink-positive
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK"
+          zig_bin="$(uv run python -c 'from pyscriptc import zigshim; print(zigshim.resolve_zig() or "")')"
+          [ -n "$zig_bin" ] || { echo "no zig resolvable"; exit 1; }
+          cp tests/fixtures/sltest.zig src/pyscriptc/runtime/sltest_build.zig
+          (cd src/pyscriptc/runtime && "$zig_bin" build-exe -O ReleaseSafe -lc -femit-bin="$WORK/sltest" sltest_build.zig)
+          rm src/pyscriptc/runtime/sltest_build.zig
+          # Both corruption shapes must abort: the double-free on the push,
+          # the forged link on the reveal. Exit 0 in either means the
+          # hardening silently stopped firing.
+          for mode in d c; do
+            set +e
+            "$WORK/sltest" "$mode" > /dev/null 2>&1
+            status=$?
+            set -e
+            [ "$status" -ne 0 ] || { echo "safe-linking positive control mode $mode exited 0 - the protection did not fire"; exit 1; }
+          done
 
   # TSan smoke: the thread sanitizer on the programs that exercise the
   # runtime's thread primitives. TSan cannot share a process with ASan, so
@@ -1623,9 +1652,10 @@ jobs:
         run: uv run pytest -q tests/test_threading_stress.py -m "linux_container"
 
   # The mobile static-library mode (#356): build all three archives and
-  # link-check them. Apple legs run on macos-26 (Xcode SDKs are preinstalled);
-  # the Android leg downloads the pinned NDK. The simulator runner cannot
-  # execute outside the simulator runtime, so linking is the check there.
+  # link-check them. The Apple legs run serially in macos-platform above so a
+  # PR queues only one scarce macOS job; this lane's Android leg downloads the
+  # pinned NDK. The simulator runner cannot execute outside the simulator
+  # runtime, so linking is the check there.
   mobile-archives:
     name: mobile archives and link-checks
     needs: changes
@@ -1634,9 +1664,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
-            skip: android
-            ndk: ""
           - os: ubuntu-24.04
             skip: "ios-sim,ios-device"
             ndk: "28.2.13676358"

@@ -63,6 +63,7 @@ from pyscriptc.lower._misc_emit import _one_identity_note
 from pyscriptc.lower._stdlib_bind import StdlibBindMixin
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower import alias_name, rest_call
+from pyscriptc.restlower._gen_re import _re_call as _re_row_call
 from pyscriptc.stdlib_queue import (
     ffi_manifests,
     wave_function,
@@ -867,20 +868,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             self._reject_keywords(node)
             if attr == "gcd":
                 return self._math_gcd(node, span)
-            if attr in {"factorial", "lcm", "comb", "perm", "isqrt"}:
-                return self._math_int_call(node, span, attr)
-            if attr in {
-                "dist",
-                "fma",
-                "frexp",
-                "ldexp",
-                "log1p",
-                "modf",
-                "nextafter",
-                "sumprod",
-                "ulp",
-                "expm1",
-            }:
+            if attr in {"dist", "sumprod"}:
                 return self._math_rest_call(node, span, attr)
             if attr == "log":
                 return self._math_log_call(node, span)
@@ -925,6 +913,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if module == "struct" and attr in {"pack", "unpack", "calcsize", "unpack_from"}:
             self._reject_keywords(node)
             return self._struct_call(node, span, attr)
+        if module == "re" and attr in {"escape", "compile", "sub", "split", "search", "match", "fullmatch"}:
+            return _re_row_call(self, node, span, attr)
         if module == "re" and attr == "findall":
             ret, symbol = self._group_tuple(node, node.args[0] if node.args else None)
             expr = self._fixed_call(node, span, module, attr, wave_function(module, attr))
@@ -932,8 +922,6 @@ class StdlibDispatchMixin(StdlibBindMixin):
             if symbol:
                 tset(expr, "symbol", symbol)
             return expr
-        if module == "re" and attr in {"search", "match", "fullmatch"}:
-            return self._re_opt_match(node, span, attr)
         if module == "re" and attr == "finditer":
             return self._re_finditer(node, span)
         if module == "re" and attr == "subn":
@@ -2455,7 +2443,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             elems = [self._module_fold(elt) for elt in node.elts]
             if all(e is not None and tget(e, "kind") == "const" for e in elems):
                 typ = self._tuple_type([tacc(elem, "type") for elem in elems], node)
-                return {"kind": "tuple-const", "elems": elems, "type": typ}
+                return {"kind": "tuple-const", "elems": elems, "type": typ, "span": span_of(node, self.filename)}
             return None
         if isinstance(node, ast.List) and node.elts and not any(isinstance(elt, ast.Starred) for elt in node.elts):
             elems = [self._module_fold(elt) for elt in node.elts]

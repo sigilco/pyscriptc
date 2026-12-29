@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc._rows_math import ROW_BINDABLE as MATH_ROW_BINDABLE
 from pyscriptc.lower._core import _compare, _const_bool
 from pyscriptc.reflection import getattr_note, type_read_note, type_synthesis_note
 from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
@@ -26,7 +27,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
     _type_value,
 )
-from pyscriptc.stdlib_queue import MATH_CONSTANTS, MATH_FUNCTIONS, SPECIAL_FUNCTIONS, module_status, wave_function
+from pyscriptc.stdlib_queue import MATH_CONSTANTS, SPECIAL_FUNCTIONS, module_status, wave_function
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
 from pyscriptc.tacc import tacc, tget, thas, tset
 
@@ -206,7 +207,7 @@ def _module_surface_probe(lo: Any, target: ast.expr, member: str) -> bool | None
     manifest = lo._ffi_module(module)
     if manifest is not None:
         return bool(manifest.const(member) or manifest.handle(member) or manifest.function(member))
-    if module == "math" and (member in MATH_CONSTANTS or member in MATH_FUNCTIONS):
+    if module == "math" and (member in MATH_CONSTANTS or member in MATH_ROW_BINDABLE):
         return True
     if module_constant(module, member) is not None:
         return True

@@ -277,6 +277,7 @@ def _wasm_reactor_link(
     output: Path,
     exports: list[str],
     record: list[list[str]] | None,
+    debug_info: bool,
 ) -> Path:
     """Link the static wasm archive into the browser-callable reactor module.
 
@@ -305,6 +306,7 @@ def _wasm_reactor_link(
     argv = [
         str(linker),
         "--no-entry",
+        *([] if debug_info else ["--strip-debug"]),
         *export_flags,
         "-z",
         "stack-size=1048576",
@@ -517,7 +519,7 @@ def build_library(
     modulemap.write_text(render_modulemap())
     artifacts = {"archive": archive, "header": header, "modulemap": modulemap}
     if desktop and desktop_target is not None and _wasm_library_target(desktop_target):
-        artifacts["wasm"] = _wasm_reactor_link(archive, output, export_symbols or [], record)
+        artifacts["wasm"] = _wasm_reactor_link(archive, output, export_symbols or [], record, debug_info)
     return artifacts
 
 
@@ -542,6 +544,7 @@ def render_header(export_block: str = "", version: str = "") -> str:
 #define PYSCRIPTC_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -591,7 +594,7 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
             "const char *ps_bind_name(void);\n"
             "const char *ps_bind_message(void);\n"
             "void ps_bind_clear(void);\n"
-            "void *ps_bind_alloc(int64_t len);\n"
+            "void *ps_bind_alloc(size_t len);\n"
             "void ps_bind_free(void *ptr);\n\n" + export_block + "\n"
         )
     base += """

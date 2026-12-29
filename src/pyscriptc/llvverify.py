@@ -6,10 +6,13 @@ in `cc` with a message about a line in a generated file, which is expensive to
 attribute. Running the LLVM verifier over the emitted text names the problem
 while the `.ll` is still the thing under inspection.
 
-The verifier is `opt -verify` when LLVM's `opt` is on PATH, and the C driver's
+The verifier is `opt` when LLVM's `opt` is on PATH, and the C driver's
 own module verifier otherwise (`clang -c` on a `.ll` runs the same verifier
 before codegen). Both are read-only: they parse and check, they do not emit a
-binary the user might mistake for a build product.
+binary the user might mistake for a build product. LLVM releases disagree on
+the verifier spelling (`-verify` under the legacy invocation,
+`-passes=verify` under the new pass manager), so an explicit legacy-syntax
+refusal retries the new spelling once.
 
 """
 
@@ -54,6 +57,14 @@ class VerifyResult:
 
 def _opt_command(ll_path: Path, opt: str) -> list[str]:
     return [opt, "-verify", "-disable-output", str(ll_path)]
+
+
+def _opt_newpm_command(ll_path: Path, opt: str) -> list[str]:
+    return [opt, "-passes=verify", "-disable-output", str(ll_path)]
+
+
+def _legacy_passmanager_refusal(message: str) -> bool:
+    return "new pass manager is not supported" in message or "opt -passes=" in message
 
 
 def _driver_command(ll_path: Path, driver: str, target: str | None) -> list[str]:
@@ -109,6 +120,13 @@ def verify_module_text(
         if proc.returncode == 0:
             return VerifyResult(tool=tool, ok=True, message="")
         message = (proc.stderr or proc.stdout).strip()
+        if opt is not None and argv == _opt_command(ll_path, opt) and _legacy_passmanager_refusal(message):
+            argv = _opt_newpm_command(ll_path, opt)
+            tool = f"opt -passes=verify ({Path(opt).name})"
+            proc = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+            if proc.returncode == 0:
+                return VerifyResult(tool=tool, ok=True, message="")
+            message = (proc.stderr or proc.stdout).strip()
     except (OSError, subprocess.SubprocessError) as exc:
         return VerifyResult(tool=tool, ok=False, message=f"could not run {tool}: {exc}", skipped=True)
     return VerifyResult(tool=tool, ok=False, message=message)

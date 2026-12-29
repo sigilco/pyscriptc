@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "getoutput, Popen shell=, Popen.communicate"
+    "subprocess.check_output args of wrong type, getoutput, Popen shell=, Popen.communicate"
   ],
   "fences": [
+    "PS1003",
     "PS2001",
     "PS2003"
   ],

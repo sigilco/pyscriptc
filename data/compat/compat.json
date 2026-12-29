@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-29",
-  "commit": "094d36ed637ef2f79e4e67ae56ee81fb213451f7",
+  "commit": "bd54110ca65cc7edfa12f68d9b7d625ff47532b8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-29",
-    "commit": "094d36ed637ef2f79e4e67ae56ee81fb213451f7",
+    "commit": "bd54110ca65cc7edfa12f68d9b7d625ff47532b8",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 1985.5,
-    "fences": 3321
+    "fences": 3314
   },
   "builtins": [
     {
@@ -399,10 +399,11 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "5+ groups, sub with a function"
+        "re.compile pattern of wrong type, re.compile flags of wrong type, 5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type"
       ],
       "fences": [
         "PS1001",
+        "PS1003",
         "PS2002"
       ],
       "note": ""
@@ -580,9 +581,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "urljoin, urlunsplit, parse_qsl"
+        "urljoin, urlunsplit, parse_qsl, urllib.parse.unquote string of wrong type, urllib.parse.unquote_plus string of wrong type, urllib.parse.urlsplit url of wrong type, urllib.parse.urlparse url of wrong type, urllib.parse.urlencode query of wrong type, urllib.parse.parse_qs qs of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -597,9 +599,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "b32, b16, a85, encodebytes"
+        "base64.b64encode s of wrong type, base64.standard_b64encode s of wrong type, base64.urlsafe_b64encode s of wrong type, base64.b64decode s of wrong type, base64.standard_b64decode s of wrong type, base64.urlsafe_b64decode s of wrong type, b32, b16, a85, encodebytes"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -648,7 +651,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type"
+        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type, datetime.datetime.combine date of wrong type, datetime.datetime.combine time of wrong type"
       ],
       "fences": [
         "PS1003",
@@ -666,9 +669,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset"
+        "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset, time.mktime t of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -770,7 +774,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type, os.makedirs path of wrong type, os.makedirs exist_ok of wrong type"
+        "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type, os.stat path of wrong type, os.fstat fd of wrong type, os.lstat path of wrong type, os.makedirs path of wrong type, os.makedirs exist_ok of wrong type"
       ],
       "fences": [
         "PS1003",
@@ -912,9 +916,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "stdin.read, path, modules, getsizeof, getrecursionlimit"
+        "stdin.read, path, modules, getsizeof, getrecursionlimit, sys.stdout.write s of wrong type, sys.stderr.write s of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -1002,9 +1007,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)"
+        "format args (`logging.info(fmt, a)`), logging.getLogger name of wrong type, logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)"
       ],
       "fences": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ],
@@ -1057,9 +1063,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "getoutput, Popen shell=, Popen.communicate"
+        "subprocess.check_output args of wrong type, getoutput, Popen shell=, Popen.communicate"
       ],
       "fences": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ],
@@ -1264,7 +1271,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "ucd_3_2_0 (also: Latin-1 only), unicodedata.bidirectional chr of wrong type, unicodedata.category chr of wrong type, unicodedata.combining chr of wrong type, unicodedata.decimal chr of wrong type, unicodedata.decomposition chr of wrong type, unicodedata.digit chr of wrong type, unicodedata.east_asian_width chr of wrong type, unicodedata.is_normalized form of wrong type, unicodedata.is_normalized unistr of wrong type, unicodedata.lookup name of wrong type, unicodedata.mirrored chr of wrong type, unicodedata.normalize form of wrong type, unicodedata.normalize unistr of wrong type, unicodedata.ucd_3_2_0 is outside the subset"
+        "ucd_3_2_0 (also: Latin-1 only), unicodedata.bidirectional chr of wrong type, unicodedata.category chr of wrong type, unicodedata.combining chr of wrong type, unicodedata.decimal chr of wrong type, unicodedata.decomposition chr of wrong type, unicodedata.digit chr of wrong type, unicodedata.east_asian_width chr of wrong type, unicodedata.is_normalized form of wrong type, unicodedata.is_normalized unistr of wrong type, unicodedata.lookup name of wrong type, unicodedata.mirrored chr of wrong type, unicodedata.numeric chr of wrong type, unicodedata.normalize form of wrong type, unicodedata.normalize unistr of wrong type, unicodedata.ucd_3_2_0 is outside the subset"
       ],
       "fences": [
         "PS1003",
@@ -1658,7 +1665,7 @@
       "status": "partial",
       "count": 2,
       "unsupported": [
-        "Any annotation, bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read"
+        "bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read"
       ],
       "fences": [
         "PS1003",
@@ -1720,14 +1727,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 148,
-        "native": 96,
+        "native": 97,
         "island": 0,
-        "blocked": 52
+        "blocked": 51
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 178,
+      "fences": 177,
       "definitions": 148,
-      "fenced_definitions": 49,
+      "fenced_definitions": 48,
       "top_families": [
         {
           "family": "construct-other",
@@ -1739,21 +1746,21 @@
         },
         {
           "family": "type-mismatch",
-          "count": 15
+          "count": 14
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 72
+          "count": 73
         },
         {
           "code": "PS2001",
-          "count": 36
+          "count": 35
         },
         {
           "code": "PS1003",
-          "count": 15
+          "count": 14
         }
       ],
       "pypi": "https://pypi.org/project/charset-normalizer/"
@@ -2077,7 +2084,7 @@
         "blocked": 48
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 79,
+      "fences": 80,
       "definitions": 171,
       "fenced_definitions": 41,
       "top_families": [
@@ -2164,32 +2171,32 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 296,
+        "native": 297,
         "island": 0,
-        "blocked": 262
+        "blocked": 261
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 490,
+      "fences": 489,
       "definitions": 558,
-      "fenced_definitions": 247,
+      "fenced_definitions": 246,
       "top_families": [
         {
           "family": "unlowered-type-name",
           "count": 84
         },
         {
-          "family": "construct-other",
+          "family": "generic-alias",
           "count": 55
         },
         {
-          "family": "generic-alias",
-          "count": 55
+          "family": "construct-other",
+          "count": 53
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 177
+          "count": 175
         },
         {
           "code": "PS1106",
@@ -2348,14 +2355,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 319,
-        "native": 209,
+        "native": 210,
         "island": 0,
-        "blocked": 110
+        "blocked": 109
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 310,
+      "fences": 308,
       "definitions": 319,
-      "fenced_definitions": 105,
+      "fenced_definitions": 104,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2363,7 +2370,7 @@
         },
         {
           "family": "construct-other",
-          "count": 27
+          "count": 26
         },
         {
           "family": "unlowered-call",
@@ -2381,7 +2388,7 @@
         },
         {
           "code": "PS2001",
-          "count": 33
+          "count": 32
         }
       ],
       "pypi": "https://pypi.org/project/requests/"
@@ -2485,7 +2492,7 @@
         "blocked": 222
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 523,
+      "fences": 519,
       "definitions": 617,
       "fenced_definitions": 207,
       "top_families": [
@@ -2505,7 +2512,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 314
+          "count": 313
         },
         {
           "code": "PS1106",
@@ -2838,13 +2845,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1676,
+      "count": 1674,
       "packages": 17
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 411,
+      "count": 409,
       "packages": 17
     },
     {
@@ -2868,7 +2875,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 126,
+      "count": 124,
       "packages": 12
     },
     {
@@ -2880,13 +2887,13 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 60,
+      "count": 57,
       "packages": 12
     },
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 34,
+      "count": 36,
       "packages": 10
     },
     {
@@ -3022,21 +3029,30 @@
     },
     {
       "date": "2026-12-26",
-      "commit": "012e132791fd01fac8bce05a377ccb7a2be94541",
+      "commit": "e7ca2d51e85e742a5fbe91f8b5f9eeb7f8d2465f",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
       "packages_none": 8,
-      "fences": 3321
+      "fences": 3314
+    },
+    {
+      "date": "2026-12-28",
+      "commit": "5bbb944987293a98c3d5b10e6f60428e325c1269",
+      "weighted_pass": 1985.5,
+      "packages_full": 3,
+      "packages_partial": 10,
+      "packages_none": 8,
+      "fences": 3314
     },
     {
       "date": "2026-12-29",
-      "commit": "094d36ed637ef2f79e4e67ae56ee81fb213451f7",
+      "commit": "bd54110ca65cc7edfa12f68d9b7d625ff47532b8",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
       "packages_none": 8,
-      "fences": 3321
+      "fences": 3314
     }
   ]
 }
