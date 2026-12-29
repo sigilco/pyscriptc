@@ -2,8 +2,9 @@
   "label": "`subprocess`",
   "status": "🟡",
   "count": 1,
-  "missing": "getoutput, Popen shell=, Popen.communicate",
+  "missing": "subprocess.check_output args of wrong type, getoutput, Popen shell=, Popen.communicate",
   "codes": [
+    "PS1003",
     "PS2001",
     "PS2003"
   ]

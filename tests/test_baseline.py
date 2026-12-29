@@ -279,14 +279,14 @@ def test_baseline_check_fails_loudly_when_a_bench_errors(
     assert "log-info: bench did not measure" in captured.err
 
 
-def test_island_benches_compile_with_allow_host_libpython(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The island tier measures the island: the harness passes --allow-host-libpython (#1442)."""
+def test_island_benches_compile_with_embed_python_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The island tier measures the island: the harness passes --embed-python=host (#1442)."""
     from benchmarks.baseline import run as baseline_run
 
     seen: dict = {}
 
-    def fake_compile_call(source, call, args, output, *, skip_check=False, ffi=None, allow_host_libpython=False):
-        seen["allow_host_libpython"] = allow_host_libpython
+    def fake_compile_call(source, call, args, output, *, skip_check=False, ffi=None, embed_python_host=False):
+        seen["embed_python_host"] = embed_python_host
         return subprocess.CompletedProcess([], 0, "", "")
 
     monkeypatch.setattr(baseline_run, "compile_call", fake_compile_call)
@@ -294,7 +294,7 @@ def test_island_benches_compile_with_allow_host_libpython(monkeypatch: pytest.Mo
     for name in ("log-info", "sum-squares"):
         workload = next(w for w in catalog["workloads"] if w["name"] == name)
         baseline_run._run_workload(tmp_path, workload, runs=1)
-        assert seen["allow_host_libpython"] is (workload.get("group") == "island"), name
+        assert seen["embed_python_host"] is (workload.get("group") == "island"), name
 
 
 DATA_WORKLOADS = ("dict-64k", "set-20k", "json-64k", "copyfile-128mb", "sha256-8k")
@@ -323,7 +323,7 @@ def test_nightly_wires_the_baseline_gate_into_failure_reporting() -> None:
     assert "baseline:\n    name: baseline performance gate" in workflow
     assert "uv run python -m benchmarks.baseline.run --check" in workflow
     report = workflow.split("report-failure:")[-1]
-    assert "needs: [visible-score, boxed-ledger, embed-acceptance, r0-lane, scaling, baseline]" in report
+    assert "needs: [visible-score, boxed-ledger, embed-acceptance, r0-lane, net-receipt, scaling, baseline]" in report
     assert "needs.baseline.outputs.failed == 'true'" in report
     assert "Baseline: %s" in report
 

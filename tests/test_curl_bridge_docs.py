@@ -103,7 +103,7 @@ class TestCurlBridge:
         binary = tmp_path / "curl_bridge-fetch"
         # The curl bridge is deliberately libpython-linked (the island call
         # runs curl from the embedded CPython); the audit must accept it here.
-        got = compile_run(tmp_path, source, "fetch", repr([local_json_server]), extra=["--allow-host-libpython"])
+        got = compile_run(tmp_path, source, "fetch", repr([local_json_server]), extra=["--embed-python=host"])
         assert got.returncode == 0, got.stderr
         assert got.stdout == json.dumps({"status": "ok", "echo": None}) + "\n"
         assert binary.exists() or (tmp_path / "fetch").exists()
@@ -111,7 +111,7 @@ class TestCurlBridge:
     def test_post_round_trip(self, tmp_path: Path, local_json_server: str) -> None:
         source = write_case(tmp_path, "curl_bridge_post.py", PROGRAM)
         got = compile_run(
-            tmp_path, source, "post", repr([local_json_server, '{"status":"sent"}']), extra=["--allow-host-libpython"]
+            tmp_path, source, "post", repr([local_json_server, '{"status":"sent"}']), extra=["--embed-python=host"]
         )
         assert got.returncode == 0, got.stderr
         assert got.stdout == json.dumps({"status": "ok", "echo": None}) + "\n"
@@ -119,7 +119,7 @@ class TestCurlBridge:
     def test_status_json_loads_round_trip(self, tmp_path: Path, local_json_server: str) -> None:
         source = write_case(tmp_path, "curl_bridge_status.py", PROGRAM)
         got = compile_run(
-            tmp_path, source, "status", repr([json.dumps({"status": "ok"})]), extra=["--allow-host-libpython"]
+            tmp_path, source, "status", repr([json.dumps({"status": "ok"})]), extra=["--embed-python=host"]
         )
         assert got.returncode == 0, got.stderr
         assert got.stdout == "ok\n"

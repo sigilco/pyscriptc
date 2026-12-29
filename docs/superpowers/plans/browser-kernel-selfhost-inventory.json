@@ -34,6 +34,17 @@
       "status": "fully"
     },
     {
+      "definitions": 0,
+      "fenced": 0,
+      "fences": 2,
+      "file": "_rows_math.py",
+      "island": 0,
+      "module": "pyscriptc._rows_math",
+      "native": 0,
+      "plane": "empty",
+      "status": "refused"
+    },
+    {
       "definitions": 4,
       "fenced": 4,
       "fences": 5,
@@ -67,9 +78,9 @@
       "status": "refused"
     },
     {
-      "definitions": 29,
-      "fenced": 25,
-      "fences": 59,
+      "definitions": 32,
+      "fenced": 28,
+      "fences": 65,
       "file": "boxed.py",
       "island": 0,
       "module": "pyscriptc.boxed",
@@ -276,9 +287,9 @@
       "status": "partly"
     },
     {
-      "definitions": 16,
-      "fenced": 10,
-      "fences": 25,
+      "definitions": 14,
+      "fenced": 8,
+      "fences": 21,
       "file": "stdlib_queue.py",
       "island": 0,
       "module": "pyscriptc.stdlib_queue",
@@ -364,13 +375,13 @@
       "status": "partly"
     },
     {
-      "definitions": 6,
+      "definitions": 7,
       "fenced": 3,
       "fences": 10,
       "file": "wasisdk.py",
       "island": 0,
       "module": "pyscriptc.wasisdk",
-      "native": 3,
+      "native": 4,
       "plane": "mixed",
       "status": "partly"
     },
@@ -476,7 +487,7 @@
     {
       "definitions": 24,
       "fenced": 19,
-      "fences": 141,
+      "fences": 142,
       "file": "emit/llvm/_exprs.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._exprs",
@@ -520,7 +531,7 @@
     {
       "definitions": 6,
       "fenced": 2,
-      "fences": 3,
+      "fences": 7,
       "file": "emit/llvm/_runtime.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._runtime",
@@ -531,7 +542,7 @@
     {
       "definitions": 37,
       "fenced": 2,
-      "fences": 3,
+      "fences": 2,
       "file": "emit/llvm/_stdlib.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._stdlib",
@@ -564,7 +575,7 @@
     {
       "definitions": 101,
       "fenced": 72,
-      "fences": 126,
+      "fences": 135,
       "file": "lower/__init__.py",
       "island": 0,
       "module": "pyscriptc.lower",
@@ -628,9 +639,9 @@
       "status": "partly"
     },
     {
-      "definitions": 44,
-      "fenced": 39,
-      "fences": 42,
+      "definitions": 42,
+      "fenced": 37,
+      "fences": 41,
       "file": "lower/_calls_more.py",
       "island": 0,
       "module": "pyscriptc.lower._calls_more",
@@ -727,9 +738,9 @@
       "status": "partly"
     },
     {
-      "definitions": 25,
-      "fenced": 19,
-      "fences": 31,
+      "definitions": 27,
+      "fenced": 21,
+      "fences": 33,
       "file": "lower/_entry.py",
       "island": 0,
       "module": "pyscriptc.lower._entry",
@@ -850,7 +861,7 @@
     {
       "definitions": 74,
       "fenced": 58,
-      "fences": 66,
+      "fences": 67,
       "file": "lower/_stdlib.py",
       "island": 0,
       "module": "pyscriptc.lower._stdlib",
@@ -861,7 +872,7 @@
     {
       "definitions": 13,
       "fenced": 7,
-      "fences": 12,
+      "fences": 13,
       "file": "lower/_stdlib_bind.py",
       "island": 0,
       "module": "pyscriptc.lower._stdlib_bind",
@@ -892,13 +903,13 @@
       "status": "partly"
     },
     {
-      "definitions": 52,
+      "definitions": 53,
       "fenced": 40,
       "fences": 48,
       "file": "lower/_stmt_a.py",
       "island": 0,
       "module": "pyscriptc.lower._stmt_a",
-      "native": 12,
+      "native": 13,
       "plane": "mixed",
       "status": "partly"
     },
@@ -916,7 +927,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 167,
+      "fences": 181,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -993,7 +1004,7 @@
     {
       "definitions": 10,
       "fenced": 9,
-      "fences": 41,
+      "fences": 42,
       "file": "restlower/_asyncio_sync.py",
       "island": 0,
       "module": "pyscriptc.restlower._asyncio_sync",
@@ -1026,7 +1037,7 @@
     {
       "definitions": 4,
       "fenced": 4,
-      "fences": 4,
+      "fences": 5,
       "file": "restlower/_collections.py",
       "island": 0,
       "module": "pyscriptc.restlower._collections",
@@ -1068,9 +1079,9 @@
       "status": "refused"
     },
     {
-      "definitions": 9,
-      "fenced": 9,
-      "fences": 18,
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 21,
       "file": "restlower/_dataclasses.py",
       "island": 0,
       "module": "pyscriptc.restlower._dataclasses",
@@ -1134,6 +1145,17 @@
       "status": "refused"
     },
     {
+      "definitions": 7,
+      "fenced": 7,
+      "fences": 7,
+      "file": "restlower/_gen_base64.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_base64",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 3,
       "fenced": 3,
       "fences": 3,
@@ -1167,12 +1189,34 @@
       "status": "refused"
     },
     {
-      "definitions": 2,
-      "fenced": 2,
-      "fences": 2,
+      "definitions": 9,
+      "fenced": 9,
+      "fences": 9,
+      "file": "restlower/_gen_datetime.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_datetime",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 3,
+      "fenced": 3,
+      "fences": 3,
       "file": "restlower/_gen_fnmatch.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_fnmatch",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 12,
+      "file": "restlower/_gen_hashlib.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_hashlib",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1189,12 +1233,56 @@
       "status": "refused"
     },
     {
-      "definitions": 23,
-      "fenced": 23,
-      "fences": 23,
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_inspect.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_inspect",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 7,
+      "fenced": 7,
+      "fences": 7,
+      "file": "restlower/_gen_logging.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_logging",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 50,
+      "fenced": 50,
+      "fences": 50,
+      "file": "restlower/_gen_math.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_math",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 27,
+      "fenced": 27,
+      "fences": 27,
       "file": "restlower/_gen_os.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_os",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 3,
+      "fenced": 3,
+      "fences": 3,
+      "file": "restlower/_gen_pathlib.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_pathlib",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1222,6 +1310,17 @@
       "status": "refused"
     },
     {
+      "definitions": 8,
+      "fenced": 8,
+      "fences": 8,
+      "file": "restlower/_gen_re.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_re",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 5,
       "fenced": 5,
       "fences": 5,
@@ -1233,12 +1332,23 @@
       "status": "refused"
     },
     {
-      "definitions": 7,
-      "fenced": 7,
-      "fences": 7,
+      "definitions": 9,
+      "fenced": 9,
+      "fences": 9,
       "file": "restlower/_gen_shutil.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_shutil",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_socket.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_socket",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1250,6 +1360,28 @@
       "file": "restlower/_gen_stat.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_stat",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_subprocess.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_subprocess",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 6,
+      "fenced": 6,
+      "fences": 6,
+      "file": "restlower/_gen_sys.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_sys",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1288,9 +1420,20 @@
       "status": "refused"
     },
     {
-      "definitions": 5,
-      "fenced": 5,
-      "fences": 5,
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_threading.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_threading",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 6,
+      "fenced": 6,
+      "fences": 6,
       "file": "restlower/_gen_time.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_time",
@@ -1299,12 +1442,45 @@
       "status": "refused"
     },
     {
-      "definitions": 12,
-      "fenced": 12,
-      "fences": 12,
+      "definitions": 13,
+      "fenced": 13,
+      "fences": 13,
       "file": "restlower/_gen_unicodedata.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_unicodedata",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 9,
+      "fenced": 9,
+      "fences": 9,
+      "file": "restlower/_gen_urllib_parse.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_urllib_parse",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 4,
+      "fenced": 4,
+      "fences": 4,
+      "file": "restlower/_gen_uuid.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_uuid",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_warnings.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_warnings",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1499,7 +1675,7 @@
     {
       "definitions": 9,
       "fenced": 8,
-      "fences": 8,
+      "fences": 9,
       "file": "restlower/_queue.py",
       "island": 0,
       "module": "pyscriptc.restlower._queue",
@@ -1530,9 +1706,9 @@
       "status": "partly"
     },
     {
-      "definitions": 52,
-      "fenced": 47,
-      "fences": 53,
+      "definitions": 53,
+      "fenced": 48,
+      "fences": 54,
       "file": "restlower/_shared.py",
       "island": 0,
       "module": "pyscriptc.restlower._shared",
@@ -1662,9 +1838,9 @@
       "status": "refused"
     },
     {
-      "definitions": 11,
-      "fenced": 11,
-      "fences": 11,
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 12,
       "file": "restlower/_urllib.py",
       "island": 0,
       "module": "pyscriptc.restlower._urllib",
@@ -1673,9 +1849,9 @@
       "status": "refused"
     },
     {
-      "definitions": 4,
-      "fenced": 4,
-      "fences": 6,
+      "definitions": 3,
+      "fenced": 3,
+      "fences": 5,
       "file": "restlower/_uuid.py",
       "island": 0,
       "module": "pyscriptc.restlower._uuid",
@@ -1697,16 +1873,16 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 63,
-    "definitions": 2904,
-    "emptyModules": 1,
-    "fencedDefinitions": 2025,
-    "fences": 4185,
+    "compatibilityModules": 78,
+    "definitions": 3045,
+    "emptyModules": 2,
+    "fencedDefinitions": 2164,
+    "fences": 4360,
     "islandDefinitions": 10,
     "mixedModules": 83,
-    "modules": 154,
-    "nativeDefinitionShare": 0.2992,
-    "nativeDefinitions": 869,
+    "modules": 170,
+    "nativeDefinitionShare": 0.286,
+    "nativeDefinitions": 871,
     "nativeReadyModules": 7
   },
   "target": "src/pyscriptc"

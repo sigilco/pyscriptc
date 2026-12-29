@@ -87,8 +87,19 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # The scalar migration wave (#2232, PR #2321) rows fifty members across
     # eleven modules plus the os batch: every rowed module generates its
     # binding module, measuring 141, so the ceiling moves to 145.
+    # The positional migration tail adds the inspect/socket/threading and
+    # class-returning datetime/pathlib rows to the probe's import closure,
+    # measuring 148. The subprocess check_output row adds one more generated
+    # binding module: 149. The logging rows add one more: 150. The sys
+    # stdio rows add one more: 151. The base64 rows add one more: 152. The
+    # math rows add two: the generated handler and the leaf metadata module
+    # shared with the emitter without importing the restlower package.
+    # The urllib.parse rows add one generated handler; the remaining wave
+    # fallback lives in the already imported urllib module. The re.escape row
+    # adds one generated handler reached through the lowerer's direct re seam.
+    # The hash constructor rows add one generated handler: 157 modules.
     assert (
-        len(payload["modules"]) <= 145
+        len(payload["modules"]) <= 157
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -132,8 +143,17 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # module (posixpath through unicodedata plus the os batch): 157 entries.
     # contracts.py joins the kernel with the verification artifact (#2451):
     # 160 entries. The vendored hash package rides the selfpack payload
-    # with the runtime sources (#2414): 164 entries.
-    assert metadata["entries"] < 165
+    # with the runtime sources (#2414): 164 entries. The positional-row
+    # migration tail adds seven generated binding modules (fnmatch, inspect,
+    # socket, threading, warnings, datetime and pathlib): 171 entries. The
+    # subprocess check_output row adds one more: 172 entries. The logging rows
+    # add one generated binding module: 173 entries. The sys stdio rows add one
+    # more: 174 entries. The base64 rows add one more: 175 entries. The math
+    # rows add the generated handler and the leaf metadata module: 177 entries.
+    # The urllib.parse rows add one generated handler: 178 entries. The
+    # re.escape row adds one generated handler: 179 entries. The hash
+    # constructor rows add one generated handler: 180 entries.
+    assert metadata["entries"] < 181
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

@@ -2,7 +2,7 @@
   "name": "charset-normalizer",
   "version": "3.5.2",
   "status": "🟡",
-  "ratio": "49/148",
-  "blocking": "construct-other (32), name-resolution (19), type-mismatch (15)",
+  "ratio": "48/148",
+  "blocking": "construct-other (32), name-resolution (19), type-mismatch (14)",
   "codes": "PS2002, PS2001, PS1003"
 }

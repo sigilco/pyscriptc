@@ -34,9 +34,8 @@ the example links or loads the real thing.
   manifest links libsqlite3 and binds its own symbols.
 - `ffi_omp/` -- the FFI seam against the real OpenMP runtime: the
   manifest links libomp and binds its thread-pool API.
-- `ffi_veclib/` -- the same seam against Apple Accelerate's vDSP.
-  It does not link yet (the manifest schema cannot spell a framework
-  link, tracked as #1481), and the README says so.
+- `ffi_veclib/` -- the same seam against Apple Accelerate's vDSP:
+  the manifest links the framework and binds the library's vector API.
 
 ## What each seam does and does not prove
 

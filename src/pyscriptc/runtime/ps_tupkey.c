@@ -36,6 +36,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* The field kinds. The values are part of the compiler's ABI: the packer
    writes them into the record's kind array. */
@@ -48,11 +49,12 @@
 #define PS_TK_OPT_FLOAT 7
 #define PS_TK_OPT_BOOL 8
 
-/* The record: the field count, the per-field kinds and the flat payload
-   buffer. The kinds array and the payload buffer are one allocation each
-   and the record itself is a third; nothing is freed (the runtime never
-   frees its heap objects: the exit registry anchors them). */
+/* The record: the object rc word first, then the field count, the
+   per-field kinds and the flat payload buffer. The kinds array and the
+   payload buffer are one allocation each; the record shell joins the
+   runtime object's PS_LAYOUT_TUPLE family. */
 struct PsTupleKey {
+    uint64_t rc;
     int64_t n;
     int32_t *kinds;
     uint8_t *data;
@@ -106,11 +108,13 @@ void *ps_tuple_key_new(int64_t n, int32_t *kinds) {
     if (n < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    struct PsTupleKey *k = calloc(1, sizeof *k);
+    struct PsTupleKey *k = ps_alloc(sizeof *k);
     if (k == NULL) {
         abort();
     }
+    memset(k, 0, sizeof *k);
     ps_own(k);
+    k->rc = ps_rc_new(PS_LAYOUT_TUPLE_KEY);
     k->n = n;
     k->kinds = calloc((size_t)(n > 0 ? n : 1), sizeof(int32_t));
     if (k->kinds == NULL) {
@@ -127,6 +131,51 @@ void *ps_tuple_key_new(int64_t n, int32_t *kinds) {
         abort();
     }
     return k;
+}
+
+/* Release one record reference. The str payloads are backing references
+   the packer retained for the record, so the zero-count walk releases them
+   before the payload bytes disappear. Numeric fields need no walk. */
+void ps_tuple_key_release(void *key) {
+    if (key == NULL) {
+        return;
+    }
+    struct PsTupleKey *k = key;
+    if (ps_rc_is_immortal(k->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&k->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(k->rc);
+        if (count > 1) {
+            k->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead tuple key\n", 26);
+            abort();
+        }
+    }
+    int64_t off = 0;
+    for (int64_t i = 0; i < k->n; i++) {
+        int32_t kind = k->kinds[i];
+        int32_t arm = ps_tk_arm(kind);
+        if (arm == PS_TK_STR) {
+            PsBuf b;
+            int64_t at = off + (kind == PS_TK_OPT_STR ? 1 : 0);
+            memcpy(&b, k->data + at, 16);
+            ps_rt_str_release(b.data);
+        }
+        off += ps_tk_size(kind);
+    }
+    free(k->data);
+    free(k->kinds);
+    ps_disown(k);
+    ps_free(k);
 }
 
 /* The payload buffer of the record: the compiler writes the fields into
@@ -163,8 +212,14 @@ static uint64_t ps_tk_field_hash(int32_t kind, const uint8_t *p) {
         case PS_TK_FLOAT: {
             double d;
             memcpy(&d, p, 8);
+            /* Equality is numeric, so the hash must normalize the zero
+               sign: 0.0 and -0.0 are the same key even though their bits
+               differ. */
+            if (d == 0.0) {
+                d = 0.0;
+            }
             int64_t v;
-            memcpy(&v, p, 8);
+            memcpy(&v, &d, 8);
             uint64_t x = (uint64_t)v;
             x += 0x9E3779B97F4A7C15ULL;
             x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
@@ -235,11 +290,19 @@ static int ps_tk_field_eq(int32_t kind, const uint8_t *a, const uint8_t *b) {
             memcpy(&x, a, 8);
             memcpy(&y, b, 8);
             /* CPython compares floats by value, and 0.0 == -0.0 while their
-               bit patterns differ, so the comparison is on the value. */
+               bit patterns differ, so the comparison is on the value. NaN
+               is the one place the unboxed native lane cannot reproduce
+               CPython's object-identity tuple shortcut: packing copies the
+               double, so identity is already gone. The honest value-semantics
+               answer is bitwise equality between two NaNs, which keeps a key
+               reproducible instead of making even the same tuple unfindable. */
             double dx;
             double dy;
             memcpy(&dx, a, 8);
             memcpy(&dy, b, 8);
+            if (dx != dx || dy != dy) {
+                return dx != dx && dy != dy && x == y;
+            }
             return dx == dy;
         }
         case PS_TK_BOOL:
@@ -313,9 +376,10 @@ static void ps_tk_repr_field(PsGrow *g, int32_t kind, const uint8_t *p) {
         case PS_TK_FLOAT: {
             double d;
             memcpy(&d, p, 8);
-            char buf[64];
-            snprintf(buf, sizeof buf, "%g", d);
-            ps_grow_add(g, buf, (int64_t)strlen(buf));
+            PsBuf text;
+            ps_f64_str(d, &text);
+            ps_grow_add(g, text.data, text.len);
+            ps_str_release(text.data);
             return;
         }
         case PS_TK_BOOL:

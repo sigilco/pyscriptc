@@ -292,11 +292,11 @@ def test_default_island_link_is_the_host_libpython(tmp_path: Path) -> None:
     (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "PYSC_RUNTIME_DIR"}
     # Issue #1247: the default (auto -> host) island link now trips the
-    # post-link audit; `--allow-host-libpython` keeps the deliberate host
+    # post-link audit; `--embed-python=host` keeps the deliberate host
     # link the way through.
     done = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", "--island", str(src), "--emit", "bin", "-o", "prog"]
-        + ["--allow-host-libpython", "--debug-dir", "dbg"],
+        [sys.executable, "-m", "pyscriptc", "compile", "--fallback=cpython", str(src), "--emit", "bin", "-o", "prog"]
+        + ["--embed-python=host", "--debug-dir", "dbg"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -363,7 +363,7 @@ def test_bundle_runs_without_system_python(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(src),
             "--emit",
@@ -415,7 +415,7 @@ def test_bundle_drops_guarded_native_imports(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(src),
             "--emit",
@@ -440,6 +440,83 @@ def test_bundle_drops_guarded_native_imports(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
+def test_legacy_host_dependency_staging_is_marked_in_the_report(tmp_path: Path) -> None:
+    # #2527: host-dependent compile outcomes stay loud in the machine report.
+    closure = tmp_path / "closure"
+    closure.mkdir()
+    (closure / "__main__.py").write_text("import iniconfig\nprint('never')\n", encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            "--force-island",
+            "--skip-check",
+            "--embed-python=bundle",
+            str(closure),
+            "--emit",
+            "bin",
+            "-o",
+            "bundle/prog",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYSC_RUNTIME_DIR": os.environ["PYSC_EMBED_POC_PREFIX"]},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "legacy path" in done.stderr
+    report = json.loads((tmp_path / "bundle" / "prog.report.json").read_text(encoding="utf-8"))
+    assert report["hostDependencyStaging"] == "host-site-packages"
+    assert (tmp_path / "bundle" / "prog" / "lib" / f"python{VERSION}" / "site-packages" / "iniconfig").is_dir()
+
+
+@pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
+def test_no_host_deps_leaves_native_imports_out_of_a_vendored_closure(tmp_path: Path) -> None:
+    # #2527: a fully vendored closure must compile reproducibly even when
+    # the compiler host happens to carry a native-backed distribution. The
+    # import is then absent at runtime, exactly as it is in a source
+    # environment without that distribution installed.
+    closure = tmp_path / "closure"
+    closure.mkdir()
+    (closure / "__main__.py").write_text("import mypy\nprint('never')\n", encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            "--force-island",
+            "--skip-check",
+            "--embed-python=bundle",
+            "--no-host-deps",
+            str(closure),
+            "--emit",
+            "bin",
+            "-o",
+            "bundle/prog",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PYSC_RUNTIME_DIR": os.environ["PYSC_EMBED_POC_PREFIX"]},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "--no-host-deps leaves mypy out of the bundle" in done.stderr
+    report = json.loads((tmp_path / "bundle" / "prog.report.json").read_text(encoding="utf-8"))
+    assert report["hostDependencyStaging"] == "disabled"
+    assert not (tmp_path / "bundle" / "prog" / "lib" / f"python{VERSION}" / "site-packages" / "mypy").exists()
+    run = subprocess.run(
+        [str(tmp_path / "bundle" / "prog" / "bin" / "prog")], env={}, capture_output=True, text=True, timeout=60
+    )
+    assert run.returncode == 1
+    assert "ModuleNotFoundError: No module named 'mypy'" in run.stderr
+
+
+@pytest.mark.skipif(not os.environ.get("PYSC_EMBED_POC_PREFIX"), reason="needs a python-build-standalone install/ tree")
 def test_bundle_unguarded_native_import_still_refuses(tmp_path: Path) -> None:
     # The protection the guard-aware split keeps: an unguarded import of a
     # native-backed distribution means the bundle cannot start, so the
@@ -452,7 +529,7 @@ def test_bundle_unguarded_native_import_still_refuses(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(src),
             "--emit",
@@ -520,6 +597,9 @@ def test_config_island_embed_key(tmp_path: Path) -> None:
     (tmp_path / "pyscriptc.toml").unlink()
     (tmp_path / "pyproject.toml").write_text('[tool.pyscriptc.island]\nembed = "host"\n', encoding="utf-8")
     assert load_config(tmp_path).island_embed() == "host"
+    (tmp_path / "pyproject.toml").write_text("[tool.pyscriptc.island]\nallow_host_libpython = true\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="unknown key"):
+        load_config(tmp_path)
 
 
 def test_flag_wins_over_config(tmp_path: Path) -> None:
