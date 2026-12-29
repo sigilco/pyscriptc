@@ -481,6 +481,13 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#130",
     ),
     _row(
+        "D131",
+        "tomllib date/time scalars are str values normalized to CPython's str() text; "
+        "equality and type-sensitive operations expose the representation",
+        "d131_tomllib_temporal_representation.py",
+        docs=f"{DOC}#131",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
