@@ -156,9 +156,9 @@ static int ps_buf_eq(PsBuf a, PsBuf b) {
    is a static emission choice - vals must be pointer-sized shells, and
    the guard below keeps a mistagged call leak-safe instead of corrupt.
    Str keys are container-owned since the owning put retains them, so the
-   walk ends that reference per live row; int keys carry no memory and
-   tuple keys stay out of the counting discipline entirely (their records
-   have no rc word). */
+   walk ends that reference per live row; int keys carry no memory. Tuple
+   keys are rc-first runtime records in the PS_LAYOUT_TUPLE_KEY family, so the
+   zig map walk ends their container reference the same way. */
 /* Delete the key the probe finds: the dense row is marked dead and its slot
    becomes a tombstone, so the probe chain of the other keys stays intact and
    the survivors keep their insertion order. The order cache is stale after
