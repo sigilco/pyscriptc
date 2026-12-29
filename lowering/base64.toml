@@ -1,0 +1,82 @@
+# The base64 lowering rows (issue #2232 migration wave). These are the
+# codec-wave fixed rows: the emitter resolves base64's module-family ABI from
+# the module and member names, so lane = "module" validates the runtime symbol
+# without writing it into the typed IR.
+schema = 1
+
+[module]
+name = "base64"
+runtime = "ps_b64.c"
+doc = "the fixed bytes and buffer base64 codec calls"
+
+[[member]]
+name = "b64encode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bytes"
+symbol = "ps_b64_std_encode"
+params = [
+  { name = "s", type = "bytes" },
+]
+
+[[member]]
+name = "standard_b64encode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bytes"
+symbol = "ps_b64_std_encode"
+params = [
+  { name = "s", type = "bytes" },
+]
+
+[[member]]
+name = "urlsafe_b64encode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bytes"
+symbol = "ps_b64_url_encode"
+params = [
+  { name = "s", type = "bytes" },
+]
+
+[[member]]
+name = "b64decode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bytes"
+symbol = "ps_b64_std_decode"
+params = [
+  { name = "s", type = "buf" },
+]
+
+[[member]]
+name = "standard_b64decode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bytes"
+symbol = "ps_b64_std_decode"
+params = [
+  { name = "s", type = "buf" },
+]
+
+[[member]]
+name = "urlsafe_b64decode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "bytes"
+symbol = "ps_b64_url_decode"
+params = [
+  { name = "s", type = "buf" },
+]

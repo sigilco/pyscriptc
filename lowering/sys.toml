@@ -1,0 +1,53 @@
+# The sys stdio lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "sys"
+runtime = "ps_io.c"
+doc = "the standard stream read, write and flush calls"
+
+[[member]]
+name = "stdout.write"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_stdout_write"
+params = [
+  { name = "s", type = "str" },
+]
+
+[[member]]
+name = "stderr.write"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "int"
+symbol = "ps_stderr_write"
+params = [
+  { name = "s", type = "str" },
+]
+
+[[member]]
+name = "stdin.readline"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_stdin_readline"
+params = []
+
+[[member]]
+name = "stdout.flush"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_stdout_flush"
+params = []
+
+[[member]]
+name = "stderr.flush"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_stderr_flush"
+params = []

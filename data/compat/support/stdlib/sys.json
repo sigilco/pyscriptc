@@ -2,8 +2,9 @@
   "label": "`sys`",
   "status": "🟡",
   "count": 1,
-  "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit",
+  "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit, sys.stdout.write s of wrong type, sys.stderr.write s of wrong type",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }
