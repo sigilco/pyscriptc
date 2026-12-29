@@ -446,7 +446,7 @@ class CallsMixin(EmitterBase):
                 del_args: list[dict[str, Any]] = _node_args(expr)
                 del_arg: dict[str, Any] = del_args[1]
                 del_typ: dict[str, Any] = _arg_type(del_arg)
-                key = self._stash_cell(del_typ, values[1])
+                key = self._stash_map_key(del_typ, values[1])
                 self._abi_decl(symbol, "void", ["ptr", "ptr"])
                 self._call_void(symbol, [f"ptr {values[0]}", f"ptr {key}"])
                 if dict_to_type(del_typ).kind in {"str", "bytes"}:

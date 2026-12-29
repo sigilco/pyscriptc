@@ -20,11 +20,12 @@ static double slot_double(const PsSeq *s, int64_t i) {
     return cell;
 }
 
-/* A fresh sequence of n float slots, holding the doubles as given. */
-static PsSeq *seq_of_doubles(const double *values, int64_t n) {
+/* A fresh sequence of n float slots, widened back to Python doubles. */
+static PsSeq *seq_of_floats(const float *values, int64_t n) {
     PsSeq *out = ps_seq_new((int64_t)sizeof(double), 0);
     for (int64_t i = 0; i < n; i++) {
-        ps_seq_push(out, &values[i]);
+        double cell = (double)values[i];
+        ps_seq_push(out, &cell);
     }
     return out;
 }
@@ -38,15 +39,15 @@ void *ps_ffi_veclib_vmul(void *a_handle, void *b_handle) {
     if (ps_seq_len(b) != n) {
         ps_raise_cstr(PS_VALUEERROR, "ffi_veclib: vmul needs two lists of the same length.");
     }
-    double *fa = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
-    double *fb = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
-    double *fc = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    float *fa = (float *)malloc((size_t)(n > 0 ? n : 1) * sizeof(float));
+    float *fb = (float *)malloc((size_t)(n > 0 ? n : 1) * sizeof(float));
+    float *fc = (float *)malloc((size_t)(n > 0 ? n : 1) * sizeof(float));
     for (int64_t i = 0; i < n; i++) {
-        fa[i] = slot_double(a, i);
-        fb[i] = slot_double(b, i);
+        fa[i] = (float)slot_double(a, i);
+        fb[i] = (float)slot_double(b, i);
     }
     vDSP_vmul(fa, 1, fb, 1, fc, 1, (vDSP_Length)n);
-    PsSeq *out = seq_of_doubles(fc, n);
+    PsSeq *out = seq_of_floats(fc, n);
     free(fa);
     free(fb);
     free(fc);
@@ -57,9 +58,9 @@ void *ps_ffi_veclib_vmul(void *a_handle, void *b_handle) {
 double ps_ffi_veclib_sum(void *a_handle) {
     PsSeq *a = a_handle;
     int64_t n = ps_seq_len(a);
-    double *fa = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    float *fa = (float *)malloc((size_t)(n > 0 ? n : 1) * sizeof(float));
     for (int64_t i = 0; i < n; i++) {
-        fa[i] = slot_double(a, i);
+        fa[i] = (float)slot_double(a, i);
     }
     float total = 0.0f;
     vDSP_sve(fa, 1, &total, (vDSP_Length)n);
