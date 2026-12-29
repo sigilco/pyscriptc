@@ -44,7 +44,7 @@ The word's bitfield:
 ```
 
 - **refcount** — how many owners the object has. All-ones (`0xFFFFFFFF`) means *immortal*: the count never moves, so incref/decref on an immortal object are no-ops and cost almost nothing.
-- **layout id** — what kind of object this is: str 1, int 2, float 3, list 4, dict 5, set 6, tuple 7, bytes 8, bool 9. Stage 2's ARC insertion is str-first — only layout 1 participates at first.
+- **layout id** — what kind of object this is: str 1, int 2, float 3, list 4, dict 5, set 6, tuple 7, bytes 8, bool 9, iterator 10, bytearray 11. User classes number upward from 16. Stage 2's ARC insertion is str-first — only layout 1 participates at first.
 - **FROZEN** — set when an object becomes deeply immutable (shared across threads without synchronization).
 - **PROGRAM LIFETIME** — the object lives as long as the program; never freed. Compile-time constants are born this way.
 
@@ -198,6 +198,77 @@ Every stage-2 crash class reduced to one shape: memory assigned into a value esc
   module-internal plain  cstring economies that never escape stay plain
                          end-to-end; the boundary copies
 ```
+
+## Stage 3: generalized destruction
+
+Stage 3 makes object shells, not only str backing, participate in the counting discipline. The static type still selects the teardown entry point at compile time; the object's layout id selects the member walk at runtime. Splitting those two decisions is what lets the compiler stay conservative while the runtime gains families one row at a time.
+
+```
+  compile time                                      runtime
+  ────────────                                      ───────
+  slot type ──► family release entry ──► rc word layout id ──► layout table row
+                                              │                     │
+                                              │                     ├─ custom walker: list, dict, bytearray
+                                              │                     ├─ field descriptor: iterator, user class
+                                              │                     └─ scalar fallback: user class with no counted fields
+                                              │
+                                              └─ immortal count: no-op, never freed
+```
+
+The layout table has one row per family. Variable-length containers register custom walkers because their member memory lives in cell arrays whose shape only the family implementation knows. Fixed-layout records register offsets and field kinds instead, and one universal walker interprets those descriptors.
+
+```
+  layout row                       member walk
+  ──────────                       ──────────
+  list / bytearray                 sequence cell walk; byte cells are scalar,
+                                   object cells release their shell references
+  dict                             row walk over key and value cells by runtime
+                                   kind tag; untagged legacy rows walk nothing
+  iterator                         descriptor {seq object, idx scalar}; the
+                                   constructor retained seq, teardown ends it
+  user class                       compiler-emitted offsets and kinds registered
+                                   at module init before instances exist
+```
+
+The compile-time half remains deliberately type-directed. A slot only joins generalized teardown when the compiler knows the shape it can contain: concrete list and dict containers, bytearray, iterator objects, and scalar-only class instances are admitted in the current increments. Shapes outside that proof stay on the older program-lifetime path rather than guessing. That is the safe direction: a leak is visible and measurable, while a premature release corrupts memory.
+
+### Object fields and user classes
+
+A user class instance is a fixed-layout record whose first word is its rc word. Declaration order assigns layout ids from 16 upward; the emitter writes one registration call per counted class at module init.
+
+```
+  object pointer
+       │
+       ▼
+       ┌──────────────┬──────────────┬──────────────┬──────────────┐
+       │ rc word      │ field 0      │ field 1      │ field n      │
+       │ layout 16+k  │ scalar       │ str backing  │ object shell │
+       └──────────────┴──────────────┴──────────────┴──────────────┘
+                            │              │              │
+                            │              │              └─ kind 2: ps_obj_release
+                            │              └─ kind 1: ps_rt_str_release
+                            └─ kind 0: no walk
+```
+
+The emitter computes offsets from the same LLVM struct layout it emits, so the descriptor cannot drift from the allocation shape. A scalar-only class needs no descriptor row: the fallback performs the countdown and frees the record. A class with counted members must register its descriptor before instances join counting; otherwise its release stays conservative.
+
+### Rebind balance
+
+Loops expose the difference between assignment as a semantic no-op and assignment as a new owner. Re-storing the same object in a slot that already owns exactly that reference must neither retain nor release. The pair is therefore guarded on both sides:
+
+```
+  store x into slot
+       │
+       ├─ retain x only when x != old
+       ├─ release old only when old != x
+       └─ write x into the slot
+```
+
+Without both identity guards, a loop that repeatedly rewrites the same object leaks one reference per iteration. With both, the operation is balanced whether the value changes, aliases the old value, or is unchanged.
+
+### Deterministic destruction boundary
+
+Reference counting destroys the last reference immediately, but only object graphs that never form a cycle are guaranteed to become unreachable in the first place. Stage 3 therefore closes leaks for acyclic admitted shapes and still leaves cyclic object graphs to stage 4. The trial-deletion collector belongs in stage 4 precisely because it depends on correct member ownership: cycle detection can only reason about references after the layout walk can enumerate them.
 
 ## Later stages (sections land with the stages)
 

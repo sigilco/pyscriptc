@@ -34,6 +34,22 @@ def horner(n: int) -> float:
     return acc
 
 
+def dot_product(n: int) -> float:
+    a: list[float] = []
+    b: list[float] = []
+    i: int = 0
+    while i < n:
+        a.append(float(i) * 0.5)
+        b.append(float(i) * 0.25)
+        i = i + 1
+    total: float = 0.0
+    i = 0
+    while i < n:
+        total = total + a[i] * b[i]
+        i = i + 1
+    return total
+
+
 def repeat_len(n: int) -> int:
     piece: str = "ab"
     text: str = ""

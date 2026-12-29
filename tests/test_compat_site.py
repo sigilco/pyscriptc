@@ -112,6 +112,20 @@ def test_nightly_never_pushes_to_master() -> None:
     assert "git push origin master" not in workflow
 
 
+def test_snapshot_pr_can_stage_the_tracked_score_input() -> None:
+    """The score input is committed, so the ignore shape must let git add update it."""
+    workflow = (ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
+    start = workflow.index("git add data/compat/compat")
+    end = workflow.index("git commit", start)
+    add_command = workflow[start:end]
+    assert "data/compat/compat" in add_command
+    assert "nightly/visible-score.json" in add_command
+    assert "benchmarks/real_scripts/REPORT.md" in add_command
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert "\nnightly/*\n!nightly/visible-score.json\n!nightly/visible-score.log\n" in ignore
+    assert "\nnightly/\n!nightly/visible-score.json" not in ignore
+
+
 def test_nightly_carries_the_r0_lane() -> None:
     """The R0 lane measures the real scripts and publishes the point."""
     workflow = (ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8")
