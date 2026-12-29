@@ -119,6 +119,27 @@ def test_dict_any_parameter_accepts_concrete_dict_by_copy(tmp_path: Path) -> Non
     assert got.stdout == oracle(path, "main")
 
 
+def test_dict_any_int_key_parameter_copies_without_reinterpreting_the_key(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def get(d: dict[int, Any], k: int) -> int:",
+            "    v: int = d[k]",
+            "    return v",
+            "",
+            "def main() -> int:",
+            "    d: dict[int, int] = {1: 4}",
+            "    return get(d, 1)",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_dict_int_key_copy.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
 def test_dict_any_optional_return_accepts_concrete_dict_by_copy(tmp_path: Path) -> None:
     source = "\n".join(
         [
