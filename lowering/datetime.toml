@@ -8,31 +8,58 @@ doc = "the date and time records and their constructors"
 
 # The first object-vocabulary module: returns spell class:<Name> and carry
 # their compile-positive probe explicitly, since a class return has no
-# assignment spelling - the probe reads a member instead. Class-typed
-# params are not in the vocabulary yet, so datetime.combine stays out;
-# datetime.fromtimestamp and datetime.now are handler-shaped (their fixed
-# entries are dead behind the _EARLY dispatch), unrowed like relpath.
+# assignment spelling - the probe reads a member instead. datetime.combine
+# is the first class-parameter row; datetime.fromtimestamp and datetime.now
+# are handler-shaped (their fixed entries are dead behind the _EARLY
+# dispatch), unrowed like relpath.
 
 [[member]]
 name = "date.fromisoformat"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "class:Date"
 symbol = "ps_date_fromiso"
 probe = "y: int = datetime.date.fromisoformat(s).year"
 params = [
-  { name = "date_string", type = "str", required = true },
+  { name = "date_string", type = "str" },
 ]
 
 [[member]]
 name = "date.fromordinal"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "class:Date"
 symbol = "ps_date_fromord"
 probe = "y: int = datetime.date.fromordinal(n).year"
 params = [
-  { name = "ordinal", type = "int", required = true },
+  { name = "ordinal", type = "int" },
+]
+
+[[member]]
+name = "date.fromtimestamp"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "class:Date"
+symbol = "ps_date_fromtimestamp"
+probe = "y: int = datetime.date.fromtimestamp(x).year"
+params = [
+  { name = "timestamp", type = "float" },
+]
+
+[[member]]
+name = "datetime.combine"
+kind = "function"
+class = "pure"
+diagnostic = "fixed"
+returns = "class:DateTime"
+symbol = "ps_dt_combine"
+probe = "y: str = datetime.datetime.combine(datetime.date(n, n, n), datetime.time(n, n, n)).isoformat()"
+params = [
+  { name = "date", type = "class:Date" },
+  { name = "time", type = "class:Time" },
 ]
 
 [[member]]
@@ -48,23 +75,25 @@ params = []
 name = "datetime.fromisoformat"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "class:DateTime"
 symbol = "ps_dt_fromiso"
 probe = "y: int = datetime.datetime.fromisoformat(s).year"
 params = [
-  { name = "date_string", type = "str", required = true },
+  { name = "date_string", type = "str" },
 ]
 
 [[member]]
 name = "datetime.strptime"
 kind = "function"
 class = "pure"
+diagnostic = "fixed"
 returns = "class:DateTime"
 symbol = "ps_dt_strptime_entry"
 probe = "y: int = datetime.datetime.strptime(s, s).year"
 params = [
-  { name = "date_string", type = "str", required = true },
-  { name = "format", type = "str", required = true },
+  { name = "date_string", type = "str" },
+  { name = "format", type = "str" },
 ]
 
 [[member]]
