@@ -1,14 +1,17 @@
-"""ptyio_low: the posix pty shim surface.
+"""ptyio_low: the low-level pty shim surface.
 
 CPython twin of the FFI adapter - drives the shared-library build of the
-same shim through ctypes, so the composer in `ptylib` sees byte-identical
-behavior in both worlds. The shared object is a build-time artifact of
-the adapter lane; PTYIO_SHARED names its path when it is not beside the
-package.
+same transport shim through ctypes, so the composer in `ptylib` sees the
+same behavior in both worlds. POSIX hosts use the forkpty shim; Windows
+hosts use the separate ConPTY shim. PTYIO_SHARED names the artifact when
+it is not beside the package.
 """
 
 import ctypes
 import os
+import sys
+
+PTYIO_WINDOWS = 1 if sys.platform == "win32" else 0
 
 
 def _load() -> ctypes.CDLL:
@@ -17,10 +20,17 @@ def _load() -> ctypes.CDLL:
     env = os.environ.get("PTYIO_SHARED")
     if env:
         candidates.append(env)
-    candidates.append(os.path.join(here, "libpty-shim.so"))
-    candidates.append("libpty-shim.so")
+    if sys.platform == "win32":
+        local_names = ["pty-shim.dll", "libpty-shim.dll"]
+    elif sys.platform == "darwin":
+        local_names = ["libpty-shim.dylib", "libpty-shim.so"]
+    else:
+        local_names = ["libpty-shim.so"]
+    for name in local_names:
+        candidates.append(os.path.join(here, name))
+    candidates.extend(local_names)
     for path in candidates:
-        if os.path.exists(path) or path == "libpty-shim.so":
+        if os.path.exists(path) or path in local_names:
             try:
                 return ctypes.CDLL(path)
             except OSError:

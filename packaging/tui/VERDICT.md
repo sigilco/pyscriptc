@@ -104,5 +104,7 @@ optional-import guard - while the interpreted world imports it for real.
 Host lifecycle consolidation now covers resize, application wakeups and
 fatal teardown of the raw mode plus the alternate screen/cursor state.
 Rendering is packed cell damage with dirty spans and bounded scroll-band
-detection. Windows remains unimplemented rather than being faked through
-POSIX termios.
+detection. ptylib now has a separate native ConPTY transport backend
+behind the same typed API, validated here only at Windows cross-compile
+and DLL link shape. The current-terminal `_tui` raw-mode seam remains
+POSIX-only rather than faking termios on Windows.

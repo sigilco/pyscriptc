@@ -18,6 +18,11 @@ libs = ["util"]
 [[source]]
 path = "ps_ffi_pty.c"
 
+[[const]]
+name = "PTYIO_WINDOWS"
+type = "int"
+value = 0
+
 [[fn]]
 name = "spawn_pty"
 py = "(cols: int, rows: int, blob: bytes) -> bytes"
