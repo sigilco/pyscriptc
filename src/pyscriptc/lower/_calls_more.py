@@ -37,93 +37,26 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.stdlib_queue import math_function
+from pyscriptc.restlower._gen_math import _math_call as _math_row_call
 from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 class CallsMoreMixin:
     def _math_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        spec = math_function(attr)
-        if spec is None:
-            self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
-        if len(node.args) != len(tacc(spec, "params")):
-            self.fail(node, "PS2003", f"math.{attr} expects {len(tacc(spec, 'params'))} argument(s)")
-        args = []
-        for arg_node, want in zip(node.args, tacc(spec, "params"), strict=True):
-            arg = self._expr(arg_node)
-            if _type_kind(want) == "float" and _node_type_kind(arg) == "int":
-                if attr in {"floor", "ceil", "trunc"}:
-                    # CPython's `math.floor(3)` is 3, an int: the argument
-                    # passes through unchanged, so a value past 2**53 keeps
-                    # every digit.
-                    args.append(arg)
-                    continue
-                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
-            if not types_equal(tacc(arg, "type"), want):
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected {_show(want)}")
-            args.append(arg)
-        if attr in {"floor", "ceil", "trunc"} and _node_type_kind(args[0]) == "int":
-            return args[0]
-        return _mod_call("math", attr, args, tacc(spec, "return"), span)
+        return _math_row_call(self, node, span, attr)
 
     def _math_fenced(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
         """The deliberately fenced tail: named for the issue (#493) row."""
         self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
 
     def _math_rest_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """The #493 tail: the float helpers and the two-sequence rows."""
+        """The handwritten #493 remainder: two-sequence rows."""
         if attr == "dist":
             return self._math_two_seq(node, span, attr, _t_leaf("float"), f"ps_math_{attr}")
         if attr == "sumprod":
             return self._math_sumprod(node, span)
-        if attr in {"modf", "frexp"}:
-            return self._math_pair_call(node, span, attr)
-        if attr in {"ulp", "expm1", "log1p"}:
-            if len(node.args) != 1:
-                self.fail(node, "PS2003", f"math.{attr} expects 1 argument(s)")
-            first = self._expr(node.args[0])
-            if _node_type_kind(first) == "int":
-                first = _ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span))
-            if _node_type_kind(first) != "float":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, 'type'))}, expected float")
-            return self._abi_call("math", attr, [first], _t_leaf("float"), f"ps_math_{attr}", span)
-        want_n = 3 if attr == "fma" else 2
-        if len(node.args) != want_n:
-            self.fail(node, "PS2003", f"math.{attr} expects {want_n} argument(s)")
-        first = self._expr(node.args[0])
-        if _node_type_kind(first) == "int":
-            first = _ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span))
-        if _node_type_kind(first) != "float":
-            self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, 'type'))}, expected float")
-        if attr == "ldexp":
-            second = self._expr(node.args[1])
-            if _node_type_kind(second) != "int":
-                self.fail(node, "PS1003", f"math.ldexp argument is {_show(tacc(second, 'type'))}, expected int")
-            return self._abi_call("math", "ldexp", [first, second], _t_leaf("float"), "ps_math_ldexp", span)
-        rest = [first]
-        for arg_node in node.args[1:]:
-            arg = self._expr(arg_node)
-            if _node_type_kind(arg) == "int":
-                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
-            if _node_type_kind(arg) != "float":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected float")
-            rest.append(arg)
-        return self._abi_call("math", attr, rest, _t_leaf("float"), f"ps_math_{attr}", span)
-
-    def _math_pair_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """`modf`/`frexp`: two scalar runtime halves materialized as a tuple."""
-        if len(node.args) != 1:
-            self.fail(node, "PS2003", f"math.{attr} expects 1 argument(s)")
-        arg = self._expr(node.args[0])
-        if _node_type_kind(arg) == "int":
-            arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
-        if _node_type_kind(arg) != "float":
-            self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected float")
-        first = self._abi_call("math", f"{attr}.first", [arg], _t_leaf("float"), f"ps_math_{attr}_first", span)
-        second_kind = "int" if attr == "frexp" else "float"
-        second = self._abi_call("math", f"{attr}.second", [arg], _t_leaf(second_kind), f"ps_math_{attr}_second", span)
-        return self._materialize_tuple([first, second], span, node)
+        raise AssertionError("unreachable")
 
     def _math_two_seq(
         self, node: ast.Call, span: dict[str, Any], attr: str, ret: dict[str, Any], symbol: str
@@ -209,18 +142,6 @@ class CallsMoreMixin:
         if elem == "float":
             return self._abi_call("math", "prod", [arg], _t_leaf("float"), "ps_math_prod_f64", span)
         self.fail(node, "PS2003", "math.prod takes a list of int or float")
-
-    def _math_int_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-        """`factorial(n)`, `lcm(a, b)`, `comb(n, k)`, `perm(n, k)` and
-        `isqrt(n)`: the int helpers lower like gcd does."""
-        arity = {"factorial": 1, "lcm": 2, "comb": 2, "perm": 2, "isqrt": 1}[attr]
-        if len(node.args) != arity:
-            self.fail(node, "PS2003", f"math.{attr} expects {arity} argument(s)")
-        args = [self._expr(arg_node) for arg_node in node.args]
-        for arg in args:
-            if _node_type_kind(arg) != "int":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, 'type'))}, expected int")
-        return self._abi_call("math", attr, args, _t_leaf("int"), f"ps_math_{attr}", span)
 
     def _math_gcd(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         if len(node.args) != 2:
