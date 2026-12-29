@@ -30,6 +30,10 @@ optional-import guard - while the interpreted world imports it for real.
   `CSI u` keys, X10 and SGR mouse, bracketed paste, focus in/out, cursor
   position/device replies, and injected resize events. The tagged record
   is the compile-native stand-in for the eventual closed multi-arm union.
+  A `poll_event` timeout in the middle of a sequence abandons that partial
+  sequence because compile-native module slots cannot hold the decoder
+  object; applications needing timeout-independent partial state own an
+  `InputDecoder` themselves.
 - `tui.screen` - the packed-cell damage renderer: two flat cell buffers,
   each cell a text cluster plus one packed rendition word. Writes maintain
   dirty row spans, so untouched rows cost nothing; inside a dirty row the
@@ -71,6 +75,10 @@ optional-import guard - while the interpreted world imports it for real.
   policy (combining overlay, wide continuation invalidation, edge clipping
   and control suppression), scroll-up/scroll-down band emission through the
   vtlib oracle, and a byte-identical compiled/interpreted probe.
+- The compile receipts for the input, damage, fatal, wake and genUI probes
+  plan `moduleTopLevel` native with `requiresLibpython` false. The package
+  is therefore measured as compile-native code rather than as an embedded
+  CPython island.
 - `tests/test_pty.py` - the loop composition driven on a real
   pseudo-terminal both worlds: raw mode live (echo suppressed),
   keycodes decode (97 for a, 1000 for the up arrow), teardown restores.
@@ -102,20 +110,21 @@ optional-import guard - while the interpreted world imports it for real.
 ## Rendering measurements (2026-12-29)
 
 Measured on this host against the pre-consolidation line-diff renderer,
-same 80x24 or 120x40 screen workloads in both worlds:
+with old and new compile-native binaries measured separately so a class-name
+collision could not put both renderers in one embedded-CPython island. Each
+number is the median of three runs:
 
-- Sparse one-cell frames: compiled 13.30s to 0.050s for 10k frames
-  (264x faster); interpreted 4.37s to 0.030s for 5k frames (148x
+- Sparse one-cell frames, 10k alternating writes on 120x40: compiled
+  5.211s to 0.0271s (192x faster); interpreted 9.830s to 0.0774s (127x
   faster). This is the dirty-span win the packed renderer exists for.
-- Full-frame ASCII rewrites: compiled 0.342s to 0.378s for 500 frames
-  (0.90x, a 10 percent compute cost); interpreted 0.144s to 0.171s for
-  200 frames (0.84x). The new stream is smaller - about 101 output bytes
-  per frame against 187 - because packed runs and scroll-band emission
-  avoid reprinting unchanged cells.
-- Scroll-shaped rewrites: interpreted 0.354s to 0.418s for 500 frames
-  (0.85x) with the same byte reduction. The residual compute cost is the
-  width-policy and overlap-aware write path; correctness is oracle-backed
-  and output bytes are the terminal bandwidth the renderer is optimizing.
+- Full-frame nonrepeating ASCII rewrites, 500 frames on 80x24: compiled
+  0.2318s to 0.0808s (2.9x faster); interpreted 0.4551s to 0.1624s (2.8x
+  faster). Output size is unchanged at about 192 bytes per frame; the win
+  is packed rendition comparison plus bounded dirty-span copying.
+- Scroll-shaped rewrites, 500 frames on 80x24: compiled 0.2277s to
+  0.1272s (1.8x faster); interpreted 0.3999s to 0.3083s (1.3x faster).
+  Output drops from about 187 to 100 bytes per frame because the scroll
+  band moves rows with CSI S instead of reprinting them.
 
 ## Not yet
 

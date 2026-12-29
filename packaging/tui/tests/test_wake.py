@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from _native import compile_native_failure
+
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 
@@ -35,24 +37,33 @@ tui.exit_raw()
 """
 
 
+def run_open_stdin(command: list[str], env: dict[str, str]) -> tuple[int, bytes, bytes]:
+    """Run a probe with stdin held open, so only the wake can end the poll."""
+    proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    rc = proc.wait(timeout=60)
+    if proc.stdin is not None:
+        proc.stdin.close()
+    out = proc.stdout.read() if proc.stdout is not None else b""
+    err = proc.stderr.read() if proc.stderr is not None else b""
+    return rc, out, err
+
+
 def run_probe(prog: str, binary: str) -> bool:
     env = dict(os.environ)
-    compiled = subprocess.run([binary], capture_output=True, timeout=60, input=b"")
-    if compiled.returncode != 0:
-        print("compiled run failed:", compiled.stderr.decode()[-400:])
+    crc, cout, cerr = run_open_stdin([binary], env)
+    if crc != 0:
+        print("compiled run failed:", cerr.decode()[-400:])
         return False
     env["PYTHONPATH"] = prog
-    interpreted = subprocess.run(
-        [sys.executable, os.path.join(prog, "__main__.py")], capture_output=True, timeout=60, input=b"", env=env
-    )
-    if interpreted.returncode != 0:
-        print("interpreted run failed:", interpreted.stderr.decode()[-400:])
+    irc, iout, ierr = run_open_stdin([sys.executable, os.path.join(prog, "__main__.py")], env)
+    if irc != 0:
+        print("interpreted run failed:", ierr.decode()[-400:])
         return False
-    if compiled.stdout != interpreted.stdout:
-        print("outputs differ:", compiled.stdout, interpreted.stdout)
+    if cout != iout:
+        print("outputs differ:", cout, iout)
         return False
-    if compiled.stdout != b"event 9\n":
-        print("wrong wake event:", compiled.stdout)
+    if cout != b"event 9\n":
+        print("wrong wake event:", cout)
         return False
     return True
 
@@ -104,7 +115,10 @@ def main() -> int:
     if proc.returncode != 0:
         print("compile failed:", proc.stderr.decode()[-900:])
         return 1
-    print("compile: PASS")
+    native_failure = compile_native_failure(binary)
+    if native_failure:
+        print(native_failure)
+        return 1
     if not run_probe(prog, binary):
         return 1
     print("cross-thread wake two-worlds byte-identical: PASS")

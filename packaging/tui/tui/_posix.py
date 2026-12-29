@@ -14,7 +14,7 @@ import signal
 import sys
 import termios
 
-_state = {
+_state: dict[str, object] = {
     "saved": None,
     "input": b"",
     "input_pos": 0,

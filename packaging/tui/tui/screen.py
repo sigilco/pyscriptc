@@ -20,8 +20,8 @@ buffer, and lets ordinary cell damage repair only the rows that still
 differ.
 """
 
-from tui._width import char_width as _cp_width
-from tui._width import is_control as _cp_control
+from ._width import char_width as _cp_width
+from ._width import is_control as _cp_control
 
 ATTR_BOLD = 1
 ATTR_FAINT = 2
@@ -31,15 +31,29 @@ ATTR_BLINK = 16
 ATTR_INVERSE = 32
 ATTR_STRIKETHROUGH = 64
 
-_META_CONT = 1 << 17
+_META_CONT = 131072
+
+
+def _text_hash(text: str) -> int:
+    # A cheap deterministic cluster fingerprint. `hash` is deliberately not
+    # part of the compile-native surface and is process-randomized in CPython,
+    # while scroll detection must make the same choice in both worlds. Cells
+    # are usually one glyph; edge codepoints plus length separate ordinary
+    # combining clusters well enough, and every positive is verified anyway.
+    n = len(text)
+    if n == 0:
+        return 0
+    if n == 1:
+        return ord(text[0])
+    return ord(text[0]) * 1021 + ord(text[n - 1]) * 31 + n
 
 
 def _cell_hash(text: str, meta: int, x: int) -> int:
     # This is a scroll-detection hint, not a correctness primitive: a hit
     # is verified cell-by-cell before any scroll bytes are emitted. The
-    # positional shifts keep duplicate glyphs in distinct cells from
+    # positional term keeps duplicate glyphs in distinct cells from
     # cancelling one another in the per-row xor.
-    return hash(text) ^ (meta << 13) ^ (x << 27)
+    return _text_hash(text) ^ (meta * 1000003) ^ ((x + 1) * 10000019)
 
 
 def char_width(ch: str) -> int:
@@ -396,20 +410,14 @@ class Screen:
         cols = self.cols
         sb = src * cols
         db = dst * cols
-        x = 0
-        while x < cols:
-            self.fchars[db + x] = self.fchars[sb + x]
-            self.fmeta[db + x] = self.fmeta[sb + x]
-            x += 1
+        self.fchars[db : db + cols] = self.fchars[sb : sb + cols]
+        self.fmeta[db : db + cols] = self.fmeta[sb : sb + cols]
         self.fhash[dst] = self.fhash[src]
 
     def _blank_front_row(self, row: int) -> None:
         base = row * self.cols
-        x = 0
-        while x < self.cols:
-            self.fchars[base + x] = " "
-            self.fmeta[base + x] = 0
-            x += 1
+        self.fchars[base : base + self.cols] = [" "] * self.cols
+        self.fmeta[base : base + self.cols] = [0] * self.cols
         self.fhash[row] = self.blank_hash
 
     def _apply_scroll(self, out: list[str], up: int, delta: int, top: int, bottom: int) -> None:
@@ -436,10 +444,24 @@ class Screen:
             while y >= top:
                 self._blank_front_row(y)
                 y -= 1
+        # The shifted rows are exact by the verification pass above, so they
+        # are clean immediately. Only the vacated edge rows can still differ;
+        # keep those dirty instead of scanning the whole band again.
         y = top
         while y <= bottom:
-            self._touch_span(y, 0, self.cols - 1)
+            self.dirty_lo[y] = self.cols
+            self.dirty_hi[y] = -1
             y += 1
+        if up:
+            y = bottom - delta + 1
+            while y <= bottom:
+                self._touch_span(y, 0, self.cols - 1)
+                y += 1
+        else:
+            y = top
+            while y < top + delta and y <= bottom:
+                self._touch_span(y, 0, self.cols - 1)
+                y += 1
 
     def diff(self) -> str:
         """The escape stream transforming the front buffer into the back buffer."""
@@ -483,12 +505,8 @@ class Screen:
                 # Only the damaged span is committed. Clean rows cost no
                 # copy; outside the span front already equals back, so the
                 # row fingerprint becomes the back fingerprint wholesale.
-                x = x0
-                while x <= x1:
-                    idx = base + x
-                    self.fchars[idx] = self.bchars[idx]
-                    self.fmeta[idx] = self.bmeta[idx]
-                    x += 1
+                self.fchars[base + x0 : base + x1 + 1] = self.bchars[base + x0 : base + x1 + 1]
+                self.fmeta[base + x0 : base + x1 + 1] = self.bmeta[base + x0 : base + x1 + 1]
                 self.fhash[y] = self.bhash[y]
                 self.dirty_lo[y] = cols
                 self.dirty_hi[y] = -1

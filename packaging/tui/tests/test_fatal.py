@@ -14,6 +14,8 @@ import tempfile
 import termios
 import time
 
+from _native import compile_native_failure
+
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 
@@ -142,7 +144,10 @@ def main() -> int:
     if proc.returncode != 0:
         print("compile failed:", proc.stderr.decode()[-900:])
         return 1
-    print("compile: PASS")
+    native_failure = compile_native_failure(binary)
+    if native_failure:
+        print(native_failure)
+        return 1
 
     if not run_child([binary], dict(os.environ)):
         print("compiled fatal teardown: FAIL")

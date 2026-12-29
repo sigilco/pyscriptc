@@ -11,7 +11,7 @@ Colors and attributes are the screen model's: -1 default fg/bg, 0-7
 standard, 8-15 bright; ATTR_BOLD/ATTR_INVERSE and friends from tui.screen.
 """
 
-from tui.screen import ATTR_INVERSE, Screen, char_width
+from .screen import ATTR_INVERSE, Screen, char_width
 
 # the single-line box-drawing glyphs, unicode border set.
 _H = "─"

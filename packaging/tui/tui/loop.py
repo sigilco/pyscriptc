@@ -12,8 +12,8 @@ is explicit because virtual dispatch is compile-refused in the subset.
 
 import sys
 
-from tui import _enter_screen, _exit_screen, enter_raw, exit_raw, height, width
-from tui.screen import Screen
+from . import _enter_screen, _exit_screen, enter_raw, exit_raw, height, width
+from .screen import Screen
 
 # the alternate screen and cursor-visibility escapes, xterm semantics:
 # enter smcup + hide, leave show + rmcup. Order matters on the way out:

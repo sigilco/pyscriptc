@@ -14,11 +14,11 @@ try:
 
     _COMPILED = True
 except ImportError:
-    import tui._posix as _seam
+    from . import _posix as _seam
 
     _COMPILED = False
 
-from tui.input import (
+from .input import (
     EV_EOF,
     EV_FOCUS,
     EV_KEY,
@@ -122,8 +122,6 @@ __all__ = [
     "wake",
 ]
 
-_decoder = InputDecoder()
-
 
 def enter_raw() -> None:
     """Put stdin in raw mode (ICANON and ECHO off); pair with exit_raw."""
@@ -166,39 +164,45 @@ def _exit_screen() -> None:
 
 def read_event() -> InputEvent:
     """Read one decoded input event, blocking until one completes."""
+    decoder = InputDecoder()
     while True:
         byte = _seam.read_byte()
         if byte < 0:
             return _eof_event()
         if byte == 256:
-            return _decoder.inject_resize(width(), height())
+            return decoder.inject_resize(width(), height())
         if byte == 257:
             return make_event(EV_WAKE)
-        ev = _decoder.feed_byte(byte)
+        ev = decoder.feed_byte(byte)
         if ev.kind != EV_NONE:
             return ev
+    return _eof_event()
 
 
 def poll_event(ms: int) -> InputEvent:
     """Read one decoded input event with a millisecond timeout.
 
     The answer is EV_NONE when the frame expires. A pending lone ESC flushes
-    as K_ESC on timeout; incomplete sequence state otherwise stays buffered
-    for the next read.
+    as K_ESC on timeout. Compile-native module slots cannot hold the decoder
+    object, so a frame that expires in the middle of a sequence abandons that
+    partial sequence; applications needing timeout-independent partial state
+    own an InputDecoder themselves.
     """
+    decoder = InputDecoder()
     while True:
         byte = _seam.poll_byte(ms)
         if byte == -2:
-            return _decoder.flush()
+            return decoder.flush()
         if byte == -1:
             return _eof_event()
         if byte == 256:
-            return _decoder.inject_resize(width(), height())
+            return decoder.inject_resize(width(), height())
         if byte == 257:
             return make_event(EV_WAKE)
-        ev = _decoder.feed_byte(byte)
+        ev = decoder.feed_byte(byte)
         if ev.kind != EV_NONE:
             return ev
+    return _eof_event()
 
 
 def _keycode_of(ev: InputEvent) -> int:
@@ -217,6 +221,7 @@ def read_key() -> int:
         key = _keycode_of(read_event())
         if key != 0:
             return key
+    return K_EOF
 
 
 def poll_key(ms: int) -> int:

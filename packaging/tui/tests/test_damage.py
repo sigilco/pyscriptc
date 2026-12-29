@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 
+from _native import compile_native_failure
+
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 sys.path.insert(0, os.path.join(repo, "packaging", "vtlib"))
@@ -203,6 +205,10 @@ def two_worlds() -> bool:
     )
     if proc.returncode != 0:
         print("compile failed:", proc.stderr.decode()[-900:])
+        return False
+    native_failure = compile_native_failure(binary)
+    if native_failure:
+        print(native_failure)
         return False
     compiled = subprocess.run([binary], capture_output=True, timeout=60)
     env["PYTHONPATH"] = prog

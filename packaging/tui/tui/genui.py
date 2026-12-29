@@ -35,8 +35,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pyscriptc import parse
-from tui.screen import Screen
-from tui.widgets import draw_border, draw_text, progress_bar, select_list, text_input
+
+from .screen import Screen
+from .widgets import draw_border, draw_text, progress_bar, select_list, text_input
 
 
 @dataclass

@@ -108,6 +108,16 @@ static void ps_tui_on_fatal(int sig) {
     if (index >= 0 && ps_tui_have_old_fatal[index]) {
         (void)sigaction(sig, &ps_tui_old_fatal[index], 0);
     }
+    /* The delivering signal is blocked for the lifetime of this handler
+       unless SA_NODEFER was set. Unblock it before redelivery; otherwise the
+       fatal signal only becomes pending and the fallback _exit below would
+       turn signal death into exit status 128+sig. */
+    {
+        sigset_t unblock;
+        sigemptyset(&unblock);
+        sigaddset(&unblock, sig);
+        (void)sigprocmask(SIG_UNBLOCK, &unblock, 0);
+    }
     (void)kill(getpid(), sig);
     _exit(128 + sig);
 }
