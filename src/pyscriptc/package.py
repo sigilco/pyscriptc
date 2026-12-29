@@ -2766,24 +2766,39 @@ def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
     if not directory.is_dir():
         return units
     script_resolved = script.resolve()
-    for path in sorted(directory.iterdir()):
-        if path.name.startswith(".") or path.name == "__pycache__":
+    for filename in sorted(os.listdir(str(directory))):
+        # os.listdir keeps the scan in strings until a name is a plausible
+        # importable unit. Sorting Path objects costs one pathlib comparison
+        # chain per entry pair, and probing `<entry>/__init__.py` for every
+        # non-Python artifact costs one stat per entry; crowded generated
+        # trees made both dominate the whole compile (issue #2496).
+        if filename.startswith(".") or filename == "__pycache__":
             continue
-        if path.suffix == ".py":
-            if path.resolve() == script_resolved:
+        if filename.endswith(".py"):
+            stem = filename[:-3]
+            if not _discoverable_module_parts((stem,)):
                 continue
-            if not _discoverable_module_parts((path.stem,)):
-                continue
-            if path.stem in ("__init__", "__main__"):
+            if stem in ("__init__", "__main__"):
                 # Package machinery, not an importable sibling: `__init__`
                 # names the package body and `__main__` collides with the
                 # entry module the script itself lowers as.
                 continue
-            units.append((path.stem, path, False))
-        elif (path / "__init__.py").is_file():
-            if not _discoverable_module_parts((path.name,)):
+            if filename == script.name:
                 continue
-            units.extend(_discover_dep_package(path, path.name))
+            path = directory / filename
+            if path.resolve() == script_resolved:
+                # A symlinked script under a second name still does not join
+                # its own sibling closure. The plain same-name case skips
+                # above without paying a resolve syscall.
+                continue
+            units.append((stem, path, False))
+        elif _discoverable_module_parts((filename,)):
+            # A name that cannot be a package is skipped before the package
+            # probe. In a crowded directory this is what avoids one
+            # filesystem stat per generated artifact.
+            path = directory / filename
+            if (path / "__init__.py").is_file():
+                units.extend(_discover_dep_package(path, filename))
     return units
 
 
