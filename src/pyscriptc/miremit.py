@@ -127,6 +127,7 @@ from pyscriptc.mir import (
     MirModule,
     const_index,
     copy_result_type,
+    is_compare_op,
     is_const_ref,
     is_terminator,
     op_arity,
@@ -2610,21 +2611,6 @@ class MirEmitter(TupleKeyMixin):
             "str.splitlines",
         )
 
-        compare_ops = (
-            MIR_CLTW,
-            MIR_CLEW,
-            MIR_CGTW,
-            MIR_CGEW,
-            MIR_CEQW,
-            MIR_CNEW,
-            MIR_CLTD,
-            MIR_CLED,
-            MIR_CGTD,
-            MIR_CGED,
-            MIR_CEQD,
-            MIR_CNED,
-        )
-
         def is_read_op(op: int) -> bool:
             return (
                 op == MIR_SEQGET
@@ -2633,7 +2619,7 @@ class MirEmitter(TupleKeyMixin):
                 or op == MIR_MAP_LEN
                 or op == MIR_MAP_HAS
                 or op == MIR_GETATTR
-                or op in compare_ops
+                or is_compare_op(op)
             )
 
         mutation_ops = (MIR_SEQSET, MIR_SEQPUSH, MIR_MAP_PUT)
@@ -2774,7 +2760,7 @@ class MirEmitter(TupleKeyMixin):
                         if vid not in borrow_vids:
                             ok = False
                             break
-                    elif op_j in compare_ops:
+                    elif is_compare_op(op_j):
                         # Both compare positions are pure reads: identity
                         # equality never keeps either object past the icmp.
                         pass
