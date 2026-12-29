@@ -12,6 +12,7 @@ import pyscriptc.emit._mir_in as mir_in
 from pyscriptc.debug import Debug
 from pyscriptc.emit._mir_in import last_plan, out_of_slice_reason, plan_module
 from pyscriptc.emit.llvm import emit_llvm
+from pyscriptc.errors import SpikeError
 from pyscriptc.lower import lower_file
 from pyscriptc.mir import MIR_INITCALL, MIR_W, MirBuilder, MirModule, const_ref
 from pyscriptc.miremit import emit_llvm_mir
@@ -47,6 +48,7 @@ def test_verify_gate_rejects_malformed_mir_before_emission(monkeypatch: pytest.M
     with pytest.raises(MirVerifyError) as raised:
         plan_module({"sourceFile": "bad.py", "functions": []}, verify=True)
 
+    assert isinstance(raised.value, SpikeError)
     assert raised.value.code == CODE_USEDEF
     assert "bad:" in str(raised.value)
     assert "pool entry 50" in str(raised.value)
