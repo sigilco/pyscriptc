@@ -5,6 +5,8 @@
 # OverflowError where the host oracle grows a big int (divergence D87).
 import math
 
+print(math.sqrt(4), math.hypot(3, 4), math.pow(2, 3))
+print(math.sin(0.5), math.cos(0.5), math.tan(0.5), math.exp(0.5))
 print(math.comb(5, 2), math.comb(5, 0), math.comb(0, 0), math.comb(5, 6))
 print(math.comb(10, 3), math.comb(52, 5))
 print(math.perm(5, 2), math.perm(5, 0), math.perm(5, 6))
