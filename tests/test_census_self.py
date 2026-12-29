@@ -468,9 +468,9 @@ def test_self_census_ballpark() -> None:
     # 143,012. Direct optional-shell ownership (#2221) adds the scanner-admission,
     # rebind and scope-exit machinery in the emitter and measures 143,046.
     # The positional pure-row migration (#2232) generates the scalar,
-    # list[str] and class-returning member handlers, measuring 143,174:
-    # the ceiling moves to 144k.
-    assert 11_000 <= census["lines"] <= 144_000
+    # list[str] and class-returning member handlers. Over the merged tree
+    # the census measures 144,088: the ceiling moves to 145k.
+    assert 11_000 <= census["lines"] <= 145_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
