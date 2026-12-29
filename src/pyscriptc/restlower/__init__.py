@@ -61,22 +61,35 @@ from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
+from pyscriptc.restlower._gen_base64 import _base64_call
 from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
+from pyscriptc.restlower._gen_datetime import _datetime_call as _gen_datetime_call
 from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
+from pyscriptc.restlower._gen_hashlib import _hashlib_call as _gen_hashlib_call
 from pyscriptc.restlower._gen_html import _html_call
+from pyscriptc.restlower._gen_inspect import _inspect_call as _gen_inspect_call
+from pyscriptc.restlower._gen_logging import _logging_call
 from pyscriptc.restlower._gen_os import _os_call
+from pyscriptc.restlower._gen_pathlib import _pathlib_call as _gen_pathlib_call
 from pyscriptc.restlower._gen_platform import _platform_call
 from pyscriptc.restlower._gen_posixpath import _posixpath_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
+from pyscriptc.restlower._gen_socket import _socket_call as _gen_socket_call
 from pyscriptc.restlower._gen_stat import _stat_call
+from pyscriptc.restlower._gen_subprocess import _subprocess_call as _gen_subprocess_call
+from pyscriptc.restlower._gen_sys import _sys_call
 from pyscriptc.restlower._gen_tarfile import _tarfile_call
 from pyscriptc.restlower._gen_tempfile import _tempfile_call
 from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
+from pyscriptc.restlower._gen_threading import _threading_call as _gen_threading_call
 from pyscriptc.restlower._gen_time import _time_call
 from pyscriptc.restlower._gen_unicodedata import _unicodedata_call
+from pyscriptc.restlower._gen_urllib_parse import _urllib_parse_call
+from pyscriptc.restlower._gen_uuid import _uuid_call as _gen_uuid_call
+from pyscriptc.restlower._gen_warnings import _warnings_call
 from pyscriptc.restlower._gen_zipfile import _zipfile_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
@@ -133,7 +146,6 @@ from pyscriptc.restlower._system import (
     _getenv,
     _getrefcount,
     _resource_files,
-    _shutil_which,
     _unicode_name,
 )
 from pyscriptc.restlower._textwrap import _textwrap_call
@@ -141,8 +153,8 @@ from pyscriptc.restlower._threading import _lock_method, _thread_method, _thread
 from pyscriptc.restlower._time import _clock, _sleep, _strftime
 from pyscriptc.restlower._tomllib import _tomllib_call
 from pyscriptc.restlower._tui import _tui_call
-from pyscriptc.restlower._urllib import _urllib_request_call
-from pyscriptc.restlower._uuid import _uuid_call, _uuid_construct
+from pyscriptc.restlower._urllib import _urllib_parse_wave, _urllib_request_call
+from pyscriptc.restlower._uuid import _uuid5_call
 from pyscriptc.restlower._yaml import _yaml_call
 from pyscriptc.sigrec import Sig, sig_for, type_to_dict
 from pyscriptc.stdmore import (
@@ -216,10 +228,40 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("shutil", "copyfile"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "copytree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("shutil", "move"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "which"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "get_terminal_size"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    # base64 is the first codec-wave migration: the generated handlers keep
+    # the module-family symbol implicit so the typed IR does not move.
+    ("base64", "b64encode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "standard_b64encode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "urlsafe_b64encode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "standard_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    ("base64", "urlsafe_b64decode"): lambda lo, node, span, expect, attr: _base64_call(lo, node, span, attr),
+    # urllib.parse: the fixed positional rows and the fill rows are generated here.
+    ("urllib.parse", "quote"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "quote_plus"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "unquote"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "unquote_plus"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "urlencode"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "parse_qs"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "urlsplit"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
+    ("urllib.parse", "urlparse"): lambda lo, node, span, expect, attr: _urllib_parse_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
     ("copy", "copy"): lambda lo, node, span, expect, attr: _gen_copy_call(lo, node, span, attr),
+    ("logging", "getLogger"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "debug"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "info"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "warning"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "error"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("logging", "critical"): lambda lo, node, span, expect, attr: _logging_call(lo, node, span, attr),
+    ("sys", "stdout.write"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stderr.write"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stdin.readline"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stdout.flush"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
+    ("sys", "stderr.flush"): lambda lo, node, span, expect, attr: _sys_call(lo, node, span, attr),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("sys", "getrefcount"): lambda lo, node, span, expect, attr: _getrefcount(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
@@ -232,8 +274,6 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("datetime", "timezone"): lambda lo, node, span, expect, attr: _timezone_ctor(lo, node, span),
     # The 1-arg form returns the tagged `str | None`; the 2-arg form returns the default instead.
     ("os", "getenv"): lambda lo, node, span, expect, attr: _getenv(lo, node, span),
-    # The tagged `str | None`: None for a missing executable, like CPython.
-    ("shutil", "which"): lambda lo, node, span, expect, attr: _shutil_which(lo, node, span),
     ("time", "strftime"): lambda lo, node, span, expect, attr: _strftime(lo, node, span),
     ("tempfile", "NamedTemporaryFile"): lambda lo, node, span, expect, attr: _named_temp(lo, node, span),
     ("tempfile", "mkstemp"): lambda lo, node, span, expect, attr: _mkstemp(lo, node, span),
@@ -287,6 +327,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("time", "monotonic"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
     ("time", "perf_counter"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
     ("time", "process_time"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
+    ("time", "mktime"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
     ("unicodedata", "bidirectional"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "category"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "combining"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
@@ -298,10 +339,23 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("unicodedata", "lookup"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "mirrored"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("unicodedata", "normalize"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "numeric"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
     ("calendar", "isleap"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("calendar", "leapdays"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("calendar", "weekday"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
     ("fnmatch", "fnmatch"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
+    ("fnmatch", "filter"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
+    ("hashlib", "md5"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha1"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha256"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha384"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha512"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "blake2b"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "blake2s"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_224"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_256"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_384"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
+    ("hashlib", "sha3_512"): lambda lo, node, span, expect, attr: _gen_hashlib_call(lo, node, span, attr),
     ("html", "unescape"): lambda lo, node, span, expect, attr: _html_call(lo, node, span, attr),
     ("platform", "machine"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
     ("platform", "platform"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
@@ -331,6 +385,15 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("os", "close"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "listdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "stat"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "fstat"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "lstat"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("subprocess", "check_output"): lambda lo, node, span, expect, attr: _gen_subprocess_call(lo, node, span, attr),
+    ("inspect", "cleandoc"): lambda lo, node, span, expect, attr: _gen_inspect_call(lo, node, span, attr),
+    ("socket", "gethostname"): lambda lo, node, span, expect, attr: _gen_socket_call(lo, node, span, attr),
+    ("threading", "active_count"): lambda lo, node, span, expect, attr: _gen_threading_call(lo, node, span, attr),
+    ("warnings", "warn"): lambda lo, node, span, expect, attr: _warnings_call(lo, node, span, attr),
     ("zipfile", "is_zipfile"): lambda lo, node, span, expect, attr: _zipfile_call(lo, node, span, attr),
 }
 
@@ -348,8 +411,8 @@ _MODULES_BEFORE_SPEC: dict[str, Handler] = {
 
 # Whole-module handlers, consulted after `fixed_spec`.
 _MODULES_AFTER_SPEC: dict[str, Handler] = {
-    # The socket subset (#1270): the module's fixed row (gethostname) answers
-    # first, and the TCP surface answers the rest.
+    # The socket subset (#1270): the generated gethostname row answers first,
+    # and the TCP surface answers the rest.
     "inspect": lambda lo, node, span, expect, attr: _inspect_call(lo, node, span, expect, attr),
     "socket": lambda lo, node, span, expect, attr: _socket_call(lo, node, span, expect, attr),
     # The http.server handler subset (issue #1270): the server class and
@@ -367,6 +430,7 @@ _MODULES_AFTER_SPEC: dict[str, Handler] = {
     "email": lambda lo, node, span, expect, attr: _email_call(lo, node, span, attr),
     "yaml": lambda lo, node, span, expect, attr: _yaml_call(lo, node, span, expect, attr),
     "urllib.request": lambda lo, node, span, expect, attr: _urllib_request_call(lo, node, span, expect, attr),
+    "urllib.parse": lambda lo, node, span, expect, attr: _urllib_parse_wave(lo, node, span, expect, attr),
     "jwt": lambda lo, node, span, expect, attr: _jwt_call(lo, node, span, expect, attr),
     "orjson": lambda lo, node, span, expect, attr: _orjson_call(lo, node, span, expect, attr),
     "pyscriptc_ndarray": lambda lo, node, span, expect, attr: _ndarray_call(lo, node, span, expect, attr),
@@ -449,10 +513,22 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("unicodedata", "name"): lambda lo, node, span, expect, attr: _unicode_name(lo, node, span),
     ("importlib.resources", "files"): lambda lo, node, span, expect, attr: _resource_files(lo, node, span),
     ("atexit", "register"): lambda lo, node, span, expect, attr: _atexit_register(lo, node, span),
-    ("uuid", "uuid1"): lambda lo, node, span, expect, attr: _uuid_call(lo, node, span, attr),
-    ("uuid", "uuid4"): lambda lo, node, span, expect, attr: _uuid_call(lo, node, span, attr),
-    ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _uuid_call(lo, node, span, attr),
-    ("uuid", "UUID"): lambda lo, node, span, expect, attr: _uuid_construct(lo, node, span),
+    ("datetime", "date.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "date.fromordinal"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "date.fromtimestamp"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "datetime.combine"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "date.today"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "datetime.fromisoformat"): lambda lo, node, span, expect, attr: _gen_datetime_call(
+        lo, node, span, attr
+    ),
+    ("datetime", "datetime.strptime"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("datetime", "datetime.utcnow"): lambda lo, node, span, expect, attr: _gen_datetime_call(lo, node, span, attr),
+    ("pathlib", "Path.cwd"): lambda lo, node, span, expect, attr: _gen_pathlib_call(lo, node, span, attr),
+    ("pathlib", "Path.home"): lambda lo, node, span, expect, attr: _gen_pathlib_call(lo, node, span, attr),
+    ("uuid", "uuid1"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
+    ("uuid", "uuid4"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
+    ("uuid", "uuid5"): lambda lo, node, span, expect, attr: _uuid5_call(lo, node, span),
+    ("uuid", "UUID"): lambda lo, node, span, expect, attr: _gen_uuid_call(lo, node, span, attr),
     ("binascii", "unhexlify"): lambda lo, node, span, expect, attr: _binascii_call(lo, node, span, attr),
     ("binascii", "hexlify"): lambda lo, node, span, expect, attr: _binascii_call(lo, node, span, attr),
 }
