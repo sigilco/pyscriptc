@@ -154,6 +154,16 @@ def wake() -> None:
     _seam.wake()
 
 
+def _enter_screen() -> None:
+    """Mark the alternate-screen lifecycle for fatal-signal repair."""
+    _seam.enter_screen()
+
+
+def _exit_screen() -> None:
+    """Clear the alternate-screen fatal repair marker after normal teardown."""
+    _seam.exit_screen()
+
+
 def read_event() -> InputEvent:
     """Read one decoded input event, blocking until one completes."""
     while True:

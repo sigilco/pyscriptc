@@ -12,7 +12,7 @@ is explicit because virtual dispatch is compile-refused in the subset.
 
 import sys
 
-from tui import enter_raw, exit_raw, height, width
+from tui import _enter_screen, _exit_screen, enter_raw, exit_raw, height, width
 from tui.screen import Screen
 
 # the alternate screen and cursor-visibility escapes, xterm semantics:
@@ -25,6 +25,7 @@ _EXIT_SEQ = "\x1b[?25h\x1b[?1049l"
 
 def enter() -> Screen:
     enter_raw()
+    _enter_screen()
     sys.stdout.write(_ENTER_SEQ)
     sys.stdout.flush()
     return Screen(width(), height())
@@ -40,4 +41,5 @@ def emit(scr: Screen) -> None:
 def leave() -> None:
     sys.stdout.write(_EXIT_SEQ)
     sys.stdout.flush()
+    _exit_screen()
     exit_raw()

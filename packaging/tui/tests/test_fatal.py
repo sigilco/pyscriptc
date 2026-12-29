@@ -18,14 +18,18 @@ here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 
 PROBE = """import tui
+from tui.loop import enter, leave
 
-tui.enter_raw()
+enter()
 i: int = 0
 while i < 200:
     tui.poll_event(50)
     i = i + 1
-tui.exit_raw()
+leave()
 """
+
+ENTER_SEQ = b"\x1b[?1049h\x1b[?25l"
+EXIT_SEQ = b"\x1b[?25h\x1b[?1049l"
 
 
 def wait_for_raw(slave: int, before_lflag: int) -> bool:
@@ -62,6 +66,25 @@ def run_child(command: list[str], env: dict[str, str]) -> bool:
             return False
         if after[3] & mask != before[3] & mask:
             print("termios not restored: before", before[3], "after", after[3])
+            return False
+        out = b""
+        os.set_blocking(master, False)
+        end = time.time() + 1.0
+        while time.time() < end:
+            try:
+                part = os.read(master, 4096)
+            except BlockingIOError:
+                if out.endswith(EXIT_SEQ):
+                    break
+                time.sleep(0.02)
+                continue
+            except OSError:
+                break
+            if not part:
+                break
+            out += part
+        if out != ENTER_SEQ + EXIT_SEQ:
+            print("fatal screen teardown bytes wrong:", repr(out))
             return False
         return True
     finally:

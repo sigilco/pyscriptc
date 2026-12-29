@@ -26,6 +26,8 @@
 void ps_tui_enter_raw(void) {}
 void ps_tui_exit_raw(void) {}
 void ps_tui_wake(void) {}
+void ps_tui_enter_screen(void) {}
+void ps_tui_exit_screen(void) {}
 long ps_tui_width(void) { return 80; }
 long ps_tui_height(void) { return 24; }
 long ps_tui_read_byte(void) { return -1; }
@@ -35,6 +37,7 @@ long ps_tui_poll_byte(long ms) { (void)ms; return -2; }
 
 static struct termios ps_tui_saved;
 static volatile sig_atomic_t ps_tui_have_saved = 0;
+static volatile sig_atomic_t ps_tui_screen_active = 0;
 static int ps_tui_wake_fds[2] = {-1, -1};
 static struct sigaction ps_tui_old_winch;
 static int ps_tui_have_old_winch = 0;
@@ -64,6 +67,14 @@ void ps_tui_wake(void) {
     }
 }
 
+void ps_tui_enter_screen(void) {
+    ps_tui_screen_active = 1;
+}
+
+void ps_tui_exit_screen(void) {
+    ps_tui_screen_active = 0;
+}
+
 static int ps_tui_fatal_index(int sig) {
     int i;
     for (i = 0; i < PS_TUI_FATAL_COUNT; i++) {
@@ -76,7 +87,19 @@ static int ps_tui_fatal_index(int sig) {
    the saved mode first, then restore the prior disposition and redeliver so
    the exit status and any outer handler still mean the original signal. */
 static void ps_tui_on_fatal(int sig) {
+    static const char screen_tail[] = "\x1b[?25h\x1b[?1049l";
     int index;
+    if (ps_tui_screen_active) {
+        const char *p = screen_tail;
+        size_t left = sizeof(screen_tail) - 1;
+        ps_tui_screen_active = 0;
+        while (left > 0) {
+            long n = (long)write(1, p, left);
+            if (n <= 0) break;
+            p += n;
+            left -= (size_t)n;
+        }
+    }
     if (ps_tui_have_saved) {
         (void)tcsetattr(0, TCSAFLUSH, &ps_tui_saved);
         ps_tui_have_saved = 0;

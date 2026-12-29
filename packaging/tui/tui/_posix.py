@@ -23,6 +23,7 @@ _state = {
     "old_winch": None,
     "old_wakeup": -1,
     "old_fatal": {},
+    "screen_active": False,
 }
 
 
@@ -32,11 +33,31 @@ def _winch(_signum, _frame) -> None:
     return
 
 
+def enter_screen() -> None:
+    _state["screen_active"] = True
+
+
+def exit_screen() -> None:
+    _state["screen_active"] = False
+
+
 def _fatal(signum, _frame) -> None:
-    # Fatal terminal signals are process lifecycle, not input. Restore the
-    # mode first, then redeliver the original semantics. Python's default
-    # SIGINT handler raises KeyboardInterrupt after the terminal is safe.
+    # Fatal terminal signals are process lifecycle, not input. Repair the
+    # screen escape state and termios first, then redeliver the original
+    # semantics. Python's default SIGINT handler raises KeyboardInterrupt
+    # after the terminal is safe.
     old = _state["old_fatal"].get(signum, signal.SIG_DFL)
+    if _state["screen_active"]:
+        tail = b"\x1b[?25h\x1b[?1049l"
+        _state["screen_active"] = False
+        try:
+            while tail:
+                written = os.write(1, tail)
+                if written <= 0:
+                    break
+                tail = tail[written:]
+        except OSError:
+            pass
     exit_raw()
     if callable(old):
         old(signum, _frame)

@@ -2388,7 +2388,17 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "dotenv" and member in {"dotenv_values", "load_dotenv"}:
         return True
-    if module == "_tui" and member in {"enter_raw", "exit_raw", "width", "height", "read_byte", "poll_byte", "wake"}:
+    if module == "_tui" and member in {
+        "enter_raw",
+        "exit_raw",
+        "width",
+        "height",
+        "read_byte",
+        "poll_byte",
+        "wake",
+        "enter_screen",
+        "exit_screen",
+    }:
         return True
     if module == "yaml" and member == "safe_load":
         return True
