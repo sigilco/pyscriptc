@@ -44,7 +44,7 @@ def test_the_corpus_covers_every_named_area() -> None:
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_PROGRAMS))
 def test_every_corpus_program_compiles_and_matches_cpython(name: str, tmp_path: Path) -> None:
-    """One program: compile with --island, run, byte-compare with CPython."""
+    """One program: compile with --fallback=cpython, run, byte-compare with CPython."""
     program = CORPUS / "programs" / name
     entry = f"{name}_entry.py"
     binary = tmp_path / f"{name}.bin"

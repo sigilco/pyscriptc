@@ -13,7 +13,7 @@ def test_rest_probe_matches_cpython(tmp_path: Path) -> None:
     path = EXAMPLES / "rest_probe.py"
     # The probe exercises the island lane, which links the host libpython;
     # the test host carries one, so the gate's opt-in is the honest shape.
-    got = compile_run(tmp_path, path, "probe", extra=["--allow-host-libpython"])
+    got = compile_run(tmp_path, path, "probe", extra=["--embed-python=host"])
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
     assert got.stdout == "0\n"

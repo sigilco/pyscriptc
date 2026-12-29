@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyscriptc.boxed import DEF_HANDLE_SYMBOL, INVOKE_SYMBOL, MOD_DEF_HANDLE_SYMBOL
+from pyscriptc.emit._direct_borrow import _direct_lane_borrow_summary
 from pyscriptc.emit._ir import (
     _arg_type,
     _callee_kind,
@@ -26,7 +27,6 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit._ir import (
     _has as _ir_has,
 )
-from pyscriptc.emit._mir_in import _direct_lane_borrow_summary
 
 # boxed:begin
 from pyscriptc.emit.llvm._base import EmitterBase
