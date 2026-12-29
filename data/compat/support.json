@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-29",
-  "commit": "970946e6995033a12869c60bef989f29cd058407",
+  "commit": "5bbb944987293a98c3d5b10e6f60428e325c1269",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -197,9 +197,10 @@
       "label": "`re`",
       "status": "🟡",
       "count": 1,
-      "missing": "5+ groups, sub with a function",
+      "missing": "re.compile pattern of wrong type, re.compile flags of wrong type, 5+ groups, sub with a function, re.escape pattern of wrong type, re.search pattern of wrong type, re.search string of wrong type, re.search flags of wrong type, re.match pattern of wrong type, re.match string of wrong type, re.match flags of wrong type, re.fullmatch pattern of wrong type, re.fullmatch string of wrong type, re.fullmatch flags of wrong type",
       "codes": [
         "PS1001",
+        "PS1003",
         "PS2002"
       ]
     },
@@ -297,8 +298,9 @@
       "label": "`urllib.parse`",
       "status": "🟡",
       "count": 1,
-      "missing": "urljoin, urlunsplit, parse_qsl",
+      "missing": "urljoin, urlunsplit, parse_qsl, urllib.parse.unquote string of wrong type, urllib.parse.unquote_plus string of wrong type, urllib.parse.urlsplit url of wrong type, urllib.parse.urlparse url of wrong type, urllib.parse.urlencode query of wrong type, urllib.parse.parse_qs qs of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -306,8 +308,9 @@
       "label": "`base64`",
       "status": "🟡",
       "count": 1,
-      "missing": "b32, b16, a85, encodebytes",
+      "missing": "base64.b64encode s of wrong type, base64.standard_b64encode s of wrong type, base64.urlsafe_b64encode s of wrong type, base64.b64decode s of wrong type, base64.standard_b64decode s of wrong type, base64.urlsafe_b64decode s of wrong type, b32, b16, a85, encodebytes",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -333,7 +336,7 @@
       "label": "`datetime`",
       "status": "🟡",
       "count": 1,
-      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type",
+      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type, datetime.date.fromtimestamp timestamp of wrong type, datetime.datetime.combine date of wrong type, datetime.datetime.combine time of wrong type",
       "codes": [
         "PS1003",
         "PS2001"
@@ -343,8 +346,9 @@
       "label": "`time`",
       "status": "🟡",
       "count": 1,
-      "missing": "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset",
+      "missing": "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset, time.mktime t of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -399,7 +403,7 @@
       "label": "`os`",
       "status": "🟡",
       "count": 1,
-      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type, os.makedirs path of wrong type, os.makedirs exist_ok of wrong type",
+      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type, os.stat path of wrong type, os.fstat fd of wrong type, os.lstat path of wrong type, os.makedirs path of wrong type, os.makedirs exist_ok of wrong type",
       "codes": [
         "PS1003",
         "PS2001",
@@ -477,8 +481,9 @@
       "label": "`sys`",
       "status": "🟡",
       "count": 1,
-      "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit",
+      "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit, sys.stdout.write s of wrong type, sys.stderr.write s of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -527,8 +532,9 @@
       "label": "`logging`",
       "status": "🟡",
       "count": 1,
-      "missing": "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
+      "missing": "format args (`logging.info(fmt, a)`), logging.getLogger name of wrong type, logging.debug msg of wrong type, logging.info msg of wrong type, logging.warning msg of wrong type, logging.error msg of wrong type, logging.critical msg of wrong type, exception, handlers (StreamHandler)",
       "codes": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ]
@@ -558,8 +564,9 @@
       "label": "`subprocess`",
       "status": "🟡",
       "count": 1,
-      "missing": "getoutput, Popen shell=, Popen.communicate",
+      "missing": "subprocess.check_output args of wrong type, getoutput, Popen shell=, Popen.communicate",
       "codes": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ]
@@ -669,7 +676,7 @@
       "label": "`unicodedata`",
       "status": "🟡",
       "count": 1,
-      "missing": "ucd_3_2_0 (also: Latin-1 only), unicodedata.bidirectional chr of wrong type, unicodedata.category chr of wrong type, unicodedata.combining chr of wrong type, unicodedata.decimal chr of wrong type, unicodedata.decomposition chr of wrong type, unicodedata.digit chr of wrong type, unicodedata.east_asian_width chr of wrong type, unicodedata.is_normalized form of wrong type, unicodedata.is_normalized unistr of wrong type, unicodedata.lookup name of wrong type, unicodedata.mirrored chr of wrong type, unicodedata.normalize form of wrong type, unicodedata.normalize unistr of wrong type, unicodedata.ucd_3_2_0 is outside the subset",
+      "missing": "ucd_3_2_0 (also: Latin-1 only), unicodedata.bidirectional chr of wrong type, unicodedata.category chr of wrong type, unicodedata.combining chr of wrong type, unicodedata.decimal chr of wrong type, unicodedata.decomposition chr of wrong type, unicodedata.digit chr of wrong type, unicodedata.east_asian_width chr of wrong type, unicodedata.is_normalized form of wrong type, unicodedata.is_normalized unistr of wrong type, unicodedata.lookup name of wrong type, unicodedata.mirrored chr of wrong type, unicodedata.numeric chr of wrong type, unicodedata.normalize form of wrong type, unicodedata.normalize unistr of wrong type, unicodedata.ucd_3_2_0 is outside the subset",
       "codes": [
         "PS1003",
         "PS2001"
