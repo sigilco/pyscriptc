@@ -34,6 +34,9 @@ def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
     """Issue #1946's capacity direction: one queued macOS job, same coverage."""
     assert "- name: Build the Apple mobile archives and link-check them" in CI
     assert "run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh" in CI
+    platform = CI.split("  macos-platform:", 1)[1]
+    platform = platform.split("\n  linux-container-suite:", 1)[0]
+    assert "runs-on: macos-15" in platform
     mobile = CI.split("  mobile-archives:", 1)[1]
     mobile = mobile.split("\n  # The library receipt", 1)[0]
     assert "os: macos-26" not in mobile
