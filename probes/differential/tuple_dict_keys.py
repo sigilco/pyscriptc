@@ -41,6 +41,13 @@ def main() -> None:
     other["alpha", None] = 20
     print(other[("alpha", None)], sources[("alpha", None)])
 
+    # Float fields compare numerically, so the zero sign cannot change the
+    # key: 0.0 and -0.0 are equal and must hash into the same bucket.
+    floats: dict[tuple[float], int] = {}
+    floats[(0.0,)] = 7
+    print((-0.0,) in floats)
+    print(floats[(-0.0,)])
+
     try:
         print(sources["gamma", "one"])
     except KeyError as err:

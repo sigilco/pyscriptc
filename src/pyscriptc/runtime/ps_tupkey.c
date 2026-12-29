@@ -212,8 +212,14 @@ static uint64_t ps_tk_field_hash(int32_t kind, const uint8_t *p) {
         case PS_TK_FLOAT: {
             double d;
             memcpy(&d, p, 8);
+            /* Equality is numeric, so the hash must normalize the zero
+               sign: 0.0 and -0.0 are the same key even though their bits
+               differ. */
+            if (d == 0.0) {
+                d = 0.0;
+            }
             int64_t v;
-            memcpy(&v, p, 8);
+            memcpy(&v, &d, 8);
             uint64_t x = (uint64_t)v;
             x += 0x9E3779B97F4A7C15ULL;
             x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
