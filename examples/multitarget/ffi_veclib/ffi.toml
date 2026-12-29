@@ -10,18 +10,11 @@
 # vendor's API reached through a typed manifest, exactly the shape a
 # CUDA or TensorRT adapter has.
 #
-# KNOWN GAP (#1481): the manifest schema cannot spell a framework
-# link. `libs` becomes `-l<name>` and macOS frameworks want
-# `-framework <name>`; Accelerate's binary also lives in the dyld
-# shared cache, so no symlink stands in for it. The link therefore
-# fails with `undefined symbol: _vDSP_vmul` until #1481 lands. The
-# other two examples (ffi_sqlite, ffi_omp) link real libraries today
-# and are the working shape.
-
 [manifest]
 module = "ffi_veclib"
 ps_abi = 1
 format = 1
+frameworks = ["Accelerate"]
 
 [[source]]
 path = "adapter.c"

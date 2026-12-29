@@ -58,7 +58,14 @@ pub fn ps_copy_map(m: *ps.PsMap) callconv(.c) *ps.PsMap {
     while (i < m.len) : (i += 1) {
         ps.ps_map_key_at(m, i, kbuf);
         ps.ps_map_val_at(m, i, vbuf);
-        if (m.key_size == buf_size) {
+        if (m.key_kind == 4 and m.key_size == ptr_size) {
+            // Copying a row is a second owner of the tuple-key record;
+            // only a freshly packed probe may transfer without a retain.
+            const rec: ?*anyopaque = @as(*?*anyopaque, @ptrCast(@alignCast(kbuf))).*;
+            if (rec != null) {
+                ps.ps_obj_retain(rec);
+            }
+        } else if (m.key_size == buf_size) {
             retainBufCell(@ptrCast(@alignCast(kbuf)));
         }
         if (m.val_size == buf_size) {
@@ -101,6 +108,7 @@ fn cpMap(m: *const ps.PsMap, t: [*]const PsCpType, vidx: i32) *ps.PsMap {
     defer ps.free(vbuf);
     defer ps.free(vout);
     const buf_size: i64 = @sizeOf(ps.PsBuf);
+    const ptr_size: i64 = @sizeOf(?*anyopaque);
     var i: i64 = 0;
     while (i < m.len) : (i += 1) {
         // The cast-away of const mirrors the C: key_at/val_at never mutate
@@ -109,7 +117,12 @@ fn cpMap(m: *const ps.PsMap, t: [*]const PsCpType, vidx: i32) *ps.PsMap {
         ps.ps_map_key_at(mm, i, kbuf);
         ps.ps_map_val_at(mm, i, vbuf);
         cpVal(t, vidx, @ptrCast(vbuf), @ptrCast(vout));
-        if (m.key_size == buf_size) {
+        if (m.key_kind == 4 and m.key_size == ptr_size) {
+            const rec: ?*anyopaque = @as(*?*anyopaque, @ptrCast(@alignCast(kbuf))).*;
+            if (rec != null) {
+                ps.ps_obj_retain(rec);
+            }
+        } else if (m.key_size == buf_size) {
             retainBufCell(@ptrCast(@alignCast(kbuf)));
         }
         ps.ps_map_put_owning(out, kbuf, vout);
