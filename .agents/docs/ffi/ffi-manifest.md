@@ -26,6 +26,9 @@ ps_abi = 1                    # REQUIRED: the epoch this manifest was written ag
 format = 1                    # manifest schema version; bumps independently of ps_abi
 # libs = ["z"]                # system libraries: each entry becomes one -l flag
 # lib_dirs = ["/opt/local/lib"]  # search dirs: each entry becomes one -L flag
+# frameworks = ["Accelerate"]       # macOS frameworks: each becomes -framework <name>
+# framework_dirs = ["/opt/fw"]      # framework search dirs: each becomes one -F flag
+# msvc_libs = ["sqlite3"]          # MSVC libraries: each bare name becomes <name>.lib
 
 [[source]]                    # C units / archives added to the link line
 path = "vendor/sqlite3.c"     # relative to the manifest file
@@ -76,8 +79,15 @@ Field rules:
   `{"kind": "const"}` nodes and never reach the link.
 - `libs` and `lib_dirs` are the system-library escape hatch, added by the F2
   gate (decision below). `libs` holds bare sonames (`z`, not `-lz` or
-  `libz.so`); `lib_dirs` holds directories. Both are optional, and a manifest
-  that declares neither contributes nothing to the link line.
+  `libz.so`); `lib_dirs` holds directories. `msvc_libs` is the MSVC
+  spelling of the same escape hatch: bare names become `<name>.lib` link
+  inputs. `frameworks` and
+  `framework_dirs` are the macOS framework spelling of the same escape hatch:
+  bare framework names become `-framework <name>` link pairs and framework
+  search directories become `-F` flags on both the framework unit compile
+  and the link; relative framework search directories resolve against the
+  manifest file. All five keys are optional, and a manifest that declares
+  none of them contributes nothing to the link line.
 - `[[source]]` is either `path` (one C source the target cc compiles) or
   `objects` (prebuilt archives and objects that go straight on the link
   line), never both. The compiler refuses a declared unit that is not on
@@ -543,8 +553,8 @@ Linking (`llvm.py`, F2):
   `.o` loop (`.c` units compile) and each manifest's `link_units()` onto the
   final link line (archives and objects), resolved relative to the manifest
   file. `ManifestSource.resolved` already produces the absolute paths.
-- `FfiManifest.link_flags()` produces the per-manifest `-L` and `-l`
-  arguments; `cli.py` concatenates them across manifests and hands them to
+- `FfiManifest.link_flags()` produces the per-manifest `-L`, `-l`, `-F`
+  and `-framework` arguments; `cli.py` concatenates them across manifests and hands them to
   `link_binary` as `link_flags`.
 - A manifest-free build produces a byte-identical link line: the manifest
   inputs are all optional, and the regression guard is

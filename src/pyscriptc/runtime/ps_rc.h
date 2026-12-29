@@ -18,10 +18,10 @@
 
 #include <stdint.h>
 
-/* The layout ids of the builtin types, fixed small numbers so the
- * insertion pass can special-case the immortal kinds without a table
- * read. User classes count from the emitted-class base the compiler
- * assigns. */
+/* The layout ids of the builtin types and runtime-internal fixed layouts,
+ * fixed small numbers so the insertion pass can special-case the immortal
+ * kinds without a table read. User classes count from the emitted-class
+ * base the compiler assigns. */
 enum {
     PS_LAYOUT_NONE = 0,
     PS_LAYOUT_STR = 1,
@@ -35,6 +35,7 @@ enum {
     PS_LAYOUT_BOOL = 9,
     PS_LAYOUT_ITER = 10,
     PS_LAYOUT_BYTEARRAY = 11,
+    PS_LAYOUT_TUPLE_KEY = 12,
     PS_LAYOUT_USER_BASE = 16
 };
 
@@ -85,7 +86,15 @@ static inline unsigned ps_rc_layout(uint64_t rc) {
 /* The immortal test the incref/decref fast paths lead with: one bit
  * test, no atomic for the constants a program holds most. */
 static inline int ps_rc_is_immortal(uint64_t rc) {
-    return (rc & PS_RC_PROGRAM) != 0;
+    /* The program bit marks the compile-time immortals. A count saturated
+       at all-ones joins them dynamically: 2^32 net references to one
+       object is adversarial, never organic, and pinning the object in the
+       leak-safe direction beats both alternatives - one more increment
+       would carry out of the count bits into the layout id (a type-
+       confusion primitive on the release dispatch), and a wrap to zero
+       would free a live object. The single masked comparison covers both
+       kinds: the program bit alone already exceeds the mask. */
+    return (rc & (PS_RC_PROGRAM | PS_RC_COUNT_MASK)) >= PS_RC_COUNT_MASK;
 }
 
 /* The retain/release pair (stage 2 of #2337): memory backing a string

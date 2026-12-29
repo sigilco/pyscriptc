@@ -294,8 +294,9 @@ ROWS: list[dict[str, Any]] = [
         "*-windows-* targets produce a Win32 PE with a smaller than POSIX surface",
         None,
         docs=f"{DOC}#33",
-        note="cross-target divergence; the runtime surface is byte-compared against the oracle by "
-        "scripts/win_parity.py (18 probes) on a real windows-2022 CI runner, and the native-compile leg "
+        note="cross-target divergence; the runtime surface is verified by "
+        "scripts/win_parity.py (22 probes, with explicit expectations on the platform-shaped rows) "
+        "on a real windows-2022 CI runner, and the native-compile leg "
         "builds the same battery on the Windows host itself through zig cc (clang is refused with PS4305: "
         "MSVC headers lack the runtime's POSIX surface)",
     ),
@@ -479,6 +480,13 @@ ROWS: list[dict[str, Any]] = [
         "drops the iterator's reference to the list, so the appended rows stay invisible to it",
         "d130_list_iterator_sinkstate.py",
         docs=f"{DOC}#130",
+    ),
+    _row(
+        "D131",
+        "tomllib date/time scalars are str values normalized to CPython's str() text; "
+        "equality and type-sensitive operations expose the representation",
+        "d131_tomllib_temporal_representation.py",
+        docs=f"{DOC}#131",
     ),
     _row(
         "D45",
@@ -1052,11 +1060,12 @@ ROWS: list[dict[str, Any]] = [
     _row(
         "D105",
         "object and Any are not interchangeable (issue #1226): CPython treats the two as aliases for the top "
-        "type and pyscriptc gives them two meanings, object lowers as the tagged dynamic value (the closed "
-        "sum None | bool | int | float | str | list | dict) while Any keeps the unresolved slot with its "
-        "PS1107 read fence and a bare Any annotation keeps the PS1104 fence; a value whose arm is outside "
-        "the sum (bytes, a tuple, a set, a user class instance) refuses the box with PS2002 where CPython "
-        "accepts everything",
+        "type and pyscriptc gives them two meanings in containers, object lowers as the tagged dynamic value "
+        "(the closed sum None | bool | int | float | str | list | dict) while container Any keeps the "
+        "unresolved slot with its PS1107 read fence; bare object and bare Any erase to the same tagged value, "
+        "and because None is already an arm the Optional/union-with-None spellings erase to it too; a value "
+        "whose arm is outside the sum (bytes, a tuple, a set, a user class instance) refuses the box with "
+        "PS2002 where CPython accepts everything",
         "d105_object_any_not_interchangeable.py",
         docs=f"{DOC}#105",
         note="the running surface (the container reads, the isinstance narrowing, the class attribute and "

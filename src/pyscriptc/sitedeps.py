@@ -36,6 +36,17 @@ class SiteError(Exception):
     """A user-facing site-packages bundle failure (no traceback)."""
 
 
+def _own_root_name(source: Path) -> str:
+    """The import root owned by the source spelling, when one exists."""
+    if source.is_file():
+        return source.stem
+    if not (source / "__init__.py").is_file() and (
+        (source / "__main__.py").is_file() or (source / "main.py").is_file()
+    ):
+        return ""
+    return source.name
+
+
 def third_party_roots(source: Path, exclude: Sequence[str] = ()) -> list[str]:
     """The absolute third-party import roots of a program, in source order.
 
@@ -51,7 +62,7 @@ def third_party_roots(source: Path, exclude: Sequence[str] = ()) -> list[str]:
     from pyscriptc.imports import collect_imports
 
     source = Path(source)
-    own = source.stem if source.is_file() else source.name
+    own = _own_root_name(source)
     dropped = sorted(set(exclude))
     vendored: set[str] = set()
     if source.is_dir():
@@ -105,7 +116,7 @@ def optional_third_party_roots(source: Path, exclude: Sequence[str] = ()) -> set
     from pyscriptc.imports import collect_imports
 
     source = Path(source)
-    own = source.stem if source.is_file() else source.name
+    own = _own_root_name(source)
     dropped = set(exclude)
     required: set[str] = set()
     seen: set[str] = set()
