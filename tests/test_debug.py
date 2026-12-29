@@ -125,9 +125,9 @@ def test_debug_rejects_unknown_topic() -> None:
     assert "unknown debug topic" in proc.stderr
 
 
-def test_timings_flag_prints_stage_table(tmp_path: Path) -> None:
+def test_debug_timings_prints_stage_table(tmp_path: Path) -> None:
     out = tmp_path / "main.ll"
-    proc = run_cli("compile", str(EXAMPLES / "sum_squares.py"), "--emit", "llvm", "-o", str(out), "--timings")
+    proc = run_cli("compile", str(EXAMPLES / "sum_squares.py"), "--emit", "llvm", "-o", str(out), "--debug=timings")
     assert proc.returncode == 0, proc.stderr
     assert "[debug] stage" in proc.stderr
     assert "[debug] parse" in proc.stderr
@@ -140,9 +140,9 @@ def test_timings_flag_prints_stage_table(tmp_path: Path) -> None:
     assert lower > 0.0
 
 
-def test_timings_no_debug_topics_beyond_stages(tmp_path: Path) -> None:
+def test_debug_timings_has_no_topics_beyond_stages(tmp_path: Path) -> None:
     out = tmp_path / "main.ll"
-    proc = run_cli("compile", str(EXAMPLES / "sum_squares.py"), "--emit", "llvm", "-o", str(out), "--timings")
+    proc = run_cli("compile", str(EXAMPLES / "sum_squares.py"), "--emit", "llvm", "-o", str(out), "--debug=timings")
     assert proc.returncode == 0, proc.stderr
     assert "fences:" not in proc.stderr
     assert "[debug] cc:" not in proc.stderr

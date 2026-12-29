@@ -7,7 +7,7 @@ description: Stage timings, refusal tables, IR dumps, and audit logs.
 
 `pyscriptc compile FILE --debug` prints a stage table to stderr: parse, check, lower, emit, link, each with wall time.
 Narrow it with `--debug=stages,fences,cc,paths` or set `PYSC_DEBUG=1`.
-`--debug timings` prints the same table on its own (the `--timings` spelling is deprecated, issue #2369).
+`--debug timings` prints the same table on its own.
 
 ```bash
 pyscriptc compile app.py --debug=fences   # every unsupported construct with its span

@@ -15,8 +15,8 @@ Programs a person can compile are documented in [Example programs](https://pyscr
 | `log_pipeline.py` | `--call pipeline --args '["examples/access_logs.csv"]'` prints a JSON report of access logs |
 | `wordcount/` | a program directory: `pyscriptc compile examples/wordcount --run` prints `three 3` |
 | `ndarray_demo.py` | the `pyscriptc_ndarray` subset: `--call run` prints one line per group |
-| `web/flask_app.py` | a Flask app: `--island` serves `/` and `/health` on one binary |
-| `web/fastapi_app.py` | a FastAPI app: `--island` serves `/` and `/health` on one binary |
+| `web/flask_app.py` | a Flask app: `--fallback=cpython` serves `/` and `/health` on one binary |
+| `web/fastapi_app.py` | a FastAPI app: `--fallback=cpython` serves `/` and `/health` on one binary |
 | `users_service.py` | the compile-native service framework: validated JSON POSTs, query params, middleware hooks, the raw-body escape hatch |
 | `agent_service.py` | the agentic loop in one binary: a validated endpoint whose handler calls an OpenAI-shaped LLM API over TLS |
 

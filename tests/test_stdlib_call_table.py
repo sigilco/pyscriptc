@@ -1,7 +1,7 @@
 """Table-driven differential tests for the lowered stdlib call table (issue #586).
 
-Every fixed-signature row in the call table is exercised once: `MATH_FUNCTIONS`,
-`WAVE_FUNCTIONS` and `REST_FIXED` plus the codec rows whose signature the
+Every fixed-signature row in the call table is exercised once: `WAVE_FUNCTIONS`
+and `REST_FIXED` plus the codec rows whose signature the
 lowerer builds from the call (`SPECIAL_FUNCTIONS`). Each form gets a
 representative argument set, and the forms are batched into a handful of tiny
 programs so the module stays cheap under `-n 2`.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from pyscriptc.stdlib_queue import MATH_FUNCTIONS, SPECIAL_FUNCTIONS, WAVE_FUNCTIONS
+from pyscriptc.stdlib_queue import SPECIAL_FUNCTIONS, WAVE_FUNCTIONS
 from pyscriptc.stdmore import REST_FIXED
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -633,12 +633,10 @@ GROUP_SETUP: dict[str, tuple[str, ...]] = {
 }
 
 
-# The #493 tail lowers through the lowerer's call-site dispatch rather than
-# the fixed-signature table: modf and frexp return tuples, and dist and
-# sumprod take int-or-float lists.
-MATH_REST: frozenset[str] = frozenset(
-    {"ulp", "nextafter", "modf", "frexp", "ldexp", "expm1", "log1p", "fma", "dist", "sumprod"}
-)
+# The handwritten #493 remainder lowers through the lowerer's call-site
+# dispatch rather than the fixed-signature table: dist and sumprod take
+# int-or-float lists.
+MATH_REST: frozenset[str] = frozenset({"dist", "sumprod"})
 
 
 # Probed members outside the fixed-table inventory: the handler-shaped
@@ -653,20 +651,99 @@ MATH_REST: frozenset[str] = frozenset(
 # regression net for the rows exactly as it was for the fixed lane.
 HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
     {
+        ("base64", "b64decode"),
+        ("base64", "b64encode"),
+        ("base64", "standard_b64decode"),
+        ("base64", "standard_b64encode"),
+        ("base64", "urlsafe_b64decode"),
+        ("base64", "urlsafe_b64encode"),
         ("calendar", "isleap"),
         ("calendar", "leapdays"),
         ("calendar", "weekday"),
+        ("datetime", "date.fromisoformat"),
+        ("datetime", "date.fromordinal"),
+        ("datetime", "date.fromtimestamp"),
+        ("datetime", "date.today"),
+        ("datetime", "datetime.fromisoformat"),
+        ("datetime", "datetime.combine"),
+        ("datetime", "datetime.strptime"),
+        ("datetime", "datetime.utcnow"),
+        ("fnmatch", "filter"),
         ("fnmatch", "fnmatch"),
+        ("hashlib", "md5"),
+        ("hashlib", "sha1"),
+        ("hashlib", "sha256"),
+        ("hashlib", "sha384"),
+        ("hashlib", "sha512"),
         ("html", "unescape"),
+        ("inspect", "cleandoc"),
+        ("logging", "critical"),
+        ("logging", "getLogger"),
+        ("logging", "debug"),
+        ("logging", "error"),
+        ("logging", "info"),
+        ("logging", "warning"),
+        ("math", "acos"),
+        ("math", "acosh"),
+        ("math", "asin"),
+        ("math", "asinh"),
+        ("math", "atan"),
+        ("math", "atan2"),
+        ("math", "atanh"),
+        ("math", "cbrt"),
+        ("math", "ceil"),
+        ("math", "comb"),
+        ("math", "copysign"),
+        ("math", "cos"),
+        ("math", "cosh"),
+        ("math", "degrees"),
+        ("math", "erf"),
+        ("math", "erfc"),
+        ("math", "exp"),
+        ("math", "expm1"),
+        ("math", "fabs"),
+        ("math", "factorial"),
+        ("math", "fma"),
+        ("math", "fmod"),
+        ("math", "frexp"),
+        ("math", "floor"),
+        ("math", "gamma"),
+        ("math", "hypot"),
+        ("math", "isfinite"),
+        ("math", "isinf"),
+        ("math", "isnan"),
+        ("math", "isqrt"),
+        ("math", "lcm"),
+        ("math", "ldexp"),
+        ("math", "lgamma"),
+        ("math", "log"),
+        ("math", "log10"),
+        ("math", "log1p"),
+        ("math", "log2"),
+        ("math", "modf"),
+        ("math", "nextafter"),
+        ("math", "perm"),
+        ("math", "pow"),
+        ("math", "radians"),
+        ("math", "sin"),
+        ("math", "sinh"),
+        ("math", "sqrt"),
+        ("math", "tan"),
+        ("math", "tanh"),
+        ("math", "trunc"),
+        ("math", "ulp"),
         ("os", "access"),
         ("os", "chdir"),
         ("os", "chmod"),
         ("os", "close"),
         ("os", "fspath"),
+        ("os", "fstat"),
         ("os", "getcwd"),
         ("os", "getpid"),
         ("os", "kill"),
         ("os", "killpg"),
+        ("os", "listdir"),
+        ("os", "lstat"),
         ("os", "makedirs"),
         ("os", "mkdir"),
         ("os", "readlink"),
@@ -675,11 +752,14 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("os", "rename"),
         ("os", "replace"),
         ("os", "rmdir"),
+        ("os", "stat"),
         ("os", "symlink"),
         ("os", "system"),
         ("os", "unlink"),
         ("os", "utime"),
         ("os", "write"),
+        ("pathlib", "Path.cwd"),
+        ("pathlib", "Path.home"),
         ("platform", "machine"),
         ("platform", "platform"),
         ("platform", "python_version"),
@@ -700,13 +780,28 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("posixpath", "normcase"),
         ("posixpath", "normpath"),
         ("posixpath", "realpath"),
+        ("re", "compile"),
+        ("re", "escape"),
+        ("re", "fullmatch"),
+        ("re", "match"),
+        ("re", "search"),
+        ("re", "split"),
+        ("re", "sub"),
         ("shutil", "copy"),
         ("shutil", "copy2"),
         ("shutil", "copyfile"),
         ("shutil", "copytree"),
+        ("shutil", "get_terminal_size"),
         ("shutil", "move"),
         ("shutil", "rmtree"),
         ("shutil", "which"),
+        ("socket", "gethostname"),
+        ("subprocess", "check_output"),
+        ("sys", "stderr.flush"),
+        ("sys", "stderr.write"),
+        ("sys", "stdin.readline"),
+        ("sys", "stdout.flush"),
+        ("sys", "stdout.write"),
         ("stat", "S_ISDIR"),
         ("stat", "S_ISLNK"),
         ("stat", "S_ISREG"),
@@ -716,6 +811,8 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("tempfile", "mkdtemp"),
         ("textwrap", "dedent"),
         ("textwrap", "indent"),
+        ("threading", "active_count"),
+        ("time", "mktime"),
         ("time", "monotonic"),
         ("time", "perf_counter"),
         ("time", "process_time"),
@@ -731,14 +828,23 @@ HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset(
         ("unicodedata", "lookup"),
         ("unicodedata", "mirrored"),
         ("unicodedata", "normalize"),
+        ("unicodedata", "numeric"),
+        ("urllib.parse", "quote"),
+        ("urllib.parse", "quote_plus"),
+        ("urllib.parse", "parse_qs"),
+        ("urllib.parse", "unquote"),
+        ("urllib.parse", "unquote_plus"),
+        ("urllib.parse", "urlencode"),
+        ("urllib.parse", "urlparse"),
+        ("urllib.parse", "urlsplit"),
+        ("warnings", "warn"),
         ("zipfile", "is_zipfile"),
     }
 )
 
 
 def _inventory() -> set[tuple[str, str]]:
-    rows: set[tuple[str, str]] = {("math", member) for member in MATH_FUNCTIONS}
-    rows.update(("math", member) for member in MATH_REST)
+    rows: set[tuple[str, str]] = {("math", member) for member in MATH_REST}
     for module, members in WAVE_FUNCTIONS.items():
         rows.update((module, member) for member in members)
     for module, members in REST_FIXED.items():
@@ -757,9 +863,10 @@ def test_every_table_row_has_a_probe() -> None:
     assert not extra, f"probes without a call-table row: {extra}"
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
-    # The rows migration wave (#2232) retires the fixed-lane entries of the
-    # migrated members: 202 - 76 rowed members = 126. The probes all stay.
-    assert len(inventory) == 126
+    # The rows migration wave (#2232) retires the fixed and codec-wave table
+    # entries of the migrated members: 202 - 185 rowed members = 17. The
+    # probes all stay.
+    assert len(inventory) == 17
     assert len(PROBES) == 205
 
 
@@ -804,7 +911,7 @@ def _compile_and_run(
             "run",
             # The host and text groups pull island-backed modules, so their
             # binaries link the host's libpython; the audit accepts it here.
-            "--allow-host-libpython",
+            "--embed-python=host",
             "-o",
             str(binary),
         ],

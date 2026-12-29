@@ -10,6 +10,8 @@ scriptc's `benchmarks/scaling/run.mjs` builds each probe, runs every case at inc
 | `floor_sum` | same | linear `//` |
 | `horner` | same | linear float recurrence |
 | `dot_product` | same | linear list[float] element reads and multiply-adds |
+| `writeback` | same | linear list[int] element writes |
+| `refill` | same | spare-capacity list[int] appends after clear |
 | `repeat_len` | 100, 200, 400, 800 | quadratic concatenation |
 
 `data.py` (and individual files in `workloads/`) adds the data-shaped cases:

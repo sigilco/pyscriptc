@@ -179,7 +179,7 @@ def test_gate_examples_match_cpython(tmp_path: Path) -> None:
         # The island examples link the host libpython by design; the test
         # host has one, so the packaging gate's opt-in is the honest shape
         # here (the same position the threading island test takes).
-        extra = ["--allow-host-libpython"] if path.name == "rest_probe.py" else None
+        extra = ["--embed-python=host"] if path.name == "rest_probe.py" else None
         got = compile_run(tmp_path, path, func, args, extra=extra)
         assert got.returncode == 0, f"{func} {args}\n{got.stderr}"
         assert got.stdout == oracle(path, func, args)
@@ -364,6 +364,10 @@ def test_uncaught_exceptions(tmp_path: Path) -> None:
 def test_fences_stay_closed(tmp_path: Path) -> None:
     cases = [
         ("gcd.py", "from math import gcd\n\ndef f() -> int:\n    return gcd(6, 9)\n", "PS2001", "math.gcd"),
+        # The scalar-tail rows migrate behind the same import fence they had
+        # in the handwritten lane; the row metadata does not widen binding.
+        ("ulp.py", "from math import ulp\n\ndef f() -> int:\n    return 1\n", "PS2001", "math.ulp"),
+        ("ulpvalue.py", "import math\n\ndef f() -> object:\n    return math.ulp\n", "PS2001", "math.ulp"),
         (
             "dictbools.py",
             "def f() -> int:\n    xs: dict[str, bool] = {}\n    return 1\n",

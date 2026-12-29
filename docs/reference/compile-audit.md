@@ -9,7 +9,7 @@ the terminal.
 The stream emits on every outcome:
 
 - a clean compile carries `notes: []`;
-- an island-mode compile (`--fallback=cpython` / `--island`) carries one
+- an island-mode compile (`--fallback=cpython`) carries one
   note per routed fence and one plane note per islanded unit no fence
   names, so every unit on the island plane is named exactly once;
 - a strict compile that refuses (exit 3) still writes the report, with
@@ -59,3 +59,7 @@ meaning within a schema version. `guidance` is the rewrite direction where
 a mechanical respell exists, or the generic island-plane account
 otherwise. `span` follows the IR fence shape (`file`, `line`, `col`,
 `endLine`, `endCol`, one-based lines).
+
+## Bundle dependency posture
+
+A bundle compile records `hostDependencyStaging` beside the other report-envelope keys when the legacy host scan matters: `"disabled"` under `--no-host-deps`, or `"host-site-packages"` when at least one dependency root staged from the compiler host. The field is absent when no host-staged dependency affected the artifact. It is not a note because it records a reproducibility posture, not a routed construct.

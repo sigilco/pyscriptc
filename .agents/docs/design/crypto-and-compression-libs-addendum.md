@@ -10,7 +10,7 @@ What the audit checks today, from the tree:
 
 - `src/pyscriptc/bindeps.py` matches `libpython*.dylib`, `Python.framework/.../Python` and ELF `Shared library: [libpython*]` - the patterns are named `_LIBPYTHON_MACHO`, `_FRAMEWORK_MACHO` and `_LIBPYTHON_ELF` (`bindeps.py:62-64`), and nothing else.
 - The audit runs only on the island lane (`"ps_island_" in llvm_text`, `src/pyscriptc/cli/_main.py:2449`), because only an island link can embed libpython at all; a native-only compile never pays the `otool`/`readelf` call.
-- The verdict is a hard fail on `compile --emit bin` (exit non-zero) or a named warning with `--allow-host-libpython` (`_main.py:2456-2467`).
+- The verdict is a hard fail on `compile --emit bin` (exit non-zero) or a named warning with `--embed-python host`.
 
 What that means for the crypto/compression candidates:
 
