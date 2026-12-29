@@ -2,7 +2,7 @@
   "name": "requests",
   "version": "2.34.2",
   "status": "🟡",
-  "ratio": "67/270",
-  "blocking": "unlowered-type-name (36), construct-other (15), stdlib:urllib.request (5)",
+  "ratio": "104/319",
+  "blocking": "unlowered-type-name (44), construct-other (26), unlowered-call (12)",
   "codes": "PS2002, PS1106, PS2001"
 }

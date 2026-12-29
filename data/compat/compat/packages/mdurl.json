@@ -5,15 +5,15 @@
   "status": "partial",
   "island": "runs",
   "plane": {
-    "definitions": 7,
-    "native": 4,
+    "definitions": 12,
+    "native": 6,
     "island": 0,
-    "blocked": 3
+    "blocked": 6
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 4,
-  "definitions": 7,
-  "fenced_definitions": 3,
+  "fences": 17,
+  "definitions": 12,
+  "fenced_definitions": 5,
   "top_families": [
     {
       "family": "construct-other",
@@ -21,21 +21,25 @@
     },
     {
       "family": "unlowered-type-name",
-      "count": 1
+      "count": 2
+    },
+    {
+      "family": "call-arity",
+      "count": 2
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 2
-    },
-    {
-      "code": "PS2001",
-      "count": 1
+      "count": 11
     },
     {
       "code": "PS1106",
-      "count": 1
+      "count": 2
+    },
+    {
+      "code": "PS2003",
+      "count": 2
     }
   ],
   "pypi": "https://pypi.org/project/mdurl/"

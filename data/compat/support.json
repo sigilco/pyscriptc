@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-29",
-  "commit": "73b8bd347c363bb4cfa5634154b8e288348db65a",
+  "commit": "970946e6995033a12869c60bef989f29cd058407",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -1034,24 +1034,24 @@
       "name": "pyjwt",
       "version": "2.15.1",
       "status": "🟡",
-      "ratio": "34/159",
-      "blocking": "unlowered-type-name (18), name-resolution (3), unlowered-call (2)",
+      "ratio": "41/171",
+      "blocking": "unlowered-type-name (18), name-resolution (4), construct-other (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
       "name": "mdurl",
       "version": "0.1.2",
       "status": "🟡",
-      "ratio": "3/7",
-      "blocking": "construct-other (2), unlowered-type-name (1)",
-      "codes": "PS2002, PS2001, PS1106"
+      "ratio": "5/12",
+      "blocking": "construct-other (2), unlowered-type-name (2), call-arity (2)",
+      "codes": "PS2002, PS1106, PS2003"
     },
     {
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "225/495",
-      "blocking": "unlowered-type-name (100), generic-alias (54), construct-other (43)",
+      "ratio": "246/558",
+      "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (53)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1082,8 +1082,8 @@
       "name": "requests",
       "version": "2.34.2",
       "status": "🟡",
-      "ratio": "67/270",
-      "blocking": "unlowered-type-name (36), construct-other (15), stdlib:urllib.request (5)",
+      "ratio": "104/319",
+      "blocking": "unlowered-type-name (44), construct-other (26), unlowered-call (12)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1114,8 +1114,8 @@
       "name": "urllib3",
       "version": "2.8.0",
       "status": "🟡",
-      "ratio": "161/524",
-      "blocking": "unlowered-type-name (53), construct-other (50), dynamic-annotation (12)",
+      "ratio": "207/617",
+      "blocking": "construct-other (66), unlowered-type-name (60), dynamic-annotation (22)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
