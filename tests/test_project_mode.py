@@ -109,7 +109,7 @@ def test_a_whole_program_island_tree_invokes_the_console_script_attribute(tmp_pa
         "hello",
         "--skip-check",
         "--no-strict",
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--out-dir",
         str(tmp_path / "build"),
     )
@@ -141,7 +141,7 @@ def test_flat_force_island_console_script_invokes_the_attribute(tmp_path: Path) 
         "--force-island",
         "--skip-check",
         "--no-strict",
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--out-dir",
         str(tmp_path / "build"),
     )
@@ -559,17 +559,15 @@ def test_build_takes_the_embed_and_bundle_flags() -> None:
             "--bundle-exclude",
             "fastdep",
             "--no-host-deps",
-            "--island",
+            "--fallback=cpython",
             "--onefile",
             "--strip-runtime",
-            "--allow-host-libpython",
         ]
     )
     assert args.embed_python == "bundle"
     assert args.embed_stdlib == "minimal"
     assert args.bundle_exclude == ["fastdep"]
     assert args.no_host_deps
-    assert args.island
+    assert args.fallback == "cpython"
     assert args.onefile
     assert args.strip_runtime
-    assert args.allow_host_libpython
