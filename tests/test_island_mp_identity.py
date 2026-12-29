@@ -112,7 +112,7 @@ def _compile_binary(tmp_path: Path, source: str, name: str) -> Path:
         "compile",
         str(src),
         "--fallback=cpython",
-        "--allow-host-libpython",
+        "--embed-python=host",
         "--emit",
         "bin",
         "-o",

@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -126,13 +127,12 @@ def test_acceptance_matrix_runs_in_an_empty_environment(tmp_path: Path) -> None:
     fresh = tmp_path / "fresh"
     fresh.mkdir()
 
-    stdlib_bundle = _compile(STDLIB_PROGRAM, work / "stdlib" / "prog", "--island")
-    dependency_bundle = _compile(DEPENDENCY_PROGRAM, work / "sitedep" / "depprog", "--island")
+    stdlib_bundle = _compile(STDLIB_PROGRAM, work / "stdlib" / "prog", "--fallback=cpython")
+    dependency_bundle = _compile(DEPENDENCY_PROGRAM, work / "sitedep" / "depprog", "--fallback=cpython")
     data_bundle = _compile(
         DATA_PROGRAM,
         work / "datafile" / "prog",
         "--program",
-        "--island",
         "--fallback=cpython",
     )
 
@@ -161,7 +161,7 @@ def test_linux_bundle_target_reaches_the_locked_glibc_floor(tmp_path: Path) -> N
     bundle = _compile(
         STDLIB_PROGRAM,
         tmp_path / "out" / "prog",
-        "--island",
+        "--fallback=cpython",
         "--driver",
         "zig",
         "--target",
@@ -174,9 +174,89 @@ def test_linux_bundle_target_reaches_the_locked_glibc_floor(tmp_path: Path) -> N
     _assert_same_as_cpython(_run(binary), _reference(STDLIB_PROGRAM))
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="the probe builds a linux extension")
+@pytest.mark.skipif(shutil.which("clang") is None, reason="clang builds the extension probe")
+def test_a_vendored_extension_module_runs_after_relocation(tmp_path: Path) -> None:
+    """#2510: a `PyInit_*` payload and its private shared library execute island-side."""
+    pack = embed.lock_pack()
+    host_minor = ".".join(str(part) for part in sys.version_info[:2])
+    if not pack.cpython.startswith(f"{host_minor}."):
+        pytest.skip(f"the host CPython {host_minor} cannot build a cp{pack.cpython} probe")
+    include = sysconfig.get_path("include")
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
+    if not include or not suffix or not (Path(include) / "Python.h").is_file():
+        pytest.skip("the host CPython has no extension build headers")
+
+    native = ROOT / "benchmarks" / "native"
+    prog = tmp_path / "prog"
+    prog.mkdir()
+    libmix = prog / "libmix.so"
+    extension = prog / f"nativeprobe{suffix}"
+
+    built_lib = subprocess.run(
+        ["clang", "-shared", "-fPIC", "-O2", "-o", str(libmix), str(native / "mix.c")],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert built_lib.returncode == 0, built_lib.stderr
+    built_ext = subprocess.run(
+        [
+            "clang",
+            "-shared",
+            "-fPIC",
+            "-O2",
+            f"-I{include}",
+            "-o",
+            str(extension),
+            str(native / "nativeprobe.c"),
+            f"-L{prog}",
+            "-lmix",
+            "-Wl,-rpath,$ORIGIN",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert built_ext.returncode == 0, built_ext.stderr
+
+    source = "import nativeprobe\n\nprint(nativeprobe.crc32(b'abc'))\n"
+    entry = prog / "__main__.py"
+    entry.write_text(source, encoding="utf-8")
+    reference = _reference(entry, cwd=prog)
+    assert reference.stdout == "891568578\n"
+
+    scriptdir = tmp_path / "scriptdir"
+    packprobe = scriptdir / "packprobe"
+    packprobe.mkdir(parents=True)
+    shutil.copy2(libmix, packprobe / libmix.name)
+    shutil.copy2(extension, packprobe / extension.name)
+    (packprobe / "__init__.py").write_text("from . import nativeprobe\n\ncrc32 = nativeprobe.crc32\n", encoding="utf-8")
+    script = scriptdir / "main.py"
+    script.write_text("import packprobe\n\nprint(packprobe.crc32(b'abc'))\n", encoding="utf-8")
+
+    bundle = _compile(prog, tmp_path / "out" / "prog", "--program", "--force-island", "--fallback=cpython")
+    staged = bundle / "bin" / "pyscriptc-data" / "prog"
+    assert (staged / extension.name).is_file()
+    assert (staged / "libmix.so").is_file()
+
+    script_bundle = _compile(script, tmp_path / "out" / "script", "--force-island", "--fallback=cpython")
+    script_staged = script_bundle / "bin" / "pyscriptc-data" / "scriptdir"
+    assert (script_staged / "packprobe" / extension.name).is_file()
+    assert (script_staged / "packprobe" / "libmix.so").is_file()
+    assert (script_staged / "packprobe" / "__init__.py").is_file()
+
+    hidden = tmp_path / "hidden-source"
+    prog.rename(hidden)
+    script_hidden = tmp_path / "hidden-script-source"
+    scriptdir.rename(script_hidden)
+    _assert_same_as_cpython(_run(bundle / "bin" / "prog"), reference)
+    _assert_same_as_cpython(_run(script_bundle / "bin" / "script"), reference)
+
+
 def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:
     """No absolute path into the build tree survives in the image."""
-    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--island")
+    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--fallback=cpython")
     binary = bundle / "bin" / "prog"
     if sys.platform == "darwin":
         listed = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True, timeout=60)
@@ -198,7 +278,7 @@ def test_the_bundle_carries_only_a_relative_rpath(tmp_path: Path) -> None:
 
 def test_the_bundle_stays_inside_the_size_gate(tmp_path: Path) -> None:
     """macOS 40 MB, Linux 60 MB, uncompressed."""
-    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--island")
+    bundle = _compile(STDLIB_PROGRAM, tmp_path / "out" / "prog", "--fallback=cpython")
     # lstat, not stat: `libpython3.14.so` is a symlink to the real library
     # (issue #885) and must be counted once, the way `du -sk` measures the
     # CI gate.
@@ -217,7 +297,7 @@ def test_a_missing_pack_is_refused_without_a_traceback(tmp_path: Path) -> None:
             "-m",
             "pyscriptc",
             "compile",
-            "--island",
+            "--fallback=cpython",
             "--embed-python=bundle",
             str(STDLIB_PROGRAM),
             "--emit",
