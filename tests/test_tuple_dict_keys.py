@@ -128,6 +128,22 @@ def test_the_missing_key_message_is_the_tuples_repr(tmp_path: Path) -> None:
     assert got.stdout == "('gamma', 'one')\n", got.stdout
 
 
+def test_the_missing_key_message_uses_the_cpython_float_repr(tmp_path: Path) -> None:
+    source = (
+        "def probe() -> str:\n"
+        "    table: dict[tuple[float, str], int] = {}\n"
+        "    try:\n"
+        "        value: int = table[2.0, 'x']\n"
+        "    except KeyError as err:\n"
+        "        return str(err)\n"
+        "    return ''\n"
+    )
+    path = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "(2.0, 'x')\n", got.stdout
+
+
 def test_an_int_field_key(tmp_path: Path) -> None:
     """A tuple key may mix the field shapes the record carries."""
     source = (
