@@ -7,7 +7,6 @@ casualty commands, the hidden `reduce`, and the `--warn`/`--no-warn` tier.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
