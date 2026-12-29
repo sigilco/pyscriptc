@@ -143,12 +143,35 @@ def test_the_stub_needs_no_cc_at_run_time(tmp_path: Path) -> None:
     assert "payload says" in done.stdout
 
 
-def test_a_missing_cc_is_a_refusal_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No C compiler on PATH names the remedy in one line."""
+def test_zig_cc_builds_the_stub_when_no_system_cc_exists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A wheel-only install has ziglang but no cc/gcc/clang: the shim must build the stub."""
     bundle = _bundle(tmp_path)
     import shutil
 
+    from pyscriptc import zigshim
+
+    zig = zigshim.resolve_zig()
+    assert zig is not None
     monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(zigshim, "resolve_zig", lambda: zig)
+    out = tmp_path / "prog.onefile"
+    onefile.build(bundle, "prog", out)
+    assert out.is_file()
+    env = {**os.environ, "PYSC_ONEFILE_CACHE": str(tmp_path / "cache")}
+    done = subprocess.run([str(out), "zig"], capture_output=True, text=True, env=env)
+    assert done.returncode == 0, done.stderr
+    assert "payload says zig" in done.stdout
+
+
+def test_a_missing_c_compiler_is_a_refusal_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No system compiler and no zig names the remedy in one line."""
+    bundle = _bundle(tmp_path)
+    import shutil
+
+    from pyscriptc import zigshim
+
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(zigshim, "resolve_zig", lambda: None)
     with pytest.raises(onefile.OnefileError) as excinfo:
         onefile.build(bundle, "prog", tmp_path / "prog.onefile")
     assert "C compiler" in str(excinfo.value)

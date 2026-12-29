@@ -98,7 +98,6 @@ jobs:
             target: windows-x86_64
             artifact: pyscriptc-windows-x86_64.exe
             platform: windows
-            experimental: true
           # The #2294 probe leg: clang-backend nuitka on the arm64 runner.
           # experimental until the smoke matrix passes.
           - runner: windows-11-arm
@@ -461,9 +460,12 @@ jobs:
 
       - name: Draft GitHub Release
         if: github.ref_type == 'tag'
+        id: draft-release
         uses: softprops/action-gh-release@v3
         with:
           draft: true
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
           # Prerelease for b and rc tags so it can never become the Latest release; the owner
           # flips the flag by hand when promoting the stable build.
           prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
@@ -472,6 +474,29 @@ jobs:
           fail_on_unmatched_files: true
           body_path: release-notes.md
           files: bundle/*
+
+      - name: Verify the draft release tag
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft-release.outputs.id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_ID" ]; then
+            echo "draft release step did not expose a release id" >&2
+            exit 1
+          fi
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)"
+          if [ "$tag" != "$TAG" ]; then
+            echo "draft release $RELEASE_ID is tagged '$tag', expected '$TAG'; repairing it"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+              -f "tag_name=$TAG" -f "target_commitish=$GITHUB_SHA" >/dev/null
+            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)"
+          fi
+          if [ "$tag" != "$TAG" ]; then
+            echo "draft release $RELEASE_ID is still tagged '$tag', expected '$TAG'" >&2
+            exit 1
+          fi
 
   # PyPI publish, two stages: verify (no secrets) -> publish (approval
   # gate). The pypi-publish GitHub environment holds the required-reviewer

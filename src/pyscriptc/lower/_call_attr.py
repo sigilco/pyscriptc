@@ -960,6 +960,24 @@ class CallAttrMixin:
                     # so the callee name carries it, the way find_from
                     # carries the start parameter's presence.
                     node.func.attr = attr + "_latin1"
+            if attr in {"startswith", "endswith"} and len(args) in {2, 3}:
+                # The affix forms with [start [, end]] bounds. The indexes
+                # are code points for str and bytes for bytes, with the same
+                # wrapping/clamping the ranged search helpers carry.
+                self._expect(node, tacc(args[0], "type"), {"kind": kind}, f"{kind}.{attr} affix")
+                for extra in args[1:]:
+                    self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"{kind}.{attr} bound")
+                if len(args) == 2:
+                    args = [*args, _const_int(9223372036854775807, span)]
+                prefix = "str" if kind == "str" else "buf"
+                return self._abi_call(
+                    "builtins",
+                    f"{kind}.{attr}_range",
+                    [receiver, *args],
+                    {"kind": "bool"},
+                    f"ps_{prefix}_{attr}_range",
+                    span,
+                )
             if attr in {"find", "rfind", "index", "rindex", "count"} and len(args) in {2, 3}:
                 # The search family with [start [, end]] slice bounds
                 # (issues #1246, #1641): the runtime's range scan wraps and
@@ -2309,7 +2327,7 @@ class CallAttrMixin:
         self._reject_keywords(node)
         mutating = {"extend", "insert", "remove", "reverse"}
         if attr in mutating | {"index", "count", "pop"}:
-            if suffix is None:
+            if suffix is None and attr != "reverse":
                 self.fail(node, "PS2002", f"list.{attr} is lowered for int, float, str, and bytes elements")
             if attr == "extend":
                 if len(node.args) != 1:
