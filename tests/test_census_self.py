@@ -468,9 +468,10 @@ def test_self_census_ballpark() -> None:
     # 143,012. Direct optional-shell ownership (#2221) adds the scanner-admission,
     # rebind and scope-exit machinery in the emitter and measures 143,046.
     # Per-target FFI linking (#1433) adds the target selector and row
-    # validation in the manifest parser and measures 143,074 over its base,
-    # so the ceiling stays 144k.
-    assert 11_000 <= census["lines"] <= 144_000
+    # validation in the manifest parser; the scalar-list write and append
+    # fast lanes (#2714/#2716) measure 144,110 over the master repair wave.
+    # The combined tree measures 144,243, so the shared ceiling stays 145k.
+    assert 11_000 <= census["lines"] <= 145_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

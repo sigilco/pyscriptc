@@ -16,10 +16,10 @@ const ps = @import("ziginc.zig");
 pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
 
 comptime {
-    // Emitted scalar list reads address the fixed header fields directly.
+    // Emitted scalar list access addresses the fixed header fields directly.
     // If the runtime layout moves, the emitter contract must move with it.
-    if (@offsetOf(ps.PsSeq, "len") != 8 or @offsetOf(ps.PsSeq, "data") != 24) {
-        @compileError("PsSeq scalar fast lane requires len at 8 and data at 24");
+    if (@offsetOf(ps.PsSeq, "len") != 8 or @offsetOf(ps.PsSeq, "data") != 24 or @offsetOf(ps.PsSeq, "cap") != 32 or @offsetOf(ps.PsSeq, "idx_slots") != 40) {
+        @compileError("PsSeq scalar fast lane requires len at 8, data at 24, cap at 32 and idx_slots at 40");
     }
 }
 
