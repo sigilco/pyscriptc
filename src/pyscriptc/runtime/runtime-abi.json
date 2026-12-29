@@ -359,7 +359,7 @@
         }
       },
       "return": {
-        "type": "void*",
+        "type": "PsSeq*",
         "ownership": "owned"
       },
       "notes": "list(str) expansion: copies every code point into fresh backing owned by the pre-sized list[str] result; the input is borrowed for the scan"
