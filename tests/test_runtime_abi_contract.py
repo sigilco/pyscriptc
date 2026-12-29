@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The runtime-ABI ownership table is complete at the MIR boundary.
+
+`runtime-abi.json` is the seam contract of issue #2359: emitted code and
+the runtime meet there, so an ownership annotation that exists only in a
+review comment rots. This test keeps the table enumerable in both
+directions that matter for the MIR lane: the row shape is machine-checked,
+and every runtime symbol named by `mirlower.py` has a row before the lane
+can emit it.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from pathlib import Path
+
+C_TYPE = r"(?:Ps\w+|void|int64_t|int32_t|uint64_t|uint32_t|int|char|double|bool|size_t|PyObject|signed|unsigned)"
+C_DEF = re.compile(C_TYPE + r"[\s\*]+(ps_\w+)\s*\(([^;{]*)\)\s*\{", re.M)
+ZIG_DEF = re.compile(r"pub fn (ps_\w+)\s*\((.*?)\)\s*callconv", re.S)
+
+ROOT = Path(__file__).resolve().parents[1]
+ABI = ROOT / "src" / "pyscriptc" / "runtime" / "runtime-abi.json"
+MIRLOWER = ROOT / "src" / "pyscriptc" / "mirlower.py"
+
+PARAM_OWNERSHIP = {"borrowed", "consumed", "plain"}
+RETURN_OWNERSHIP = {"owned", "borrowed", "plain", "none", "immortal"}
+RUNTIME_SYMBOL = re.compile(r"ps_[A-Za-z0-9_]+")
+
+
+def _table() -> dict[str, dict]:
+    data = json.loads(ABI.read_text(encoding="utf-8"))
+    assert data["$schema"] == "runtime-abi/v1"
+    symbols = data["symbols"]
+    assert isinstance(symbols, dict) and symbols
+    return symbols
+
+
+def _mirlower_runtime_symbols() -> set[str]:
+    """The `ps_*` spellings visible to the MIR lowering walk.
+
+    Most are string constants in comparisons or table lookups, so an AST
+    walk is enough and imports none of the compiler. Two spellings are not
+    rows by themselves: `ps_list_push` is a compile-time pseudo-symbol that
+    lowers to `MIR_SEQPUSH` before runtime emission, and `ps_seq_sort_` is
+    the prefix test for the three concrete sort symbols.
+    """
+    tree = ast.parse(MIRLOWER.read_text(encoding="utf-8"), filename=str(MIRLOWER))
+    symbols: set[str] = set()
+
+    class Constants(ast.NodeVisitor):
+        def visit_Constant(self, node: ast.Constant) -> None:
+            value = node.value
+            if isinstance(value, str) and RUNTIME_SYMBOL.fullmatch(value):
+                symbols.add(value)
+
+    Constants().visit(tree)
+    symbols.discard("ps_list_push")
+    if "ps_seq_sort_" in symbols:
+        symbols.remove("ps_seq_sort_")
+        symbols.update({"ps_seq_sort_i64", "ps_seq_sort_f64", "ps_seq_sort_buf"})
+    return symbols
+
+
+def _runtime_arities() -> dict[str, int]:
+    """The implementation arity of each runtime definition, C and Zig.
+
+    This is intentionally independent of the emitter's own declare-arity
+    test: the contract table must describe the function the linker actually
+    provides, even when an emitter declaration is generated dynamically.
+    """
+    arities: dict[str, int] = {}
+    runtime = ROOT / "src" / "pyscriptc" / "runtime"
+    for path in sorted(runtime.glob("*.c")):
+        text = path.read_text(encoding="utf-8")
+        for match in C_DEF.finditer(text):
+            params = [p for p in match.group(2).split(",") if p.strip() and p.strip() != "void"]
+            arities.setdefault(match.group(1), len(params))
+    for path in sorted(runtime.glob("*.zig")):
+        text = path.read_text(encoding="utf-8")
+        for match in ZIG_DEF.finditer(text):
+            params = [p for p in match.group(2).split(",") if p.strip()]
+            arities.setdefault(match.group(1), len(params))
+    return arities
+
+
+def test_runtime_abi_rows_have_the_v1_shape() -> None:
+    problems: list[str] = []
+    for name, row in sorted(_table().items()):
+        if set(row) != {"params", "return", "notes"}:
+            problems.append(f"{name}: row keys are {sorted(row)}, expected params/return/notes")
+            continue
+        if not isinstance(row["notes"], str) or not row["notes"].strip():
+            problems.append(f"{name}: missing the ownership notes")
+        params = row["params"]
+        ret = row["return"]
+        if not isinstance(params, dict):
+            problems.append(f"{name}: params is not an object")
+            continue
+        for param_name, param in sorted(params.items()):
+            if set(param) != {"type", "ownership"}:
+                problems.append(f"{name}.{param_name}: parameter keys are {sorted(param)}")
+                continue
+            if not isinstance(param["type"], str) or not param["type"]:
+                problems.append(f"{name}.{param_name}: missing the type")
+            if param["ownership"] not in PARAM_OWNERSHIP:
+                problems.append(f"{name}.{param_name}: unknown ownership {param['ownership']!r}")
+        if set(ret) != {"type", "ownership"}:
+            problems.append(f"{name}.return: keys are {sorted(ret)}")
+            continue
+        if not isinstance(ret["type"], str) or not ret["type"]:
+            problems.append(f"{name}.return: missing the type")
+        if ret["ownership"] not in RETURN_OWNERSHIP:
+            problems.append(f"{name}.return: unknown ownership {ret['ownership']!r}")
+    assert not problems, "\n".join(problems)
+
+
+def test_every_mir_runtime_symbol_has_an_ownership_row() -> None:
+    symbols = _mirlower_runtime_symbols()
+    rows = _table()
+    assert len(symbols) > 50, f"the MIR surface audit should see the runtime lane, found {len(symbols)}"
+    missing = sorted(symbols - set(rows))
+    assert not missing, "MIR runtime symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+
+
+def test_mir_runtime_rows_match_implementation_arity() -> None:
+    rows = _table()
+    arities = _runtime_arities()
+    symbols = _mirlower_runtime_symbols()
+    missing_definitions = sorted(symbols - set(arities))
+    assert not missing_definitions, "MIR runtime symbols with no runtime definition: " + ", ".join(missing_definitions)
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
