@@ -42,6 +42,16 @@ It watches the event loop's own contract, and a violation aborts at the moment t
 A clean run under `PS_DEBUG_RT=1` is itself evidence: the loop honored its invariants, so the wrongness is elsewhere (your own logic, or a lowering bug outside the loop).
 An abort means you have caught a runtime bug at its exact transition — the best possible starting point for a report.
 
+For a timer-only asyncio reproducer, the binary also has an opt-in deterministic test clock:
+
+```sh
+PYSC_ASYNC_VIRTUAL_CLOCK=1 ./app
+```
+
+The clock starts at zero and jumps straight to the next timer only when no ready task remains.
+Task ordering, cancellation delivery and timer tie-breaking stay deterministic, while a test no longer waits out the real delay.
+This is not a semantic compatibility mode: it is a test harness for reproducing interleavings. `asyncio.timeout_at` reads its deadline on the virtual timeline, and event sources whose completion is external to the loop — `asyncio.to_thread`, subprocesses and file-descriptor waits — raise `RuntimeError` in this mode rather than mixing real and virtual time.
+
 ## Step 3: shrink the reproducer with pyscriptc reduce
 
 `pyscriptc reduce` delta-debugs your source against a failure you choose: it deletes code that is not needed to reproduce the problem and hands back the smallest program that still fails.

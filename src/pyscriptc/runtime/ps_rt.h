@@ -987,6 +987,10 @@ double ps_float_from_str(int64_t n, const char *p);
 
 /* ps_loop.c: the run-to-completion loop behind asyncio.run/sleep/gather. */
 void ps_loop_reset(void);
+/* Nonzero when PYSC_ASYNC_VIRTUAL_CLOCK opts into the deterministic test
+   clock. Runtime surfaces whose completion is external to the scheduler
+   refuse in this mode rather than mixing real and virtual time. */
+int32_t ps_loop_test_clock(void);
 void ps_loop_run_root(void *frame);
 void ps_loop_sleep(void *frame, double delay);
 void ps_loop_wait(void *child, void *parent);
