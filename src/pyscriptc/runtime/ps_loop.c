@@ -283,6 +283,11 @@ static void *ps_root_frame;
    `asyncio.run` is not done when the event rows happen to be empty: it is
    done when the root has completed and shutdown cancellation has drained. */
 static int32_t ps_run_shutdown;
+/* The task-table length when run shutdown started. Tasks created by cleanup
+   after that point may run while the shutdown drain is active, but CPython
+   does not add them to the cancellation gather: they are dropped if still
+   pending when the original cleanup tasks finish. */
+static int64_t ps_run_shutdown_len;
 
 /* The task that is running right now. The cooperative primitives in
 ps_async.c park the running task, so they need to name it. */
@@ -311,6 +316,7 @@ void ps_loop_reset(void) {
     ps_gather_len = 0;
     ps_fd_wait_len = 0;
     ps_run_shutdown = 0;
+    ps_run_shutdown_len = -1;
     ps_poller_reset();
     for (int64_t i = 0; i < ps_task_len; i++) {
         free(ps_tasks[i]->waiters);
@@ -1094,7 +1100,7 @@ static int32_t ps_loop_run_finished(void) {
     if (ps_root_frame == NULL || !ps_run_shutdown) {
         return 0;
     }
-    for (int64_t i = 0; i < ps_task_len; i++) {
+    for (int64_t i = 0; i < ps_run_shutdown_len; i++) {
         if (!ps_tasks[i]->done) {
             return 0;
         }
@@ -1118,6 +1124,7 @@ static void ps_loop_run_shutdown_start(void) {
         return;
     }
     ps_run_shutdown = 1;
+    ps_run_shutdown_len = ps_task_len;
     for (int64_t i = 0; i < ps_task_len; i++) {
         PsTask *task = ps_tasks[i];
         if (task != root && !task->done) {
