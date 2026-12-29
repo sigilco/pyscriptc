@@ -2,14 +2,14 @@ import '/compiler-workers/wasm-clang-shared.js';
 import { ZSTDDecoder } from './zstddec.mjs';
 
 const ASSETS = {
-  clang22: { file: 'clang22.zst', sha256: '3f3da7691ecc5d02d7f056ba849eed408fcf494656ad65b5756ba285e59d30a5', size: 36037953 },
+  ir2obj22: { file: 'ir2obj22.zst', sha256: 'db99b61293834529b68bdfb96eb98c6f929f376f18e3e5bb58f9812d2c097701', size: 19829472 },
   lld22: { file: 'lld22.zst', sha256: '4d88d4faa2bbe22dfb099bf28d8c5884fb3e90462acca4057dbb96746ce99ac4', size: 19142147 },
   'sysroot22.tar': { file: 'sysroot22.tar.zst', sha256: 'f078515b94bda0fce54d0d353d3f38cfd452dccf7e31388badd44b4c73c2a754', size: 3584000 },
   memfs: { file: 'memfs.zst', sha256: '2c72ee42bd9430029dda8c6bafc9f37143f6fe88d5f1ea950a70259ab748bcfe', size: 345442 },
-  'runtime.tar': { file: 'pyscriptc-runtime-wasm32-wasi.tar.zst', sha256: '94c36576ba0288cc38ff6b410412adb3391d28bf0f739eb11c322f87a94b1628', size: 3553280 },
+  'runtime.tar': { file: 'pyscriptc-runtime-wasm32-wasi.tar.zst', sha256: 'b65ca1a75a3f62aa48e9f542c98d2c97ccdd4a73ba90d23758a6376f3d534e83', size: 4526080 },
 };
 const RT_OBJECTS = [
-  'rt/ps_archive.o','rt/ps_argparse.o','rt/ps_argv.o','rt/ps_async.o','rt/ps_b64.o','rt/ps_binascii.o','rt/ps_case.o','rt/ps_coll.o','rt/ps_compat.o','rt/ps_copy.o','rt/ps_csv.o','rt/ps_dotenv.o','rt/ps_dt.o','rt/ps_dtparse.o','rt/ps_dyn.o','rt/ps_email.o','rt/ps_fmt.o','rt/ps_hash.o','rt/ps_help.o','rt/ps_hmac.o','rt/ps_http.o','rt/ps_http_curl.o','rt/ps_http_server.o','rt/ps_init.o','rt/ps_io.o','rt/ps_json.o','rt/ps_jwt.o','rt/ps_log.o','rt/ps_loop.o','rt/ps_more.o','rt/ps_ndarray.o','rt/ps_osfd.o','rt/ps_osmore.o','rt/ps_path.o','rt/ps_poller.o','rt/ps_queue.o','rt/ps_rand.o','rt/ps_re.o','rt/ps_rt.o','rt/ps_secrets.o','rt/ps_select.o','rt/ps_shlex.o','rt/ps_signal.o','rt/ps_struct.o','rt/ps_thread.o','rt/ps_time.o','rt/ps_toml.o','rt/ps_tupkey.o','rt/ps_unicode.o','rt/ps_unicode_data.o','rt/ps_url.o','rt/ps_uuid.o','rt/ps_wrap.o','rt/ps_yaml.o','rt/rt_wasm.o'
+  'rt/ps_archive.o','rt/ps_argparse.o','rt/ps_argv.o','rt/ps_async.o','rt/ps_b64.o','rt/ps_binascii.o','rt/ps_case.o','rt/ps_codec.o','rt/ps_compat.o','rt/ps_csv.o','rt/ps_dataroot.o','rt/ps_dotenv.o','rt/ps_dt.o','rt/ps_dtparse.o','rt/ps_dyn.o','rt/ps_email.o','rt/ps_fmt.o','rt/ps_hash.o','rt/ps_help.o','rt/ps_hmac.o','rt/ps_html.o','rt/ps_http.o','rt/ps_http_curl.o','rt/ps_http_server.o','rt/ps_httpstream.o','rt/ps_init.o','rt/ps_io.o','rt/ps_json.o','rt/ps_jwt.o','rt/ps_libmshim.o','rt/ps_log.o','rt/ps_loop.o','rt/ps_ndarray.o','rt/ps_osfd.o','rt/ps_osmore.o','rt/ps_path.o','rt/ps_perm.o','rt/ps_poller.o','rt/ps_queue.o','rt/ps_rand.o','rt/ps_re.o','rt/ps_rt.o','rt/ps_secrets.o','rt/ps_select.o','rt/ps_shlex.o','rt/ps_signal.o','rt/ps_struct.o','rt/ps_thread.o','rt/ps_time.o','rt/ps_toml.o','rt/ps_try.o','rt/ps_tui.o','rt/ps_tupkey.o','rt/ps_unicode.o','rt/ps_unicode_data.o','rt/ps_url.o','rt/ps_uuid.o','rt/ps_wrap.o','rt/ps_xid.o','rt/ps_xid_data.o','rt/ps_yaml.o','rt/rt_wasm.o','rt/ps_alloc.o','rt/ps_coll.o','rt/ps_copy.o','rt/ps_exc.o','rt/ps_mapcore.o','rt/ps_more.o','rt/ps_objcore.o','rt/ps_seqcore.o'
 ];
 
 const zstdDecoder = new ZSTDDecoder();
@@ -52,7 +52,7 @@ async function readBuffer(name) {
   if (!asset) throw new Error(`unknown compiler asset ${name}`);
   const url = `/compiler-assets/${asset.file}`;
   let cache = null;
-  try { cache = await caches.open('pyscriptc-compiler-v2'); } catch { cache = null; }
+  try { cache = await caches.open('pyscriptc-compiler-v3'); } catch { cache = null; }
   let response = cache ? await cache.match(url) : null;
   let cacheState = 'hit';
   if (!response) {
@@ -88,7 +88,7 @@ function getToolModule(api, name) {
 }
 
 function warmCompilerModules(api) {
-  void Promise.all([getToolModule(api, 'clang22'), getToolModule(api, 'lld22')])
+  void Promise.all([getToolModule(api, 'ir2obj22'), getToolModule(api, 'lld22')])
     .then(() => postMessage({ type: 'toolchain-warm' }))
     .catch(() => {});
 }
@@ -100,7 +100,7 @@ async function boot() {
         readBuffer,
         compileStreaming,
         hostWrite: (text) => postMessage({ type: 'tool-log', text }),
-        clang: 'clang22',
+        clang: 'ir2obj22',
         lld: 'lld22',
         sysroot: 'sysroot22.tar',
         clangExtraArgs: [],
@@ -127,11 +127,11 @@ self.onmessage = async (event) => {
       warmCompilerModules(api);
     }
     if (type !== 'compile') return;
-    postMessage({ id, type: 'progress', stage: 'clang', detail: 'Compiling LLVM with browser clang' });
+    postMessage({ id, type: 'progress', stage: 'ir2obj', detail: 'Optimizing LLVM and emitting the wasm object' });
     await api.ready;
     api.memfs.addFile('input.ll', event.data.llvm);
-    const clang = await getToolModule(api, 'clang22');
-    await api.run(clang, 'clang', '-cc1', '-emit-obj', '-disable-free', '-triple', 'wasm32-wasip1', '-ferror-limit', '19', '-O2', '-o', 'input.o', '-x', 'ir', 'input.ll');
+    const ir2obj = await getToolModule(api, 'ir2obj22');
+    await api.run(ir2obj, 'pysc-ir2obj', 'input.ll', 'input.o');
     postMessage({ id, type: 'progress', stage: 'lld', detail: 'Linking the WASI executable' });
     const lld = await getToolModule(api, 'lld22');
     await api.run(lld, 'wasm-ld', '--export-dynamic', '-z', 'stack-size=1048576', '--max-memory=268435456', '-Llib/wasm32-wasip1', 'lib/wasm32-wasip1/crt1.o', 'input.o', ...RT_OBJECTS, '-lc', '-lm', '-lclang_rt.builtins', '-o', 'out.wasm');

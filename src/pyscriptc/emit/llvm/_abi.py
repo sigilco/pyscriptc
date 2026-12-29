@@ -186,8 +186,10 @@ class AbiMixin(EmitterBase):
         self.line(f"store {_llvm_type(typ)} {value}, ptr {slot}")
 
     # boxed:begin
-    # Island trampoline marshalling (issue #553). The kind codes match
-    # `ps_island.c`; `pad` carries the element kind for a list.
+    # Island trampoline marshalling (issue #553). The kind codes are
+    # machine-checked against `island-boundary.json`; `pad` carries the
+    # element kind for a list. They stay literal here because the one-file
+    # selfpack carries Python modules, not sibling data files.
     _ISLAND_ARG_CODES = {"none": 0, "int": 1, "float": 2, "str": 3, "bool": 4, "list": 5, "bytes": 6, "dict": 8}
 
     def _island_code(self, typ: dict[str, Any]) -> int:
@@ -1548,6 +1550,9 @@ class AbiMixin(EmitterBase):
     def _seq_at(self, seq: str, index: str, elem: dict[str, Any]) -> str:
         needed = self.needed
         needed.add("seq")
+        fast = self._seq_scalar_fast_get(seq, index, elem)
+        if fast is not None:
+            return fast
         out = self._alloca(_memory_type(elem))
         self.line(f"call void @ps_seq_get(ptr {seq}, i64 {index}, ptr {out})")
         return self._widen_cell(elem, out)

@@ -1107,6 +1107,72 @@ fn ps_kmp_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const
     return if (counting) hits else -1;
 }
 
+inline fn ps_rev_needle(sp: [*]const u8, sn: usize, i: usize) u8 {
+    return sp[sn - 1 - i];
+}
+
+fn ps_kmp_build_reverse(sn: usize, sp: [*]const u8, table: [*]i64) void {
+    table[0] = 0;
+    var i: usize = 1;
+    while (i < sn) : (i += 1) {
+        var l: i64 = table[i - 1];
+        while (l > 0 and ps_rev_needle(sp, sn, i) != ps_rev_needle(sp, sn, @intCast(l))) {
+            l = table[@intCast(l - 1)];
+        }
+        if (ps_rev_needle(sp, sn, i) == ps_rev_needle(sp, sn, @intCast(l))) {
+            l += 1;
+        }
+        table[i] = l;
+    }
+}
+
+fn ps_byte_pass_reverse(p: [*]const u8, start: usize, end: usize, needle: u8) i64 {
+    var next: usize = end;
+    while (next > start) {
+        next -= 1;
+        if (p[next] == needle) {
+            return @intCast(next);
+        }
+    }
+    return -1;
+}
+
+fn ps_kmp_pass_reverse(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const u8, table: [*]const i64) i64 {
+    // The rightmost original occurrence is the leftmost occurrence of the
+    // reversed needle in the reversed range. Walking that reversed stream
+    // lets a hit near the end answer without reading the whole range; the
+    // overlap discipline is unchanged ("aaa".rfind("aa") is 1).
+    var q: usize = 0;
+    var j: usize = 0;
+    const len: usize = end - start;
+    while (j < len) : (j += 1) {
+        const c = p[end - 1 - j];
+        while (q > 0 and ps_rev_needle(sp, sn, q) != c) {
+            q = @intCast(table[q - 1]);
+        }
+        if (ps_rev_needle(sp, sn, q) == c) {
+            q += 1;
+        }
+        if (q == sn) {
+            return @intCast(end - j - 1);
+        }
+    }
+    return -1;
+}
+
+fn ps_naive_pass_reverse(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const u8) i64 {
+    // The allocation-failure fallback: the same answers, the old worst-case
+    // complexity, but still the right-to-left scan order.
+    var next: usize = end - sn + 1;
+    while (next > start) {
+        next -= 1;
+        if (ps.memcmp(p + next, sp, sn) == 0) {
+            return @intCast(next);
+        }
+    }
+    return -1;
+}
+
 fn ps_naive_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const u8, counting: bool, last: bool) i64 {
     // The allocation-failure fallback: the same answers, the old complexity.
     var i: usize = start;
@@ -1135,11 +1201,23 @@ fn ps_sub_pass(p: [*]const u8, start: usize, end: usize, sn: usize, sp: [*]const
     if (sn == 0 or end <= start or end - start < sn) {
         return if (counting) 0 else -1;
     }
+    if (last and !counting and sn == 1) {
+        return ps_byte_pass_reverse(p, start, end, sp[0]);
+    }
     const mem = ps.malloc(sn * @sizeOf(i64));
     if (mem == null) {
+        if (last and !counting) {
+            return ps_naive_pass_reverse(p, start, end, sn, sp);
+        }
         return ps_naive_pass(p, start, end, sn, sp, counting, last);
     }
     const table: [*]i64 = @ptrCast(@alignCast(mem.?));
+    if (last and !counting) {
+        ps_kmp_build_reverse(sn, sp, table);
+        const out = ps_kmp_pass_reverse(p, start, end, sn, sp, table);
+        ps.free(mem);
+        return out;
+    }
     ps_kmp_build(sn, sp, table);
     const out = ps_kmp_pass(p, start, end, sn, sp, table, counting, last);
     ps.free(mem);
@@ -1318,6 +1396,54 @@ pub fn ps_str_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, st
     const b1 = ps_cp_byte_offset(n, p, end);
     return ps_sub_pass(p.?, @intCast(b0), @intCast(b1), @intCast(sn), sp.?, true, false);
 }
+fn ps_affix_in_bytes(p: ?[*]const u8, b0: i64, b1: i64, sn: i64, sp: ?[*]const u8, prefix: bool) i32 {
+    if (sn == 0) {
+        return 1;
+    }
+    if (b1 - b0 < sn) {
+        return 0;
+    }
+    const at: i64 = if (prefix) b0 else b1 - sn;
+    return if (ps.memcmp(p.? + @as(usize, @intCast(at)), sp, @intCast(sn)) == 0) 1 else 0;
+}
+
+fn ps_str_affix_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64, prefix: bool) i32 {
+    const chars = ps_str_nchars(n, p);
+    const start = ps_slice_start(start_in, chars);
+    const end = ps_slice_end(end_in, chars);
+    if (start > end) {
+        return 0;
+    }
+    const b0 = ps_cp_byte_offset(n, p, start);
+    const b1 = ps_cp_byte_offset(n, p, end);
+    return ps_affix_in_bytes(p, b0, b1, sn, sp, prefix);
+}
+
+pub fn ps_str_startswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_str_affix_range(n, p, sn, sp, start, end, true);
+}
+
+pub fn ps_str_endswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_str_affix_range(n, p, sn, sp, start, end, false);
+}
+
+fn ps_buf_affix_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64, prefix: bool) i32 {
+    const start = ps_slice_start(start_in, n);
+    const end = ps_slice_end(end_in, n);
+    if (start > end) {
+        return 0;
+    }
+    return ps_affix_in_bytes(p, start, end, sn, sp, prefix);
+}
+
+pub fn ps_buf_startswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_buf_affix_range(n, p, sn, sp, start, end, true);
+}
+
+pub fn ps_buf_endswith_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i32 {
+    return ps_buf_affix_range(n, p, sn, sp, start, end, false);
+}
+
 pub fn ps_str_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_str_find_range(n, p, sn, sp, start, end);
     if (at < 0) {
@@ -2494,6 +2620,10 @@ comptime {
     @export(&ps_str_count, .{ .name = "ps_str_count", .visibility = .hidden });
     @export(&ps_str_index, .{ .name = "ps_str_index", .visibility = .hidden });
     @export(&ps_str_rfind, .{ .name = "ps_str_rfind", .visibility = .hidden });
+    @export(&ps_str_startswith_range, .{ .name = "ps_str_startswith_range", .visibility = .hidden });
+    @export(&ps_str_endswith_range, .{ .name = "ps_str_endswith_range", .visibility = .hidden });
+    @export(&ps_buf_startswith_range, .{ .name = "ps_buf_startswith_range", .visibility = .hidden });
+    @export(&ps_buf_endswith_range, .{ .name = "ps_buf_endswith_range", .visibility = .hidden });
     @export(&ps_str_find_range, .{ .name = "ps_str_find_range", .visibility = .hidden });
     @export(&ps_str_rfind_range, .{ .name = "ps_str_rfind_range", .visibility = .hidden });
     @export(&ps_str_count_range, .{ .name = "ps_str_count_range", .visibility = .hidden });

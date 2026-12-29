@@ -1,6 +1,6 @@
 ---
 title: Direct WASM backend evaluation
-description: Cost and payoff assessment for emitting WASM without the browser clang/lld toolchain.
+description: Cost and payoff assessment for emitting WASM without the browser LLVM toolchain.
 ---
 
 # Direct WASM backend evaluation
@@ -11,18 +11,18 @@ A narrower wasm-object emitter is the only worth revisiting later, and only afte
 
 ## Measured baseline
 
-The current browser lane uses the existing LLVM emitter, pinned WASM clang 22, pinned wasm-ld 22, and prebuilt runtime objects.
+The current browser lane uses the existing LLVM emitter, a pinned wasm-only LLVM ir2obj 22 artifact, pinned wasm-ld 22, and prebuilt runtime objects.
 
 | Measure | Current value | Source |
 |---|---:|---|
-| Compressed first activation estimate | 24.9 MiB | `wasm-compiler-payload-receipt.json` |
-| Compressed clang asset | 10.17 MiB | browser asset manifest |
+| Compressed first activation estimate | 20.5 MiB | `wasm-compiler-payload-receipt.json` |
+| Compressed ir2obj asset | 5.67 MiB | browser asset manifest |
 | Compressed lld asset | 5.79 MiB | browser asset manifest |
-| Compressed runtime object pack | 1.06 MiB | browser asset manifest |
+| Compressed runtime object pack | 1.35 MiB | browser asset manifest |
 | Production warm edit-to-output | 1.313 s, including 0.700 s debounce | `wasm-compiler-live-preview-receipt.json` |
 | Warm compile+run budget | 3 s target, 7 s hard cap | WASM compiler spec |
 
-The payload motive is real: clang plus lld contribute about 16 MiB, roughly two thirds of estimated first activation transfer.
+The payload motive is real: ir2obj plus lld contribute about 11.5 MiB, roughly half of estimated first activation transfer.
 The latency motive is weak for warm editing: excluding debounce, the measured compile/link/run pipeline is already around 0.6 s in the live-preview receipt.
 The largest user-facing cost is first activation transfer, not warm instruction selection.
 
@@ -45,9 +45,9 @@ They do not cover the same runtime surface, object model, exception surface, or 
 
 | Option | Payload effect | Compiler work | Verdict |
 |---|---|---|---|
-| Keep clang+lld | None | None | Correct default now |
-| Emit a wasm object, keep wasm-ld | Can remove clang's 10.17 MiB asset | New code generator plus wasm object symbols, relocations, data, tables, and linking metadata | Revisit only as a bounded prototype |
-| Emit a final wasm module | Can remove clang+lld's 15.96 MiB | Object generation plus linker memory layout, relocation resolution, CRT/runtime composition, tables, and exports | Not justified now |
+| Keep the LLVM ir2obj+lld artifacts | None | None | Correct default now |
+| Emit a wasm object, keep wasm-ld | Can remove ir2obj's 5.67 MiB asset | New code generator plus wasm object symbols, relocations, data, tables, and linking metadata | Revisit only as a bounded prototype |
+| Emit a final wasm module | Can remove ir2obj+lld's 11.46 MiB | Object generation plus linker memory layout, relocation resolution, CRT/runtime composition, tables, and exports | Not justified now |
 | Emit LLVM bitcode instead of text | No meaningful asset reduction | Requires LLVM bitcode writer and still needs LLVM instruction selection | Dead end for this goal |
 | Optimize the current lane | Incremental | Asset splitting, caching, warmup, and payload discipline | Preferred near-term lane |
 
