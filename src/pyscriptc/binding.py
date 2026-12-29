@@ -444,11 +444,8 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("    return value;")
     lines.append("}")
     lines.append("")
-    lines.append("PS_BIND_VIS void *ps_bind_alloc(int64_t len) {")
-    lines.append("    if (len < 0) {")
-    lines.append("        return NULL;")
-    lines.append("    }")
-    lines.append("    return malloc(len > 0 ? (size_t)len : 1);")
+    lines.append("PS_BIND_VIS void *ps_bind_alloc(size_t len) {")
+    lines.append("    return malloc(len > 0 ? len : 1);")
     lines.append("}")
     lines.append("")
     lines.append("PS_BIND_VIS void ps_bind_free(void *ptr) {")
@@ -627,6 +624,7 @@ def render_binding_header(module_name: str, emitted: list[dict[str, Any]]) -> st
         f"#define {guard}",
         "",
         "#include <stdbool.h>",
+        "#include <stddef.h>",
         "#include <stdint.h>",
         "",
         "typedef struct {",
@@ -640,7 +638,7 @@ def render_binding_header(module_name: str, emitted: list[dict[str, Any]]) -> st
         "const char *ps_bind_name(void);",
         "const char *ps_bind_message(void);",
         "void ps_bind_clear(void);",
-        "void *ps_bind_alloc(int64_t len);",
+        "void *ps_bind_alloc(size_t len);",
         "void ps_bind_free(void *ptr);",
         "",
     ]

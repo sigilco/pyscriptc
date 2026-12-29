@@ -192,3 +192,30 @@ def test_dunder_files_are_never_siblings(tmp_path: Path) -> None:
     script = write(tmp_path / "prog.py", "print('y')\n")
     names = [name for name, _p, _ip in _discover_sibling_units(script)]
     assert names == ["helper"]
+
+
+def test_crowded_scan_skips_package_probes_for_non_modules(tmp_path: Path, monkeypatch) -> None:
+    from pyscriptc.package import _discover_sibling_units
+
+    write(tmp_path / "helper.py", "X = 1\n")
+    write(tmp_path / "pkg" / "__init__.py", "X = 2\n")
+    for index in range(200):
+        write(tmp_path / f"artifact-{index}.txt", "x\n")
+    script = write(tmp_path / "main.py", "print('x')\n")
+
+    original = Path.is_file
+    calls = 0
+
+    def counting_is_file(self: Path, *args, **kwargs) -> bool:
+        nonlocal calls
+        calls += 1
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", counting_is_file)
+    names = sorted(name for name, _p, _ip in _discover_sibling_units(script))
+    assert names == ["helper", "pkg"]
+    # The scan itself needs only the directory check and the one plausible
+    # package probe. Before #2496 the 200 generated artifacts each paid a
+    # `<name>/__init__.py` stat even though their dotted names cannot be
+    # packages.
+    assert calls <= 4

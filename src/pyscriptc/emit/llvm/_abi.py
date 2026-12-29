@@ -186,8 +186,10 @@ class AbiMixin(EmitterBase):
         self.line(f"store {_llvm_type(typ)} {value}, ptr {slot}")
 
     # boxed:begin
-    # Island trampoline marshalling (issue #553). The kind codes match
-    # `ps_island.c`; `pad` carries the element kind for a list.
+    # Island trampoline marshalling (issue #553). The kind codes are
+    # machine-checked against `island-boundary.json`; `pad` carries the
+    # element kind for a list. They stay literal here because the one-file
+    # selfpack carries Python modules, not sibling data files.
     _ISLAND_ARG_CODES = {"none": 0, "int": 1, "float": 2, "str": 3, "bool": 4, "list": 5, "bytes": 6, "dict": 8}
 
     def _island_code(self, typ: dict[str, Any]) -> int:
@@ -1218,14 +1220,77 @@ class AbiMixin(EmitterBase):
         self._call_void("ps_to_thread_start", [f"ptr {record}", f"ptr {pair}"])
         return ""
 
+    def _seq_scalar_fast_push(self, seq: str, value: str, slot: str, elem: dict[str, Any], value_kind: str) -> bool:
+        """An inline scalar list append when spare capacity is already there.
+
+        Growth stays in `ps_seq_push`: its overflow, allocation and index
+        reserve discipline is not duplicated here. A live membership index
+        also stays in the runtime call because push updates that index
+        incrementally. The inline lane is only the ordinary numeric-list
+        case: no growth and no membership index.
+        """
+        if elem is None or not thas(elem, "kind"):
+            return False
+        kind: str = tacc(elem, "kind")
+        if kind not in {"int", "float", "bool"} or kind != value_kind:
+            return False
+        mem = _memory_type(elem)
+        len_ptr = self.tmp()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        cap_ptr = self.tmp()
+        self.line(f"{cap_ptr} = getelementptr i8, ptr {seq}, i64 32")
+        cap = self.tmp()
+        self.line(f"{cap} = load i64, ptr {cap_ptr}")
+        idx_slot = self.tmp()
+        self.line(f"{idx_slot} = getelementptr i8, ptr {seq}, i64 40")
+        idx = self.tmp()
+        self.line(f"{idx} = load ptr, ptr {idx_slot}")
+        room = self.tmp()
+        self.line(f"{room} = icmp ult i64 {length}, {cap}")
+        no_idx = self.tmp()
+        self.line(f"{no_idx} = icmp eq ptr {idx}, null")
+        can_inline = self.tmp()
+        self.line(f"{can_inline} = and i1 {room}, {no_idx}")
+        fast = self.fresh("seq.push.fast")
+        fallback = self.fresh("seq.push.call")
+        done = self.fresh("seq.push.done")
+        self.line(f"br i1 {can_inline}, label %{fast}, label %{fallback}")
+        self.terminated = 1
+        self.block(fast)
+        data_slot = self.tmp()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp()
+        self.line(f"{cell} = getelementptr {mem}, ptr {data}, i64 {length}")
+        self.line(f"store {mem} {value}, ptr {cell}")
+        next_len = self.tmp()
+        self.line(f"{next_len} = add i64 {length}, 1")
+        self.line(f"store i64 {next_len}, ptr {len_ptr}")
+        self.line(f"br label %{done}")
+        self.terminated = 1
+        self.block(fallback)
+        self._abi_decl("ps_seq_push", "void", ["ptr", "ptr"])
+        self.line(f"call void @ps_seq_push(ptr {seq}, ptr {slot})")
+        self.line(f"br label %{done}")
+        self.terminated = 1
+        self.block(done)
+        return True
+
     def _emit_list_push(self, expr: dict[str, Any], values: list[str]) -> str:
         seq, elem = values
         all_args: list[dict[str, Any]] = _node_args(expr)
+        arg0: dict[str, Any] = all_args[0]
         arg1: dict[str, Any] = all_args[1]
+        seq_t = _arg_type(arg0)
         elem_t = _arg_type(arg1)
         slot = self._own_stash_cell(elem_t, elem)
-        self._abi_decl("ps_seq_push", "void", ["ptr", "ptr"])
-        self._call_void("ps_seq_push", [f"ptr {seq}", f"ptr {slot}"])
+        seq_elem = tacc(seq_t, "elem") if self._type_kind(seq_t) == "list" and thas(seq_t, "elem") else {}
+        if not self._seq_scalar_fast_push(seq, elem, slot, seq_elem, self._type_kind(elem_t)):
+            self._abi_decl("ps_seq_push", "void", ["ptr", "ptr"])
+            self._call_void("ps_seq_push", [f"ptr {seq}", f"ptr {slot}"])
         if self._type_kind(elem_t) in {"str", "bytes"}:
             self._release_str_value(elem)
         return ""
@@ -1548,6 +1613,9 @@ class AbiMixin(EmitterBase):
     def _seq_at(self, seq: str, index: str, elem: dict[str, Any]) -> str:
         needed = self.needed
         needed.add("seq")
+        fast = self._seq_scalar_fast_get(seq, index, elem)
+        if fast is not None:
+            return fast
         out = self._alloca(_memory_type(elem))
         self.line(f"call void @ps_seq_get(ptr {seq}, i64 {index}, ptr {out})")
         return self._widen_cell(elem, out)

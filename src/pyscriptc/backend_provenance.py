@@ -80,8 +80,15 @@ def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
                 "libs": list(manifest.libs),
                 "libDirs": list(manifest.lib_dirs),
                 "includeDirs": list(manifest.include_dirs),
+                "frameworks": list(manifest.frameworks),
+                "frameworkDirs": list(manifest.framework_dirs),
+                "msvcLibs": list(manifest.msvc_libs),
                 "trust": trust,
-                "dynamicDependencies": [{"name": lib, "source": "libs"} for lib in manifest.libs],
+                "dynamicDependencies": [
+                    *[{"name": lib, "source": "libs"} for lib in manifest.libs],
+                    *[{"name": framework, "source": "frameworks"} for framework in manifest.frameworks],
+                    *[{"name": f"{lib}.lib", "source": "msvc_libs"} for lib in manifest.msvc_libs],
+                ],
             }
         )
     return rows
