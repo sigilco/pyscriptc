@@ -294,8 +294,9 @@ ROWS: list[dict[str, Any]] = [
         "*-windows-* targets produce a Win32 PE with a smaller than POSIX surface",
         None,
         docs=f"{DOC}#33",
-        note="cross-target divergence; the runtime surface is byte-compared against the oracle by "
-        "scripts/win_parity.py (18 probes) on a real windows-2022 CI runner, and the native-compile leg "
+        note="cross-target divergence; the runtime surface is verified by "
+        "scripts/win_parity.py (22 probes, with explicit expectations on the platform-shaped rows) "
+        "on a real windows-2022 CI runner, and the native-compile leg "
         "builds the same battery on the Windows host itself through zig cc (clang is refused with PS4305: "
         "MSVC headers lack the runtime's POSIX surface)",
     ),
@@ -479,6 +480,13 @@ ROWS: list[dict[str, Any]] = [
         "drops the iterator's reference to the list, so the appended rows stay invisible to it",
         "d130_list_iterator_sinkstate.py",
         docs=f"{DOC}#130",
+    ),
+    _row(
+        "D131",
+        "tomllib date/time scalars are str values normalized to CPython's str() text; "
+        "equality and type-sensitive operations expose the representation",
+        "d131_tomllib_temporal_representation.py",
+        docs=f"{DOC}#131",
     ),
     _row(
         "D45",

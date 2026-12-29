@@ -93,7 +93,7 @@ A plain install carries no C toolchain (the wheel is about 100 MB per platform).
 
 Release builds send pseudonymous usage events (PostHog EU) so we learn which unsupported constructs block users. Opt out with `PYSC_NO_TELEMETRY=1`, `DO_NOT_TRACK=1` or `pyscriptc telemetry disable`; details in the [telemetry guide](https://pyscriptc.dev/guide/telemetry/) and the [privacy notice](https://github.com/sigilco/pyscriptc/blob/master/PRIVACY.md).
 
-The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: the `pyscriptc` binary runs there (experimental) and `coverage` works. Emitted programs are experimental cross-compilation only: `pyscriptc build FILE --target x86_64-windows-gnu --driver zig` builds a Windows binary from Linux or macOS, but no CI job runs the output and Windows semantics are unverified. Native Windows compiles are not supported yet.
+The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: native x86_64 compile+run is exercised in CI through zig. Windows arm64 host binaries are not published; the arm64 release row is a probe only.
 
 ## Documentation
 
@@ -240,7 +240,7 @@ Everything in this section was hit by running the [trial](#try-it-in-five-minute
 - Untyped third-party packages route to the island on master as well, and the island is not self-contained. With `requests` imported, the build notes `PS2002 (requests): requests is not in the closed import table; it routes to the island lane (requires libpython)` and then stops with `PS4304`, so the binary links the build host's libpython and runs only where that exact interpreter library exists. Imports resolve against the host interpreter at run time, so a package present in the build venv but absent from the host environment is a run-time `ModuleNotFoundError: No module named 'requests'` (exit 1). `--embed-python=bundle` does not help for these: `PS4302: the dependency charset-normalizer ... cannot be bundled: the installed distribution carries a compiled extension; a bundle carries pure Python only`. Island code runs at interpreter speed plus a marshalling cost per boundary call, so an island-heavy program is not faster than CPython, only packaged differently.
 - Performance and memory on real scripting work are the trial table, not the kernel group numbers: about 2x faster and 3 to 7 times the peak memory there. Reproduce before quoting either figure; both move release to release.
 - These numbers are one machine (Apple M4, macOS 27.2.1). The project's own reference numbers come from a Linux x86_64 host, and the nightly job tracks drift; a number without its host attached is not meaningful.
-- Native Windows compiles are not supported, and cross-built Windows binaries run unverified: CI builds them but no job executes them.
+- Windows host support is x86_64 only: native x86_64 compile+run is CI-tested, but no Windows arm64 host binary is published.
 
 ## What it does not do yet
 
