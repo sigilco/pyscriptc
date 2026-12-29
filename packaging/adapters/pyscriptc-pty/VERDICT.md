@@ -29,8 +29,16 @@ programs, with the same `import ptylib` debugging on CPython.
   POSIX termios or synthesize POSIX signals. `tests/test_conpty.py`
   cross-compiles the translation unit with zig's real Windows headers and
   verifies exact ABI surface parity with the POSIX manifest, then
-  cross-links the exported ctypes DLL. **Compile and link shape pass;
-  runtime behavior still requires a Windows host receipt.**
+  cross-links the exported ctypes DLL. The CI windows parity lane also
+  cross-compiles `tests/conpty_probe.c` plus `tests/conpty_child.c` and
+  executes them on windows-2022 through `tests/run_conpty_receipt.py`,
+  deliberately placing the child behind a spaced path. That receipt covers
+  spawn through a quoted CreateProcess command line, output capture,
+  input writes, ResizePseudoConsole visibility inside the child, raw
+  exit-code reaping and close. **Compile and link shape pass locally; the
+  CI job is the runtime receipt. Wine is not accepted as evidence because
+  its pseudoconsole implementation does not faithfully redirect output or
+  resize in the manual probe.**
 
 ## Lane recipes harvested
 

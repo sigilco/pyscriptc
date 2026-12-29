@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """ConPTY backend compile-shape receipt.
 
-There is no Windows host in this lane, so this test does not claim runtime
-behavior. It verifies the separate native ConPTY translation unit against
-the real Windows headers and checks that ffi-windows.toml exposes exactly
-the same typed ptyio_low surface as the POSIX manifest. Run with
+There is no Windows host in this lane, so the runtime claim comes from the
+real-windows CI receipt instead. This test verifies the separate native
+ConPTY translation unit against the real Windows headers and checks that
+ffi-windows.toml exposes exactly the same typed ptyio_low surface as the
+POSIX manifest. Run with
     python packaging/adapters/pyscriptc-pty/tests/test_conpty.py
 Exits 0 on pass, 1 otherwise."""
 
@@ -96,6 +97,55 @@ def main() -> int:
     if not os.path.isfile(dll) or os.path.getsize(dll) == 0:
         print("cross-link produced no ctypes dll")
         return 1
+    child_exe = os.path.join(work, "conpty_child.exe")
+    probe_exe = os.path.join(work, "conpty_probe.exe")
+    proc = subprocess.run(
+        [
+            zig,
+            "cc",
+            "-target",
+            "x86_64-windows-gnu",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            os.path.join(here, "tests", "conpty_child.c"),
+            "-o",
+            child_exe,
+        ],
+        capture_output=True,
+        timeout=120,
+    )
+    if proc.returncode != 0:
+        print(proc.stderr.decode()[-2000:])
+        return 1
+    proc = subprocess.run(
+        [
+            zig,
+            "cc",
+            "-target",
+            "x86_64-windows-gnu",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-I",
+            os.path.join(repo, "src", "pyscriptc", "runtime"),
+            os.path.join(here, "tests", "conpty_probe.c"),
+            os.path.join(here, "ps_ffi_pty_conpty.c"),
+            os.path.join(here, "ps_rt_stub.c"),
+            "-o",
+            probe_exe,
+        ],
+        capture_output=True,
+        timeout=120,
+    )
+    if proc.returncode != 0:
+        print(proc.stderr.decode()[-2000:])
+        return 1
+    if not os.path.isfile(child_exe) or not os.path.isfile(probe_exe):
+        print("conpty receipt cross-compile produced no executables")
+        return 1
 
     prog = os.path.join(work, "prog")
     os.makedirs(prog)
@@ -150,6 +200,7 @@ def main() -> int:
     print("ConPTY ctypes dll link shape: PASS")
     print("pyscriptc windows-gnu link shape: PASS")
     print("typed ABI surface parity: PASS")
+    print("real-windows receipt compile shape: PASS")
     return 0
 
 
