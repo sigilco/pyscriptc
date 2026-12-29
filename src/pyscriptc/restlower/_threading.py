@@ -39,8 +39,8 @@ def _lock_value(lo: Any, node: ast.Call, span: dict[str, Any], recursive: bool) 
 
 
 def _threading_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-    """`threading.Lock`, `RLock`, `get_ident`, `active_count`, `Event`,
-    `Condition`, `Semaphore` and `Thread`."""
+    """`threading.Lock`, `RLock`, `get_ident`, `Event`, `Condition`,
+    `Semaphore` and `Thread`."""
     if attr in {"Lock", "RLock"}:
         lo._reject_keywords(node)
         if node.args:
@@ -51,11 +51,6 @@ def _threading_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) ->
         if node.args:
             lo.fail(node, "PS2003", "threading.get_ident expects 0 argument(s)")
         return lo._abi_call("threading", "get_ident", [], _t_leaf("int"), "ps_thread_ident", span)
-    if attr == "active_count":
-        lo._reject_keywords(node)
-        if node.args:
-            lo.fail(node, "PS2003", "threading.active_count expects 0 argument(s)")
-        return lo._abi_call("threading", "active_count", [], _t_leaf("int"), "ps_thread_active_count", span)
     if attr == "Event":
         lo._reject_keywords(node)
         if node.args:

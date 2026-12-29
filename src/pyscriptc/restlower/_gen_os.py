@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _show
 from pyscriptc.restlower._shared import _const_bool
 from pyscriptc.tacc import tacc
 
@@ -240,6 +241,46 @@ def _lower_system(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     return lo._abi_call("os", "system", [arg0], {"kind": "int"}, "ps_os_system", span)
 
 
+def _lower_listdir(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "os.listdir expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") != "str":
+        lo.fail(node, "PS1003", f"os.listdir argument is {_show(tacc(arg0, 'type'))}, expected str")
+    return lo._abi_call("os", "listdir", [arg0], {"kind": "list", "elem": {"kind": "str"}}, "ps_os_listdir", span)
+
+
+def _lower_stat(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "os.stat expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") != "str":
+        lo.fail(node, "PS1003", f"os.stat argument is {_show(tacc(arg0, 'type'))}, expected str")
+    return lo._abi_call("os", "stat", [arg0], {"kind": "class", "name": "Stat"}, "ps_os_stat", span)
+
+
+def _lower_fstat(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "os.fstat expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") != "int":
+        lo.fail(node, "PS1003", f"os.fstat argument is {_show(tacc(arg0, 'type'))}, expected int")
+    return lo._abi_call("os", "fstat", [arg0], {"kind": "class", "name": "Stat"}, "ps_os_fstat", span)
+
+
+def _lower_lstat(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "os.lstat expects 1 argument(s)")
+    arg0 = lo._expr(node.args[0])
+    if tacc(tacc(arg0, "type"), "kind") != "str":
+        lo.fail(node, "PS1003", f"os.lstat argument is {_show(tacc(arg0, 'type'))}, expected str")
+    return lo._abi_call("os", "lstat", [arg0], {"kind": "class", "name": "Stat"}, "ps_os_lstat", span)
+
+
 def _lower_makedirs(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     slots = lo._place_nodes(node, ["path", "exist_ok"])
     if slots[0] is None:
@@ -299,6 +340,14 @@ def _os_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[s
         return _lower_write(lo, node, span)
     elif attr == "system":
         return _lower_system(lo, node, span)
+    elif attr == "listdir":
+        return _lower_listdir(lo, node, span)
+    elif attr == "stat":
+        return _lower_stat(lo, node, span)
+    elif attr == "fstat":
+        return _lower_fstat(lo, node, span)
+    elif attr == "lstat":
+        return _lower_lstat(lo, node, span)
     elif attr == "makedirs":
         return _lower_makedirs(lo, node, span)
     lo.fail(node, "PS2001", f"os.{attr} is not in the lowered subset of os")

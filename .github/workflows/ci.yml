@@ -612,9 +612,11 @@ jobs:
     # One small lane instead of three full shards: macos minutes bill at
     # 10x and the runner queue starves them. The Apple mobile archive checks
     # run here too, serially on the same runner, so each PR queues one macOS
-    # job rather than two while keeping the same coverage.
+    # job rather than two while keeping the same coverage. The lane needs a
+    # Darwin/Xcode host, not a macOS 26 host: the simulator link target is
+    # iOS 15 and the release matrix keeps the macos-26 coverage.
     name: macos platform tests
-    runs-on: macos-26
+    runs-on: macos-15
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
     timeout-minutes: 60

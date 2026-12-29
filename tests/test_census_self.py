@@ -469,12 +469,14 @@ def test_self_census_ballpark() -> None:
     # rebind and scope-exit machinery in the emitter and measures 143,046,
     # so the ceiling moves to 144k. The scalar-list write and append fast lanes
     # (#2714/#2716) measure 144,110 over the merged master repair wave, so the
-    # ceiling moves to 145k. The closed scalar/mixed union representation and
-    # its MIR ownership lane measure 145,227, so the ceiling moves to 146k.
-    # The closed-world class/protocol dispatch lane (virtual dispatch entries,
-    # structural Protocol conformance, contract signatures and abstract
-    # enforcement) measures 146,065, so the ceiling moves to 147k.
-    assert 11_000 <= census["lines"] <= 147_000
+    # ceiling moves to 145k. The positional pure-row migration train (#2232)
+    # measures 146,661 over that master, and the closed scalar/mixed union
+    # representation plus its MIR ownership lane adds the union machinery on
+    # top; the integrated tree measures 147,884. The closed-world
+    # class/protocol dispatch lane (virtual dispatch entries, structural
+    # Protocol conformance, contract signatures and abstract enforcement)
+    # measures 148,452 on top of that integration, so the ceiling moves to 149k.
+    assert 11_000 <= census["lines"] <= 149_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

@@ -1,0 +1,109 @@
+# The urllib.parse lowering rows (issue #2232 migration wave). unquote,
+# unquote_plus, urlsplit and urlparse are fixed positional rows; quote and
+# quote_plus use the fill lane so keyword spellings keep caller-order
+# evaluation. urlencode and parse_qs use the same positional row with the
+# dictionary type spellings the container migration adds.
+schema = 1
+
+[module]
+name = "urllib.parse"
+runtime = "ps_url.c"
+doc = "the quoting, unquoting and URL-splitting calls"
+
+[[member]]
+name = "quote"
+kind = "function"
+class = "fill"
+lane = "module"
+returns = "str"
+symbol = "ps_url_quote"
+params = [
+  { name = "string", type = "str" },
+  { name = "safe", type = "str", default = "/" },
+]
+
+[[member]]
+name = "quote_plus"
+kind = "function"
+class = "fill"
+lane = "module"
+returns = "str"
+symbol = "ps_url_quote_plus"
+params = [
+  { name = "string", type = "str" },
+  { name = "safe", type = "str", default = "" },
+]
+
+[[member]]
+name = "urlencode"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_url_encode"
+params = [
+  { name = "query", type = "dict[str,str]" },
+]
+
+[[member]]
+name = "parse_qs"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "dict[str,list[str]]"
+symbol = "ps_url_parse_qs"
+params = [
+  { name = "qs", type = "str" },
+]
+
+[[member]]
+name = "unquote"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_url_unquote"
+params = [
+  { name = "string", type = "str" },
+]
+
+[[member]]
+name = "unquote_plus"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "str"
+symbol = "ps_url_unquote_plus"
+params = [
+  { name = "string", type = "str" },
+]
+
+[[member]]
+name = "urlsplit"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "class:SplitResult"
+symbol = "ps_url_split"
+probe = "y: urllib.parse.SplitResult = urllib.parse.urlsplit(s)"
+params = [
+  { name = "url", type = "str" },
+]
+
+[[member]]
+name = "urlparse"
+kind = "function"
+class = "pure"
+lane = "module"
+diagnostic = "fixed"
+returns = "class:ParseResult"
+symbol = "ps_url_parse"
+probe = "y: urllib.parse.ParseResult = urllib.parse.urlparse(s)"
+params = [
+  { name = "url", type = "str" },
+]
