@@ -30,11 +30,16 @@ optional-import guard - while the interpreted world imports it for real.
   `CSI u` keys, X10 and SGR mouse, bracketed paste, focus in/out, cursor
   position/device replies, and injected resize events. The tagged record
   is the compile-native stand-in for the eventual closed multi-arm union.
-- `tui.screen` - the line-diff screen model: two flat cell buffers in
-  vtlib's parallel-array model, a diff pass emitting the minimal escape
-  stream transforming front into back. Untouched cells cost nothing;
-  one absolute CUP per dirty run; rendition re-emits only on change;
-  wide glyphs write through a blank continuation cell.
+- `tui.screen` - the packed-cell damage renderer: two flat cell buffers,
+  each cell a text cluster plus one packed rendition word. Writes maintain
+  dirty row spans, so untouched rows cost nothing; inside a dirty row the
+  scan is bounded by the first and last touched cell. A bounded scroll-band
+  detector recognizes vertically shifted contiguous bands and emits
+  scroll-region CSI S/T before ordinary cell damage repairs the remaining
+  rows. Width policy uses the full zero/wide Unicode tables: zero-width
+  marks overlay into the previous cell cluster, wide glyphs use a blank
+  continuation cell, edge-straddling wide glyphs clip rather than splitting,
+  and overwriting either half invalidates the whole wide glyph.
 - `tui.loop` - the immediate-mode lifecycle: `enter` (alt screen, cursor
   hidden, raw mode, sized screen), `emit` (one frame's diff), `leave`
   (inverse-order restore). No callbacks, no subclassing - the app owns
@@ -62,6 +67,10 @@ optional-import guard - while the interpreted world imports it for real.
 - `tests/test_screen.py` - the diff emission fed through the vtlib
   oracle reproduces the back buffer exactly, and the frame scenario is
   byte-identical compiled and interpreted.
+- `tests/test_damage.py` - packed-cell dirty-span receipts, full width
+  policy (combining overlay, wide continuation invalidation, edge clipping
+  and control suppression), scroll-up/scroll-down band emission through the
+  vtlib oracle, and a byte-identical compiled/interpreted probe.
 - `tests/test_pty.py` - the loop composition driven on a real
   pseudo-terminal both worlds: raw mode live (echo suppressed),
   keycodes decode (97 for a, 1000 for the up arrow), teardown restores.
@@ -94,6 +103,6 @@ optional-import guard - while the interpreted world imports it for real.
 
 Host lifecycle consolidation now covers resize, application wakeups and
 fatal teardown of the raw mode plus the alternate screen/cursor state.
-Rendering is still line damage, not packed cell damage with scroll bands.
-Windows remains unimplemented rather than being faked through POSIX
-termios.
+Rendering is packed cell damage with dirty spans and bounded scroll-band
+detection. Windows remains unimplemented rather than being faked through
+POSIX termios.
