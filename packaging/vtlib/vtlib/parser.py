@@ -386,6 +386,10 @@ class Parser:
             listener_obj.insert_lines(p0)
         elif final == "M":
             listener_obj.delete_lines(p0)
+        elif final == "S":
+            listener_obj.scroll_up(p0)
+        elif final == "T":
+            listener_obj.scroll_down(p0)
         elif final == "P":
             listener_obj.delete_characters(p0)
         elif final == "X":

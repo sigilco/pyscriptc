@@ -31,8 +31,8 @@ better feed throughput and cheap snapshot reads.
   and attribute lifecycles (incl 256-palette and truecolor packing),
   scrolling inside and outside margins, insert mode, erase in line and
   display all variants, OSC title/icon, DECSTBM margins with origin
-  mode, insert/delete chars and lines, tab stops, save/restore cursor,
-  alignment display, resize.
+  mode, insert/delete chars and lines, CSI scroll-up/scroll-down (S/T),
+  tab stops, save/restore cursor, alignment display, resize.
 - Two-world receipt (`tests/test_two_worlds.py`): the 4.7MB static
   binary replays a session mixing all of the above byte-identically to
   the interpreted package.

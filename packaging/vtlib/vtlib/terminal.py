@@ -756,6 +756,18 @@ class Terminal:
                 self.attrs[i] = 0
         self._touch(y)
 
+    def scroll_up(self, count: int) -> None:
+        n: int = count if count > 0 else 1
+        while n > 0:
+            self._scroll_up(self.margin_top, self.margin_bottom)
+            n -= 1
+
+    def scroll_down(self, count: int) -> None:
+        n: int = count if count > 0 else 1
+        while n > 0:
+            self._scroll_down(self.margin_top, self.margin_bottom)
+            n -= 1
+
     def insert_lines(self, count: int) -> None:
         n: int = count if count > 0 else 1
         cy: int = self.cursor_y
