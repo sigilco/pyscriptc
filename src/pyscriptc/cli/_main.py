@@ -284,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--emit",
         choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
-        default="llvm",
+        default=None,
         help=emit_help,
     )
     compile_parser.add_argument(
@@ -1220,7 +1220,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument(
         "--emit",
         choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
-        default="llvm",
+        default=None,
         help=emit_help,
     )
     build_parser.add_argument(
@@ -2260,6 +2260,10 @@ def check_cmd(args: argparse.Namespace) -> int:
 def compile_cmd(args: argparse.Namespace) -> int:
     _load_compiler()
     started = time.monotonic()
+    implicit_emit = getattr(args, "emit", None) is None
+    if implicit_emit:
+        args.emit = "llvm"
+    args.emit_implicit = implicit_emit
     _compile_env_defaults(args)
     if getattr(args, "delegate", None):
         delegated = delegate_compile(args, Path(args.source))
@@ -3475,6 +3479,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         ll_path.parent.mkdir(parents=True, exist_ok=True)
         if llvm_text is None:
             raise IRError("internal: emit produced no LLVM text")
+        target = getattr(args, "target", None) or ""
+        if args.emit == "llvm" and getattr(args, "emit_implicit", False) and target.startswith("wasm32"):
+            print(
+                f"note: `--target {target}` without `--emit bin` writes the default textual LLVM artifact, "
+                "not a runnable wasm module; pass `--emit bin` to produce `.wasm`",
+                file=sys.stderr,
+            )
         _write_text(ll_path, llvm_text)
         tset(outputs, "ll", str(ll_path))
         log.info("emit.llvm", output=str(ll_path))
@@ -3533,6 +3544,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 debug_info=debug_info,
                 extra_units=export_units,
                 export_block=export_block,
+                export_symbols=_libbind.export_symbols(emitted_lib),
                 version=_resolve_version(),
                 desktop=mobile is None,
                 include_island=uses_island,
@@ -3547,6 +3559,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(outputs, "lib", str(tacc(artifacts, "archive")))
             tset(outputs, "header", str(tacc(artifacts, "header")))
             tset(outputs, "modulemap", str(tacc(artifacts, "modulemap")))
+            wasm_artifact = artifacts.get("wasm")
+            if wasm_artifact is not None:
+                tset(outputs, "wasm", str(wasm_artifact))
             log.info("archive.library", output=str(tacc(artifacts, "archive")), target=args.target)
             print(str(tacc(artifacts, "archive")))
             if mobile is not None and mobile.family == "android":

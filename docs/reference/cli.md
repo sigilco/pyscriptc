@@ -18,7 +18,7 @@ pyscriptc compile SOURCE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm |
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
@@ -69,7 +69,7 @@ pyscriptc check SOURCE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm |
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
@@ -338,7 +338,7 @@ pyscriptc build FILE|DIR [options]
 | `--skip-check` |  | skip the type-checker preflight |
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
-| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin (the executable artifact; required for a runnable WASI module or component), lib, binding or ext (a CPython extension module); default llvm |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--print PRINT_WHAT` | `diagnostics` | print JSON instead of compiling: diagnostics is the coverage report; exit 3 on a refusal |
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
@@ -411,7 +411,7 @@ When compilation stops on unsupported constructs, pyscriptc prints the root caus
 Use `pyscriptc coverage FILE` to see every individual code.
 
 `PYSC_CC`, `PYSC_LINKER` and `PYSC_TARGET` fill `--driver`, `--linker` and `--target` when the flag is absent; an explicit flag always wins. `PYSC_STRICT` is the ambient spelling of `--strict`: set it to promote compile notes to errors in every compile of the environment, and pass `--no-strict` to win over it. `--strict-modules` is the granular spelling: a comma-separated list of module names whose island notes promote to errors while every other unit keeps the tiered default - the migration-funnel posture, pinning strict on the modules already migrated. An explicit `--strict-modules` wins over `PYSC_STRICT` the same way `--no-strict` does; `--strict` and `--strict-modules` on one command line are an error.
-The two WASI triples of `--target` (`wasm32-wasi-musl`, `wasm32-wasi-p2`) produce device-runnable artifacts rather than host binaries; [mcu-wasi-hosting.md](mcu-wasi-hosting.md) covers which runtime fits which device class, the preopen filesystem contract and the host ABI the artifact expects.
+The WASI triples of `--target` produce device-runnable artifacts rather than host binaries when `--emit bin` is present: `wasm32-wasi-musl` emits a preview1 module, `wasm32-wasi-p2` wraps it into a WASI 0.2 component with `wasm-tools`, and `wasm32-wasip2`/`wasm32-wasip3` link components directly through the pinned wasi-sdk. Without `--emit bin` the compile writes the default textual LLVM artifact. [mcu-wasi-hosting.md](mcu-wasi-hosting.md) covers which runtime fits which device class, the preopen filesystem contract and the host ABI the artifact expects.
 
 ## Notes on `infer`
 
