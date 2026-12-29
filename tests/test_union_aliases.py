@@ -17,10 +17,31 @@ from pathlib import Path
 
 from tests.test_n3_small_gaps import run_cli, write_case
 
+from pyscriptc.lower import lower_source
+from pyscriptc.mirlower import supported_fn
+
 
 def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
     probe = Path(__file__).resolve().parents[1] / "probes" / "differential" / "union_aliases.py"
     out = str(tmp_path / "probe.bin")
+    got = run_cli("compile", str(probe), "--skip-check", "--run", "--emit", "bin", "-o", out)
+    expected = subprocess.run(
+        [sys.executable, str(probe)],
+        capture_output=True,
+        text=True,
+        encoding="latin-1",
+        check=False,
+    )
+    assert (got.returncode, got.stdout, got.stderr) == (
+        expected.returncode,
+        expected.stdout,
+        expected.stderr,
+    )
+
+
+def test_mixed_union_probe_matches_cpython(tmp_path: Path) -> None:
+    probe = Path(__file__).resolve().parents[1] / "probes" / "differential" / "mixed_unions.py"
+    out = str(tmp_path / "mixed_unions.bin")
     got = run_cli("compile", str(probe), "--skip-check", "--run", "--emit", "bin", "-o", out)
     expected = subprocess.run(
         [sys.executable, str(probe)],
@@ -47,7 +68,38 @@ def test_value_binop_never_aliases(tmp_path: Path) -> None:
     assert got.stdout == "3\n0\n"
 
 
-def test_union_erasure_fallback_for_non_class_arms(tmp_path: Path) -> None:
+def test_optional_class_union_probe_matches_cpython(tmp_path: Path) -> None:
+    probe = Path(__file__).resolve().parents[1] / "probes" / "differential" / "optional_class_unions.py"
+    out = str(tmp_path / "optional_class_unions.bin")
+    got = run_cli("compile", str(probe), "--skip-check", "--run", "--emit", "bin", "-o", out)
+    expected = subprocess.run(
+        [sys.executable, str(probe)],
+        capture_output=True,
+        text=True,
+        encoding="latin-1",
+        check=False,
+    )
+    assert (got.returncode, got.stdout, got.stderr) == (
+        expected.returncode,
+        expected.stdout,
+        expected.stderr,
+    )
+
+
+def test_optional_scalar_union_compiles_and_narrows(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "scalar_optional.py",
+        "def f(x: int | str | None) -> int:\n    if x is None:\n        return 0\n    return 1\nprint(f(None))\n",
+    )
+    got = run_cli(
+        "compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", str(tmp_path / "scalar_optional.bin")
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "0\n"
+
+
+def test_union_alias_over_scalar_arms_compiles(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,
         "er.py",
@@ -57,6 +109,58 @@ def test_union_erasure_fallback_for_non_class_arms(tmp_path: Path) -> None:
     got = run_cli("compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", str(tmp_path / "er.bin"))
     assert got.returncode == 0, got.stderr
     assert got.stdout == "5\n0\n"
+
+
+def test_mir_lane_admits_the_union_loop_shapes() -> None:
+    source = """
+def takes(x: int | str) -> int:
+    if isinstance(x, int):
+        return x
+    return len(x)
+
+def probe() -> int:
+    total = 0
+    for i in range(10):
+        total += takes(i)
+        y: int | str | None = "abcd"
+        if y is not None and isinstance(y, str):
+            total += len(y)
+        z: list[int] | str = [i]
+        if isinstance(z, list):
+            z.append(2)
+            total += len(z)
+    return total
+"""
+    module = lower_source(source, "union_mir.py")
+    assert module["fences"] == []
+    supported = {fn["name"] for fn in module["functions"] if supported_fn(fn)}
+    assert {"takes", "probe"} <= supported
+
+
+def test_nested_optional_union_tag_read_releases_the_payload(tmp_path: Path) -> None:
+    source = (
+        "class Cat:\n"
+        "    def sound(self) -> str:\n"
+        '        return "meow"\n\n'
+        "class Dog:\n"
+        "    def sound(self) -> str:\n"
+        '        return "woof"\n\n'
+        "def describe_alias(x: Cat | Dog | None) -> str:\n"
+        "    if x is not None:\n"
+        "        if isinstance(x, Cat):\n"
+        '            return "cat:" + x.sound()\n'
+        '        return "dog:" + x.sound()\n'
+        '    return "none"\n\n'
+        "print(describe_alias(Cat()))\n"
+    )
+    path = write_case(tmp_path, "nested_optional_union.py", source)
+    ll = tmp_path / "nested_optional_union.ll"
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(ll))
+    assert got.returncode == 0, got.stderr
+    text = ll.read_text(encoding="utf-8")
+    start = text.index("define %ps.str @describe_alias(")
+    body = text[start : text.index("\n}", start)]
+    assert body.count("ps_obj_retain") == body.count("ps_obj_release")
 
 
 def test_str_mixin_members_answer_as_strs(tmp_path: Path) -> None:

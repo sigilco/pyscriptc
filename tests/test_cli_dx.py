@@ -102,7 +102,7 @@ def test_compile_without_the_requested_binary_is_an_error(
 
 
 def test_compile_single_fence_output_unchanged(tmp_path: Path) -> None:
-    path = write_case(tmp_path, "single.py", "def f(x: int | str | None) -> int:\n    return 1\n")
+    path = write_case(tmp_path, "single.py", "def f(x: int | tuple[int, str] | None) -> int:\n    return 1\n")
     got = run_cli("compile", str(path), "--skip-check")
     assert got.returncode == 3
     assert "PS1102" in got.stderr

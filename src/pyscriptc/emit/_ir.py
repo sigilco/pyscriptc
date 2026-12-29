@@ -623,7 +623,7 @@ def _counted_class_fields(cls: dict[str, Any]) -> list[dict[str, Any]] | None:
         kind = tacc(_field_type(field), "kind")
         if kind in ("int", "float", "bool"):
             continue
-        if kind in ("str", "bytes", "list", "dict", "class"):
+        if kind in ("str", "bytes", "list", "dict", "class", "union"):
             backing.append(field)
             continue
         return None
@@ -902,7 +902,7 @@ def _llvm_type(typ: dict[str, Any]) -> str:
         return "double"
     if kind in {"str", "bytes"}:
         return "%ps.str"
-    if kind in {"list", "dict", "class", "exc", "func", "iter", "bytearray"}:
+    if kind in {"list", "dict", "class", "exc", "func", "iter", "bytearray", "union"}:
         return "ptr"
     if kind == "any":
         # The unresolved slot of an Any container (issue #781): at the ABI a
@@ -951,7 +951,7 @@ def _elem_size(typ: dict[str, Any]) -> int:
         return 8
     if kind in {"str", "bytes"}:
         return 16
-    if kind in {"list", "dict", "class", "func", "exc"}:
+    if kind in {"list", "dict", "class", "func", "exc", "union"}:
         return 8
     if kind == "any":
         # The unresolved cell is the str-sized %ps.buf (issue #781): a str

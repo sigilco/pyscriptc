@@ -175,6 +175,22 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_dict_values": (0,),
     "rt:ps_dict_items": (0,),
     "dict.items": (0,),
+    # Union cells are borrowed by every projection and tag test. The
+    # constructors are absent deliberately: the object payload position is
+    # retained into the fresh cell, so that argument does escape into the
+    # union's ownership graph.
+    "rt:ps_union_bool": (0,),
+    "rt:ps_union_int": (0,),
+    "rt:ps_union_float": (0,),
+    "rt:ps_union_get_buf": (0,),
+    "rt:ps_union_ptr": (0,),
+    "rt:ps_union_is": (0,),
+    "rt:ps_union_scalar_is": (0,),
+    # Exact-layout tests are pseudo-symbols whose class name follows a
+    # colon in the callee table. Both read the object for the comparison
+    # and never keep it.
+    "rt:ps_obj_layout_is": (0,),
+    "rt:ps_union_obj_layout_is": (0,),
     "rt:ps_iter_new": (0,),
     "rt:ps_iter_seq": (0,),
     "rt:ps_iter_idx": (0,),
@@ -228,6 +244,7 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "map_repr": (0,),
 }
 
+
 # The lane callees that need no borrow-table entry, with the reason each is
 # safe without one, so the completeness test in tests/test_borrow_positions.py
 # can tell a deliberate exclusion from a forgotten one. The rot this guards
@@ -236,6 +253,22 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
 # vanishes - the leak only surfaces when someone measures the right shape.
 # Every key here is the MIR callee spelling, the same key the borrow table
 # carries.
+def _rt_borrow_positions(callee: str) -> tuple[int, ...]:
+    """The borrow positions of a runtime callee, including pseudo-symbols.
+
+    Exact-layout tests carry the class name after a colon (`rt:ps_obj_layout_is:Cat`).
+    The suffix is dispatch metadata, not part of the ABI contract, so the
+    borrow table key is the colon-free runtime entry.
+    """
+    positions = _RT_BORROW_POSITIONS.get(callee)
+    if positions is not None:
+        return positions
+    for prefix in ("rt:ps_obj_layout_is:", "rt:ps_union_obj_layout_is:"):
+        if callee.startswith(prefix):
+            return _RT_BORROW_POSITIONS.get(prefix[:-1], ())
+    return ()
+
+
 _RT_BORROW_EXEMPT: Dict[str, str] = {
     # Constructors: they receive no container argument at all - the map or
     # sequence they build is the result, not an input.
@@ -456,11 +489,10 @@ def _param_borrow_summary(
                 if op == MIR_CALL:
                     callee = fn.callees.get(fn.arg1[i], "")
                     target = by_name.get(callee)
-                    rt_borrows = _RT_BORROW_POSITIONS
                     for arg_position, arg in enumerate(fn.call_args.get(i, [])):
                         if arg < 0 or arg not in closure:
                             continue
-                        if arg_position in rt_borrows.get(callee, ()):
+                        if arg_position in _rt_borrow_positions(callee):
                             # The container position of the borrowing runtime
                             # composites: the scan or mutation never keeps the
                             # container past the call, the same exemption the
@@ -473,11 +505,7 @@ def _param_borrow_summary(
                             and arg_position < len(target.params)
                         ):
                             pass_edges.append((callee, arg_position))
-                        elif (
-                            target is None
-                            and callee in seed
-                            and not callee.startswith("rt:")
-                        ):
+                        elif target is None and callee in seed and not callee.startswith("rt:"):
                             # A chain into a direct-lane callee whose
                             # borrow positions the IR scan proved: the edge
                             # resolves against the seed in the fixpoint.
@@ -525,10 +553,35 @@ def _param_borrow_summary(
 
 _DL_PURE_BUILTINS = frozenset(
     {
-        "print", "len", "str", "repr", "int", "float", "bool", "type",
-        "isinstance", "hash", "ord", "chr", "abs", "min", "max", "sum",
-        "round", "sorted", "reversed", "enumerate", "range", "any", "all",
-        "zip", "hex", "oct", "bin", "divmod", "pow",
+        "print",
+        "len",
+        "str",
+        "repr",
+        "int",
+        "float",
+        "bool",
+        "type",
+        "isinstance",
+        "hash",
+        "ord",
+        "chr",
+        "abs",
+        "min",
+        "max",
+        "sum",
+        "round",
+        "sorted",
+        "reversed",
+        "enumerate",
+        "range",
+        "any",
+        "all",
+        "zip",
+        "hex",
+        "oct",
+        "bin",
+        "divmod",
+        "pow",
     }
 )
 
@@ -1131,7 +1184,7 @@ class MirEmitter(TupleKeyMixin):
                 try:
                     cls_name, field_name = self._class_field_key(fn, fn.arg2[i])
                     field, _findex = self._mir_field(cls_name, field_name)
-                    if tacc(_field_type(field), "kind") in ("list", "dict", "class"):
+                    if tacc(_field_type(field), "kind") in ("list", "dict", "class", "union"):
                         cons_vids.add(fn.dsts[i])
                 except IRError:
                     pass
@@ -1152,6 +1205,13 @@ class MirEmitter(TupleKeyMixin):
                     "rt:ps_seq_concat",
                     "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
+                    "rt:ps_union_new_bool",
+                    "rt:ps_union_new_int",
+                    "rt:ps_union_new_float",
+                    "rt:ps_union_new_str",
+                    "rt:ps_union_new_bytes",
+                    "rt:ps_union_new_ptr",
+                    "rt:ps_union_ptr",
                     "rt:ps_iter_new",
                     "rt:ps_sorted_i64",
                     "rt:ps_sorted_f64",
@@ -1416,7 +1476,7 @@ class MirEmitter(TupleKeyMixin):
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        if tacc(ret, "kind") in ("list", "dict"):
+        if tacc(ret, "kind") in ("list", "dict", "union"):
             return True
         # Scalar-only class returns join the contract in slice (b) of the
         # step-3 layout program: the callee increfs exactly as it does for
@@ -1428,7 +1488,7 @@ class MirEmitter(TupleKeyMixin):
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        if tacc(ret, "kind") in ("list", "dict"):
+        if tacc(ret, "kind") in ("list", "dict", "union"):
             return True
         return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
@@ -1469,6 +1529,11 @@ class MirEmitter(TupleKeyMixin):
         flavor = self._seq_release_flavor(typ)
         if flavor:
             return flavor
+        if tacc(typ, "kind") == "union":
+            # The union cell is rc-first and its layout walker releases the
+            # payload shape it holds, so the shell discipline is exactly the
+            # object one: countdown plus layout-directed teardown.
+            return "class_objects"
         if tacc(typ, "kind") == "class" and self._scalar_only_class(tacc(typ, "name")):
             # Scalar-only class instances (slice (b) of the step-3 layout
             # program): every field is int/float/bool, so no member memory
@@ -1642,6 +1707,13 @@ class MirEmitter(TupleKeyMixin):
                     "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
+                    "rt:ps_union_new_bool",
+                    "rt:ps_union_new_int",
+                    "rt:ps_union_new_float",
+                    "rt:ps_union_new_str",
+                    "rt:ps_union_new_bytes",
+                    "rt:ps_union_new_ptr",
+                    "rt:ps_union_ptr",
                     "rt:ps_sorted_i64",
                     "rt:ps_sorted_f64",
                     "rt:ps_sorted_buf",
@@ -1842,7 +1914,7 @@ class MirEmitter(TupleKeyMixin):
                 # neither keeps the sequence itself past the call. The
                 # membership scans are pure reads of the same shape, and
                 # str.join borrows both the receiver and the sequence.
-                borrow_positions = _RT_BORROW_POSITIONS.get(fn.callees.get(fn.arg1[i], ""), ())
+                borrow_positions = _rt_borrow_positions(fn.callees.get(fn.arg1[i], ""))
                 call0 = fn.call_args.get(i, [])
                 for pos in borrow_positions:
                     if pos < len(call0):
@@ -1910,6 +1982,11 @@ class MirEmitter(TupleKeyMixin):
                     continue
                 if op == MIR_MAP_PUT and operand == fn.arg3[i] and self._shell_val_container(fn.arg1[i]):
                     continue
+                if op == MIR_SETATTR and operand == fn.arg2[i] and self._shell_field_store(fn.arg3[i]):
+                    # An owning object-field store: the retain the store
+                    # emission places counts the reference the field keeps,
+                    # so the owner's own reference still ends at scope exit.
+                    continue
                 escaped.update(owners)
         proven = accepted - escaped
         # Hidden iteration aliases are counted whether or not their source
@@ -1919,6 +1996,18 @@ class MirEmitter(TupleKeyMixin):
         # merges can give one alias several possible owners, and counting
         # must not depend on proving that set small.
         return proven, set(hidden)
+
+    def _shell_field_store(self, field_vid: int) -> bool:
+        """Whether a MIR_SETATTR field id stores into an owning object field."""
+        fn = self.fn
+        if fn is None:
+            return False
+        cls_name, field_name = self._class_field_key(fn, field_vid)
+        try:
+            field, _index = self._mir_field(cls_name, field_name)
+        except IRError:
+            return False
+        return tacc(_field_type(field), "kind") in ("list", "dict", "class", "union")
 
     def _slot_tag(self, vid: int) -> int:
         """The MIR tag of a name slot's alloca.
@@ -2056,16 +2145,14 @@ class MirEmitter(TupleKeyMixin):
             llvm = self.llvm_of(fn, a1)
             value = self.operand(fn, a1)
             if llvm == "ptr" and self._fn_returns_shell(fn):
-                # The return handoff incref of the uniform ownership
-                # contract: a function whose static return type is a
-                # container shell increfs every object it returns, whether
-                # it owned the object or borrowed it - the incref and the
-                # caller's eventual release balance either way. Every ptr
-                # value such a function can return is rc-first: seqs and
-                # maps carry the stage-1 rc word, and tuple-key records
-                # cannot appear because the slice admits only int and str
-                # dict keys.
-                self._retain_obj_value(value)
+                # The return handoff of the uniform ownership contract. A
+                # construction temporary transfers its one evaluator-owned
+                # reference directly; anything else is a borrow or a slot's
+                # own reference, so it increfs before the scope-exit release
+                # runs. Every ptr value such a function can return is
+                # rc-first.
+                if a1 not in self._obj_consumable:
+                    self._retain_obj_value(value)
             self._emit_scope_exit_decrefs_mir()
             self.line(f"ret {llvm} {value}")
             return
@@ -2244,8 +2331,9 @@ class MirEmitter(TupleKeyMixin):
             needed = self.needed
             needed.add("seq")
             self.needed = needed
+            container = self.operand(fn, a1)
             reg = self.tmp_reg()
-            self.line(f"{reg} = call i64 @ps_seq_len(ptr {self.operand(fn, a1)})")
+            self.line(f"{reg} = call i64 @ps_seq_len(ptr {container})")
             tset(self.reg, dst, reg)
             return
         if op == MIR_SEQGET:
@@ -2256,7 +2344,8 @@ class MirEmitter(TupleKeyMixin):
             if self._emit_seqget_scalar_fast(fn, dst, a1, a2, tag):
                 return
             out_slot: str = self._mir_alloca(_mem_llvm(tag))
-            self.line(f"call void @ps_seq_get(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {out_slot})")
+            container = self.operand(fn, a1)
+            self.line(f"call void @ps_seq_get(ptr {container}, i64 {self.operand(fn, a2)}, ptr {out_slot})")
             if tag == MIR_S:
                 # A str element lands in the cell as the 16-byte `%ps.buf`
                 # prefix; the read widens it back the way `_widen_cell` does.
@@ -2781,6 +2870,13 @@ class MirEmitter(TupleKeyMixin):
         leak rather than risk a use-after-free.
         """
         counted_calls = (
+            "rt:ps_union_new_bool",
+            "rt:ps_union_new_int",
+            "rt:ps_union_new_float",
+            "rt:ps_union_new_str",
+            "rt:ps_union_new_bytes",
+            "rt:ps_union_new_ptr",
+            "rt:ps_union_ptr",
             "rt:ps_map_new",
             "rt:ps_map_new_k",
             "rt:ps_seq_pop_obj",
@@ -2798,7 +2894,14 @@ class MirEmitter(TupleKeyMixin):
         )
 
         def is_read_op(op: int) -> bool:
-            return op == MIR_SEQGET or op == MIR_SEQLEN or op == MIR_MAP_GET or op == MIR_MAP_LEN or op == MIR_MAP_HAS
+            return (
+                op == MIR_SEQGET
+                or op == MIR_SEQLEN
+                or op == MIR_MAP_GET
+                or op == MIR_MAP_LEN
+                or op == MIR_MAP_HAS
+                or op == MIR_GETATTR
+            )
 
         mutation_ops = (MIR_SEQSET, MIR_SEQPUSH, MIR_MAP_PUT)
         release_at: Dict[int, list[int]] = {}
@@ -2813,7 +2916,7 @@ class MirEmitter(TupleKeyMixin):
             if fn.arg2[j] >= 0 and not skip_a2:
                 out.append(fn.arg2[j])
             a3j = fn.arg3[j] if j < len(fn.arg3) else -1
-            if a3j >= 0 and op_j != MIR_SEQGET:
+            if a3j >= 0 and op_j not in (MIR_SEQGET, MIR_MAP_GET, MIR_GETATTR):
                 out.append(a3j)
             out.extend(a for a in fn.call_args.get(j, []) if a >= 0)
             return out
@@ -2833,7 +2936,7 @@ class MirEmitter(TupleKeyMixin):
                 try:
                     cls_name, field_name = self._class_field_key(fn, fn.arg2[d])
                     field, _findex = self._mir_field(cls_name, field_name)
-                    if tacc(_field_type(field), "kind") in ("list", "dict", "class"):
+                    if tacc(_field_type(field), "kind") in ("list", "dict", "class", "union"):
                         is_cons = True
                 except IRError:
                     pass
@@ -2850,11 +2953,20 @@ class MirEmitter(TupleKeyMixin):
             # chain because the slot owns (and retains) what it stores.
             closure = {vid}
             grew = True
+            field_read = fn.ops[d] == MIR_GETATTR
             while grew:
                 grew = False
                 for j in range(d + 1, n):
                     dst_j = fn.dsts[j]
                     if dst_j < 0 or dst_j in closure or dst_j in self.slot_vid_set:
+                        continue
+                    # An object-field read owns exactly one reference.
+                    # Values derived from it carry references of their own
+                    # (a nested field read retains again), so only copies
+                    # extend that reference's closure; following every
+                    # derivation would stretch the release into successor
+                    # blocks through scalar tag tests and lose it.
+                    if field_read and fn.ops[j] != MIR_COPY:
                         continue
                     if any(o in closure for o in operands_of(j)):
                         closure.add(dst_j)
@@ -3142,6 +3254,11 @@ class MirEmitter(TupleKeyMixin):
             tset(self.reg, dst, self._buf_out(symbol, [f"{piece} {value}"]))
             return
         # name == "int"
+        if vtag == MIR_B:
+            reg = self.tmp_reg()
+            self.line(f"{reg} = zext i1 {value} to i64")
+            tset(self.reg, dst, reg)
+            return
         if vtag == MIR_S:
             self._abi_decl("ps_int_from_bytes", "i64", ["i64", "ptr"])
             length, ptr = self._buf_parts(value)
@@ -3537,8 +3654,40 @@ class MirEmitter(TupleKeyMixin):
                 parts.append(f"ptr {value}")
             elif otag == MIR_W:
                 parts.append(f"i64 {value}")
+            elif otag == MIR_B:
+                # Runtime integer parameters are word-wide; a bool argument
+                # zero-extends into that ABI the way the direct lane's flag
+                # conversion does.
+                widened = self.tmp_reg()
+                self.line(f"{widened} = zext i1 {value} to i64")
+                parts.append(f"i64 {widened}")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
+        if symbol == "ps_union_get_buf":
+            # The buffer projection is the runtime's out-param form: the
+            # union borrow is the only input and `_buf_out` appends the
+            # PsBuf out pointer. The backing arrives retained.
+            self._abi_decl(symbol, "void", ["ptr", "ptr"])
+            tset(self.reg, dst, self._buf_out(symbol, [f"ptr {values[0]}"]))
+            if tags[0] == MIR_P and args_i[0] in self._obj_consumable:
+                self._release_obj_value(values[0])
+            return
+        if symbol.startswith("ps_union_obj_layout_is:") or symbol.startswith("ps_obj_layout_is:"):
+            # The class name rides in the pseudo-symbol because layout ids
+            # are emitter-side numbering. Resolve it to the real runtime
+            # entry plus the numeric layout id, the direct lane's shape.
+            base, class_name = symbol.split(":", 1)
+            _ = self._mir_class_rc_word(class_name)
+            layout = self._mir_layout_ids.get(class_name, 0)
+            self._abi_decl(base, "i32", ["ptr", "i64"])
+            raw_layout = self.tmp_reg()
+            self.line(f"{raw_layout} = call i32 @{base}(ptr {values[0]}, i64 {layout})")
+            bit_layout = self.tmp_reg()
+            self.line(f"{bit_layout} = icmp ne i32 {raw_layout}, 0")
+            tset(self.reg, dst, bit_layout)
+            if tags[0] == MIR_P and args_i[0] in self._obj_consumable:
+                self._release_obj_value(values[0])
+            return
         if symbol == "ps_dict_items":
             # Slice (d) of the step-3 layout program: the rows pack at
             # byte offsets read off the element tuple class's LLVM layout,
@@ -4221,7 +4370,7 @@ class MirEmitter(TupleKeyMixin):
         slot: str = self.tmp_reg()
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
         owns = tacc(field_type, "kind") in ("str", "bytes")
-        owns_obj = tacc(field_type, "kind") in ("list", "dict", "class")
+        owns_obj = tacc(field_type, "kind") in ("list", "dict", "class", "union")
         old_data = ""
         if owns_obj:
             # The object-field twin of the str backing store: the field
@@ -4328,7 +4477,7 @@ class MirEmitter(TupleKeyMixin):
                 self.line(f"{reg} = load %ps.str, ptr {slot_ptr}")
             tset(self.reg, dst, reg)
             return
-        if fkind in ("list", "dict", "class"):
+        if fkind in ("list", "dict", "class", "union"):
             # The object-field read owns a reference, the same rule as
             # the cell reads and the str backing reads: the register the
             # lane fills outlives the statement, and a rebind of the
@@ -4730,9 +4879,17 @@ def _kind_tag(kind: str) -> int:
         return MIR_D
     if kind == "bool":
         return MIR_B
-    if kind == "str":
+    if kind in ("str", "bytes"):
         return MIR_S
-    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer":
+    if (
+        kind == "list"
+        or kind == "dict"
+        or kind == "class"
+        or kind == "union"
+        or kind == "buffer"
+        or kind == "iter"
+        or kind == "bytearray"
+    ):
         return MIR_P
     return MIR_W
 

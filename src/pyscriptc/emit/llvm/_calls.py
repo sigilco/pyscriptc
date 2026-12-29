@@ -365,6 +365,15 @@ class CallsMixin(EmitterBase):
                 self._abi_decl("ps_exc_isa_value", "i32", ["ptr", "i32"])
                 raw = self._call_ret("i32", "ps_exc_isa_value", [f"ptr {values[0]}", f"i32 {code}"])
                 return self._flag(raw)
+            if symbol.startswith("ps_obj_layout_is:") or symbol.startswith("ps_union_obj_layout_is:"):
+                # A subclass test inside a union arm: the concrete class name
+                # rides in the symbol because layout ids are emitter-side
+                # numbering, while the runtime only compares the rc word.
+                base, class_name = symbol.split(":", 1)
+                layout = self._layout_ids().get(class_name, 0)
+                self._abi_decl(base, "i32", ["ptr", "i64"])
+                raw_layout = self._call_ret("i32", base, [f"ptr {values[0]}", f"i64 {layout}"])
+                return self._flag(raw_layout)
             if symbol.startswith("ps_dyn_is:"):
                 # isinstance(v, T) on a dynamic value (issue #1226): the arm
                 # rides in the symbol name and the runtime reads the cell's

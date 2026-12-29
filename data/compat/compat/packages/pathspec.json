@@ -16,11 +16,11 @@
   "fenced_definitions": 73,
   "top_families": [
     {
-      "family": "construct-other",
-      "count": 17
+      "family": "unlowered-type-name",
+      "count": 18
     },
     {
-      "family": "unlowered-type-name",
+      "family": "construct-other",
       "count": 17
     },
     {
@@ -35,7 +35,7 @@
     },
     {
       "code": "PS1106",
-      "count": 17
+      "count": 18
     },
     {
       "code": "PS2001",

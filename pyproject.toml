@@ -187,6 +187,9 @@ select = ["E", "F", "I", "UP", "B"]
 # the constructs under test — `Union[...]` against the `|` spelling, and the
 # `str, Enum` mixin against StrEnum.
 "probes/differential/union_aliases.py" = ["UP007", "UP042"]
+# The optional-union probe exercises the legacy Optional/Union spellings on
+# purpose: they must mean the same tagged optional union the `|` spelling means.
+"probes/differential/optional_class_unions.py" = ["UP007", "UP045"]
 # typing.AsyncIterator is the spelling the sync-generator probes already use;
 # the compiler resolves both import sources through the erased-import table.
 "probes/differential/async_gen.py" = ["UP035"]
