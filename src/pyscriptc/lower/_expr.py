@@ -858,7 +858,13 @@ class ExprMixin(ExprCompareMixin):
         op_type = type(node.op)
         if left_kind in _NUMERIC and right_kind in _NUMERIC:
             if left_kind == "int" and right_kind == "int" and op_type in _INT_BIN:
-                return _binary_int(_INT_BIN[op_type], left, right, span)
+                op = _INT_BIN[op_type]
+                if op in {"//", "%"} and isinstance(node.right, ast.Name) and node.right.id in self.nonzero_ints:
+                    # The guard-proven denominator carries the phantom
+                    # nonzero refinement. The representation and value are
+                    # still int; only the emitter's zero test is discharged.
+                    op += "nz"
+                return _binary_int(op, left, right, span)
             if op_type in _FLOAT_BIN:
                 # A float operand — or `/` itself — lifts the int side through
                 # sitofp, the same promotion `float(x)` emits.

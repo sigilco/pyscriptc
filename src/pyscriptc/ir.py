@@ -309,7 +309,7 @@ def validate_expr(expr: Any, where: str) -> None:
             raise IRError(f"{where}: unsupported unary op")
         validate_expr(tget(expr, "operand"), f"{where}.operand")
     elif kind == "binary":
-        if tget(expr, "op") not in {"+", "-", "*", "//", "/", "%", "&", "|", "^", "<<", ">>", "**"}:
+        if tget(expr, "op") not in {"+", "-", "*", "//", "//nz", "/", "%", "%nz", "&", "|", "^", "<<", ">>", "**"}:
             raise IRError(f"{where}: unsupported binary op")
         validate_expr(tget(expr, "left"), f"{where}.left")
         validate_expr(tget(expr, "right"), f"{where}.right")
