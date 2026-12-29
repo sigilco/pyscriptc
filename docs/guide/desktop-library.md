@@ -74,6 +74,12 @@ The stub above is enough only for pure compute exports: `random_get` is real bec
 
 The wasm archive omits the runtime objects that have no preview1 meaning: subprocesses, dynamic loading, sockets and the embedded-island fallback. A program whose typed export uses one of those surfaces is refused before any archive is written, using the same target diagnostics as an executable wasm build.
 
+### Event-loop turns in the wasm reactor
+
+The reactor ABI is turn-taking: the host calls `_initialize`, `ps_bind_init` or one typed export, the module runs that call, and control returns to the host before the host can process another event. There is no continuation ABI that lets an exported call suspend, wait for a later host callback and resume, so an export that waits on host progress which can only happen after the export returns deadlocks by construction; that state is outside the supported embedding surface today.
+
+This differs from tasks inside a `wasm32-wasi-musl` command module. `asyncio.create_task`, `asyncio.sleep` and the cooperative queue and lock primitives run inside the module's own scheduler, so a task waiting for a later internal task can complete in the same `_start` turn. The boundary is host progress: WASI preview1 in this lane has no sockets, subprocesses or user threads, and the poller is a stub, so supported programs cannot wait on external host events. A future host-event import must either expose an explicit continuation/turn protocol or refuse the suspension; silently treating the host callback as ordinary asyncio IO would create exactly this deadlock shape.
+
 ## The island caveat
 
 When the program falls back to the island plane, the archive embeds the host CPython the same way a fallback binary does.

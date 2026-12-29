@@ -772,6 +772,51 @@
       "module": "re"
     },
     {
+      "name": "dict-64k",
+      "entry": "workloads/dict_64k.py",
+      "call": "bench",
+      "args": [64000],
+      "category": "cpu",
+      "group": "data",
+      "module": "dict"
+    },
+    {
+      "name": "set-20k",
+      "entry": "workloads/set_20k.py",
+      "call": "bench",
+      "args": [20000],
+      "category": "cpu",
+      "group": "data",
+      "module": "set"
+    },
+    {
+      "name": "json-64k",
+      "entry": "workloads/json_64k.py",
+      "call": "bench",
+      "args": [64000],
+      "category": "cpu",
+      "group": "data",
+      "module": "json"
+    },
+    {
+      "name": "copyfile-128mb",
+      "entry": "workloads/copyfile_128mb.py",
+      "call": "bench",
+      "args": [134217728],
+      "category": "io",
+      "group": "data",
+      "module": "shutil"
+    },
+    {
+      "name": "sha256-8k",
+      "entry": "workloads/sha256_8k.py",
+      "call": "bench",
+      "args": [8192],
+      "category": "cpu",
+      "group": "data",
+      "module": "hashlib"
+    },
+    {
       "name": "pipeline",
       "entry": "workloads/pipeline.py",
       "call": "bench",
