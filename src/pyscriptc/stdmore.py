@@ -1786,85 +1786,38 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 REST_FIXED: dict[str, dict[str, Sig]] = {
     "html": {},
     "datetime": {
-        "date.today": sig([], _DATE, "ps_date_today"),
-        "date.fromisoformat": sig([_S], _DATE, "ps_date_fromiso"),
-        "date.fromordinal": sig([_I], _DATE, "ps_date_fromord"),
-        "date.fromtimestamp": sig([_F], _DATE, "ps_date_fromtimestamp"),
         "datetime.now": sig([], _DT, "ps_dt_now"),
-        "datetime.utcnow": sig([], _DT, "ps_dt_utcnow"),
-        "datetime.fromisoformat": sig([_S], _DT, "ps_dt_fromiso"),
         "datetime.fromtimestamp": sig([_F], _DT, "ps_dt_fromtimestamp"),
-        "datetime.strptime": sig([_S, _S], _DT, "ps_dt_strptime_entry"),
-        "datetime.combine": sig([_DATE, _TOD], _DT, "ps_dt_combine"),
     },
     "time": {
         "strftime": sig([_S, _STM], _S, "ps_time_strftime"),
-        "mktime": sig([_STM], _F, "ps_time_mktime"),
     },
-    "pathlib": {
-        "Path.cwd": sig([], _PATH, "ps_path_cwd"),
-        "Path.home": sig([], _PATH, "ps_path_home"),
-    },
+    "pathlib": {},
     "os": {
-        # CPython's os.fspath() on a str is the identity; a Path argument
-        # answers through its own row (the Path read lowers the str field).
-        "listdir": sig([_S], _LS, "ps_os_listdir"),
         "getenv": sig([_S], _S, "ps_os_getenv"),
-        "stat": sig([_S], _STAT, "ps_os_stat"),
-        "fstat": sig([_I], _STAT, "ps_os_fstat"),
-        "lstat": sig([_S], _STAT, "ps_os_lstat"),
-        # The process-control surface a CLI watchdog needs (issue #1244):
-        # kill(pid, sig) and killpg(pgrp, sig) over the ps_os_kill runtime
-        # helpers. The signal numbers come from the `signal` module rows.
-        # The shell-out a script reaches for (issue #503): the command runs
-        # through the host shell and the call answers the child's exit code.
     },
     "posixpath": {},
     "stat": {},
-    "fnmatch": {
-        "filter": sig([_LS, _S], _LS, "ps_fnfilter"),
-    },
-    "warnings": {"warn": sig([_S], _N, "ps_warn")},
-    "inspect": {"cleandoc": sig([_S], _S, "ps_island_cleandoc")},
+    "fnmatch": {},
+    "warnings": {},
+    "inspect": {},
     "logging": {
-        "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
         # basicConfig is validated in the _module_call intercept, which assembles
         # the (level, format) pair itself — the row types the emitted call.
         "basicConfig": sig([_I, _S], _N, "ps_log_basic_config"),
-        "debug": sig([_S], _N, "ps_island_log_debug"),
-        "info": sig([_S], _N, "ps_island_log_info"),
-        "warning": sig([_S], _N, "ps_island_log_warning"),
-        "error": sig([_S], _N, "ps_island_log_error"),
-        "critical": sig([_S], _N, "ps_island_log_critical"),
     },
-    "socket": {"gethostname": sig([], _S, "ps_island_hostname")},
-    "threading": {"active_count": sig([], _I, "ps_thread_active_count")},
-    "subprocess": {"check_output": sig([t_list(_S)], _BY, "ps_island_check_output")},
+    "socket": {},
+    "threading": {},
+    "subprocess": {},
     "sys": {
-        "stdout.write": sig([_S], _I, "ps_stdout_write"),
-        "stderr.write": sig([_S], _I, "ps_stderr_write"),
-        # The stdio protocol surface (issue #1225): readline is the natural
-        # line read for a line-oriented peer, and flush is what makes a
-        # response written through `stdout.write` reach it on a pipe.
-        "stdin.readline": sig([], _S, "ps_stdin_readline"),
-        "stdout.flush": sig([], _N, "ps_stdout_flush"),
-        "stderr.flush": sig([], _N, "ps_stderr_flush"),
         # reconfigure is a lowering-time no-op; the rows make the dotted
         # spelling resolve so `_module_call` can validate its keywords.
         "stdout.reconfigure": sig([], _N, "ps_stdout_flush"),
         "stderr.reconfigure": sig([], _N, "ps_stderr_flush"),
     },
-    "unicodedata": {
-        "numeric": sig([_S], _F, "ps_unicode_numeric"),
-    },
+    "unicodedata": {},
     "tempfile": {},
-    "shutil": {
-        # `which` keeps its row for the call-table inventory (the probe
-        # census counts it), but the _EARLY handler in restlower takes the
-        # call first: the return is the tagged `str | None`, not the fixed
-        # str this row would hand the fixed-call path.
-        "get_terminal_size": sig([], t_class("TerminalSize"), "ps_shutil_get_terminal_size"),
-    },
+    "shutil": {},
     "textwrap": {},
     "platform": {},
     "calendar": {},
@@ -1963,6 +1916,7 @@ REST_MODULES = frozenset(
         "_tui",
         "yaml",
         "urllib.request",
+        "urllib.parse",
         "jwt",
         "orjson",
         "pyscriptc_ndarray",
@@ -1972,6 +1926,7 @@ REST_MODULES = frozenset(
         "zipfile",
         "tarfile",
         "uuid",
+        "base64",
         "binascii",
         "shlex",
         "secrets",
@@ -2187,11 +2142,26 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "ctypes" and member in {"sizeof", *CTYPES}:
         return True
-    if module == "datetime" and member in {"date", "datetime", "time", "timedelta"}:
+    if module == "datetime" and member in {
+        "date",
+        "datetime",
+        "time",
+        "timedelta",
+        "date.fromisoformat",
+        "date.fromordinal",
+        "date.fromtimestamp",
+        "date.today",
+        "datetime.fromisoformat",
+        "datetime.strptime",
+        "datetime.utcnow",
+        "datetime.combine",
+    }:
         return True
-    if module == "time" and member in {"sleep", "gmtime", "localtime"}:
+    if module == "time" and member in {"sleep", "gmtime", "localtime", "mktime"}:
         return True
-    if module == "inspect" and member == "isawaitable":
+    if module == "inspect" and member in {"cleandoc", "isawaitable"}:
+        return True
+    if module == "warnings" and member == "warn":
         return True
     if module == "dataclasses" and member == "fields":
         return True
@@ -2239,7 +2209,33 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "stat" and member in {"S_ISREG", "S_ISDIR", "S_ISLNK"}:
         return True
-    if module == "fnmatch" and member in {"fnmatch"}:
+    if module == "fnmatch" and member in {"fnmatch", "filter"}:
+        return True
+    if module == "sys" and member in {"stdin.readline", "stdout.write", "stderr.write", "stdout.flush", "stderr.flush"}:
+        return True
+    if module == "logging" and member in {"getLogger", "debug", "info", "warning", "error", "critical"}:
+        return True
+    if module == "base64" and member in {
+        "b64encode",
+        "standard_b64encode",
+        "urlsafe_b64encode",
+        "b64decode",
+        "standard_b64decode",
+        "urlsafe_b64decode",
+    }:
+        return True
+    if module == "urllib.parse" and member in {
+        "quote",
+        "quote_plus",
+        "unquote",
+        "unquote_plus",
+        "urlencode",
+        "parse_qs",
+        "urlsplit",
+        "urlparse",
+    }:
+        return True
+    if module == "re" and member in {"escape", "compile", "sub", "split", "search", "match", "fullmatch"}:
         return True
     if module == "html" and member in {"unescape"}:
         return True
@@ -2267,6 +2263,7 @@ def member_callable(module: str, member: str) -> bool:
         "lookup",
         "mirrored",
         "normalize",
+        "numeric",
     }:
         return True
     if module == "os" and member in {
@@ -2291,6 +2288,10 @@ def member_callable(module: str, member: str) -> bool:
         "close",
         "write",
         "system",
+        "listdir",
+        "stat",
+        "fstat",
+        "lstat",
     }:
         return True
     if module == "zipfile" and member in {"is_zipfile"}:
@@ -2299,9 +2300,20 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "os" and member in {"pipe", "dup", "dup2", "makedirs"}:
         return True
-    if module == "shutil" and member in {"rmtree", "copy", "copy2", "copyfile", "copytree", "move"}:
+    if module == "shutil" and member in {
+        "rmtree",
+        "copy",
+        "copy2",
+        "copyfile",
+        "copytree",
+        "move",
+        "which",
+        "get_terminal_size",
+    }:
         return True
-    if module == "pathlib" and member == "Path":
+    if module == "subprocess" and member == "check_output":
+        return True
+    if module == "pathlib" and member in {"Path", "Path.cwd", "Path.home"}:
         return True
     if module == "io" and member in {"StringIO", "BytesIO"}:
         return True
@@ -2413,6 +2425,7 @@ def member_callable(module: str, member: str) -> bool:
         "Lock",
         "RLock",
         "get_ident",
+        "active_count",
         "Thread",
         "Event",
         "Condition",
@@ -2440,7 +2453,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "selectors" and member in {"DefaultSelector", "SelectorKey"}:
         return True
-    if module == "socket" and member == "socket":
+    if module == "socket" and member in {"gethostname", "socket"}:
         return True
     if module == "tarfile" and member in {"open", "TarFile"}:
         return True

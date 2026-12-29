@@ -3,7 +3,8 @@
 # must fence with that code. scripts/gen_support_table.py checks both, so a
 # wrong note fails the drift test. Snippets run inside a typed function with
 # params s:str b:bytes n:int x:float t:bool xs:list[int] ss:list[str]
-# d:dict[str,int] st:set[int] p:P. A line `@@` splits module-level code from the body.
+# d:dict[str,int] ds:dict[str,str] dls:dict[str,list[str]] st:set[int] p:P. A line `@@` splits
+# module-level code from the body.
 
 [text]
 how_to_read = """
@@ -176,13 +177,28 @@ probes = [
 
 [[stdlib]]
 names = ["math"]
-ok = ['y: float = math.sqrt(x)', 'y: float = math.atan2(x, x)', 'y: int = math.gcd(n, n)', 'y: int = math.factorial(n)', 'y: int = math.lcm(n, n)', 'y: float = math.asin(x)', 'y: float = math.sinh(x)', 'y: float = math.asinh(x)', 'y: float = math.acosh(x)', 'y: float = math.atanh(x)', 'y: float = math.degrees(x)', 'y: float = math.radians(x)', 'y: float = math.fmod(x, x)', 'y: bool = math.isclose(x, x)', 'y: float = math.pi', 'y: bool = math.isfinite(x)', 'y: int = math.floor(x)', 'y: float = math.ulp(x)', 'y: float = math.nextafter(x, x)', 'y: tuple[float, float] = math.modf(x)', 'y: tuple[float, int] = math.frexp(x)', 'y: float = math.ldexp(x, n)', 'y: float = math.expm1(x)', 'y: float = math.log1p(x)', 'y: float = math.fma(x, x, x)', 'y: float = math.dist(xs, xs)', 'y: int = math.sumprod(xs, xs)', 'y: int = math.floor(n)', 'y: int = math.trunc(n)', 'y: int = math.ceil(n)', 'y: int = math.comb(n, n)', 'y: int = math.perm(n, n)', 'y: int = math.isqrt(n)', 'y: float = math.copysign(x, x)', 'y: float = math.cbrt(x)', 'y: float = math.erf(x)', 'y: float = math.erfc(x)', 'y: float = math.gamma(x)', 'y: float = math.lgamma(x)', 'y: float = math.log(x, x)', 'y: float = math.fsum(xs)', 'y: int = math.prod(xs)']
+ok = ['y: float = math.sqrt(x)', 'y: float = math.atan2(x, x)', 'y: int = math.gcd(n, n)', 'y: int = math.factorial(n)', 'y: int = math.lcm(n, n)', 'y: float = math.asin(x)', 'y: float = math.sinh(x)', 'y: float = math.asinh(x)', 'y: float = math.acosh(x)', 'y: float = math.atanh(x)', 'y: float = math.degrees(x)', 'y: float = math.radians(x)', 'y: float = math.fmod(x, x)', 'y: bool = math.isclose(x, x)', 'y: float = math.pi', 'y: bool = math.isfinite(x)', 'y: bool = math.isnan(x)', 'y: bool = math.isinf(x)', 'y: int = math.floor(x)', 'y: int = math.ceil(x)', 'y: int = math.trunc(x)', 'y: float = math.ulp(x)', 'y: float = math.nextafter(x, x)', 'y: tuple[float, float] = math.modf(x)', 'y: tuple[float, int] = math.frexp(x)', 'y: float = math.ldexp(x, n)', 'y: float = math.expm1(x)', 'y: float = math.log1p(x)', 'y: float = math.fma(x, x, x)', 'y: float = math.dist(xs, xs)', 'y: int = math.sumprod(xs, xs)', 'y: int = math.floor(n)', 'y: int = math.trunc(n)', 'y: int = math.ceil(n)', 'y: int = math.comb(n, n)', 'y: int = math.perm(n, n)', 'y: int = math.isqrt(n)', 'y: float = math.copysign(x, x)', 'y: float = math.cbrt(x)', 'y: float = math.erf(x)', 'y: float = math.erfc(x)', 'y: float = math.gamma(x)', 'y: float = math.lgamma(x)', 'y: float = math.log(x, x)', 'y: float = math.fsum(xs)', 'y: int = math.prod(xs)', 'y: float = math.fabs(x)', 'y: float = math.sin(x)', 'y: float = math.cos(x)', 'y: float = math.tan(x)', 'y: float = math.exp(x)', 'y: float = math.log(x)', 'y: float = math.log2(x)', 'y: float = math.log10(x)', 'y: float = math.hypot(x, x)', 'y: float = math.pow(x, x)', 'y: float = math.acos(x)', 'y: float = math.atan(x)', 'y: float = math.cosh(x)', 'y: float = math.tanh(x)']
 no = []
 
 [[stdlib]]
 names = ["re"]
-ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: list[str] = re.split("a", s)', 'y: bool = re.search("a", s) is not None', 'for m in re.finditer("a", s): pass', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE']
-no = [["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"], ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"]]
+ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: str = re.sub(s, s, s, n, n)', 'y: list[str] = re.split("a", s)', 'y: list[str] = re.split(s, s, n, n)', 'y: bool = re.search("a", s) is not None', 'y: bool = re.search(s, s, n) is not None', 'y: bool = re.match(s, s, n) is not None', 'y: bool = re.fullmatch(s, s, n) is not None', 'for m in re.finditer("a", s): pass', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE', 'y: str = re.compile(s).pattern']
+no = [
+    ["re.compile pattern of wrong type", 're.compile(b)', "PS1003"],
+    ["re.compile flags of wrong type", 're.compile(s, s)', "PS1003"],
+    ["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"],
+    ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"],
+    ["re.escape pattern of wrong type", 'y: str = re.escape(b)', "PS1003"],
+    ["re.search pattern of wrong type", 'y: bool = re.search(n, s, n) is not None', "PS1003"],
+    ["re.search string of wrong type", 'y: bool = re.search(s, n, n) is not None', "PS1003"],
+    ["re.search flags of wrong type", 'y: bool = re.search(s, s, s) is not None', "PS1003"],
+    ["re.match pattern of wrong type", 'y: bool = re.match(n, s, n) is not None', "PS1003"],
+    ["re.match string of wrong type", 'y: bool = re.match(s, n, n) is not None', "PS1003"],
+    ["re.match flags of wrong type", 'y: bool = re.match(s, s, s) is not None', "PS1003"],
+    ["re.fullmatch pattern of wrong type", 'y: bool = re.fullmatch(n, s, n) is not None', "PS1003"],
+    ["re.fullmatch string of wrong type", 'y: bool = re.fullmatch(s, n, n) is not None', "PS1003"],
+    ["re.fullmatch flags of wrong type", 'y: bool = re.fullmatch(s, s, s) is not None', "PS1003"],
+]
 
 [[stdlib]]
 names = ["json"]
@@ -337,17 +353,33 @@ no = [
 
 [[stdlib]]
 names = ["urllib.parse"]
-ok = ['y: str = urllib.parse.quote(s)', 'y: str = urllib.parse.unquote_plus(s)', 'y: urllib.parse.ParseResult = urllib.parse.urlparse(s)']
-no = [["urljoin, urlunsplit, parse_qsl", 'y: str = urllib.parse.urljoin(s, s)', "PS2001"]]
+ok = ['y: str = urllib.parse.quote(s)', 'y: str = urllib.parse.quote(s, s)', 'y: str = urllib.parse.quote_plus(s, s)', 'y: str = urllib.parse.unquote(s)', 'y: str = urllib.parse.unquote_plus(s)', 'y: urllib.parse.SplitResult = urllib.parse.urlsplit(s)', 'y: urllib.parse.ParseResult = urllib.parse.urlparse(s)', 'y: str = urllib.parse.urlencode(ds)', 'y: dict[str,list[str]] = urllib.parse.parse_qs(s)']
+no = [
+    ["urljoin, urlunsplit, parse_qsl", 'y: str = urllib.parse.urljoin(s, s)', "PS2001"],
+    ["urllib.parse.unquote string of wrong type", 'y: str = urllib.parse.unquote(b)', "PS1003"],
+    ["urllib.parse.unquote_plus string of wrong type", 'y: str = urllib.parse.unquote_plus(b)', "PS1003"],
+    ["urllib.parse.urlsplit url of wrong type", 'urllib.parse.urlsplit(b)', "PS1003"],
+    ["urllib.parse.urlparse url of wrong type", 'urllib.parse.urlparse(b)', "PS1003"],
+    ["urllib.parse.urlencode query of wrong type", 'y: str = urllib.parse.urlencode(s)', "PS1003"],
+    ["urllib.parse.parse_qs qs of wrong type", 'y: dict[str,list[str]] = urllib.parse.parse_qs(b)', "PS1003"],
+]
 
 [[stdlib]]
 names = ["base64"]
-ok = ['y: bytes = base64.b64encode(b)', 'y: bytes = base64.urlsafe_b64decode(b)']
-no = [["b32, b16, a85, encodebytes", 'y: bytes = base64.b32encode(b)', "PS2001"]]
+ok = ['y: bytes = base64.b64encode(b)', 'y: bytes = base64.standard_b64encode(b)', 'y: bytes = base64.urlsafe_b64encode(b)', 'y: bytes = base64.b64decode(b)', 'y: bytes = base64.standard_b64decode(b)', 'y: bytes = base64.urlsafe_b64decode(b)']
+no = [
+    ["base64.b64encode s of wrong type", 'y: bytes = base64.b64encode(s)', "PS1003"],
+    ["base64.standard_b64encode s of wrong type", 'y: bytes = base64.standard_b64encode(s)', "PS1003"],
+    ["base64.urlsafe_b64encode s of wrong type", 'y: bytes = base64.urlsafe_b64encode(s)', "PS1003"],
+    ["base64.b64decode s of wrong type", 'y: bytes = base64.b64decode(n)', "PS1003"],
+    ["base64.standard_b64decode s of wrong type", 'y: bytes = base64.standard_b64decode(n)', "PS1003"],
+    ["base64.urlsafe_b64decode s of wrong type", 'y: bytes = base64.urlsafe_b64decode(n)', "PS1003"],
+    ["b32, b16, a85, encodebytes", 'y: bytes = base64.b32encode(b)', "PS2001"],
+]
 
 [[stdlib]]
 names = ["hashlib"]
-ok = ['y: str = hashlib.sha256(b).hexdigest()', 'y: bytes = hashlib.md5(b).digest()', 'y: str = hashlib.blake2b(b).hexdigest()', 'y: str = hashlib.blake2s(b).hexdigest()', 'y: str = hashlib.sha3_256(b).hexdigest()']
+ok = ['y: bytes = hashlib.md5(b).digest()', 'y: str = hashlib.sha1(b).hexdigest()', 'y: str = hashlib.sha256(b).hexdigest()', 'y: str = hashlib.sha384(b).hexdigest()', 'y: str = hashlib.sha512(b).hexdigest()', 'y: str = hashlib.blake2b(b).hexdigest()', 'y: str = hashlib.blake2s(b).hexdigest()', 'y: str = hashlib.sha3_224(b).hexdigest()', 'y: str = hashlib.sha3_256(b).hexdigest()', 'y: str = hashlib.sha3_384(b).hexdigest()', 'y: str = hashlib.sha3_512(b).hexdigest()']
 no = [["sha224, new, pbkdf2_hmac, shake", 'y: str = hashlib.sha224(b).hexdigest()', "PS2001"]]
 
 [[stdlib]]
@@ -357,13 +389,13 @@ no = [["non-literal format", 'y: bytes = struct.pack(s, n)', "PS2001"], ["native
 
 [[stdlib]]
 names = ["datetime"]
-ok = ['y: str = datetime.date(2020, 1, 2).isoformat()', 'y: str = datetime.datetime.now().isoformat()', 'y: float = datetime.timedelta(days=1).total_seconds()', 'y: str = datetime.datetime.fromisoformat(s).isoformat()', 'y: str = datetime.datetime.strptime(s, "%Y").isoformat()', 'y: str = datetime.datetime(2020, 1, 2).strftime("%Y")', 'y: str = datetime.datetime.utcnow().isoformat()', 'y: str = datetime.time(1, 2, 3).strftime("%H")', "y: str = datetime.date(2020, 1, 2).strftime('%A %d %B %Y')", 'y: str = datetime.datetime.now(datetime.UTC).isoformat()', 'y: datetime.timezone = datetime.timezone.utc', 'y: str = datetime.datetime.fromisoformat("2024-01-15T10:30:00+00:00").isoformat()', 'y: datetime.datetime = datetime.datetime.now(datetime.UTC).astimezone(datetime.UTC)', 'y: str = datetime.datetime.now(datetime.UTC).replace(tzinfo=None).isoformat()', 'y: float = datetime.datetime.now(datetime.UTC).timestamp()', 'y: datetime.timezone = datetime.timezone(datetime.timedelta(0, 3600))', 'y: str = datetime.datetime.now(datetime.timezone(datetime.timedelta(0, 7200))).isoformat()', 'y: int = datetime.date.fromisoformat(s).year', 'y: int = datetime.date.fromordinal(n).year', 'y: int = datetime.date.today().year', 'y: int = datetime.datetime.fromisoformat(s).year', 'y: int = datetime.datetime.strptime(s, s).year', 'y: int = datetime.datetime.utcnow().year']
-no = [["tzinfo and utcoffset accessors", 'y: str = datetime.datetime.now().tzinfo', "PS2001"], ["datetime.date.fromisoformat date_string of wrong type", 'datetime.date.fromisoformat(b)', "PS1003"], ["datetime.date.fromordinal ordinal of wrong type", 'datetime.date.fromordinal(s)', "PS1003"], ["datetime.datetime.fromisoformat date_string of wrong type", 'datetime.datetime.fromisoformat(b)', "PS1003"], ["datetime.datetime.strptime date_string of wrong type", 'datetime.datetime.strptime(b, s)', "PS1003"], ["datetime.datetime.strptime format of wrong type", 'datetime.datetime.strptime(s, b)', "PS1003"]]
+ok = ['y: str = datetime.date(2020, 1, 2).isoformat()', 'y: str = datetime.datetime.now().isoformat()', 'y: float = datetime.timedelta(days=1).total_seconds()', 'y: str = datetime.datetime.fromisoformat(s).isoformat()', 'y: str = datetime.datetime.strptime(s, "%Y").isoformat()', 'y: str = datetime.datetime(2020, 1, 2).strftime("%Y")', 'y: str = datetime.datetime.utcnow().isoformat()', 'y: str = datetime.time(1, 2, 3).strftime("%H")', "y: str = datetime.date(2020, 1, 2).strftime('%A %d %B %Y')", 'y: str = datetime.datetime.now(datetime.UTC).isoformat()', 'y: datetime.timezone = datetime.timezone.utc', 'y: str = datetime.datetime.fromisoformat("2024-01-15T10:30:00+00:00").isoformat()', 'y: datetime.datetime = datetime.datetime.now(datetime.UTC).astimezone(datetime.UTC)', 'y: str = datetime.datetime.now(datetime.UTC).replace(tzinfo=None).isoformat()', 'y: float = datetime.datetime.now(datetime.UTC).timestamp()', 'y: datetime.timezone = datetime.timezone(datetime.timedelta(0, 3600))', 'y: str = datetime.datetime.now(datetime.timezone(datetime.timedelta(0, 7200))).isoformat()', 'y: int = datetime.date.fromisoformat(s).year', 'y: int = datetime.date.fromordinal(n).year', 'y: int = datetime.date.fromtimestamp(x).year', 'y: int = datetime.date.today().year', 'y: int = datetime.datetime.fromisoformat(s).year', 'y: int = datetime.datetime.strptime(s, s).year', 'y: int = datetime.datetime.utcnow().year', 'y: str = datetime.datetime.combine(datetime.date(n, n, n), datetime.time(n, n, n)).isoformat()']
+no = [["tzinfo and utcoffset accessors", 'y: str = datetime.datetime.now().tzinfo', "PS2001"], ["datetime.date.fromisoformat date_string of wrong type", 'datetime.date.fromisoformat(b)', "PS1003"], ["datetime.date.fromordinal ordinal of wrong type", 'datetime.date.fromordinal(s)', "PS1003"], ["datetime.datetime.fromisoformat date_string of wrong type", 'datetime.datetime.fromisoformat(b)', "PS1003"], ["datetime.datetime.strptime date_string of wrong type", 'datetime.datetime.strptime(b, s)', "PS1003"], ["datetime.datetime.strptime format of wrong type", 'datetime.datetime.strptime(s, b)', "PS1003"], ["datetime.date.fromtimestamp timestamp of wrong type", 'datetime.date.fromtimestamp(s)', "PS1003"], ["datetime.datetime.combine date of wrong type", 'datetime.datetime.combine(s, datetime.time(n, n, n))', "PS1003"], ["datetime.datetime.combine time of wrong type", 'datetime.datetime.combine(datetime.date(n, n, n), s)', "PS1003"]]
 
 [[stdlib]]
 names = ["time"]
 ok = ['y: float = time.time()', 'time.sleep(x)', 'y: str = time.strftime("%Y", time.localtime())', 'y: float = time.mktime(time.localtime())', 'y: float = time.perf_counter()', 'y: float = time.monotonic()', 'y: float = time.process_time()']
-no = [["time_ns, ctime", 'y: float = time.perf_counter_ns()', "PS2001"], ["time.perf_counter_ns is outside the subset", 'y = time.perf_counter_ns()', "PS2001"], ["time.time_ns is outside the subset", 'y = time.time_ns()', "PS2001"], ["time.ctime is outside the subset", 'y = time.ctime()', "PS2001"]]
+no = [["time_ns, ctime", 'y: float = time.perf_counter_ns()', "PS2001"], ["time.perf_counter_ns is outside the subset", 'y = time.perf_counter_ns()', "PS2001"], ["time.time_ns is outside the subset", 'y = time.time_ns()', "PS2001"], ["time.ctime is outside the subset", 'y = time.ctime()', "PS2001"], ["time.mktime t of wrong type", 'y: float = time.mktime(s)', "PS1003"]]
 
 [[stdlib]]
 names = ["collections"]
@@ -461,8 +493,8 @@ no = [["closing, redirect_stdout, ExitStack, contextmanager", 'with contextlib.c
 
 [[stdlib]]
 names = ["os"]
-ok = ['y: str = os.getcwd()', 'y: list[str] = os.listdir(s)', 'y: str = os.environ["A"]', 'os.environ["A"] = s', 'y: str = os.environ.setdefault(s, s)', 'd2: dict[str, str] = os.environ.copy()', 'd3: dict[str, str] = dict(os.environ)', 'for k, v in os.environ.items(): pass', 'y: str = os.path.join(s, s)', 'y: int = os.getpid()', 'y: str = os.sep', 'os.makedirs(s, exist_ok=True)', 'os.makedirs(s, t)', 'os.symlink(s, s)', 'y: str = os.readlink(s)', 'r2, w2 = os.pipe()', 'y: int = os.dup(n)', 'y: int = os.dup2(n, n)', 'os.kill(n, n)', 'os.killpg(n, n)', 'y: int = os.system(s)', 'y: str = os.fspath(s)', 'y: bool = os.access(s, n)', 'y: int = os.write(n, b)', 'os.chmod(s, n)', 'os.rename(s, s)', 'os.replace(s, s)', 'os.remove(s)', 'os.unlink(s)', 'os.chdir(s)', 'os.mkdir(s)', 'os.rmdir(s)', 'os.removedirs(s)', 'os.utime(s)', 'os.close(n)']
-no = [["scandir, urandom, cpu_count, rmdir, getuid", 'os.scandir(s)', "PS2001"], ["pipe with arguments", 'os.pipe(s)', "PS2003"], ["os.fspath path of wrong type", 'y: str = os.fspath(b)', "PS1003"], ["os.getenv key of wrong type", 'y: str = os.getenv(b)', "PS1003"], ["os.readlink path of wrong type", 'y: str = os.readlink(b)', "PS1003"], ["os.access path of wrong type", 'y: bool = os.access(b, n)', "PS1003"], ["os.access mode of wrong type", 'y: bool = os.access(s, s)', "PS1003"], ["os.write fd of wrong type", 'y: int = os.write(s, b)', "PS1003"], ["os.write data of wrong type", 'y: int = os.write(n, s)', "PS1003"], ["os.system command of wrong type", 'y: int = os.system(b)', "PS1003"], ["os.scandir is outside the subset", 'y = os.scandir()', "PS2001"], ["os.urandom is outside the subset", 'y = os.urandom()', "PS2001"], ["os.cpu_count is outside the subset", 'y = os.cpu_count()', "PS2001"], ["os.getuid is outside the subset", 'y = os.getuid()', "PS2001"], ["os.chmod path of wrong type", 'os.chmod(b, n)', "PS1003"], ["os.chmod mode of wrong type", 'os.chmod(s, s)', "PS1003"], ["os.kill pid of wrong type", 'os.kill(s, n)', "PS1003"], ["os.kill sig of wrong type", 'os.kill(n, s)', "PS1003"], ["os.killpg pgrp of wrong type", 'os.killpg(s, n)', "PS1003"], ["os.killpg sig of wrong type", 'os.killpg(n, s)', "PS1003"], ["os.rename src of wrong type", 'os.rename(b, s)', "PS1003"], ["os.rename dst of wrong type", 'os.rename(s, b)', "PS1003"], ["os.symlink src of wrong type", 'os.symlink(b, s)', "PS1003"], ["os.symlink dst of wrong type", 'os.symlink(s, b)', "PS1003"], ["os.replace src of wrong type", 'os.replace(b, s)', "PS1003"], ["os.replace dst of wrong type", 'os.replace(s, b)', "PS1003"], ["os.remove path of wrong type", 'os.remove(b)', "PS1003"], ["os.unlink path of wrong type", 'os.unlink(b)', "PS1003"], ["os.chdir path of wrong type", 'os.chdir(b)', "PS1003"], ["os.mkdir path of wrong type", 'os.mkdir(b)', "PS1003"], ["os.rmdir path of wrong type", 'os.rmdir(b)', "PS1003"], ["os.removedirs path of wrong type", 'os.removedirs(b)', "PS1003"], ["os.utime path of wrong type", 'os.utime(b)', "PS1003"], ["os.close fd of wrong type", 'os.close(s)', "PS1003"], ["os.listdir path of wrong type", 'y: list[str] = os.listdir(b)', "PS1003"], ["os.makedirs path of wrong type", 'os.makedirs(b, t)', "PS1003"], ["os.makedirs exist_ok of wrong type", 'os.makedirs(s, s)', "PS1003"]]
+ok = ['y: str = os.getcwd()', 'y: list[str] = os.listdir(s)', 'y: str = os.environ["A"]', 'os.environ["A"] = s', 'y: str = os.environ.setdefault(s, s)', 'd2: dict[str, str] = os.environ.copy()', 'd3: dict[str, str] = dict(os.environ)', 'for k, v in os.environ.items(): pass', 'y: str = os.path.join(s, s)', 'y: int = os.getpid()', 'y: str = os.sep', 'os.makedirs(s, exist_ok=True)', 'os.makedirs(s, t)', 'os.symlink(s, s)', 'y: str = os.readlink(s)', 'r2, w2 = os.pipe()', 'y: int = os.dup(n)', 'y: int = os.dup2(n, n)', 'os.kill(n, n)', 'os.killpg(n, n)', 'y: int = os.system(s)', 'y: str = os.fspath(s)', 'y: bool = os.access(s, n)', 'y: int = os.write(n, b)', 'os.chmod(s, n)', 'os.rename(s, s)', 'os.replace(s, s)', 'os.remove(s)', 'os.unlink(s)', 'os.chdir(s)', 'os.mkdir(s)', 'os.rmdir(s)', 'os.removedirs(s)', 'os.utime(s)', 'os.close(n)', 'y: int = os.stat(s).st_mode', 'y: int = os.fstat(n).st_mode', 'y: int = os.lstat(s).st_mode']
+no = [["scandir, urandom, cpu_count, rmdir, getuid", 'os.scandir(s)', "PS2001"], ["pipe with arguments", 'os.pipe(s)', "PS2003"], ["os.fspath path of wrong type", 'y: str = os.fspath(b)', "PS1003"], ["os.getenv key of wrong type", 'y: str = os.getenv(b)', "PS1003"], ["os.readlink path of wrong type", 'y: str = os.readlink(b)', "PS1003"], ["os.access path of wrong type", 'y: bool = os.access(b, n)', "PS1003"], ["os.access mode of wrong type", 'y: bool = os.access(s, s)', "PS1003"], ["os.write fd of wrong type", 'y: int = os.write(s, b)', "PS1003"], ["os.write data of wrong type", 'y: int = os.write(n, s)', "PS1003"], ["os.system command of wrong type", 'y: int = os.system(b)', "PS1003"], ["os.scandir is outside the subset", 'y = os.scandir()', "PS2001"], ["os.urandom is outside the subset", 'y = os.urandom()', "PS2001"], ["os.cpu_count is outside the subset", 'y = os.cpu_count()', "PS2001"], ["os.getuid is outside the subset", 'y = os.getuid()', "PS2001"], ["os.chmod path of wrong type", 'os.chmod(b, n)', "PS1003"], ["os.chmod mode of wrong type", 'os.chmod(s, s)', "PS1003"], ["os.kill pid of wrong type", 'os.kill(s, n)', "PS1003"], ["os.kill sig of wrong type", 'os.kill(n, s)', "PS1003"], ["os.killpg pgrp of wrong type", 'os.killpg(s, n)', "PS1003"], ["os.killpg sig of wrong type", 'os.killpg(n, s)', "PS1003"], ["os.rename src of wrong type", 'os.rename(b, s)', "PS1003"], ["os.rename dst of wrong type", 'os.rename(s, b)', "PS1003"], ["os.symlink src of wrong type", 'os.symlink(b, s)', "PS1003"], ["os.symlink dst of wrong type", 'os.symlink(s, b)', "PS1003"], ["os.replace src of wrong type", 'os.replace(b, s)', "PS1003"], ["os.replace dst of wrong type", 'os.replace(s, b)', "PS1003"], ["os.remove path of wrong type", 'os.remove(b)', "PS1003"], ["os.unlink path of wrong type", 'os.unlink(b)', "PS1003"], ["os.chdir path of wrong type", 'os.chdir(b)', "PS1003"], ["os.mkdir path of wrong type", 'os.mkdir(b)', "PS1003"], ["os.rmdir path of wrong type", 'os.rmdir(b)', "PS1003"], ["os.removedirs path of wrong type", 'os.removedirs(b)', "PS1003"], ["os.utime path of wrong type", 'os.utime(b)', "PS1003"], ["os.close fd of wrong type", 'os.close(s)', "PS1003"], ["os.listdir path of wrong type", 'y: list[str] = os.listdir(b)', "PS1003"], ["os.stat path of wrong type", 'os.stat(b)', "PS1003"], ["os.fstat fd of wrong type", 'os.fstat(s)', "PS1003"], ["os.lstat path of wrong type", 'os.lstat(b)', "PS1003"], ["os.makedirs path of wrong type", 'os.makedirs(b, t)', "PS1003"], ["os.makedirs exist_ok of wrong type", 'os.makedirs(s, s)', "PS1003"]]
 
 [[stdlib]]
 names = ["signal"]
@@ -505,8 +537,8 @@ no = [["TextIOWrapper, BufferedReader, io.open", 'y: io.TextIOWrapper = io.TextI
 
 [[stdlib]]
 names = ["sys"]
-ok = ['y: int = sys.version_info.major', 'y: list[str] = sys.argv', 'sys.stdout.write(s)', 'sys.stderr.write(s)', 'sys.exit(1)', 'y: str = sys.platform', 'y: int = sys.maxsize', 'y: str = sys.stdin.readline()', 'sys.stdout.flush()', 'sys.stderr.flush()']
-no = [["stdin.read, path, modules, getsizeof, getrecursionlimit", 'y: str = sys.stdin.read()', "PS2001"]]
+ok = ['y: int = sys.version_info.major', 'y: list[str] = sys.argv', 'y: int = sys.stdout.write(s)', 'y: int = sys.stderr.write(s)', 'sys.exit(1)', 'y: str = sys.platform', 'y: int = sys.maxsize', 'y: str = sys.stdin.readline()', 'sys.stdout.flush()', 'sys.stderr.flush()']
+no = [["stdin.read, path, modules, getsizeof, getrecursionlimit", 'y: str = sys.stdin.read()', "PS2001"], ["sys.stdout.write s of wrong type", 'y: int = sys.stdout.write(b)', "PS1003"], ["sys.stderr.write s of wrong type", 'y: int = sys.stderr.write(b)', "PS1003"]]
 
 [[stdlib]]
 names = ["importlib"]
@@ -580,8 +612,8 @@ q.put(True)''', "PS2002"],
 
 [[stdlib]]
 names = ["logging"]
-ok = ['logging.info(s)', 'logging.error(s)', 'y: int = logging.INFO', 'logging.getLogger(s).info(s)', 'logging.basicConfig(level=logging.INFO)', "logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')"]
-no = [["format args (`logging.info(fmt, a)`)", 'logging.info("a %s", s)', "PS2003"], ["exception, handlers (StreamHandler)", 'logging.exception(s)', "PS2001"]]
+ok = ['logging.debug(s)', 'logging.info(s)', 'logging.warning(s)', 'logging.error(s)', 'logging.critical(s)', 'y: int = logging.INFO', 'log_probe: logging.Logger = logging.getLogger(s)', 'logging.getLogger(s).info(s)', 'logging.basicConfig(level=logging.INFO)', "logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')"]
+no = [["format args (`logging.info(fmt, a)`)", 'logging.info("a %s", s)', "PS2003"], ["logging.getLogger name of wrong type", 'logging.getLogger(n)', "PS1003"], ["logging.debug msg of wrong type", 'logging.debug(b)', "PS1003"], ["logging.info msg of wrong type", 'logging.info(b)', "PS1003"], ["logging.warning msg of wrong type", 'logging.warning(b)', "PS1003"], ["logging.error msg of wrong type", 'logging.error(b)', "PS1003"], ["logging.critical msg of wrong type", 'logging.critical(b)', "PS1003"], ["exception, handlers (StreamHandler)", 'logging.exception(s)', "PS2001"]]
 
 [[stdlib]]
 names = ["asyncio"]
@@ -643,7 +675,7 @@ no = [["a non-PIPE stdout value", '''async def work() -> None:
 [[stdlib]]
 names = ["subprocess"]
 ok = ['y: bytes = subprocess.check_output(ss)', 'subprocess.run(ss)', 'y: int = subprocess.run(ss).returncode', 'y: bytes = subprocess.run(ss, capture_output=True).stdout', 'y: int = subprocess.DEVNULL', 'subprocess.run(ss, timeout=5)', 'y: int = subprocess.Popen(ss).wait()', 'y: int | None = subprocess.Popen(ss).poll()', 'y: int = subprocess.Popen(ss, cwd=s, start_new_session=True).wait()']
-no = [["getoutput", 'y: str = subprocess.getoutput(s)', "PS2001"], ["Popen shell=", 'y: int = subprocess.Popen(ss, shell=True).wait()', "PS2003"], ["Popen.communicate", 'y: bytes = subprocess.Popen(ss, stdout=subprocess.PIPE).communicate()', "PS2001"]]
+no = [["subprocess.check_output args of wrong type", 'y: bytes = subprocess.check_output(s)', "PS1003"], ["getoutput", 'y: str = subprocess.getoutput(s)', "PS2001"], ["Popen shell=", 'y: int = subprocess.Popen(ss, shell=True).wait()', "PS2003"], ["Popen.communicate", 'y: bytes = subprocess.Popen(ss, stdout=subprocess.PIPE).communicate()', "PS2001"]]
 
 [[stdlib]]
 names = ["socket"]
@@ -702,8 +734,8 @@ no = [["hexdigest, digestmod=", 'y: str = hmac.new(b, b, "sha256").hexdigest()',
 
 [[stdlib]]
 names = ["unicodedata"]
-ok = ['y: str = unicodedata.normalize("NFC", s)', 'y: str = unicodedata.category(s)', 'y: str = unicodedata.name(s)', 'y: str = unicodedata.bidirectional(s)', 'y: int = unicodedata.combining(s)', 'y: int = unicodedata.decimal(s)', 'y: str = unicodedata.decomposition(s)', 'y: int = unicodedata.digit(s)', 'y: str = unicodedata.east_asian_width(s)', 'y: bool = unicodedata.is_normalized(s, s)', 'y: str = unicodedata.lookup(s)', 'y: int = unicodedata.mirrored(s)', 'y: str = unicodedata.normalize(s, s)']
-no = [["ucd_3_2_0 (also: Latin-1 only)", 'y: str = unicodedata.ucd_3_2_0', "PS2001"], ["unicodedata.bidirectional chr of wrong type", 'y: str = unicodedata.bidirectional(b)', "PS1003"], ["unicodedata.category chr of wrong type", 'y: str = unicodedata.category(b)', "PS1003"], ["unicodedata.combining chr of wrong type", 'y: int = unicodedata.combining(b)', "PS1003"], ["unicodedata.decimal chr of wrong type", 'y: int = unicodedata.decimal(b)', "PS1003"], ["unicodedata.decomposition chr of wrong type", 'y: str = unicodedata.decomposition(b)', "PS1003"], ["unicodedata.digit chr of wrong type", 'y: int = unicodedata.digit(b)', "PS1003"], ["unicodedata.east_asian_width chr of wrong type", 'y: str = unicodedata.east_asian_width(b)', "PS1003"], ["unicodedata.is_normalized form of wrong type", 'y: bool = unicodedata.is_normalized(b, s)', "PS1003"], ["unicodedata.is_normalized unistr of wrong type", 'y: bool = unicodedata.is_normalized(s, b)', "PS1003"], ["unicodedata.lookup name of wrong type", 'y: str = unicodedata.lookup(b)', "PS1003"], ["unicodedata.mirrored chr of wrong type", 'y: int = unicodedata.mirrored(b)', "PS1003"], ["unicodedata.normalize form of wrong type", 'y: str = unicodedata.normalize(b, s)', "PS1003"], ["unicodedata.normalize unistr of wrong type", 'y: str = unicodedata.normalize(s, b)', "PS1003"], ["unicodedata.ucd_3_2_0 is outside the subset", 'y = unicodedata.ucd_3_2_0()', "PS2001"]]
+ok = ['y: str = unicodedata.normalize("NFC", s)', 'y: str = unicodedata.category(s)', 'y: str = unicodedata.name(s)', 'y: str = unicodedata.bidirectional(s)', 'y: int = unicodedata.combining(s)', 'y: int = unicodedata.decimal(s)', 'y: str = unicodedata.decomposition(s)', 'y: int = unicodedata.digit(s)', 'y: str = unicodedata.east_asian_width(s)', 'y: bool = unicodedata.is_normalized(s, s)', 'y: str = unicodedata.lookup(s)', 'y: int = unicodedata.mirrored(s)', 'y: str = unicodedata.normalize(s, s)', 'y: float = unicodedata.numeric(s)']
+no = [["ucd_3_2_0 (also: Latin-1 only)", 'y: str = unicodedata.ucd_3_2_0', "PS2001"], ["unicodedata.bidirectional chr of wrong type", 'y: str = unicodedata.bidirectional(b)', "PS1003"], ["unicodedata.category chr of wrong type", 'y: str = unicodedata.category(b)', "PS1003"], ["unicodedata.combining chr of wrong type", 'y: int = unicodedata.combining(b)', "PS1003"], ["unicodedata.decimal chr of wrong type", 'y: int = unicodedata.decimal(b)', "PS1003"], ["unicodedata.decomposition chr of wrong type", 'y: str = unicodedata.decomposition(b)', "PS1003"], ["unicodedata.digit chr of wrong type", 'y: int = unicodedata.digit(b)', "PS1003"], ["unicodedata.east_asian_width chr of wrong type", 'y: str = unicodedata.east_asian_width(b)', "PS1003"], ["unicodedata.is_normalized form of wrong type", 'y: bool = unicodedata.is_normalized(b, s)', "PS1003"], ["unicodedata.is_normalized unistr of wrong type", 'y: bool = unicodedata.is_normalized(s, b)', "PS1003"], ["unicodedata.lookup name of wrong type", 'y: str = unicodedata.lookup(b)', "PS1003"], ["unicodedata.mirrored chr of wrong type", 'y: int = unicodedata.mirrored(b)', "PS1003"], ["unicodedata.numeric chr of wrong type", 'y: float = unicodedata.numeric(b)', "PS1003"], ["unicodedata.normalize form of wrong type", 'y: str = unicodedata.normalize(b, s)', "PS1003"], ["unicodedata.normalize unistr of wrong type", 'y: str = unicodedata.normalize(s, b)', "PS1003"], ["unicodedata.ucd_3_2_0 is outside the subset", 'y = unicodedata.ucd_3_2_0()', "PS2001"]]
 
 [[stdlib]]
 names = ["tempfile"]
@@ -712,7 +744,7 @@ no = [["TemporaryDirectory, mkstemp with suffix/prefix/dir/text", 'y: str = temp
 
 [[stdlib]]
 names = ["uuid"]
-ok = ["y: str = uuid.uuid4()", "y: str = uuid.uuid1()", "y: str = uuid.uuid5(uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d'), 'video')", "y: str = uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d')", "y: str = uuid.uuid4().hex"]
+ok = ["y: str = uuid.uuid4()", "y: str = uuid.uuid1()", "y: str = uuid.uuid5(uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d'), 'video')", "y: str = uuid.UUID('36dd619a-56dc-595b-9e09-37f4152c7b5d')", "y: str = uuid.uuid4().hex", "y: str = uuid.uuid5(s, s)", "y: str = uuid.UUID(s)"]
 no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS2001"], ["names outside the subset", "y: str = uuid.getnode()", "PS2001"]]
 
 [[stdlib]]

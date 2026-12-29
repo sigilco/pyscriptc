@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "stdin.read, path, modules, getsizeof, getrecursionlimit"
+    "stdin.read, path, modules, getsizeof, getrecursionlimit, sys.stdout.write s of wrong type, sys.stderr.write s of wrong type"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

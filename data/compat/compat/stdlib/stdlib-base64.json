@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "b32, b16, a85, encodebytes"
+    "base64.b64encode s of wrong type, base64.standard_b64encode s of wrong type, base64.urlsafe_b64encode s of wrong type, base64.b64decode s of wrong type, base64.standard_b64decode s of wrong type, base64.urlsafe_b64decode s of wrong type, b32, b16, a85, encodebytes"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""
