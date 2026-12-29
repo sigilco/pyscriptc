@@ -28,7 +28,7 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
-from pyscriptc.tacc import tget, thas, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
@@ -736,6 +736,10 @@ class StmtsMixin(EmitterBase):
         if kind == "list":
             self.needed.add("seq")
             value_t = _type_of(value_node)
+            container_t = _type_of(container_node)
+            elem = tacc(container_t, "elem")
+            if self._seq_scalar_fast_set(container, index, value, elem, self._type_kind(value_t)):
+                return
             slot = self._own_stash_cell(value_t, value)
             if self._type_kind(value_t) in {"str", "bytes"}:
                 self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
