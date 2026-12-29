@@ -74,6 +74,7 @@ from __future__ import annotations
 import ast
 import copy
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -240,7 +241,7 @@ def is_contextmanager(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     return False
 
 
-def _own_nodes(body: list[ast.stmt]):
+def _own_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
     """Every node of a function body, not descending into nested scopes."""
     stack: list[ast.AST] = list(reversed(body))
     while stack:

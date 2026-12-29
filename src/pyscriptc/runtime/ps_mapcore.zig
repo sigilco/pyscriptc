@@ -241,6 +241,10 @@ fn mapPutImpl(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque, owning: i32) voi
                     old_obj = @as(*?*anyopaque, @ptrCast(@alignCast(vbase + i * vstride))).*;
                 }
                 _ = ps.memcpy(vbase + i * vstride, val, vstride);
+                // CPython keeps the first equal key object. The incoming
+                // probe record was freshly packed for this store, so its
+                // ownership dies here rather than riding the row.
+                consumeTupleProbe(m, key);
                 if (owning != 0) {
                     if (kstride == buf_size) {
                         // CPython keeps the first equal key object. The
@@ -344,7 +348,8 @@ pub fn ps_map_release_objects(m_in: ?*ps.PsMap) callconv(.c) void {
     const walk_vals = m.vals != null and m.val_kind == 2 and m.val_size == ptr_size;
     const walk_str_vals = m.vals != null and m.val_kind == 1 and m.val_size == buf_size;
     const walk_keys = m.keys != null and m.key_kind != 1 and m.key_kind != 4 and m.key_size == buf_size;
-    if (walk_vals or walk_str_vals or walk_keys) {
+    const walk_tuple_keys = m.keys != null and m.key_kind == 4 and m.key_size == ptr_size;
+    if (walk_vals or walk_str_vals or walk_keys or walk_tuple_keys) {
         const vstride: usize = @intCast(m.val_size);
         const kstride: usize = @intCast(m.key_size);
         const vbase: [*]u8 = @ptrCast(m.vals.?);
@@ -371,6 +376,10 @@ pub fn ps_map_release_objects(m_in: ?*ps.PsMap) callconv(.c) void {
                 key.data = null;
                 ps.ps_rt_str_release(data);
             }
+            if (walk_tuple_keys) {
+                const rec = @as(*?*anyopaque, @ptrCast(@alignCast(kbase + ui * kstride))).*;
+                ps.ps_tuple_key_release(rec);
+            }
         }
     }
     ps.free(@ptrCast(m.slots));
@@ -384,6 +393,19 @@ pub fn ps_map_release_objects(m_in: ?*ps.PsMap) callconv(.c) void {
 }
 
 pub extern fn ps_disown(obj: ?*anyopaque) void;
+
+// Tuple-key operations consume the freshly packed probe record. This keeps
+// the ownership balanced even where the operation raises: a store transfers
+// the record into the row or ends it on overwrite, while reads, membership
+// tests and deletes end it after the hash/equality probe.
+fn consumeTupleProbe(m: *ps.PsMap, key: ?*anyopaque) void {
+    if (m.key_kind != 4) {
+        return;
+    }
+    var rec: ?*anyopaque = null;
+    _ = ps.memcpy(@ptrCast(&rec), key, @sizeOf(?*anyopaque));
+    ps.ps_tuple_key_release(rec);
+}
 
 pub fn ps_map_release_objects_rebind(m: ?*ps.PsMap, next: ?*ps.PsMap) callconv(.c) void {
     if (m != next) {
@@ -425,13 +447,17 @@ pub fn ps_map_get(m: *ps.PsMap, key: ?*anyopaque, out: ?*anyopaque) callconv(.c)
         e.message.len = @intCast(ps.strlen(@ptrCast(e.message.data)));
         e.flags = ps.PS_EXC_FLAG_PREQUOTED;
         ps.ps_current = e;
+        consumeTupleProbe(m, key);
         ps.ps_deliver();
     }
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(m.vals.?)) + @as(usize, @intCast(at)) * @as(usize, @intCast(m.val_size)), @intCast(m.val_size));
+    consumeTupleProbe(m, key);
 }
 
 pub fn ps_map_has(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i32 {
-    return @intFromBool(mapFind(m, key) >= 0);
+    const hit = mapFind(m, key) >= 0;
+    consumeTupleProbe(m, key);
+    return @intFromBool(hit);
 }
 
 // Delete the key the probe finds: the dense row is marked dead and its
@@ -440,6 +466,7 @@ pub fn ps_map_has(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i32 {
 pub fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i64 {
     const at = mapFind(m, key);
     if (at < 0) {
+        consumeTupleProbe(m, key);
         return -1;
     }
     const h = m.hashes.?[@intCast(at)];
@@ -472,6 +499,7 @@ pub fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i64 {
     } else {
         m.order_dirty = 1;
     }
+    consumeTupleProbe(m, key);
     return at;
 }
 
@@ -479,6 +507,7 @@ pub fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i64 {
 pub fn ps_map_del_owning(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     const at = mapFind(m, key);
     if (at < 0) {
+        consumeTupleProbe(m, key);
         ps.ps_raise_code(ps.PS_KEY);
     }
     const uat: usize = @intCast(at);
@@ -489,8 +518,11 @@ pub fn ps_map_del_owning(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     const buf_size: usize = @sizeOf(ps.PsBuf);
     const ptr_size: usize = @sizeOf(?*anyopaque);
     var old_key: ?[*]u8 = null;
+    var old_tuple_key: ?*anyopaque = null;
     var old_val: ?[*]u8 = null;
-    if (kstride == buf_size) {
+    if (m.key_kind == 4 and kstride == ptr_size) {
+        old_tuple_key = @as(*?*anyopaque, @ptrCast(@alignCast(kbase + uat * kstride))).*;
+    } else if (kstride == buf_size) {
         old_key = @as(*ps.PsBuf, @ptrCast(@alignCast(kbase + uat * kstride))).data;
     }
     if (vstride == buf_size) {
@@ -501,6 +533,7 @@ pub fn ps_map_del_owning(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
         old_obj = @as(*?*anyopaque, @ptrCast(@alignCast(vbase + uat * vstride))).*;
     }
     _ = ps_map_delete(m, key);
+    ps.ps_tuple_key_release(old_tuple_key);
     ps.ps_rt_str_release(old_key);
     ps.ps_rt_str_release(old_val);
     if (old_obj != null) {
@@ -521,7 +554,10 @@ pub fn ps_map_reset(m: *ps.PsMap) callconv(.c) void {
         if (m.hashes.?[ur] == DEAD_HASH) {
             continue;
         }
-        if (kstride == buf_size) {
+        if (m.key_kind == 4 and kstride == ptr_size) {
+            const rec = @as(*?*anyopaque, @ptrCast(@alignCast(@as([*]u8, @ptrCast(m.keys.?)) + ur * kstride))).*;
+            ps.ps_tuple_key_release(rec);
+        } else if (kstride == buf_size) {
             ps.ps_rt_str_release(@as(*ps.PsBuf, @ptrCast(@alignCast(@as([*]u8, @ptrCast(m.keys.?)) + ur * kstride))).data);
         }
         if (vstride == buf_size) {

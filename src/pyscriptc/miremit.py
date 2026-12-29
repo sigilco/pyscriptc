@@ -54,6 +54,7 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit._mir_in import plan_module
 from pyscriptc.emit.llvm._driver import Emitter
+from pyscriptc.emit.llvm._tupkey import TupleKeyMixin
 from pyscriptc.errors import IRError
 from pyscriptc.ir import assert_same_cpython
 from pyscriptc.mir import (
@@ -132,7 +133,7 @@ from pyscriptc.mir import (
     op_result_type,
 )
 from pyscriptc.mirlower import _param_tag
-from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # The MIR lane switch. One variable, three values the contract names:
 #   PYSC_MIR=1  (MIR_ON)  force the MIR lane
@@ -154,6 +155,15 @@ MIR_DEFAULT = True
 # and the sequence it walks. Positions are the call_args indexes.
 _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_insert_obj": (0,),
+    # The bytearray family (issue #2503): every receiver/source position
+    # is a borrow. Constructors copy into the fresh result, reads only
+    # scan the packed bytes, and the mutations write through the stable
+    # header without keeping a second reference to it.
+    "rt:ps_ba_copy_ba": (0,),
+    "rt:ps_ba_from_ints": (0,),
+    "rt:ps_ba_get": (0,),
+    "rt:ps_ba_append": (0,),
+    "rt:ps_ba_set": (0,),
     "rt:ps_seq_clear_i64": (0,),
     "rt:ps_seq_clear_f64": (0,),
     "rt:ps_seq_clear_buf": (0,),
@@ -416,6 +426,11 @@ def _param_borrow_summary(
                     seq_container = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
                     map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                     if (seq_container or map_container) and operand == fn.arg1[i]:
+                        continue
+                    if op in (MIR_MAP_GET, MIR_MAP_HAS, MIR_MAP_PUT) and operand == fn.arg2[i]:
+                        # A tuple key is packed field-wise before the map
+                        # operation; packing borrows the object rather than
+                        # moving it into the row.
                         continue
                     if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
                         # The object position of an attribute op is a pure
@@ -772,7 +787,7 @@ def _direct_lane_borrow_summary(module: Dict[str, Any], mir_names: set) -> Dict[
     return out
 
 
-class MirEmitter:
+class MirEmitter(TupleKeyMixin):
     """One module's MIR-to-LLVM walk. The MIR was verified before this runs.
 
     The field table is spelled as class-level bare annotations: the census
@@ -871,9 +886,13 @@ class MirEmitter:
         self._flow_reg = None
         self._ir_fn_cache = {}
         self._dst_index = {}
+        self.class_index = {_opt_str(cls, "name"): cls for cls in _items(module, "classes")}
         self._spans = []
         self._instr_block = []
         self._used_vids_cache: Dict[str, set[int]] = {}
+        self._seqget_lid = 0
+        self._seqset_lid = 0
+        self._seqpush_lid = 0
 
     # ---- module driver ----
 
@@ -1842,6 +1861,11 @@ class MirEmitter:
                 map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                 if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
                     continue
+                if op in (MIR_MAP_GET, MIR_MAP_HAS, MIR_MAP_PUT) and operand == fn.arg2[i]:
+                    # The key position borrows the tuple object: emission
+                    # packs a separate runtime record field-wise, so the
+                    # object itself never moves into the map.
+                    continue
                 if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
                     # The object position of an attribute op is a pure use:
                     # the read borrows the record and the write borrows it
@@ -1865,9 +1889,8 @@ class MirEmitter:
                     # position the callee's summary proves borrow-only
                     # cannot outlive the call, so the escape is benign.
                     # Everything else stays disqualifying - a direct-lane
-                    # callee counts nothing, and even inside the lane tuple
-                    # packing and attribute stores are not yet proven
-                    # retaining.
+                    # callee counts nothing, and attribute stores are not
+                    # yet proven retaining.
                     callee = fn.callees.get(fn.arg1[i])
                     positions = [k for k, v in enumerate(fn.call_args.get(i, [])) if v == operand]
                     borrows = getattr(self, "_param_borrows", {}).get(callee or "", set())
@@ -2230,6 +2253,8 @@ class MirEmitter:
             needed.add("seq")
             self.needed = needed
             tag: int = a3
+            if self._emit_seqget_scalar_fast(fn, dst, a1, a2, tag):
+                return
             out_slot: str = self._mir_alloca(_mem_llvm(tag))
             self.line(f"call void @ps_seq_get(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {out_slot})")
             if tag == MIR_S:
@@ -2248,6 +2273,8 @@ class MirEmitter:
             self.needed = needed
             value_tag: int = self._operand_tag(fn, a3)
             value = self.operand(fn, a3)
+            if self._emit_seqset_scalar_fast(fn, a1, a2, value, value_tag):
+                return
             slot: str = self._own_stash_cell_tag(value_tag, value)
             if value_tag == MIR_S:
                 self._abi_decl("ps_seq_set_str", "void", ["ptr", "i64", "ptr"])
@@ -2273,7 +2300,8 @@ class MirEmitter:
             shell_member = value_tag == MIR_P and self._shell_elem_container(a1)
             if shell_member:
                 self._retain_obj_value(value)
-            self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
+            if not self._emit_seqpush_scalar_fast(fn, a1, value, slot, value_tag):
+                self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             if value_tag == MIR_S:
                 self._release_str_value(value)
             if shell_member and a2 in self._obj_consumable:
@@ -2285,7 +2313,7 @@ class MirEmitter:
             self.needed = needed
             key_tag = self._operand_tag(fn, a2)
             key = self.operand(fn, a2)
-            key_slot = self._own_stash_cell_tag(key_tag, key)
+            key_slot = self._stash_map_key_tag(fn, i, a2, key_tag, key, True)
             val_tag = self._operand_tag(fn, a3)
             val = self.operand(fn, a3)
             val_slot = self._own_stash_cell_tag(val_tag, val)
@@ -2312,10 +2340,10 @@ class MirEmitter:
                 self._release_obj_value(val)
             return
         if op == MIR_MAP_GET:
-            self._emit_map_get(fn, dst, a1, a2, a3)
+            self._emit_map_get(fn, i, dst, a1, a2, a3)
             return
         if op == MIR_MAP_HAS:
-            self._emit_map_has(fn, dst, a1, a2)
+            self._emit_map_has(fn, i, dst, a1, a2)
             return
         if op == MIR_MAP_LEN:
             needed = self.needed
@@ -3175,6 +3203,184 @@ class MirEmitter:
             if self._operand_tag(fn, arg_i) == MIR_S:
                 self._release_str_value(self.operand(fn, arg_i))
 
+    def _emit_seqget_scalar_fast(self, fn: MirFunction, dst: int, a1: int, a2: int, tag: int) -> bool:
+        """An inline scalar list read in the MIR lane.
+
+        The sequence object layout is fixed (rc, len, elem size, data). A
+        numeric inner loop otherwise pays one opaque `ps_seq_get` call for
+        every element. This lane keeps the same index normalization and
+        IndexError message, then loads the scalar cell in line.
+        """
+        if tag not in (MIR_W, MIR_D, MIR_B):
+            return False
+        seq = self.operand(fn, a1)
+        index = self.operand(fn, a2)
+        llvm = _tag_llvm(tag)
+        len_ptr = self.tmp_reg()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp_reg()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp_reg()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp_reg()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp_reg()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp_reg()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        self._seqget_lid += 1
+        bad = f"Lps.seqget{self._seqget_lid}.bad"
+        good = f"Lps.seqget{self._seqget_lid}.ok"
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self._in_entry = 0
+        self.out.append(f"{bad}:")
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.out.append(f"{good}:")
+        data_slot = self.tmp_reg()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp_reg()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp_reg()
+        self.line(f"{cell} = getelementptr {llvm}, ptr {data}, i64 {normalized}")
+        value = self.tmp_reg()
+        self.line(f"{value} = load {llvm}, ptr {cell}")
+        tset(self.reg, dst, value)
+        return True
+
+    def _emit_seqset_scalar_fast(self, fn: MirFunction, a1: int, a2: int, value: str, tag: int) -> bool:
+        """An inline scalar list write in the MIR lane.
+
+        The store is direct only for flat scalar cells. A write also drops
+        the #382 membership index when one exists; testing the cached slot
+        in line keeps that invalidation call out of ordinary numeric lists.
+        """
+        if tag not in (MIR_W, MIR_D, MIR_B):
+            return False
+        # Unlike a scalar read, a scalar write must know the container's
+        # static element type: `MIR_SEQSET` does not carry it, and an Any or
+        # object cell is wider than the scalar SSA value. Only slot types are
+        # available in the MIR; a temporary container falls back to the
+        # runtime cell copy, exactly like the shell-ownership proof above.
+        typ = self.slot_type.get(a1)
+        if typ is None or tacc(typ, "kind") != "list":
+            return False
+        elem = tacc(typ, "elem")
+        if elem is None:
+            return False
+        expected = {"int": MIR_W, "float": MIR_D, "bool": MIR_B}.get(tacc(elem, "kind"))
+        if expected is None or tag != expected:
+            return False
+        seq = self.operand(fn, a1)
+        index = self.operand(fn, a2)
+        llvm = _tag_llvm(tag)
+        len_ptr = self.tmp_reg()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp_reg()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        negative = self.tmp_reg()
+        self.line(f"{negative} = icmp slt i64 {index}, 0")
+        adjustment = self.tmp_reg()
+        self.line(f"{adjustment} = select i1 {negative}, i64 {length}, i64 0")
+        normalized = self.tmp_reg()
+        self.line(f"{normalized} = add i64 {index}, {adjustment}")
+        inbounds = self.tmp_reg()
+        self.line(f"{inbounds} = icmp ult i64 {normalized}, {length}")
+        self._seqset_lid += 1
+        bad = f"Lps.seqset{self._seqset_lid}.bad"
+        good = f"Lps.seqset{self._seqset_lid}.ok"
+        invalidate = f"Lps.seqset{self._seqset_lid}.invalidate"
+        done = f"Lps.seqset{self._seqset_lid}.done"
+        self.line(f"br i1 {inbounds}, label %{good}, label %{bad}")
+        self._in_entry = 0
+        self.out.append(f"{bad}:")
+        self.line("call void @ps_seq_index_error() noreturn")
+        self.line("unreachable")
+        self.out.append(f"{good}:")
+        data_slot = self.tmp_reg()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp_reg()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp_reg()
+        self.line(f"{cell} = getelementptr {llvm}, ptr {data}, i64 {normalized}")
+        self.line(f"store {llvm} {value}, ptr {cell}")
+        idx_slot = self.tmp_reg()
+        self.line(f"{idx_slot} = getelementptr i8, ptr {seq}, i64 40")
+        idx = self.tmp_reg()
+        self.line(f"{idx} = load ptr, ptr {idx_slot}")
+        has_idx = self.tmp_reg()
+        self.line(f"{has_idx} = icmp ne ptr {idx}, null")
+        self.line(f"br i1 {has_idx}, label %{invalidate}, label %{done}")
+        self.out.append(f"{invalidate}:")
+        self._abi_decl("ps_seq_index_invalidate", "void", ["ptr"])
+        self.line(f"call void @ps_seq_index_invalidate(ptr {seq})")
+        self.line(f"br label %{done}")
+        self.out.append(f"{done}:")
+        return True
+
+    def _emit_seqpush_scalar_fast(self, fn: MirFunction, a1: int, value: str, slot: str, tag: int) -> bool:
+        """An inline scalar list append in the MIR lane.
+
+        Only the no-growth, no-membership-index case is inlined. Growth and
+        indexed sequences keep the runtime call, whose overflow, reserve and
+        incremental index behavior stays untouched.
+        """
+        if tag not in (MIR_W, MIR_D, MIR_B):
+            return False
+        typ = self.slot_type.get(a1)
+        if typ is None or tacc(typ, "kind") != "list":
+            return False
+        elem = tacc(typ, "elem") if thas(typ, "elem") else None
+        if elem is None or not thas(elem, "kind"):
+            return False
+        expected = {"int": MIR_W, "float": MIR_D, "bool": MIR_B}.get(tacc(elem, "kind"))
+        if expected is None or tag != expected:
+            return False
+        seq = self.operand(fn, a1)
+        llvm = _tag_llvm(tag)
+        len_ptr = self.tmp_reg()
+        self.line(f"{len_ptr} = getelementptr i8, ptr {seq}, i64 8")
+        length = self.tmp_reg()
+        self.line(f"{length} = load i64, ptr {len_ptr}")
+        cap_ptr = self.tmp_reg()
+        self.line(f"{cap_ptr} = getelementptr i8, ptr {seq}, i64 32")
+        cap = self.tmp_reg()
+        self.line(f"{cap} = load i64, ptr {cap_ptr}")
+        idx_slot = self.tmp_reg()
+        self.line(f"{idx_slot} = getelementptr i8, ptr {seq}, i64 40")
+        idx = self.tmp_reg()
+        self.line(f"{idx} = load ptr, ptr {idx_slot}")
+        room = self.tmp_reg()
+        self.line(f"{room} = icmp ult i64 {length}, {cap}")
+        no_idx = self.tmp_reg()
+        self.line(f"{no_idx} = icmp eq ptr {idx}, null")
+        can_inline = self.tmp_reg()
+        self.line(f"{can_inline} = and i1 {room}, {no_idx}")
+        self._seqpush_lid += 1
+        fast = f"Lps.seqpush{self._seqpush_lid}.fast"
+        fallback = f"Lps.seqpush{self._seqpush_lid}.call"
+        done = f"Lps.seqpush{self._seqpush_lid}.done"
+        self.line(f"br i1 {can_inline}, label %{fast}, label %{fallback}")
+        self._in_entry = 0
+        self.out.append(f"{fast}:")
+        data_slot = self.tmp_reg()
+        self.line(f"{data_slot} = getelementptr i8, ptr {seq}, i64 24")
+        data = self.tmp_reg()
+        self.line(f"{data} = load ptr, ptr {data_slot}")
+        cell = self.tmp_reg()
+        self.line(f"{cell} = getelementptr {llvm}, ptr {data}, i64 {length}")
+        self.line(f"store {llvm} {value}, ptr {cell}")
+        next_len = self.tmp_reg()
+        self.line(f"{next_len} = add i64 {length}, 1")
+        self.line(f"store i64 {next_len}, ptr {len_ptr}")
+        self.line(f"br label %{done}")
+        self.out.append(f"{fallback}:")
+        self._abi_decl("ps_seq_push", "void", ["ptr", "ptr"])
+        self.line(f"call void @ps_seq_push(ptr {seq}, ptr {slot})")
+        self.line(f"br label %{done}")
+        self.out.append(f"{done}:")
+        return True
+
     def _emit_strget(self, fn: MirFunction, dst: int, args_i: list[int]) -> None:
         """A str subscript: the direct `emit_subscript` str arm.
 
@@ -3191,7 +3397,9 @@ class MirEmitter:
         index: str = self.operand(fn, args_i[1])
         length, ptr = self._buf_parts(seq)
         self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
-        tset(self.reg, dst, self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"]))
+        out = self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+        self._release_str_value(seq)
+        tset(self.reg, dst, out)
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None) -> None:
         """The direct `_print_fmt`'s stdout spelling (the slice prints to stdout only)."""
@@ -3365,12 +3573,14 @@ class MirEmitter:
             tset(self.reg, dst, reg_items)
             return
         if symbol in {"ps_map_del", "ps_map_del_owning"}:
-            key_slot = self._stash_cell_tag(tags[1], values[1])
+            key_slot = self._stash_map_key_tag(fn, i, args_i[1], tags[1], values[1], False)
             self._abi_decl(symbol, "void", ["ptr", "ptr"])
             self.line(f"call void @{symbol}(ptr {values[0]}, ptr {key_slot})")
             if tags[1] == MIR_S:
                 self._release_str_value(values[1])
             return
+        if symbol == "ps_str_slice_eq":
+            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "i64", "i64", "i64", "i64", "ptr"])
         if symbol == "ps_exc_release_current":
             # The exception spike stage 1: the nullary void release - the
             # generic path renders it but only `_abi_decl` writes the
@@ -3409,7 +3619,7 @@ class MirEmitter:
                 # retaining callee (ps_seq_insert_obj) counted its own store.
                 self._release_obj_value(values[position])
 
-    def _emit_map_get(self, fn: MirFunction, dst: int, a1: int, a2: int, a3: int) -> None:
+    def _emit_map_get(self, fn: MirFunction, i: int, dst: int, a1: int, a2: int, a3: int) -> None:
         """`MIR_MAP_GET`: the direct `emit_subscript` dict arm.
 
         The key stashes into its runtime cell first, then the result
@@ -3422,7 +3632,7 @@ class MirEmitter:
         self.needed = needed
         key_tag: int = self._operand_tag(fn, a2)
         key = self.operand(fn, a2)
-        key_slot: str = self._stash_cell_tag(key_tag, key)
+        key_slot: str = self._stash_map_key_tag(fn, i, a2, key_tag, key, False)
         out_slot: str = self._mir_alloca(_mem_llvm(a3))
         self.line(f"call void @ps_map_get(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {out_slot})")
         if key_tag == MIR_S:
@@ -3435,7 +3645,7 @@ class MirEmitter:
         self.line(f"{reg} = load {llvm}, ptr {out_slot}")
         tset(self.reg, dst, reg)
 
-    def _emit_map_has(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
+    def _emit_map_has(self, fn: MirFunction, i: int, dst: int, a1: int, a2: int) -> None:
         """`MIR_MAP_HAS`: the direct `emit_contains` dict arm.
 
         The key stashes into its runtime cell, `ps_map_has` answers i32,
@@ -3446,7 +3656,7 @@ class MirEmitter:
         self.needed = needed
         key_tag: int = self._operand_tag(fn, a2)
         key = self.operand(fn, a2)
-        key_slot: str = self._stash_cell_tag(key_tag, key)
+        key_slot: str = self._stash_map_key_tag(fn, i, a2, key_tag, key, False)
         raw: str = self.tmp_reg()
         self.line(f"{raw} = call i32 @ps_map_has(ptr {self.operand(fn, a1)}, ptr {key_slot})")
         if key_tag == MIR_S:
@@ -3551,10 +3761,21 @@ class MirEmitter:
             rlen, rptr = self._buf_parts(recv)
             arg = self.operand(fn, args_i[1])
             alen, aptr = self._buf_parts(arg)
-            symbol = "ps_str_" + name
-            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
-            raw = self.tmp_reg()
-            self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
+            if len(args_i) == 4:
+                symbol = "ps_str_" + name + "_range"
+                self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr", "i64", "i64"])
+                start = self.operand(fn, args_i[2])
+                end = self.operand(fn, args_i[3])
+                raw = self.tmp_reg()
+                self.line(
+                    f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr}, "
+                    f"i64 {start}, i64 {end})"
+                )
+            else:
+                symbol = "ps_str_" + name
+                self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
+                raw = self.tmp_reg()
+                self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
             reg = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)
@@ -3813,6 +4034,34 @@ class MirEmitter:
         piece: str = "i64" if tag == MIR_W else "double"
         self.line(f"{slot} = getelementptr %ps.arg, ptr {base}, i32 0, i32 {field}")
         self.line(f"store {piece} {value}, ptr {slot}")
+
+    def tmp(self) -> str:
+        """The direct emitter spelling the tuple-key mixin uses."""
+        return self.tmp_reg()
+
+    def _alloca(self, llvm_type: str) -> str:
+        """The tuple-key mixin's alloca adapter."""
+        return self._mir_alloca(llvm_type)
+
+    def _load(self, llvm_type: str, slot: str) -> str:
+        """The tuple-key mixin's typed-load adapter."""
+        reg: str = self.tmp_reg()
+        self.line(f"{reg} = load {llvm_type}, ptr {slot}")
+        return reg
+
+    def _field(self, class_name: str, name: str) -> Dict[str, Any]:
+        """The tuple-key mixin's field adapter, with the direct index key."""
+        field, index = self._mir_field(class_name, name)
+        merged: Dict[str, Any] = dict(field)
+        tset(merged, "index", index)
+        return merged
+
+    def _field_ptr(self, class_name: str, obj: str, field: Dict[str, Any]) -> str:
+        """The tuple-key mixin's field-address adapter."""
+        reg: str = self.tmp_reg()
+        index: int = tacc(field, "index")
+        self.line(f"{reg} = getelementptr %cls.{class_name}, ptr {obj}, i32 0, i32 {index + 1}")
+        return reg
 
     def _mir_class(self, name: str) -> Dict[str, Any]:
         """The module's class record for `name`, or an `IRError`."""
@@ -4184,6 +4433,34 @@ class MirEmitter:
         if operand in self.slot_vid_set:
             return self._slot_tag(operand)
         return self._def_tag(operand)
+
+    def _tuple_key_marker(self, fn: MirFunction, index: int) -> str:
+        """The tuple-key class name a marked map op carries, or empty."""
+        marker: str = fn.helpers.get(index, "")
+        if marker.startswith("key "):
+            return marker[len("key ") :]
+        return ""
+
+    def _stash_map_key_tag(self, fn: MirFunction, index: int, vid: int, tag: int, value: str, owning: bool) -> str:
+        """Stash one map key, packing tuple keys into their runtime record.
+
+        Packing borrows the tuple object: the record copies scalar fields
+        and retains backing fields it copies. A consumable tuple temporary
+        therefore dies immediately after packing, before the map operation
+        can raise; a slot-owned tuple stays for the lane's ordinary scope
+        teardown. The packed record itself is the runtime operation's
+        ownership problem: stores transfer it into the row and probes are
+        consumed inside the runtime, including raising paths.
+        """
+        class_name: str = self._tuple_key_marker(fn, index)
+        if class_name != "":
+            rec: str = self._pack_tuple_key(class_name, value)
+            if vid in self._obj_consumable:
+                self._release_obj_value(value)
+            return self._stash_cell_tag(MIR_P, rec)
+        if owning:
+            return self._own_stash_cell_tag(tag, value)
+        return self._stash_cell_tag(tag, value)
 
     def _stash_cell_tag(self, tag: int, value: str) -> str:
         """Stash one scalar/pointer value into a runtime cell, the direct

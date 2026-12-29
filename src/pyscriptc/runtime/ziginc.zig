@@ -104,8 +104,10 @@ pub const PS_KEY: i32 = 20;
 
 pub const PS_LAYOUT_LIST: u32 = 4;
 pub const PS_LAYOUT_DICT: u32 = 5;
+pub const PS_LAYOUT_TUPLE: u32 = 7;
 pub const PS_LAYOUT_ITER: u32 = 10;
 pub const PS_LAYOUT_BYTEARRAY: u32 = 11;
+pub const PS_LAYOUT_TUPLE_KEY: u32 = 12;
 pub const PS_LAYOUT_USER_BASE: u32 = 16;
 
 pub const RC_COUNT_MASK: u64 = 0xFFFFFFFF;
@@ -121,7 +123,11 @@ pub inline fn rcCount(rc: u64) u32 {
 }
 
 pub inline fn rcIsImmortal(rc: u64) bool {
-    return (rc & RC_PROGRAM) != 0;
+    // The program bit marks the compile-time immortals; a count saturated
+    // at all-ones joins them dynamically, exactly as ps_rc.h specifies -
+    // the pinned object leaks in the safe direction rather than carrying
+    // its next increment into the layout bits or wrapping to zero.
+    return (rc & (RC_PROGRAM | RC_COUNT_MASK)) >= RC_COUNT_MASK;
 }
 
 // The thread-escalation flag of ps_rc.h: while zero the owner-thread
@@ -167,6 +173,7 @@ pub extern fn ps_grow_finish(g: *PsGrow, out: *PsBuf) void;
 pub extern fn ps_tuple_key_hash(key: ?*anyopaque) i64;
 pub extern fn ps_tuple_key_eq(a: ?*anyopaque, b: ?*anyopaque) i32;
 pub extern fn ps_tuple_key_repr(key: ?*anyopaque, out: *PsBuf) void;
+pub extern fn ps_tuple_key_release(key: ?*anyopaque) void;
 
 // Both allocation worlds the container cores use: ps_alloc/ps_free for the
 // counted shells, the system pair for the dense arrays.

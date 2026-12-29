@@ -446,7 +446,7 @@ class CallsMixin(EmitterBase):
                 del_args: list[dict[str, Any]] = _node_args(expr)
                 del_arg: dict[str, Any] = del_args[1]
                 del_typ: dict[str, Any] = _arg_type(del_arg)
-                key = self._stash_cell(del_typ, values[1])
+                key = self._stash_map_key(del_typ, values[1])
                 self._abi_decl(symbol, "void", ["ptr", "ptr"])
                 self._call_void(symbol, [f"ptr {values[0]}", f"ptr {key}"])
                 if dict_to_type(del_typ).kind in {"str", "bytes"}:
@@ -951,9 +951,27 @@ class CallsMixin(EmitterBase):
                 self._abi_decl(symbol, "i64", ["i64", "ptr", "i64", "ptr"])
             return self._call_ret("i64", symbol, search)
         if name in {"startswith", "endswith"}:
-            flag = self._call_ret(
-                "i32", f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}", f"i64 {arg_len}", f"ptr {arg_ptr}"]
-            )
+            if len(values) > 2:
+                prefix = "str" if kind == "str" else "buf"
+                symbol_range = f"ps_{prefix}_{name}_range"
+                self._abi_decl(symbol_range, "i32", ["i64", "ptr", "i64", "ptr", "i64", "i64"])
+                end = values[3] if len(values) > 3 else "9223372036854775807"
+                flag = self._call_ret(
+                    "i32",
+                    symbol_range,
+                    [
+                        f"i64 {length}",
+                        f"ptr {ptr}",
+                        f"i64 {arg_len}",
+                        f"ptr {arg_ptr}",
+                        f"i64 {values[2]}",
+                        f"i64 {end}",
+                    ],
+                )
+            else:
+                flag = self._call_ret(
+                    "i32", f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}", f"i64 {arg_len}", f"ptr {arg_ptr}"]
+                )
             reg = self.tmp()
             self.line(f"{reg} = icmp ne i32 {flag}, 0")
             return reg
@@ -975,4 +993,6 @@ class CallsMixin(EmitterBase):
             for value in values:
                 call_args.append(value)
             self.call_function(fn, call_args)
+        if name.startswith("opt_"):
+            self.fresh_optional_values.add(mem)
         return mem

@@ -113,6 +113,24 @@ def test_report_and_summary_name_every_program() -> None:
     assert "`a`" not in summary
 
 
+def test_compile_program_accepts_the_host_libpython_for_island_probes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The lane runs what it compiles on the same host, so island probes may link it."""
+    source = tmp_path / "p.py"
+    source.write_text("print(1)\n")
+    program = lane.Program("probes/p", lane.LANE_PROBES, source)
+    seen: dict[str, list[str]] = {}
+
+    def fake_run(args: list[str], **kwargs: object) -> object:
+        seen["args"] = args
+        return type("R", (), {"returncode": 0, "stderr": b"", "stdout": b""})()
+
+    monkeypatch.setattr(lane.subprocess, "run", fake_run)
+    lane.compile_program(program, tmp_path / "prog", 1.0)
+    assert "--embed-python=host" in seen["args"]
+
+
 def test_compare_program_reports_diff_and_match(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     source = tmp_path / "p.py"
     source.write_text("print(1)\n")
