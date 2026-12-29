@@ -296,6 +296,37 @@ async def main() -> int:
 print(asyncio.run(main()))
 """
 
+# Cleanup can create a new task while shutdown is draining. That late task
+# may start, but it is not part of the shutdown gather: the run still exits
+# after the original cleanup tasks finish instead of waiting for its timer.
+RUN_SHUTDOWN_LATE_TASK = """\
+import asyncio
+
+
+async def extra() -> None:
+    print("extra started")
+    await asyncio.sleep(2.0)
+    print("extra after")
+
+
+async def orphan() -> None:
+    try:
+        await asyncio.sleep(2.0)
+    except asyncio.CancelledError:
+        asyncio.create_task(extra())
+        print("cancelled")
+        raise
+
+
+async def main() -> int:
+    t: asyncio.Task[None] = asyncio.create_task(orphan())
+    print("root done")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
 # A root task parked on a primitive with no event rows is a live deadlock,
 # not a completed run. The test runs this shape under a timeout below.
 ROOT_PARKED = """\
@@ -584,6 +615,7 @@ asyncio.run(main())
         ("run_shutdown_cancel", RUN_SHUTDOWN_CANCEL),
         ("run_shutdown_swallow", RUN_SHUTDOWN_SWALLOW),
         ("run_shutdown_to_thread", RUN_SHUTDOWN_TO_THREAD),
+        ("run_shutdown_late_task", RUN_SHUTDOWN_LATE_TASK),
         ("delivery", DELIVERY),
         ("swallow", SWALLOW),
         ("timeout_ctx", TIMEOUT_CTX),
