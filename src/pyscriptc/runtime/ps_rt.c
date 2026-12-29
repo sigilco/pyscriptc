@@ -1397,7 +1397,7 @@ void ps_str_swapcase(int64_t n, const char *p, PsBuf *out) {
 }
 
 void ps_str_repeat(int64_t n, char *p, int64_t count, PsBuf *out) {
-    if (count < 0) {
+    if (count < 0 || n == 0) {
         count = 0;
     }
     if (count != 0 && n > INT64_MAX / count) {

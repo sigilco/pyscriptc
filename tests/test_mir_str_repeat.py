@@ -60,3 +60,37 @@ def test_mir_str_repeat_uses_the_buf_out_abi(tmp_path: Path) -> None:
     assert "declare void @ps_str_repeat(i64, ptr, i64, ptr)" in text
     assert "call void @ps_str_repeat(" in text
     assert "call %ps.str @ps_str_repeat" not in text
+
+
+def test_empty_repeat_does_not_iterate_the_count(tmp_path: Path) -> None:
+    src = tmp_path / "repeat_empty.py"
+    src.write_text(
+        "def expand(base: str, count: int) -> str:\n"
+        "    return base * count\n"
+        "print(len(expand('', 9223372036854775807)))\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "repeat_empty.bin"
+    env = {**ENV, "PYSC_MIR": "1"}
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(src),
+            "--skip-check",
+            "--run",
+            "--emit",
+            "bin",
+            "-o",
+            str(out),
+        ],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "0\n"
