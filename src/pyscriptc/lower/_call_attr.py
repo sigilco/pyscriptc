@@ -29,6 +29,7 @@ from pyscriptc.lower._core import (
     _any_accepts,
     _assign,
     _attr,
+    _compare,
     _const_bool,
     _const_int,
     _const_none,
@@ -1445,6 +1446,8 @@ class CallAttrMixin:
         if class_name not in self.classes:
             self.fail(node, "PS2002", f"{class_name} did not lower")
         info = self.classes[class_name]
+        if tget(info, "union"):
+            return self._union_method_call(node, span, receiver, method, info)
         sig = tacc(info, "methods").get(method)
         kind = tget(info, "method_kind", {}).get(method, "method")
         if tget(info, "protocol") and kind == "method" and self._concrete_protocol_impl(class_name, method) is not None:
@@ -1506,6 +1509,121 @@ class CallAttrMixin:
                 return self._frame_method_call(node, span, class_name, owner, method, params, sig[1])
             args = [receiver, *filled]
         return _function_call_node(f"cls.{owner}.{method}", args, sig[1], span)
+
+    def _union_method_call(
+        self,
+        node: ast.Call,
+        span: dict[str, Any],
+        receiver: dict[str, Any],
+        method: str,
+        info: dict[str, Any],
+    ) -> dict[str, Any]:
+        """A common instance method on a closed union, dispatched on the union tag.
+
+        The union cell already carries the exact arm index, so this is the
+        closed-world protocol step: every arm must provide the same instance
+        method shape, arguments evaluate once before the dispatch, and each
+        tag arm calls that arm's concrete body directly. It is deliberately
+        not an existential object: a missing member, a property/static/class
+        method, or a signature drift keeps the fence rather than inventing a
+        runtime lookup.
+        """
+        arms = tget(info, "arms") or []
+        implementations: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any], str]] = []
+        expected_params: list[dict[str, Any]] | None = None
+        expected_ret: dict[str, Any] | None = None
+        for arm in arms:
+            arm_name = str(tget(arm, "name") or "")
+            arm_info = self.classes.get(arm_name)
+            sig = tget(arm_info or {}, "methods", {}).get(method)
+            kind = tget(arm_info or {}, "method_kind", {}).get(method, "method")
+            if sig is None or kind != "method" or method == "__init__":
+                self.fail(
+                    node,
+                    "PS2001",
+                    f"union method {method} needs the same instance method on every arm; "
+                    f"{arm_name} does not provide it",
+                )
+            params = list(sig[0])
+            ret = sig[1]
+            if expected_params is None:
+                expected_params = params
+                expected_ret = ret
+            elif not self._same_method_shape(expected_params, params, expected_ret, ret):
+                self.fail(
+                    node,
+                    "PS2001",
+                    f"union method {method} needs one signature across every arm; {arm_name} differs",
+                )
+            implementations.append((arm, params, ret, self._emit_owner(arm_name, method)))
+        if not implementations or expected_params is None or expected_ret is None:
+            self.fail(node, "PS2001", f"union method {method} is not a method")
+        params = [param for param in expected_params if tacc(param, "name") != "self"]
+        filled = self._fill_args(node, params, f"union.{method}")
+        if filled is None:
+            self.fail(node, "PS2001", f"union method {method} is not a method")
+        recv = self._pin(receiver, self.prelude, span)
+        args = [self._pin(arg, self.prelude, span) for arg in filled]
+        ret = expected_ret
+        result: str | None = None
+        if _type_kind(ret) != "none":
+            result = self._temp("udisp")
+            tset(self.locals, result, ret)
+        chain: list[dict[str, Any]] = []
+        for index in reversed(range(len(implementations))):
+            arm, _params, arm_ret, owner = implementations[index]
+            payload = _attr(recv, "_val", arm, span)
+            call = _function_call_node(f"cls.{owner}.{method}", [payload, *args], arm_ret, span)
+            if result is None:
+                body = [_expr_node(call, span)]
+            else:
+                body = [_assign(result, call, span)]
+            cond = _compare("==", _attr(recv, "_tag", {"kind": "int"}, span), _const_int(index, span), span)
+            chain = [_if_node(cond, body, chain, span)]
+        self.prelude.extend(chain)
+        if result is None:
+            return _const_none(span)
+        return _name(result, ret, span)
+
+    def _same_method_shape(
+        self,
+        left_params: list[dict[str, Any]],
+        right_params: list[dict[str, Any]],
+        left_ret: dict[str, Any],
+        right_ret: dict[str, Any],
+    ) -> bool:
+        """Whether two instance method signatures carry the same closed-dispatch shape."""
+        if not types_equal(left_ret, right_ret) or len(left_params) != len(right_params):
+            return False
+        for left, right in zip(left_params, right_params, strict=True):
+            if tacc(left, "name") != tacc(right, "name"):
+                return False
+            if tacc(left, "name") != "self" and not types_equal(tacc(left, "type"), tacc(right, "type")):
+                return False
+            for mark in ("posonly", "kwonly", "vararg", "optdefault"):
+                if bool(tget(left, mark)) != bool(tget(right, mark)):
+                    return False
+            left_default = tget(left, "default")
+            right_default = tget(right, "default")
+            if (left_default is None) != (right_default is None):
+                return False
+            if left_default is not None and self._default_shape(left_default) != self._default_shape(right_default):
+                return False
+        return True
+
+    def _default_shape(self, value: Any) -> Any:
+        """The semantic shape of a lowered constant default, without source spans."""
+        if isinstance(value, dict):
+            return tuple(
+                (key, self._default_shape(item))
+                for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
+                if key != "span"
+            )
+        if isinstance(value, list):
+            return tuple(self._default_shape(item) for item in value)
+        if isinstance(value, (str, int, float, bool, type(None))):
+            return value
+        return repr(value)
 
     def _frame_method_call(
         self,
