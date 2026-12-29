@@ -291,7 +291,7 @@ static int32_t ps_virtual_active = -1;
 static int32_t ps_virtual_clock_on(void) {
     if (ps_virtual_active < 0) {
         const char *v = getenv("PYSC_ASYNC_VIRTUAL_CLOCK");
-        ps_virtual_active = (v != NULL && v[0] != ' ' && !(v[0] == '0' && v[1] == ' ')) ? 1 : 0;
+        ps_virtual_active = (v != NULL && v[0] != '\0' && !(v[0] == '0' && v[1] == '\0')) ? 1 : 0;
     }
     return ps_virtual_active;
 }
