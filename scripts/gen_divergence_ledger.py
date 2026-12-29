@@ -468,11 +468,13 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D129",
-        "a mutation inside a print argument list is invisible to that print: the compiled "
-        "plane snapshots the container argument at its own program point where CPython "
+        "a mutation inside a print argument list was invisible to that print: the compiled "
+        "plane snapshotted the container argument at its own program point where CPython "
         "formats the live object after every argument evaluates",
         "d129_print_arg_mutation.py",
         docs=f"{DOC}#129",
+        note="fixed by the union implementation's evaluation-order repair: print positional "
+        "arguments pin left-to-right before the call, so the row replays byte-identical",
     ),
     _row(
         "D130",
@@ -680,8 +682,8 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D73",
-        "a union annotation erases to its first arm, so a call that passes a later arm's value stops the "
-        "compile with PS1003 where CPython runs the program",
+        "a union annotation carrying an unsupported arm erases to its first arm, so a call that passes that "
+        "arm's value stops the compile with PS1003 where CPython runs the program",
         "d73_union_first_arm.py",
         docs=f"{DOC}#73",
     ),

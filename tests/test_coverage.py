@@ -25,7 +25,7 @@ SOURCE = "\n".join(
         "def opt(x: Optional[int]) -> int:",
         "    return 1",
         "",
-        "def uni(x: int | str | None) -> int:",
+        "def uni(x: int | tuple[int, str] | None) -> int:",
         "    return 1",
         "",
         "def alias(x: Awaitable[int]) -> int:",
@@ -58,7 +58,7 @@ def fence_codes(source: str) -> dict[str, str]:
 @pytest.mark.parametrize(
     ("annotation", "code"),
     [
-        ("int | str | None", "PS1102"),
+        ("int | tuple[int, str] | None", "PS1102"),
         ("Awaitable[int]", "PS1103"),
         ("TypeVar", "PS1104"),
         ("'Later'", "PS1105"),
@@ -70,9 +70,9 @@ def test_annotation_fences_have_specific_codes(annotation: str, code: str) -> No
     assert fence_codes(source) == {"f": code}
 
 
-def test_union_annotation_erases_to_the_first_arm() -> None:
-    # Issue #413: a multi-arm union without a `None` arm erases to its
-    # first arm, so neither spelling fences any more.
+def test_supported_union_annotations_compile() -> None:
+    # A supported multi-arm union forms the closed tagged sum in either
+    # spelling, so neither spelling fences.
     assert fence_codes("def f(x: int | str) -> int:\n    return 1\n") == {}
     assert fence_codes("from typing import Union\n\ndef f(x: Union[int, str]) -> int:\n    return 1\n") == {}
 
@@ -150,7 +150,7 @@ def test_coverage_json_reports_each_fence(tmp_path: Path) -> None:
 
 
 def test_coverage_text_has_frame_and_hint(tmp_path: Path) -> None:
-    path = write_case(tmp_path, "one.py", "def f(x: int | str | None) -> int:\n    return 1\n")
+    path = write_case(tmp_path, "one.py", "def f(x: int | tuple[int, str] | None) -> int:\n    return 1\n")
     got = run_cli("coverage", str(path))
     assert got.returncode == 0, got.stderr
     assert "PS1102" in got.stdout
@@ -195,7 +195,7 @@ def test_coverage_walks_a_directory(tmp_path: Path) -> None:
     pkg = tmp_path / "pkg"
     pkg.mkdir()
     (pkg / "__init__.py").write_text("", encoding="utf-8")
-    (pkg / "a.py").write_text("def f(x: int | str | None) -> int:\n    return 1\n", encoding="utf-8")
+    (pkg / "a.py").write_text("def f(x: int | tuple[int, str] | None) -> int:\n    return 1\n", encoding="utf-8")
     (pkg / "b.py").write_text("def g(x: 'B') -> int:\n    return 1\n", encoding="utf-8")
     got = run_cli("coverage", str(pkg), "--json")
     assert got.returncode == 0, got.stderr
@@ -205,7 +205,7 @@ def test_coverage_walks_a_directory(tmp_path: Path) -> None:
 
 
 def test_compile_still_fails_closed_on_a_fence(tmp_path: Path) -> None:
-    path = write_case(tmp_path, "opt.py", "def f(x: int | str | None) -> int:\n    return 1\n")
+    path = write_case(tmp_path, "opt.py", "def f(x: int | tuple[int, str] | None) -> int:\n    return 1\n")
     got = run_cli("compile", str(path), "--skip-check", "--emit", "ir", "-o", str(tmp_path / "opt.ir.json"))
     assert got.returncode == 3
     assert "PS1102" in got.stderr

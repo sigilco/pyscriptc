@@ -142,9 +142,10 @@ _ENTRIES = (
     Diagnostic(
         "PS1102",
         "Optional annotation",
-        "An optional of one type (`T | None`, `Optional[T]`) compiles. "
-        "`A | B | None` and `Union[A, B, None]` need a multi-arm union, which the IR does not have yet.",
-        "Narrow to `T | None` with one arm, or split the function per arm.",
+        "An optional of one type (`T | None`, `Optional[T]`) compiles, and so does an optional union "
+        "over the supported scalar, list, dict and class arms. An optional union carrying a tuple, "
+        "set, nested union or another unnarrowable arm has no representation.",
+        "Use the supported scalar, list, dict and class arms, or split the function per arm.",
     ),
     Diagnostic(
         "PS1103",

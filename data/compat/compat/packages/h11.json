@@ -20,12 +20,12 @@
       "count": 17
     },
     {
-      "family": "generic-alias",
-      "count": 14
+      "family": "unlowered-type-name",
+      "count": 15
     },
     {
-      "family": "unlowered-type-name",
-      "count": 12
+      "family": "generic-alias",
+      "count": 14
     }
   ],
   "codes": [
@@ -35,7 +35,7 @@
     },
     {
       "code": "PS1106",
-      "count": 16
+      "count": 19
     },
     {
       "code": "PS1203",

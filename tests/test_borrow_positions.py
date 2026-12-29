@@ -36,7 +36,7 @@ from pathlib import Path
 
 import pytest
 
-from pyscriptc.miremit import _RT_BORROW_EXEMPT, _RT_BORROW_POSITIONS
+from pyscriptc.miremit import _RT_BORROW_EXEMPT, _RT_BORROW_POSITIONS, _rt_borrow_positions
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "pyscriptc"
@@ -59,7 +59,7 @@ def _skip_callee(callee: str) -> bool:
     # A bare callee is either a user function (skip), a lowering builtin
     # like print/strget (never a container composite), or one of the
     # lowering spellings the borrow table does carry (seq_repr, map_repr).
-    return callee not in _RT_BORROW_POSITIONS
+    return not _rt_borrow_positions(callee)
 
 
 def _compile_mir(probe: Path, out_dir: Path) -> tuple[str, str | None]:
@@ -114,7 +114,7 @@ def test_every_container_receiving_callee_is_classified(tmp_path: Path) -> None:
         for callee in sorted(_pointer_callees(text)):
             if _skip_callee(callee):
                 continue
-            if callee in _RT_BORROW_POSITIONS or callee in _RT_BORROW_EXEMPT:
+            if _rt_borrow_positions(callee) or callee in _RT_BORROW_EXEMPT:
                 continue
             unclassified.setdefault(callee, []).append(stem)
     assert not unclassified, (

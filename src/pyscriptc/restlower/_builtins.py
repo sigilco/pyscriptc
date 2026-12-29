@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.lower._core import _compare, _const_bool
+from pyscriptc.lower._core import _assign, _compare, _const_bool, _name
 from pyscriptc.reflection import getattr_note, type_read_note, type_synthesis_note
 from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
 from pyscriptc.restlower._folds import _STATIC_MISSING, _static_builtin_fold, _static_scalar
@@ -15,6 +15,7 @@ from pyscriptc.restlower._shared import (
     _const_text,
     _field,
     _flag,
+    _if_stmt,
     _node_id,
     _node_type,
     _node_type_kind,
@@ -85,14 +86,62 @@ def _isinstance(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     return _isinstance_want(lo, node, obj, want, span)
 
 
+def _class_descendants(lo: Any, name: str) -> list[str]:
+    """The closed-world concrete classes that can answer `isinstance(..., name)`."""
+    out = []
+    for class_name, info in lo.classes.items():
+        mro = tget(info, "mro") or [class_name]
+        if class_name == name or name in mro:
+            out.append(class_name)
+    return out
+
+
+def _or_bool(lo: Any, parts: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any] | None:
+    if not parts:
+        return None
+    result = lo._temp("typeor")
+    tset(lo.locals, result, {"kind": "bool"})
+    lo.prelude.append(_assign(result, parts[0], span))
+    for part in parts[1:]:
+        current = _name(result, {"kind": "bool"}, span)
+        undecided = _compare("==", current, _const_bool(False, span), span)
+        lo.prelude.append(_if_stmt(undecided, [_assign(result, part, span)], [], span))
+    return _name(result, {"kind": "bool"}, span)
+
+
+def _and_bool(left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+    return _binary("&", left, right, _t_leaf("bool"), span)
+
+
 def _isinstance_want(
     lo: Any, node: ast.Call, obj: dict[str, Any], want: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     operand = _node_type(obj)
     if _flag(operand, "optional"):
+        elem = tacc(operand, "elem")
+        if tget(elem, "union"):
+            # An optional union composes two proofs at runtime too: the
+            # optional tag excludes None, but the payload's own union tag
+            # still decides whether isinstance holds. The payload read and
+            # every dispatch it needs stay inside the present branch because
+            # the empty optional carries no `_val` cell.
+            result = lo._temp("optisinst")
+            tset(lo.locals, result, {"kind": "bool"})
+            lo.prelude.append(_assign(result, _const_bool(False, span), span))
+            payload = _field(obj, "_val", elem, span)
+            saved = lo.prelude
+            lo.prelude = []
+            try:
+                inner = _isinstance_want(lo, node, payload, want, span)
+            finally:
+                inner_pre = lo.prelude
+                lo.prelude = saved
+            tag = _field(obj, "_tag", _t_leaf("bool"), span)
+            lo.prelude.append(_if_stmt(tag, [*inner_pre, _assign(result, inner, span)], [], span))
+            return _name(result, {"kind": "bool"}, span)
         # `isinstance(x, T)` on `T | None` is the tag: the value is exactly
         # its element type or it is None.
-        if lo._isinstance_holds(tacc(operand, "elem"), want):
+        if lo._isinstance_holds(elem, want):
             return _field(obj, "_tag", _t_leaf("bool"), span)
         return _const_bool(False, span)
     uinfo = lo.classes.get(tget(operand, "name") or "") if _type_kind(operand) == "class" else None
@@ -105,14 +154,74 @@ def _isinstance_want(
         # drops the union metadata in the typed-record round-trip.
         if _type_kind(want) != "class":
             lo.fail(node, "PS2001", "isinstance on a union takes a class")
-        matches = [index for index, arm in enumerate(tget(uinfo, "arms") or []) if lo._isinstance_holds(arm, want)]
-        if not matches:
-            return _const_bool(False, span)
+        arms = tget(uinfo, "arms") or []
+        matches = [index for index, arm in enumerate(arms) if lo._isinstance_holds(arm, want)]
+        partial = [
+            (index, arm)
+            for index, arm in enumerate(arms)
+            if not lo._isinstance_holds(arm, want) and lo._isinstance_holds(want, arm)
+        ]
         tag = _field(obj, "_tag", _t_leaf("int"), span)
-        result = _compare("==", tag, _const_int(matches[0], span), span)
-        for index in matches[1:]:
-            right = _compare("==", tag, _const_int(index, span), span)
-            result = _binary("|", result, right, _t_leaf("bool"), span)
+        tests = [_compare("==", tag, _const_int(index, span), span) for index in matches]
+        for _index, arm in partial:
+            payload = _field(obj, "_val", arm, span)
+            layout_tests = [
+                lo._abi_call("builtins", "class.is", [payload], _t_leaf("bool"), f"ps_obj_layout_is:{class_name}", span)
+                for class_name in _class_descendants(lo, str(tget(want, "name")))
+            ]
+            layout_test = _or_bool(lo, layout_tests, span)
+            if layout_test is not None:
+                tests.append(layout_test)
+        result = _or_bool(lo, tests, span)
+        if result is None:
+            return _const_bool(False, span)
+        return result
+    if _type_kind(operand) == "union":
+        # A mixed/scalar union's tag is the compile-time arm index. The test
+        # therefore asks directly whether the cell is one of the arms the
+        # isinstance target admits; subclass overlap can legitimately match
+        # more than one arm (`bool` against `int` being the builtin case).
+        arms = tget(operand, "arms") or []
+        matches = [index for index, arm in enumerate(arms) if lo._isinstance_holds(arm, want)]
+        partial = [
+            index
+            for index, arm in enumerate(arms)
+            if not lo._isinstance_holds(arm, want) and lo._isinstance_holds(want, arm)
+        ]
+        tests = [
+            lo._abi_call("builtins", "union.is", [obj, _const_int(index, span)], _t_leaf("bool"), "ps_union_is", span)
+            for index in matches
+        ]
+        for _index in partial:
+            if tget(want, "kind") == "bool":
+                tests.append(
+                    lo._abi_call(
+                        "builtins",
+                        "union.scalar.is",
+                        [obj, _const_int(3, span)],
+                        _t_leaf("bool"),
+                        "ps_union_scalar_is",
+                        span,
+                    )
+                )
+                continue
+            layout_tests = [
+                lo._abi_call(
+                    "builtins",
+                    "union.class.is",
+                    [obj],
+                    _t_leaf("bool"),
+                    f"ps_union_obj_layout_is:{class_name}",
+                    span,
+                )
+                for class_name in _class_descendants(lo, str(tget(want, "name")))
+            ]
+            layout_test = _or_bool(lo, layout_tests, span)
+            if layout_test is not None:
+                tests.append(layout_test)
+        result = _or_bool(lo, tests, span)
+        if result is None:
+            return _const_bool(False, span)
         return result
     if _type_kind(operand) == "dynval":
         # Issue #1226: the type test on a dynamic value is the runtime tag.
@@ -334,6 +443,8 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if folded is not None:
         return folded
     kind = _node_type_kind(arg)
+    if kind == "union":
+        return lo._union_repr(arg, node, span)
     style = "percent"
     if kind == "exc":
         return lo._abi_call("builtins", "exc.repr", [arg], _t_leaf("str"), "ps_exc_repr", span)

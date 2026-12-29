@@ -2,7 +2,7 @@
   "name": "platformdirs",
   "version": "4.13.0",
   "status": "🟡",
-  "ratio": "131/388",
-  "blocking": "construct-other (42), optional-types (34), type-mismatch (17)",
-  "codes": "PS2002, PS1102, PS2001"
+  "ratio": "179/388",
+  "blocking": "construct-other (57), field-lookup (42), unlowered-type-name (29)",
+  "codes": "PS2002, PS2001, PS1106"
 }

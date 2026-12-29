@@ -6,40 +6,40 @@
   "island": "runs",
   "plane": {
     "definitions": 388,
-    "native": 249,
+    "native": 201,
     "island": 0,
-    "blocked": 139
+    "blocked": 187
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 210,
+  "fences": 268,
   "definitions": 388,
-  "fenced_definitions": 131,
+  "fenced_definitions": 179,
   "top_families": [
     {
       "family": "construct-other",
+      "count": 57
+    },
+    {
+      "family": "field-lookup",
       "count": 42
     },
     {
-      "family": "optional-types",
-      "count": 34
-    },
-    {
-      "family": "type-mismatch",
-      "count": 17
+      "family": "unlowered-type-name",
+      "count": 29
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 99
-    },
-    {
-      "code": "PS1102",
-      "count": 34
+      "count": 131
     },
     {
       "code": "PS2001",
-      "count": 20
+      "count": 55
+    },
+    {
+      "code": "PS1106",
+      "count": 29
     }
   ],
   "pypi": "https://pypi.org/project/platformdirs/"

@@ -106,8 +106,11 @@ def _mk_span(span: dict[str, Any]) -> Any:
 
 
 def _mk_type(typ: dict[str, Any]) -> Any:
-    """The T record the dict-IR type spells."""
+    """The T record the dict-IR type spells; union-carrying types stay raw."""
+    from pyscriptc.lower._core import _carries_union
 
+    if isinstance(typ, dict) and _carries_union(typ):
+        return typ
     return dict_to_type(typ)
 
 
@@ -1660,7 +1663,7 @@ class Lowerer(
             if dispatched is not None:
                 return dispatched
             return _const_bool(True, span_of(node, self.filename))
-        if kind in _TRUTHY or kind == "dynval" or tget(tacc(cond, "type"), "optional"):
+        if kind in _TRUTHY or kind in {"dynval", "union"} or tget(tacc(cond, "type"), "optional"):
             return self._truthy(cond, span_of(node, self.filename))
         self.fail(node, "PS2004", "condition must be a bool, not a truthy value")
         raise AssertionError("unreachable")
@@ -1954,7 +1957,7 @@ class Lowerer(
             # the opaque pointer to the island object.
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_ptr", span)
         # boxed:end
-        if _type_kind(typ) in {"list", "dict"}:
+        if _type_kind(typ) in {"list", "dict", "union"}:
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_ptr", span)
         if _type_kind(typ) == "float":
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_f64", span)
@@ -1962,6 +1965,11 @@ class Lowerer(
         raise AssertionError("unreachable")
 
     def _global_set(self, name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        slot_type = tget(self.global_slots.get(name, {}), "type")
+        if isinstance(slot_type, dict) and tget(slot_type, "union") and not tget(tacc(value, "type"), "union"):
+            index = self._union_arm_index(slot_type, tacc(value, "type"))
+            if index is not None:
+                value = self._union_box(value, slot_type, index, span)
         typ = tacc(value, "type")
         # boxed:begin
         # The island top level (issue #613, Decision E): a global the island
@@ -1993,7 +2001,7 @@ class Lowerer(
             # An island handle in a module slot (issue #webfw).
             symbol = "ps_global_set_ptr"
         # boxed:end
-        elif _type_kind(typ) in {"list", "dict"}:
+        elif _type_kind(typ) in {"list", "dict", "union"}:
             symbol = "ps_global_set_ptr"
         elif _type_kind(typ) == "float":
             symbol = "ps_global_set_f64"

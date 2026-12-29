@@ -96,6 +96,7 @@ class CoreMixin(EmitterBase):
         self.slot_types: dict[str, dict[str, Any]] = {}
         self.optional_shell_slots: set[str] = set()
         self.fresh_optional_values: set[str] = set()
+        self._dl_borrow_summary: dict[str, set[int]] | None = None
         self.ret_ptr: str | None = None
         self.ret_llvm: str | None = None
         self.flow_ptr: str | None = None
