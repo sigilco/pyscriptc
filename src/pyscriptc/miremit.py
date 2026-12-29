@@ -3437,6 +3437,8 @@ class MirEmitter:
             if tags[1] == MIR_S:
                 self._release_str_value(values[1])
             return
+        if symbol == "ps_str_slice_eq":
+            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "i64", "i64", "i64", "i64", "ptr"])
         if symbol == "ps_exc_release_current":
             # The exception spike stage 1: the nullary void release - the
             # generic path renders it but only `_abi_decl` writes the
