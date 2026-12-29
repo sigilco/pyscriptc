@@ -6,13 +6,14 @@
     "build-error": 2,
     "crash": 39,
     "excluded": 7,
-    "fence": 37,
+    "fence": 36,
     "pass": 41,
+    "timeout": 1,
     "wrong-output": 1
   },
   "weighted_pass": 91.0,
   "fence_codes": {
-    "PS2002": 29,
+    "PS2002": 28,
     "PS1001": 2,
     "PS3099": 2,
     "PS1102": 1,

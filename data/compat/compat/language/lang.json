@@ -4,9 +4,10 @@
   "probes": 440,
   "outcomes": {
     "fence": 70,
-    "pass": 370
+    "pass": 366,
+    "timeout": 4
   },
-  "weighted_pass": 370.0,
+  "weighted_pass": 366.0,
   "fence_codes": {
     "PS2002": 52,
     "PS1001": 8,

@@ -1,8 +1,8 @@
 {
-  "compiler_hash": "435df862d8a2877f60c010cc6e19bee970c37cd48fc07449071b685513fbae89",
+  "compiler_hash": "5bac6d519994710700e37d316874520e5318f53f39739ad0d11efb434934e03c",
   "oracle": "2/cpython-3.14.9",
-  "wall_s": 514.552,
-  "compile_s": 1679.538,
+  "wall_s": 767.113,
+  "compile_s": 2508.01,
   "cache_hits": 0,
   "weights": {
     "builtins.ArithmeticError": 1.0,
@@ -14792,10 +14792,10 @@
       "id": "builtins.breakpoint",
       "area": "builtins",
       "category": "function",
-      "outcome": "fence",
+      "outcome": "build-error",
       "reachable": true,
-      "code": "PS2002",
-      "evidence": "^",
+      "code": "",
+      "evidence": "OSError: [Errno 26] Text file busy: '/home/runner/.cache/pyscriptc/shim/zig'",
       "epic": ""
     },
     {
@@ -17902,10 +17902,10 @@
       "id": "lang.AnnAssign.bare.method",
       "area": "language",
       "category": "language",
-      "outcome": "pass",
+      "outcome": "timeout",
       "reachable": true,
       "code": "",
-      "evidence": "",
+      "evidence": "compile timed out",
       "epic": ""
     },
     {
@@ -17922,10 +17922,10 @@
       "id": "lang.AnnAssign.method",
       "area": "language",
       "category": "language",
-      "outcome": "pass",
+      "outcome": "timeout",
       "reachable": true,
       "code": "",
-      "evidence": "",
+      "evidence": "compile timed out",
       "epic": ""
     },
     {
@@ -17942,10 +17942,10 @@
       "id": "lang.Assert.method",
       "area": "language",
       "category": "language",
-      "outcome": "pass",
+      "outcome": "timeout",
       "reachable": true,
       "code": "",
-      "evidence": "",
+      "evidence": "compile timed out",
       "epic": ""
     },
     {
@@ -17962,10 +17962,10 @@
       "id": "lang.Assign.method",
       "area": "language",
       "category": "language",
-      "outcome": "pass",
+      "outcome": "timeout",
       "reachable": true,
       "code": "",
-      "evidence": "",
+      "evidence": "compile timed out",
       "epic": ""
     },
     {
@@ -98605,7 +98605,7 @@
       "outcome": "excluded",
       "reachable": true,
       "code": "",
-      "evidence": "oracle raised         4 function calls in 0.012 seconds\n\n   Ordered by: standard name\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.000    0.000    0.000    0.000 :0(exec)\n        1    0.011    0.011    0.011    0.011 :0(setprofile)\n        1    0.000    0.0",
+      "evidence": "oracle raised         4 function calls in 0.020 seconds\n\n   Ordered by: standard name\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.000    0.000    0.000    0.000 :0(exec)\n        1    0.020    0.020    0.020    0.020 :0(setprofile)\n        1    0.000    0.0",
       "epic": ""
     },
     {
@@ -151365,7 +151365,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 532 more fences)",
+      "evidence": "(and 533 more fences)",
       "epic": ""
     },
     {
@@ -151415,7 +151415,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS1001",
-      "evidence": "(and 70 more fences)",
+      "evidence": "(and 71 more fences)",
       "epic": ""
     },
     {
@@ -151915,7 +151915,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 81 more fences)",
+      "evidence": "(and 79 more fences)",
       "epic": ""
     },
     {
@@ -151942,10 +151942,10 @@
       "id": "top100.pyparsing",
       "area": "top100",
       "category": "program",
-      "outcome": "fence",
+      "outcome": "timeout",
       "reachable": true,
-      "code": "PS2002",
-      "evidence": "(and 414 more fences)",
+      "code": "",
+      "evidence": "compile timed out",
       "epic": ""
     },
     {
@@ -152025,7 +152025,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 299 more fences)",
+      "evidence": "(and 301 more fences)",
       "epic": ""
     },
     {
@@ -152325,7 +152325,7 @@
       "outcome": "wrong-output",
       "reachable": true,
       "code": "",
-      "evidence": "native '71dca69a16438d7adbaa5c99676dc230' CPython '078fcf041fa037e9fd19a7e8c1e20dbf'",
+      "evidence": "native 'a3a5730fb516560199c8bf627b2cb238' CPython '8550dd5ff3dec53d9db7a43d12c887f2'",
       "epic": ""
     },
     {
@@ -152370,67 +152370,73 @@
     }
   ],
   "counts": {
-    "pass": 2644,
-    "fence": 9661,
+    "pass": 2640,
+    "fence": 9659,
+    "build-error": 7,
     "excluded": 1448,
+    "timeout": 5,
     "crash": 57,
-    "wrong-output": 35,
-    "build-error": 6
+    "wrong-output": 35
   },
   "versions": {
     "3.10": {
       "probes": 12570,
       "counts": {
-        "pass": 2502,
-        "fence": 8754,
+        "pass": 2498,
+        "fence": 8753,
+        "build-error": 2,
         "excluded": 1266,
+        "timeout": 4,
         "crash": 18,
-        "wrong-output": 29,
-        "build-error": 1
+        "wrong-output": 29
       }
     },
     "3.11": {
       "probes": 13179,
       "counts": {
-        "pass": 2526,
-        "fence": 9225,
+        "pass": 2522,
+        "fence": 9224,
+        "build-error": 2,
         "excluded": 1376,
+        "timeout": 4,
         "crash": 18,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     },
     "3.12": {
       "probes": 13641,
       "counts": {
-        "pass": 2582,
-        "fence": 9603,
+        "pass": 2578,
+        "fence": 9602,
+        "build-error": 2,
         "excluded": 1404,
+        "timeout": 4,
         "crash": 18,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     },
     "3.13": {
       "probes": 13468,
       "counts": {
-        "pass": 2574,
-        "fence": 9528,
+        "pass": 2570,
+        "fence": 9527,
+        "build-error": 2,
         "excluded": 1314,
+        "timeout": 4,
         "crash": 18,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     },
     "3.14": {
       "probes": 13381,
       "counts": {
-        "pass": 2563,
-        "fence": 9522,
+        "pass": 2559,
+        "fence": 9521,
+        "build-error": 2,
         "excluded": 1246,
+        "timeout": 4,
         "crash": 16,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     }
   }
