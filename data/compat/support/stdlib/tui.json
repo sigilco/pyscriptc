@@ -2,7 +2,7 @@
   "label": "`_tui`",
   "status": "🟡",
   "count": 1,
-  "missing": "arguments on the intrinsics, other tui members",
+  "missing": "arguments on zero-argument intrinsics, the retired key reader, other tui members",
   "codes": [
     "PS2001",
     "PS2003"
