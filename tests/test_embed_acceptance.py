@@ -235,12 +235,12 @@ def test_a_vendored_extension_module_runs_after_relocation(tmp_path: Path) -> No
     script = scriptdir / "main.py"
     script.write_text("import packprobe\n\nprint(packprobe.crc32(b'abc'))\n", encoding="utf-8")
 
-    bundle = _compile(prog, tmp_path / "out" / "prog", "--program", "--island", "--fallback=cpython")
+    bundle = _compile(prog, tmp_path / "out" / "prog", "--program", "--force-island", "--fallback=cpython")
     staged = bundle / "bin" / "pyscriptc-data" / "prog"
     assert (staged / extension.name).is_file()
     assert (staged / "libmix.so").is_file()
 
-    script_bundle = _compile(script, tmp_path / "out" / "script", "--island", "--fallback=cpython")
+    script_bundle = _compile(script, tmp_path / "out" / "script", "--force-island", "--fallback=cpython")
     script_staged = script_bundle / "bin" / "pyscriptc-data" / "scriptdir"
     assert (script_staged / "packprobe" / extension.name).is_file()
     assert (script_staged / "packprobe" / "libmix.so").is_file()
