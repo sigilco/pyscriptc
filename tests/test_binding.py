@@ -428,6 +428,7 @@ def test_binding_header_supports_a_c_foreign_consumer(tmp_path: Path) -> None:
     header_text = header.read_text(encoding="utf-8")
     assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header_text
     assert "ps_bind_str ps_export_echo(ps_bind_str p0);" in header_text
+    assert "void *ps_bind_alloc(size_t len);" in header_text
     assert 'header "mathmod_binding.h"' in modulemap.read_text(encoding="utf-8")
 
     consumer = tmp_path / "consumer.c"

@@ -534,7 +534,8 @@ jobs:
     # test_ffi_pty) or darwin-skipped (test_tui), so macos shards ran a
     # strict subset of what ubuntu runs, at 10x the minute cost and behind
     # the macos runner queue. The genuinely darwin-specific coverage moved
-    # to the small targeted macos-platform lane below.
+    # to the small targeted macos-platform lane below, which also runs the
+    # Apple mobile archive checks serially on the same runner.
     name: unit shard ${{ matrix.group }}/3
     runs-on: ubuntu-24.04
     needs: changes
@@ -609,12 +610,14 @@ jobs:
     # lane, and the self-binary host facts. Everything else the suite pins
     # is host-portable or linux-flavoured and runs in the ubuntu shards.
     # One small lane instead of three full shards: macos minutes bill at
-    # 10x and the runner queue starves them.
+    # 10x and the runner queue starves them. The Apple mobile archive checks
+    # run here too, serially on the same runner, so each PR queues one macOS
+    # job rather than two while keeping the same coverage.
     name: macos platform tests
     runs-on: macos-26
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -634,6 +637,8 @@ jobs:
           tests/test_selfbin.py
           tests/test_embed_acceptance.py
           -m "not linux_container" -n auto
+      - name: Build the Apple mobile archives and link-check them
+        run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh
   linux-container-suite:
     # Issue #1979: the linux_container marks are a legacy of the tiny docker
     # VM era - the full suite runs in ~80s with xdist on ordinary hardware,
@@ -1607,9 +1612,10 @@ jobs:
         run: uv run pytest -q tests/test_threading_stress.py -m "linux_container"
 
   # The mobile static-library mode (#356): build all three archives and
-  # link-check them. Apple legs run on macos-26 (Xcode SDKs are preinstalled);
-  # the Android leg downloads the pinned NDK. The simulator runner cannot
-  # execute outside the simulator runtime, so linking is the check there.
+  # link-check them. The Apple legs run serially in macos-platform above so a
+  # PR queues only one scarce macOS job; this lane's Android leg downloads the
+  # pinned NDK. The simulator runner cannot execute outside the simulator
+  # runtime, so linking is the check there.
   mobile-archives:
     name: mobile archives and link-checks
     needs: changes
@@ -1618,9 +1624,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
-            skip: android
-            ndk: ""
           - os: ubuntu-24.04
             skip: "ios-sim,ios-device"
             ndk: "28.2.13676358"

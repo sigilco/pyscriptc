@@ -28,3 +28,13 @@ def test_root_architecture_doc_is_in_the_documentation_bubble() -> None:
     assert re.match(bubble, "docs/guide/python-subset.md")
     assert not re.match(bubble, "README.md")
     assert not re.match(bubble, "src/pyscriptc/compile.py")
+
+
+def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
+    """Issue #1946's capacity direction: one queued macOS job, same coverage."""
+    assert "- name: Build the Apple mobile archives and link-check them" in CI
+    assert "run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh" in CI
+    mobile = CI.split("  mobile-archives:", 1)[1]
+    mobile = mobile.split("\n  # The library receipt", 1)[0]
+    assert "os: macos-26" not in mobile
+    assert "- os: ubuntu-24.04" in mobile

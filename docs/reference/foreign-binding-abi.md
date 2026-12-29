@@ -12,6 +12,9 @@
 Input is copied before the compiled call because compiled values may be retained by module state.
 A returned string or byte buffer is copied into caller-owned memory.
 Call `ps_bind_free(ptr)` on the returned data pointer exactly once; the generated ctypes loader does this automatically.
+`ps_bind_alloc(len)` allocates memory inside the compiled module when the host cannot do so itself, which is the normal case for a browser WebAssembly host; release that memory with `ps_bind_free(ptr)`.
+The allocation length is `size_t` because it is an address-space size, not a fixed-width scalar argument.
+On `wasm32` this makes the allocation length, the returned pointer and the `ps_bind_free` argument wasm `i32` values, so JavaScript passes and receives ordinary Numbers for the carrier; fixed `int64` scalar export arguments are still wasm `i64` values and still cross JavaScript as BigInts.
 
 Strings are UTF-8.
 Bytes may contain arbitrary NUL bytes because length is explicit.
