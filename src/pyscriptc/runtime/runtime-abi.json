@@ -386,6 +386,47 @@
       },
       "notes": "out.data backing-shaped, owned by caller, including the allocated zero-length repetition"
     },
+    "ps_str_slice": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "start": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "stop": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "has_start": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "has_stop": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "step": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped, owned by caller; the empty answer is the immortal empty singleton"
+    },
     "ps_sub_readhandle": {
       "params": {
         "h": {
