@@ -57,6 +57,7 @@ from pyscriptc.lower._core import (
     _show,
     _type_kind,
     _type_rt,
+    _uses_temp_names,
     module_needs_slot,
 )
 from pyscriptc.lower._misc_emit import _one_identity_note
@@ -1899,21 +1900,26 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     # An optional target keeps its raw constant: each read
                     # boxes it into the tagged cell.
                     value = self._expr(stmt.value, None if tget(typ, "optional") else typ)
+                prelude_temps = {
+                    str(tget(prelude_stmt, "target"))
+                    for prelude_stmt in self.prelude
+                    if tget(prelude_stmt, "kind") == "assign"
+                }
+                uses_prelude_temp = bool(prelude_temps) and _uses_temp_names(value, prelude_temps)
                 if (tacc(typ, "kind") == "class" and tget(typ, "name") in PTR_CLASSES) or (
                     (
                         module_needs_slot(value)
+                        or uses_prelude_temp
                         or isinstance(stmt.value, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
                     )
                     and (_module_closed(value) or self.prelude)
                 ):
-                    # A runtime-pointer record (threading, queue) or a
-                    # container (list, dict) must keep its identity: a stored
-                    # constant re-emits the constructor at every read, so the
-                    # value each read sees would be a fresh copy. It takes a
-                    # global slot instead, one pointer for the process (#512).
-                    # A value a name reaches into stays on the ordinary path:
-                    # the temp it carries is not storable, so the constant
-                    # check below keeps its fence.
+                    # A runtime-pointer record (threading, queue), a container
+                    # (list, dict) or a value constructed through compiler
+                    # temporaries must keep one runtime home: the temps have
+                    # no module scope to dangle from, and a stored constant
+                    # would re-emit the construction at every read. The slot
+                    # keeps one pointer for the process (#512).
                     self._bind_threading_global(stmt.target.id, value, typ, stmt)
                     return
                 if not _module_closed(value):
