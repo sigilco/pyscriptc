@@ -614,10 +614,13 @@ jobs:
     # 10x and the runner queue starves them. The Apple mobile archive checks
     # run here too, serially on the same runner, so each PR queues one macOS
     # job rather than two while keeping the same coverage. The lane needs a
-    # Darwin/Xcode host, not a macOS 26 host: the simulator link target is
-    # iOS 15 and the release matrix keeps the macos-26 coverage.
+    # Darwin/Xcode host, not a macOS 26 or Apple Silicon host: the simulator
+    # link target is iOS 15 arm64 cross-compiled through Xcode, the self/host
+    # tests are architecture-portable, and the release matrix keeps the
+    # native arm64 and x86_64 coverage. The Intel pool is the available
+    # hosted macOS capacity while public arm64 jobs time out unassigned.
     name: macos platform tests
-    runs-on: macos-15
+    runs-on: macos-15-intel
     # Keep every pull request and master in one Apple queue. Without this,
     # simultaneous PRs race for the scarce runner pool and the queued jobs are
     # cancelled before their first step; the lane is already serial within

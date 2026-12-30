@@ -655,7 +655,11 @@ def fake_cc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script.chmod(0o755)
 
     monkeypatch.setenv("PYSC_FAKE_CC_LOG", str(log))
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    # The byte illusion must cover the zig units too: on an Intel macOS host
+    # the fake cc emits x86_64 objects while an honest `-target aarch64-ios*`
+    # zig object would make Apple's ranlib reject the mixed archive. The real
+    # toolchain is architecture-consistent; the fixture is not target code.
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{_fake_zig(tmp_path)}{os.pathsep}{os.environ['PATH']}")
 
     chain = MobileToolchain(
         cc=("fakecc",),
