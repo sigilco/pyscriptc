@@ -77,6 +77,8 @@ def _class_type(name: str) -> dict[str, Any]:
 
 def _type_kind(typ: dict[str, Any]) -> str:
     """The kind tag of a type record, read off the typed `T` record."""
+    if isinstance(typ, dict) and "kind" in typ:
+        return typ["kind"]
     return _mk_type(typ).kind
 
 

@@ -556,6 +556,39 @@ const ps_iter_fields = [_]PsFieldDesc{
 };
 const ps_iter_desc = PsLayoutDesc{ .field_count = 2, .fields = &ps_iter_fields };
 
+const PsUnion = extern struct {
+    rc: u64,
+    tag: i32,
+    shape: i32,
+    i: i64,
+    b: ps.PsBuf,
+    p: ?*anyopaque,
+};
+
+fn unionWalk(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    const u: *PsUnion = @ptrCast(@alignCast(obj));
+    if (ps.rcIsImmortal(u.rc)) {
+        return;
+    }
+    if (!releaseCountdown(&u.rc, "union")) {
+        return;
+    }
+    if (u.shape == 1) {
+        const data = u.b.data;
+        u.b.data = null;
+        ps.ps_rt_str_release(data);
+    } else if (u.shape == 2) {
+        const member = u.p;
+        u.p = null;
+        ps_obj_release(member);
+    }
+    ps_disown(obj);
+    ps.ps_free(obj);
+}
+
 fn seqWalk(obj: ?*anyopaque) callconv(.c) void {
     ps_seq_release_objects(@ptrCast(@alignCast(obj)));
 }
@@ -578,6 +611,7 @@ var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
     table[ps.PS_LAYOUT_BYTEARRAY] = .{ .custom = seqWalk, .desc = null };
     table[ps.PS_LAYOUT_DICT] = .{ .custom = mapWalk, .desc = null };
     table[ps.PS_LAYOUT_TUPLE_KEY] = .{ .custom = tupleKeyWalk, .desc = null };
+    table[ps.PS_LAYOUT_UNION] = .{ .custom = unionWalk, .desc = null };
     table[ps.PS_LAYOUT_ITER] = .{ .custom = null, .desc = &ps_iter_desc };
     break :blk table;
 };

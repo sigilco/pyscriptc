@@ -97,6 +97,26 @@ def checklist(n: int) -> int:
     return total % 256
 """
 
+
+_UNION_SOURCE = """
+def checklist(n: int) -> int:
+    total: int = 0
+    i: int = 0
+    while i < n:
+        x: int | str = i
+        if isinstance(x, int):
+            total = total + x
+        y: int | str | None = "abcd"
+        if y is not None and isinstance(y, str):
+            total = total + len(y)
+        z: list[int] | str = [i]
+        if isinstance(z, list):
+            z.append(2)
+            total = total + len(z)
+        i = i + 1
+    return total % 256
+"""
+
 _STR_SOURCE = """
 def checklist(n: int) -> int:
     parts: list[str] = []
@@ -118,6 +138,7 @@ SUITES: list[tuple[str, str, str, str]] = [
     ("map-buckets", _MAP_SOURCE, "checklist", "78"),
     ("set-buckets", _SET_SOURCE, "checklist", "48"),
     ("str-buffers", _STR_SOURCE, "checklist", "36"),
+    ("union-cells", _UNION_SOURCE, "checklist", "6"),
 ]
 
 

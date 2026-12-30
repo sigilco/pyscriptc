@@ -291,10 +291,19 @@ class ExprMixin(ExprCompareMixin):
         if expect is not None and tget(expect, "optional") and not tget(tacc(value, "type"), "optional"):
             # `T | None` takes a bare T or None by boxing it: heap value with a
             # `_tag` flag and a `_val` field, allocated zeroed (tag false).
-            if tacc(tacc(value, "type"), "kind") == "none" or types_equal(tacc(value, "type"), tacc(expect, "elem")):
+            elem = tacc(expect, "elem")
+            if tacc(tacc(value, "type"), "kind") == "none" or types_equal(tacc(value, "type"), elem):
                 return self._opt_box(
                     None if tacc(tacc(value, "type"), "kind") == "none" else value, expect, span_of(node, self.filename)
                 )
+            if tget(elem, "union") and not tget(tacc(value, "type"), "union"):
+                # An optional discriminated union takes an arm through both
+                # boxes: first the union cell, then the outer present/empty
+                # optional cell.
+                index = self._union_arm_index(elem, tacc(value, "type"))
+                if index is not None:
+                    span = span_of(node, self.filename)
+                    return self._opt_box(self._union_box(value, elem, index, span), expect, span)
         if expect is not None and tget(expect, "union") and not tget(tacc(value, "type"), "union"):
             # Discriminated unions (issue #1677): an arm value boxes into the
             # tagged sum - `_tag` is the arm index, `_val` the payload. The
@@ -488,13 +497,137 @@ class ExprMixin(ExprCompareMixin):
         return self._dyn_project(temp, arm, span)
 
     def _union_arm_index(self, union: dict[str, Any], value_type: dict[str, Any]) -> int | None:
-        """The arm index a value type boxes into, or None when it is no arm (issue #1677)."""
-        for index, arm in enumerate(tget(union, "arms") or []):
+        """The arm index a value type boxes into, or None when it is no arm.
+
+        Exact arms win first, so `True` in `int | bool` boxes as bool. Only
+        when no exact arm exists does the nominal-subclass rule look for a
+        base-class arm; the order-insensitive canonical arm order keeps that
+        choice deterministic.
+        """
+        arms = tget(union, "arms") or []
+        for index, arm in enumerate(arms):
             if types_equal(value_type, arm):
+                return index
+        for index, arm in enumerate(arms):
+            if self._isinstance_holds(value_type, arm):
                 return index
         return None
 
     def _union_box(
+        self, value: dict[str, Any], typ: dict[str, Any], index: int, span: dict[str, Any]
+    ) -> dict[str, Any]:
+        if _type_kind(typ) == "union":
+            return self._tagged_union_box(value, typ, index, span)
+        return self._class_union_box(value, typ, index, span)
+
+    def _tagged_union_box(
+        self, value: dict[str, Any], typ: dict[str, Any], index: int, span: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Box one arm value into the mixed/scalar union cell.
+
+        The runtime is deliberately representation-only: the compiler supplies
+        the arm index and the static argument type supplies the payload
+        marshalling. Heap objects cross as their original pointer, so object
+        identity and exact container parameter types survive narrowing.
+        """
+        kind = _type_kind(tacc(value, "type"))
+        symbol = {
+            "none": "ps_union_new_none",
+            "bool": "ps_union_new_bool",
+            "int": "ps_union_new_int",
+            "float": "ps_union_new_float",
+            "str": "ps_union_new_str",
+            "bytes": "ps_union_new_bytes",
+        }.get(kind, "ps_union_new_ptr")
+        return self._abi_call(
+            "builtins",
+            "union.new",
+            [_const_int(index, span), value],
+            typ,
+            symbol,
+            span,
+        )
+
+    def _tagged_union_project(self, value: dict[str, Any], arm: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """Project the payload of a mixed/scalar union after a narrowing proof."""
+        kind = _type_kind(arm)
+        symbol = {
+            "bool": "ps_union_bool",
+            "int": "ps_union_int",
+            "float": "ps_union_float",
+            "str": "ps_union_get_buf",
+            "bytes": "ps_union_get_buf",
+        }.get(kind, "ps_union_ptr")
+        return self._abi_call("builtins", "union.get", [value], arm, symbol, span)
+
+    def _union_dispatch_statements(
+        self,
+        value: dict[str, Any],
+        result: str,
+        span: dict[str, Any],
+        callback: Any,
+    ) -> list[dict[str, Any]]:
+        """Statements assigning one per-arm expression to `result`.
+
+        The receiver evaluates once into a pinned cell inside the returned
+        statement list. Each arm callback runs with the exactly typed
+        projection; prelude statements the callback generates are captured
+        into that arm's branch rather than hoisted outside the dispatch, so a
+        never-taken arm neither evaluates nor projects its payload.
+        """
+        typ = tacc(value, "type")
+        arms = tget(typ, "arms") or []
+        pin = self._temp("uniondispatch")
+        tset(self.locals, pin, typ)
+
+        def chain(index: int) -> list[dict[str, Any]]:
+            arm = arms[index]
+            projected = self._tagged_union_project(_name_node(pin, typ, span), arm, span)
+            saved = self.prelude
+            self.prelude = []
+            try:
+                produced = callback(projected, arm)
+            finally:
+                inner = self.prelude
+                self.prelude = saved
+            branch = [*inner, _assign_node(result, produced, span)]
+            if index == len(arms) - 1:
+                return branch
+            pinned = _name_node(pin, typ, span)
+            test = self._abi_call(
+                "builtins", "union.is", [pinned, _const_int(index, span)], {"kind": "bool"}, "ps_union_is", span
+            )
+            return [_if_node(test, branch, chain(index + 1), span)]
+
+        return [_assign_node(pin, value, span), *chain(0)]
+
+    def _union_str_statements(
+        self, value: dict[str, Any], result: str, node: ast.AST, span: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Statements assigning the `str()` form of a union to `result."""
+
+        def text(projected: dict[str, Any], arm: dict[str, Any]) -> dict[str, Any]:
+            if _type_kind(arm) in {"int", "float", "bool", "bytes"}:
+                return _builtin_call("str", [projected], {"kind": "str"}, span)
+            return self._as_str(projected, node)
+
+        return self._union_dispatch_statements(value, result, span, text)
+
+    def _union_str(self, value: dict[str, Any], node: ast.AST, span: dict[str, Any]) -> dict[str, Any]:
+        """The `str()` form of a mixed/scalar union, dispatched on its tag.
+
+        Each arm projects the original payload and runs the ordinary str
+        conversion for that exact static type, so scalar spellings, container
+        reprs and user `__str__` definitions keep their existing semantics
+        instead of a parallel union-specific formatter.
+        """
+        result = self._temp("unionstrout")
+        tset(self.locals, result, {"kind": "str"})
+        self.prelude.append(_assign_node(result, _const_str("", span), span))
+        self.prelude.extend(self._union_str_statements(value, result, node, span))
+        return _name_node(result, {"kind": "str"}, span)
+
+    def _class_union_box(
         self, value: dict[str, Any], typ: dict[str, Any], index: int, span: dict[str, Any]
     ) -> dict[str, Any]:
         """Box `value` into the tagged-union heap cell (issue #1677).
@@ -546,8 +679,18 @@ class ExprMixin(ExprCompareMixin):
         tset(self.locals, res, {"kind": "bool"})
         self.prelude.append(_assign_node(res, tag, span))
         retag = _attr_node(expr, "_tag", {"kind": "bool"}, span)
-        inner = self._truthy(val, span)
-        self.prelude.append(_if_node(retag, [_assign_node(res, inner, span)], [], span))
+        saved = self.prelude
+        self.prelude = []
+        try:
+            inner = self._truthy(val, span)
+        finally:
+            inner_pre = self.prelude
+            self.prelude = saved
+        # The empty optional has no `_val` payload at all. Every projection
+        # or dispatch the truth test needs belongs inside the present branch;
+        # hoisting even one statement reads the absent cell (the optional
+        # scalar-union segfault shape).
+        self.prelude.append(_if_node(retag, [*inner_pre, _assign_node(res, inner, span)], [], span))
         return _name_node(res, {"kind": "bool"}, span)
 
     def _expr_any(self, node: ast.expr, expect: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -640,7 +783,16 @@ class ExprMixin(ExprCompareMixin):
             narrowed = self.opt_unwrap.get(node.id)
             if narrowed is not None:
                 # Inside `if x is not None:` a read of x is its tagged value.
-                return _attr_node(_name(node.id, narrowed, span), "_val", tacc(narrowed, "elem"), span)
+                elem = tacc(narrowed, "elem")
+                value = _attr_node(_name(node.id, narrowed, span), "_val", elem, span)
+                uarm = self.union_narrow.get(node.id)
+                if uarm is not None and tget(elem, "union"):
+                    # An optional union composes both proofs: first the
+                    # optional payload, then the union arm payload.
+                    if _type_kind(elem) == "union":
+                        return self._tagged_union_project(value, uarm, span)
+                    return _attr_node(value, "_val", uarm, span)
+                return value
             arm = self.dyn_narrow.get(node.id)
             if arm is not None:
                 # Inside `if isinstance(x, T):` a read of x is the arm's
@@ -648,11 +800,12 @@ class ExprMixin(ExprCompareMixin):
                 return self._dyn_project(node.id, arm, span)
             uarm = self.union_narrow.get(node.id)
             if uarm is not None:
-                # Inside `if isinstance(x, Cat):` on a discriminated union a
-                # read of x is the `_val` payload typed as the arm (issue
-                # #1677). The projection is layout-free because every arm is
-                # a pointer.
-                return _attr_node(_name(node.id, self.locals[node.id], span), "_val", uarm, span)
+                source = _name(node.id, self.locals[node.id], span)
+                if _type_kind(self.locals[node.id]) == "union":
+                    return self._tagged_union_project(source, uarm, span)
+                # Inside `if isinstance(x, Cat):` on a class union a read of x
+                # is the `_val` payload typed as the arm (issue #1677).
+                return _attr_node(source, "_val", uarm, span)
             return _name(node.id, self.locals[node.id], span)
         if node.id == "cls" and self.cls_class is not None:
             # A classmethod body's `cls` is the compile-time class id
@@ -1646,6 +1799,8 @@ class ExprMixin(ExprCompareMixin):
         if kind in {"str", "bytes", "list", "dict"}:
             length = _builtin_call("len", [expr], {"kind": "int"}, span)
             return _compare("!=", length, _const_int(0, span), span)
+        if kind == "union":
+            return self._union_truthy(expr, span)
         if kind == "dynval":
             # The runtime dispatches on the cell's arm (ps_dyn_truth): the
             # empty str/seq/map and the zero/none scalars are falsy.
@@ -1653,8 +1808,80 @@ class ExprMixin(ExprCompareMixin):
         self.fail(ast.Pass(), "PS2004", f"and/or on {kind} is not lowered")
         raise AssertionError("unreachable")
 
+    def _union_repr(self, expr: dict[str, Any], node: ast.AST, span: dict[str, Any]) -> dict[str, Any]:
+        """`repr()` of a mixed union, dispatched on its closed tag."""
+        result = self._temp("unionreprout")
+        tset(self.locals, result, {"kind": "str"})
+        self.prelude.append(_assign_node(result, _const_str("", span), span))
+
+        def reps(projected: dict[str, Any], arm: dict[str, Any]) -> dict[str, Any]:
+            kind = _type_kind(arm)
+            style = "percent"
+            if kind == "class":
+                called = self._dunder_call(node, projected, "__repr__", [], span)
+                if called is not None:
+                    return called
+                self.fail(node, "PS2004", f"repr of {_show(arm)} is not lowered")
+            if kind == "list":
+                if tget(arm, "set") or _type_kind(tacc(arm, "elem")) not in {"int", "float", "str", "bytes"}:
+                    self.fail(node, "PS2002", "repr needs scalar list elements")
+            elif kind == "dict":
+                if _type_kind(tacc(arm, "key")) not in {"int", "str"} or _type_kind(tacc(arm, "value")) not in {
+                    "int",
+                    "float",
+                    "str",
+                    "bytes",
+                }:
+                    self.fail(node, "PS2002", "repr needs scalar dict keys and values")
+                style = "map"
+            elif kind not in {"int", "float", "str", "bool", "bytes"}:
+                self.fail(node, "PS2004", f"repr of {_show(arm)} is not lowered")
+            out = self._abi_call(
+                "builtins", "format", [_const_str("%r", span), projected], {"kind": "str"}, "ps_str_format", span
+            )
+            tset(out, "format_style", style)
+            return out
+
+        self.prelude.extend(self._union_dispatch_statements(expr, result, span, reps))
+        return _name_node(result, {"kind": "str"}, span)
+
+    def _union_len(self, expr: dict[str, Any], node: ast.AST, span: dict[str, Any]) -> dict[str, Any]:
+        """`len()` of a union whose closed arms all have a length."""
+        result = self._temp("unionlen")
+        tset(self.locals, result, {"kind": "int"})
+        self.prelude.append(_assign_node(result, _const_int(0, span), span))
+
+        def length(projected: dict[str, Any], arm: dict[str, Any]) -> dict[str, Any]:
+            kind = _type_kind(arm)
+            if kind in {"str", "bytes", "list", "dict"}:
+                return _builtin_call("len", [projected], {"kind": "int"}, span)
+            if kind == "class":
+                cls = self.classes.get(str(tget(arm, "name", "")), {})
+                if tget(cls, "tuple"):
+                    return _const_int(len(tget(cls, "fields", [])), span)
+                called = self._len_dispatch(node, projected, span)
+                if called is not None:
+                    return called
+            self.fail(node, "PS2002", f"len of {_show(arm)} is not lowered")
+            raise AssertionError("unreachable")
+
+        self.prelude.extend(self._union_dispatch_statements(expr, result, span, length))
+        return _name_node(result, {"kind": "int"}, span)
+
+    def _union_truthy(self, expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """Truthiness of a mixed union, dispatched on its closed tag."""
+        result = self._temp("uniontruth")
+        tset(self.locals, result, {"kind": "bool"})
+        self.prelude.append(_assign_node(result, _const_bool(False, span), span))
+
+        def truth(projected: dict[str, Any], arm: dict[str, Any]) -> dict[str, Any]:
+            return self._truthy(projected, span)
+
+        self.prelude.extend(self._union_dispatch_statements(expr, result, span, truth))
+        return _name_node(result, {"kind": "bool"}, span)
+
     def _mixed_cond_kind(self, kind: str) -> bool:
-        return kind == "bool" or kind in _TRUTHY or kind == "dynval" or kind == "class"
+        return kind == "bool" or kind in _TRUTHY or kind in {"dynval", "union", "class"}
 
     def _bool_operand(self, node: ast.expr, as_cond: bool) -> dict[str, Any]:
         if as_cond and isinstance(node, ast.BoolOp):
@@ -1688,6 +1915,7 @@ class ExprMixin(ExprCompareMixin):
         self.prelude.append(_assign_node(temp, first, span))
         proven: set[str] = set()
         dyn_proven: dict[str, dict[str, Any]] = {}
+        union_proven: dict[str, dict[str, Any]] = {}
         for index, value_node in enumerate(node.values[1:], start=1):
             when_true, when_false = self._narrow_names(node.values[index - 1])
             proven |= when_true if op_and else when_false
@@ -1698,13 +1926,21 @@ class ExprMixin(ExprCompareMixin):
                         dyn_proven.pop(name)
                         continue
                     tset(dyn_proven, name, arm)
+                union_true, _ = self._narrow_union_names(node.values[index - 1])
+                for name, arm in union_true.items():
+                    if name in union_proven and not types_equal(union_proven[name], arm):
+                        union_proven.pop(name)
+                        continue
+                    tset(union_proven, name, arm)
             saved = self.prelude
             self.prelude = []
             right = self._narrowed_dyn(
                 dyn_proven,
                 value_node,
-                lambda value_node=value_node, proven=proven: self._narrowed(
-                    proven, value_node, lambda: self._bool_operand(value_node, as_cond)
+                lambda value_node=value_node, proven=proven, union_proven=union_proven: self._narrowed_union(
+                    union_proven,
+                    value_node,
+                    lambda: self._narrowed(proven, value_node, lambda: self._bool_operand(value_node, as_cond)),
                 ),
             )
             inner = self.prelude
@@ -1959,7 +2195,17 @@ class ExprMixin(ExprCompareMixin):
     def _fstring_field(self, value: ast.FormattedValue, args: list[dict[str, Any]]) -> str:
         arg = self._expr(value.value)
         converted = False
-        if tacc(tacc(arg, "type"), "kind") == "class" and value.conversion != -1:
+        if tacc(tacc(arg, "type"), "kind") == "union" and value.format_spec is None:
+            conv = -1 if value.conversion == -1 else value.conversion
+            if conv in {-1, ord("s")}:
+                args.append(self._union_str(arg, value, tacc(arg, "span")))
+                converted = True
+            elif conv == ord("r"):
+                args.append(self._union_repr(arg, value, tacc(arg, "span")))
+                converted = True
+            elif conv != -1:
+                self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
+        if not converted and tacc(tacc(arg, "type"), "kind") == "class" and value.conversion != -1:
             conv = chr(value.conversion)
             if conv not in "sra":
                 self.fail(value, "PS2002", "f-string conversion is not lowered")
@@ -2135,6 +2381,10 @@ class ExprMixin(ExprCompareMixin):
         span = tacc(expr, "span")
         if kind == "str":
             return expr
+        if tget(tacc(expr, "type"), "optional"):
+            return self._str_of_opt(node, expr, span)
+        if kind == "union":
+            return self._union_str(expr, node, span)
         if kind in {"int", "float"}:
             return _builtin_call("str", [expr], {"kind": "str"}, span)
         if kind == "class" and tget(tacc(expr, "type"), "name") != "Path" and not tget(tacc(expr, "type"), "island"):
