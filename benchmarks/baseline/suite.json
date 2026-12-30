@@ -5,6 +5,8 @@
     "floor-sum",
     "horner",
     "repeat-len",
+    "str-const-len",
+    "str-const-eq",
     "math-loop",
     "re-scan",
     "json-roundtrip",

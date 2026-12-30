@@ -298,6 +298,25 @@ def test_island_benches_compile_with_embed_python_host(monkeypatch: pytest.Monke
 
 
 DATA_WORKLOADS = ("dict-64k", "set-20k", "json-64k", "copyfile-128mb", "sha256-8k")
+STR_CONST_WORKLOADS = ("str-const-len", "str-const-eq")
+
+
+def test_str_const_workloads_are_catalogued_in_the_suite_and_reference() -> None:
+    catalog = json.loads((ROOT / "benchmarks" / "runtime" / "workloads.json").read_text(encoding="utf-8"))
+    suite = json.loads((ROOT / "benchmarks" / "baseline" / "suite.json").read_text(encoding="utf-8"))
+    reference = json.loads((ROOT / "benchmarks" / "baseline" / "reference.json").read_text(encoding="utf-8"))
+    by_name = {row["name"]: row for row in catalog["workloads"]}
+    reference_rows = {row["name"]: row for row in reference["workloads"]}
+    for name in STR_CONST_WORKLOADS:
+        assert name in by_name
+        assert by_name[name]["group"] == "language"
+        assert name in suite["workloads"]
+        row = reference_rows[name]
+        assert row["status"] == "ok"
+        assert row["time_ratio"] > 0
+        assert row["rss_ratio"] > 0
+        assert row["samples"] == reference["runs"]
+    assert "language" in reference["group_geomeans"]
 
 
 def test_data_workloads_are_catalogued_in_the_suite_and_reference() -> None:

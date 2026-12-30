@@ -88,6 +88,64 @@
       "samples": 5
     },
     {
+      "name": "str-const-len",
+      "call": "bench",
+      "args": [
+        200000
+      ],
+      "group": "language",
+      "module": "str",
+      "status": "ok",
+      "compile_ms": 583.703,
+      "native_median_ms": 0.649,
+      "cpython_median_ms": 18.55,
+      "time_ratio": 0.03498652291105121,
+      "native_ms_spread": {
+        "p25_ms": 0.632,
+        "p75_ms": 0.738,
+        "iqr_over_median": 0.1633
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 18.084,
+        "p75_ms": 18.669,
+        "iqr_over_median": 0.0315
+      },
+      "native_rss_kb": 1900,
+      "cpython_rss_kb": 11700,
+      "rss_ratio": 0.1623931623931624,
+      "binary_bytes": 3141816,
+      "samples": 5
+    },
+    {
+      "name": "str-const-eq",
+      "call": "bench",
+      "args": [
+        200000
+      ],
+      "group": "language",
+      "module": "str",
+      "status": "ok",
+      "compile_ms": 893.98,
+      "native_median_ms": 2.1,
+      "cpython_median_ms": 22.094,
+      "time_ratio": 0.09504842943785644,
+      "native_ms_spread": {
+        "p25_ms": 2.057,
+        "p75_ms": 2.102,
+        "iqr_over_median": 0.0214
+      },
+      "cpython_ms_spread": {
+        "p25_ms": 21.791,
+        "p75_ms": 22.197,
+        "iqr_over_median": 0.0184
+      },
+      "native_rss_kb": 1904,
+      "cpython_rss_kb": 11692,
+      "rss_ratio": 0.16284639069449197,
+      "binary_bytes": 3142056,
+      "samples": 5
+    },
+    {
       "name": "math-loop",
       "call": "bench",
       "args": [
@@ -841,6 +899,10 @@
     "data": {
       "geomean_time_ratio": 0.5832110536752398,
       "geomean_rss_ratio": 0.33382325350451564
+    },
+    "language": {
+      "geomean_time_ratio": 0.05766640316672264,
+      "geomean_rss_ratio": 0.16261961864790794
     }
   },
   "role": "reference"
