@@ -81,16 +81,6 @@ from pyscriptc.mir import (
 )
 from pyscriptc.tacc import tset
 
-
-# The arity-0 value ops read no operand slot (their payload rides the
-# helpers entry or `arg2`), so the generic value-op rule would skip them;
-# the def seeding below gives each its result tag. The set is derived
-# from the op spec through the accessors: `mir.py`'s tables cannot cross
-# the closed import table, but the functions can.
-def _tagless_value_op(op: int) -> bool:
-    return is_value_op(op) and op_arity(op) == 0
-
-
 # The verifier's own codes. They are stable: a test that pins a violation
 # pins the code, not the prose.
 CODE_TYPE = "MVS01"
@@ -520,25 +510,12 @@ def _check_function(fn: MirFunction) -> list[_Violation]:
         block_bid: int | None = block_of.get(i)
         if block_bid is None:
             out.append(_Violation(CODE_CONTROL, f"instr {i} belongs to no block"))
-        # A value op, spelled through the arity table: every op that reads
-        # two operands is a value op, and the arity-1 family splits only on
-        # the two control ops (MIR_BR, MIR_RET). The result type comes from
-        # the same table through the lookup helper above.
-        arity_at: int = op_arity(op)
-        is_control: int = 1 if is_terminator(op) and op != MIR_JMP else 0
-        # A call's dst and result tag run through `_check_call` below: a
-        # void call legitimately writes no dst and its true tag rides
-        # arg2, so the generic value-op rules do not apply. The sequence
-        # stores are arity-2/3 ops that produce nothing, so they are out
-        # of the value-op rule too; `MIR_SEQGET` is a value op whose tag
-        # rides `arg3`.
-        is_seq_store: int = 1 if op == MIR_SEQSET or op == MIR_SEQPUSH or op == MIR_SETATTR or op == MIR_MAP_PUT else 0
-        if (
-            op != MIR_CALL
-            and is_seq_store == 0
-            and arity_at >= 0
-            and (arity_at >= 2 or (arity_at == 1 and is_control == 0) or _tagless_value_op(op))
-        ):
+        # The value-op set is canonical in `mir.py`: arity is not a proxy
+        # because terminators such as `MIR_RAISEMSG` read operands yet
+        # produce nothing. A call's dst and result tag run through
+        # `_check_call` below; `MIR_SEQGET` is a value op whose tag rides
+        # `arg3`.
+        if op != MIR_CALL and is_value_op(op):
             if dst < 0:
                 out.append(_Violation(CODE_USEDEF, f"instr {i}: value op without a dst"))
             else:
