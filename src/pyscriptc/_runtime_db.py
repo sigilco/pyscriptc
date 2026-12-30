@@ -31,13 +31,12 @@ import sqlite3
 from typing import Any
 
 from pyscriptc._runtime_model import _hydrate_model
-from pyscriptc.tacc import tacc, tset
 
 
 def _row_document(columns: list[str], row: Any) -> dict[str, Any]:
     document: dict[str, Any] = {}
     for index, name in enumerate(columns):
-        tset(document, name, tacc(row, index))
+        document[name] = row[index]
     return document
 
 

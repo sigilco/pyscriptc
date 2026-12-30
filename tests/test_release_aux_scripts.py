@@ -295,6 +295,13 @@ def test_onefile_payload_carries_hash_vendor_inputs() -> None:
         assert part in build
 
 
+def test_onefile_payload_carries_island_compat_veneers() -> None:
+    """The facade reads veneer source as text; compiled modules alone are not files (issue #2754)."""
+    build = (ROOT / "packaging" / "build.sh").read_text(encoding="utf-8")
+    for name in ("__init__.py", "_annotations.py", "_runtime_model.py", "_runtime_db.py"):
+        assert f"$nroot/src/pyscriptc/{name}=pyscriptc/{name}" in build
+
+
 def test_release_checksum_step_lists_each_bundle_file_once(tmp_path: Path) -> None:
     """The v0.13.1 asset duplicated runtime rows because the shell glob already covered them."""
     checksum_line = next(

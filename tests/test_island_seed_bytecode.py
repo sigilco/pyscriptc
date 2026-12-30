@@ -463,3 +463,153 @@ def test_seed_carries_no_module_source_in_the_binary(tmp_path: Path) -> None:
     assert comp.returncode == 0, comp.stderr
     blob = binary.read_bytes()
     assert b"keyword.kwlist" not in blob
+
+
+def test_program_seed_resolves_the_compat_surface(tmp_path: Path) -> None:
+    """Issue #2754: a whole-program island can import and use the veneers."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": (
+                "from __future__ import annotations\n"
+                "import sqlite3\n"
+                "from dataclasses import dataclass\n"
+                "from typing import Annotated\n"
+                "from pyscriptc import Field, db_query, dump, parse\n"
+                "from pyscriptc._annotations import island\n"
+                "@island\n"
+                "def marked(x: int) -> int:\n"
+                "    return x + 1\n"
+                "@dataclass\n"
+                "class Item:\n"
+                "    x: Annotated[int, Field(alias='X')]\n"
+                'item = parse(Item, \'{"X": 2, "extra": true}\')\n'
+                "print('parse', item.x, dump(item))\n"
+                "conn = sqlite3.connect(':memory:')\n"
+                "conn.execute('create table item (X integer)')\n"
+                "conn.execute('insert into item values (3)')\n"
+                "print('db', db_query(Item, conn, 'select X from item')[0].x)\n"
+                "print('marked', marked(1))\n"
+            ),
+        },
+    )
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--force-island",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    want = subprocess.run(
+        [sys.executable, str(prog / "__main__.py")], capture_output=True, text=True, timeout=120, cwd=prog
+    )
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert (got.stdout, got.stderr) == (want.stdout, want.stderr)
+
+
+def test_stage2_seed_rebinds_erased_compat_imports(tmp_path: Path) -> None:
+    """Issue #2754: a per-definition island seed keeps the compile-time veneer binding."""
+
+    source = tmp_path / "main.py"
+    source.write_text(
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "from pyscriptc import parse\n"
+        "from pyscriptc._annotations import island\n"
+        "@dataclass\n"
+        "class Item:\n"
+        "    x: int\n"
+        "@island\n"
+        "def read() -> int:\n"
+        "    item = parse(Item, '{\"x\": 4}')\n"
+        "    return item.x\n"
+        "print('stage2', read())\n",
+        encoding="utf-8",
+    )
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(source),
+        "--fallback=cpython",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    want = subprocess.run([sys.executable, str(source)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert (got.stdout, got.stderr) == (want.stdout, want.stderr)
+
+
+def test_stage2_seed_db_helper_delegates_to_the_cpython_facade(tmp_path: Path) -> None:
+    """Issue #2754: the synthesized db helper is valid embedded-CPython code.
+
+    The native helper is written against pyscriptc's narrowed sqlite surface;
+    the island executes real stdlib sqlite3, so its seed form delegates back
+    to the pure-Python veneer instead of copying the native decode loop.
+    """
+
+    source = tmp_path / "main.py"
+    source.write_text(
+        "from dataclasses import dataclass\n"
+        "from pyscriptc import db_query\n"
+        "@dataclass\n"
+        "class Item:\n"
+        "    x: int\n"
+        "def connect():\n"
+        "    import sqlite3\n"
+        "    conn = sqlite3.connect(':memory:')\n"
+        "    conn.execute('create table item (x integer)')\n"
+        "    conn.execute('insert into item values (8)')\n"
+        "    return conn\n"
+        "def read(conn) -> int:\n"
+        "    return db_query(Item, conn, 'select x from item')[0].x\n"
+        "def main() -> int:\n"
+        "    conn = connect()\n"
+        "    print('helper', read(conn))\n"
+        "    return 0\n"
+        "if __name__ == '__main__':\n"
+        "    main()\n",
+        encoding="utf-8",
+    )
+    ir = _compile_ir(tmp_path, source)
+    seed = ir["islandSource"]
+    assert "from pyscriptc import db_query as __ps_facade_db_query" in seed
+    assert "def __ps_db_query_Item(conn, sql, params):" in seed
+
+    # Execute the seed in a child interpreter: its compat finder intentionally
+    # shadows `pyscriptc` imports for the rest of the process, and the pytest
+    # worker still needs the real compiler package afterwards.
+    seed_path = tmp_path / "seed.py"
+    runner = tmp_path / "check_seed.py"
+    seed_path.write_text(seed, encoding="utf-8")
+    runner.write_text(
+        "import sqlite3\n"
+        "import sys\n"
+        "namespace = {'__name__': '__main__'}\n"
+        "exec(compile(open(sys.argv[1], encoding='utf-8').read(), '<seed>', 'exec'), namespace)\n"
+        "conn = sqlite3.connect(':memory:')\n"
+        "conn.execute('create table item (x integer)')\n"
+        "conn.execute('insert into item values (9)')\n"
+        "helper = namespace['__ps_db_query_Item']\n"
+        "print(helper(conn, 'select x from item', [])[0].x)\n",
+        encoding="utf-8",
+    )
+    got = subprocess.run(
+        [sys.executable, str(runner), str(seed_path)], capture_output=True, text=True, timeout=30, cwd=tmp_path
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "9\n"

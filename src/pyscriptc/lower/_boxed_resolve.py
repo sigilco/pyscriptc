@@ -512,7 +512,9 @@ class BoxedResolveMixin:
         """
 
         if not top_level_island:
-            return self._boxed_stage2_source(tree, island)
+            from pyscriptc import boxed as _boxed
+
+            return _boxed.inject_island_compat(self._boxed_stage2_source(tree, island))
         # The annotated scalar globals the top level binds join the native
         # slot table from their module-level AnnAssign, so a typed native
         # reader unboxes the island value once at init. An annotated global
@@ -575,7 +577,9 @@ class BoxedResolveMixin:
                 tset(globals_out, slot_name, f"5:{pad}")
             else:
                 tset(globals_out, slot_name, str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind]))
-        return self.source
+        from pyscriptc import boxed as _boxed
+
+        return _boxed.inject_island_compat(self.source)
 
     def _boxed_island_pad_code(self, typ: dict[str, Any]) -> int:
         """The `pad` element code `_island_pad` emits, mirrored at the lowerer.
@@ -600,6 +604,37 @@ class BoxedResolveMixin:
         module further out), so the seed loses nothing it could use.
         """
         segments: list[str] = []
+        seen: set[str] = set()
+        # Compile-time compat imports are erased from the lowered tree, but
+        # the island executes Python semantics and still needs the bindings.
+        # Re-seed the exact import spellings from the original source; the
+        # embedded facade resolves them lazily (issue #2754).
+        from pyscriptc import boxed as _boxed
+
+        original_tree = ast.parse(self.source)
+        for original in original_tree.body:
+            if isinstance(original, ast.ImportFrom) and original.module == "__future__" and not original.level:
+                segment = ast.get_source_segment(self.source, original) or ""
+                if segment and segment not in seen:
+                    segments.append(segment)
+                    seen.add(segment)
+        for original in original_tree.body:
+            compat = False
+            if isinstance(original, ast.Import):
+                compat = any(_boxed.is_compat_surface_module(alias.name) for alias in original.names)
+            elif isinstance(original, ast.ImportFrom) and not original.level:
+                compat = _boxed.is_compat_surface_module(original.module or "")
+            if compat:
+                segment = ast.get_source_segment(self.source, original) or ""
+                if segment and segment not in seen:
+                    segments.append(segment)
+                    seen.add(segment)
+
+        def _seed_source_segment(stmt: ast.AST) -> str:
+            if getattr(stmt, "_pyscriptc_synthesized", False):
+                return ast.unparse(stmt)
+            return ast.get_source_segment(self.source, stmt) or ""
+
         for stmt in tree.body:
             if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                 if self._boxed_seed_import_is_island(stmt):
@@ -609,10 +644,13 @@ class BoxedResolveMixin:
                     # below, so the import has nothing to bind and drops.
                     if _shadow_annotation_import(stmt):
                         continue
-                    segments.append(ast.get_source_segment(self.source, stmt) or "")
+                    segment = _seed_source_segment(stmt)
+                    if segment not in seen:
+                        segments.append(segment)
+                        seen.add(segment)
                 continue
             if isinstance(stmt, (ast.Assign, ast.AnnAssign)) and self._boxed_is_literal_module_value(stmt):
-                segment = ast.get_source_segment(self.source, stmt)
+                segment = _seed_source_segment(stmt)
                 if segment:
                     segments.append(segment)
         class_names = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
@@ -626,6 +664,10 @@ class BoxedResolveMixin:
             if isinstance(node, ast.FunctionDef) and node.name in island:
                 segment = self._boxed_definition_source(node)
                 if segment:
+                    for spelling in getattr(node, "_pyscriptc_seed_imports", ()):
+                        if spelling not in seen:
+                            segments.append(spelling)
+                            seen.add(spelling)
                     segments.append(segment)
             # Issue #628: an island class definition joins the seed too, in
             # source order beside the island functions that instantiate it.
@@ -700,11 +742,15 @@ class BoxedResolveMixin:
         generated `__init__`, issue #628).
 
         Issue #1307: the shadow module's markers strip here. The island
-        runs plain CPython, which has no `pyscriptc` module to import, so
-        an `@island` decorator on the seed's definition would be a
-        NameError; the marker carries no runtime meaning anyway (the
-        definition is already island-side), so it drops.
+        runs plain CPython. The facade can resolve the marker module now,
+        but the marker carries no runtime meaning anyway (the definition is
+        already island-side), so it drops.
         """
+        island_source = getattr(node, "_pyscriptc_island_source", None)
+        if isinstance(island_source, str):
+            return island_source.rstrip()
+        if getattr(node, "_pyscriptc_synthesized", False):
+            return ast.unparse(node)
         segment = ast.get_source_segment(self.source, node)
         if not segment:
             return ""

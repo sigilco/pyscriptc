@@ -123,6 +123,14 @@ args=(
   "--include-data-files=$nroot/packaging/runtime.lock.toml=packaging/runtime.lock.toml"
   "--include-data-files=$nroot/src/pyscriptc/target.json=pyscriptc/target.json"
   "--include-data-files=$nroot/src/pyscriptc/native_packages.json=pyscriptc/native_packages.json"
+  # The island compat facade reads these small Python veneers as text at
+  # compile time. Nuitka compiles the same modules into the binary, so they
+  # must additionally travel as data or the facade is empty in the release
+  # binary (issue #2754).
+  "--include-data-files=$nroot/src/pyscriptc/__init__.py=pyscriptc/__init__.py"
+  "--include-data-files=$nroot/src/pyscriptc/_annotations.py=pyscriptc/_annotations.py"
+  "--include-data-files=$nroot/src/pyscriptc/_runtime_model.py=pyscriptc/_runtime_model.py"
+  "--include-data-files=$nroot/src/pyscriptc/_runtime_db.py=pyscriptc/_runtime_db.py"
   "--include-data-files=$nroot/src/pyscriptc/runtime/*.c=pyscriptc/runtime/"
   "--include-data-files=$nroot/src/pyscriptc/runtime/*.h=pyscriptc/runtime/"
   # The zig runtime units (ps_*.zig) compile beside every program exactly like

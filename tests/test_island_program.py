@@ -1186,3 +1186,43 @@ def test_force_island_compiles_the_mixed_closure(tmp_path: Path) -> None:
         env={**os.environ, "PYTHONPATH": str(prog)},
     )
     assert ran.stdout == oracle.stdout == "sum 42\nlen 8\n"
+
+
+def test_island_group_resolves_the_compat_surface(tmp_path: Path) -> None:
+    """Issue #2754: an import-cycle group's original module bodies keep veneer imports."""
+
+    prog = tmp_path / "cyccompat"
+    _write(
+        prog,
+        {
+            "__init__.py": "",
+            "a.py": "import cyccompat.b\n\nprint('init a')\n",
+            "b.py": (
+                "from cyccompat import a\n"
+                "from dataclasses import dataclass\n"
+                "from pyscriptc import parse\n"
+                "@dataclass\n"
+                "class Item:\n"
+                "    x: int\n"
+                "print('init b', parse(Item, '{\"x\": 6}').x)\n"
+            ),
+            "__main__.py": "import cyccompat.a\nprint('main')\n",
+        },
+    )
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--program",
+        "--fallback=cpython",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    want = subprocess.run([sys.executable, "-m", "cyccompat"], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert (got.returncode, got.stdout, got.stderr) == (want.returncode, want.stdout, want.stderr)

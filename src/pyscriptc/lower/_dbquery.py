@@ -80,12 +80,42 @@ def _helper_source(kind: str, model: str) -> str:
     )
 
 
+def _island_helper_source(kind: str, model: str) -> str:
+    """The helper body the embedded CPython island executes.
+
+    The native helper is written against pyscriptc's compile-native sqlite
+    surface, whose `description` intentionally carries only column names.
+    Inside embedded CPython, sqlite is the real stdlib module, so the seed
+    delegates to the pure-Python veneer instead; that veneer implements the
+    stdlib cursor contract exactly (issue #2754).
+    """
+    facade = f"__ps_facade_{kind}"
+    if kind == "db_query":
+        name = f"{_HELPER_PREFIX}query_{model}"
+    elif kind == "db_query_one":
+        name = f"{_HELPER_PREFIX}query_one_{model}"
+    else:
+        name = f"{_HELPER_PREFIX}execute"
+    args = "(conn, sql, params)"
+    if kind in {"db_query", "db_query_one"}:
+        call = f"{facade}({model}, conn, sql, params)"
+    else:
+        call = f"{facade}(conn, sql, params)"
+    return f"def {name}{args}:\n    return {call}\n"
+
+
 def _synthesize(kind: str, model: str | None) -> ast.FunctionDef:
     assert model is not None or kind == "db_execute"
     source = _helper_source(kind, model or "")
     module = ast.parse(source)
     fn = module.body[0]
     assert isinstance(fn, ast.FunctionDef)
+    # The helper has no source span in the user file. Island seed extraction
+    # must unparse it instead of reading its line numbers back against that
+    # file (issue #2754).
+    fn._pyscriptc_synthesized = True
+    fn._pyscriptc_island_source = _island_helper_source(kind, model or "")
+    fn._pyscriptc_seed_imports = (f"from pyscriptc import {kind} as __ps_facade_{kind}",)
     return fn
 
 
@@ -155,7 +185,24 @@ def rewrite_db_queries(tree: ast.Module, names: dict[str, str]) -> tuple[ast.Mod
     )
     added_json = False
     if not has_json:
-        tree.body.insert(0, ast.Import(names=[ast.alias(name="json")]))
+        json_import = ast.Import(names=[ast.alias(name="json")])
+        if tree.body:
+            json_import = ast.fix_missing_locations(ast.copy_location(json_import, tree.body[0]))
+        insert_at = 0
+        if (
+            tree.body
+            and isinstance(tree.body[0], ast.Expr)
+            and isinstance(tree.body[0].value, ast.Constant)
+            and isinstance(tree.body[0].value.value, str)
+        ):
+            insert_at = 1
+        while insert_at < len(tree.body):
+            stmt = tree.body[insert_at]
+            if not (isinstance(stmt, ast.ImportFrom) and stmt.module == "__future__" and not stmt.level):
+                break
+            insert_at += 1
+        json_import._pyscriptc_synthesized = True
+        tree.body.insert(insert_at, json_import)
         added_json = True
 
     # parse binds as the intrinsic inside the synthesized helpers
