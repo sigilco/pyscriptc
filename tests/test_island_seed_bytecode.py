@@ -552,3 +552,64 @@ def test_stage2_seed_rebinds_erased_compat_imports(tmp_path: Path) -> None:
     want = subprocess.run([sys.executable, str(source)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
     assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
     assert (got.stdout, got.stderr) == (want.stdout, want.stderr)
+
+
+def test_stage2_seed_db_helper_delegates_to_the_cpython_facade(tmp_path: Path) -> None:
+    """Issue #2754: the synthesized db helper is valid embedded-CPython code.
+
+    The native helper is written against pyscriptc's narrowed sqlite surface;
+    the island executes real stdlib sqlite3, so its seed form delegates back
+    to the pure-Python veneer instead of copying the native decode loop.
+    """
+
+    source = tmp_path / "main.py"
+    source.write_text(
+        "from dataclasses import dataclass\n"
+        "from pyscriptc import db_query\n"
+        "@dataclass\n"
+        "class Item:\n"
+        "    x: int\n"
+        "def connect():\n"
+        "    import sqlite3\n"
+        "    conn = sqlite3.connect(':memory:')\n"
+        "    conn.execute('create table item (x integer)')\n"
+        "    conn.execute('insert into item values (8)')\n"
+        "    return conn\n"
+        "def read(conn) -> int:\n"
+        "    return db_query(Item, conn, 'select x from item')[0].x\n"
+        "def main() -> int:\n"
+        "    conn = connect()\n"
+        "    print('helper', read(conn))\n"
+        "    return 0\n"
+        "if __name__ == '__main__':\n"
+        "    main()\n",
+        encoding="utf-8",
+    )
+    ir = _compile_ir(tmp_path, source)
+    seed = ir["islandSource"]
+    assert "from pyscriptc import db_query as __ps_facade_db_query" in seed
+    assert "def __ps_db_query_Item(conn, sql, params):" in seed
+
+    # Execute the seed in a child interpreter: its compat finder intentionally
+    # shadows `pyscriptc` imports for the rest of the process, and the pytest
+    # worker still needs the real compiler package afterwards.
+    seed_path = tmp_path / "seed.py"
+    runner = tmp_path / "check_seed.py"
+    seed_path.write_text(seed, encoding="utf-8")
+    runner.write_text(
+        "import sqlite3\n"
+        "import sys\n"
+        "namespace = {'__name__': '__main__'}\n"
+        "exec(compile(open(sys.argv[1], encoding='utf-8').read(), '<seed>', 'exec'), namespace)\n"
+        "conn = sqlite3.connect(':memory:')\n"
+        "conn.execute('create table item (x integer)')\n"
+        "conn.execute('insert into item values (9)')\n"
+        "helper = namespace['__ps_db_query_Item']\n"
+        "print(helper(conn, 'select x from item', [])[0].x)\n",
+        encoding="utf-8",
+    )
+    got = subprocess.run(
+        [sys.executable, str(runner), str(seed_path)], capture_output=True, text=True, timeout=30, cwd=tmp_path
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "9\n"

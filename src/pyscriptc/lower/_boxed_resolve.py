@@ -618,6 +618,7 @@ class BoxedResolveMixin:
                 if segment and segment not in seen:
                     segments.append(segment)
                     seen.add(segment)
+        compat_bound: set[str] = set()
         for original in original_tree.body:
             compat = False
             if isinstance(original, ast.Import):
@@ -625,10 +626,33 @@ class BoxedResolveMixin:
             elif isinstance(original, ast.ImportFrom) and not original.level:
                 compat = _boxed.is_compat_surface_module(original.module or "")
             if compat:
+                if isinstance(original, ast.ImportFrom):
+                    compat_bound.update(alias.asname or alias.name for alias in original.names)
                 segment = ast.get_source_segment(self.source, original) or ""
                 if segment and segment not in seen:
                     segments.append(segment)
                     seen.add(segment)
+        # The db/pool desugars can bind a compat intrinsic inside a synthesized
+        # helper even when the user never imported that intrinsic (`parse` is
+        # the db example). Re-seed a public binding for exactly those missing
+        # local names; the facade resolves it lazily.
+        from pyscriptc.lower._parse import COMPAT_MEMBERS
+
+        for local, intrinsic in getattr(self, "parse_names", {}).items():
+            if intrinsic not in COMPAT_MEMBERS or local in compat_bound:
+                continue
+            spelling = f"from pyscriptc import {intrinsic}"
+            if local != intrinsic:
+                spelling += f" as {local}"
+            if spelling not in seen:
+                segments.append(spelling)
+                seen.add(spelling)
+
+        def _seed_source_segment(stmt: ast.AST) -> str:
+            if getattr(stmt, "_pyscriptc_synthesized", False):
+                return ast.unparse(stmt)
+            return ast.get_source_segment(self.source, stmt) or ""
+
         for stmt in tree.body:
             if isinstance(stmt, (ast.Import, ast.ImportFrom)):
                 if self._boxed_seed_import_is_island(stmt):
@@ -638,13 +662,13 @@ class BoxedResolveMixin:
                     # below, so the import has nothing to bind and drops.
                     if _shadow_annotation_import(stmt):
                         continue
-                    segment = ast.get_source_segment(self.source, stmt) or ""
+                    segment = _seed_source_segment(stmt)
                     if segment not in seen:
                         segments.append(segment)
                         seen.add(segment)
                 continue
             if isinstance(stmt, (ast.Assign, ast.AnnAssign)) and self._boxed_is_literal_module_value(stmt):
-                segment = ast.get_source_segment(self.source, stmt)
+                segment = _seed_source_segment(stmt)
                 if segment:
                     segments.append(segment)
         class_names = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
@@ -658,6 +682,10 @@ class BoxedResolveMixin:
             if isinstance(node, ast.FunctionDef) and node.name in island:
                 segment = self._boxed_definition_source(node)
                 if segment:
+                    for spelling in getattr(node, "_pyscriptc_seed_imports", ()):
+                        if spelling not in seen:
+                            segments.append(spelling)
+                            seen.add(spelling)
                     segments.append(segment)
             # Issue #628: an island class definition joins the seed too, in
             # source order beside the island functions that instantiate it.
@@ -732,11 +760,15 @@ class BoxedResolveMixin:
         generated `__init__`, issue #628).
 
         Issue #1307: the shadow module's markers strip here. The island
-        runs plain CPython, which has no `pyscriptc` module to import, so
-        an `@island` decorator on the seed's definition would be a
-        NameError; the marker carries no runtime meaning anyway (the
-        definition is already island-side), so it drops.
+        runs plain CPython. The facade can resolve the marker module now,
+        but the marker carries no runtime meaning anyway (the definition is
+        already island-side), so it drops.
         """
+        island_source = getattr(node, "_pyscriptc_island_source", None)
+        if isinstance(island_source, str):
+            return island_source.rstrip()
+        if getattr(node, "_pyscriptc_synthesized", False):
+            return ast.unparse(node)
         segment = ast.get_source_segment(self.source, node)
         if not segment:
             return ""
