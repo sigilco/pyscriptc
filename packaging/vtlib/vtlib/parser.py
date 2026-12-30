@@ -49,7 +49,7 @@ class Parser:
     listener: Terminal
     state: int
     csi_params: list[int]
-    csi_current: str
+    csi_value: int
     csi_private: bool
     osc_param: str
     osc_code: str
@@ -61,7 +61,7 @@ class Parser:
         self.listener = screen
         self.state = STATE_GROUND
         self.csi_params = []
-        self.csi_current = ""
+        self.csi_value = 0
         self.csi_private = False
         self.osc_param = ""
         self.osc_code = ""
@@ -77,13 +77,14 @@ class Parser:
         # ASCII codepoints, every control byte is < 0x20 or 0x7f, and
         # every byte of a multibyte sequence is >= 0x80, so scanning the
         # encoded bytes answers the same classification the str scan
-        # did - as integer compares against cached small ints, with no
-        # per-byte allocation in either world. ``sidx`` tracks the str
+        # did. The scan uses a bytearray because compile-native bytearray
+        # indexing is a direct byte load, while immutable bytes indexing
+        # retains and releases the backing for every byte. ``sidx`` tracks the str
         # index in parallel (one per ASCII byte, one per multibyte
         # sequence), so anything outside the printable fast path steps
         # the machine with the exact same character it always did.
         try:
-            b: bytes = data.encode("utf-8")
+            b: bytearray = bytearray(data, "utf-8")
         except UnicodeEncodeError:
             # Lone surrogates cannot encode; they are pathological in
             # terminal input but must still draw exactly as before -
@@ -103,13 +104,13 @@ class Parser:
                     else:
                         break
                 if pos > start:
-                    self.listener.draw_run(b[start:pos].decode("ascii"))
+                    self.listener.draw_run_bytearray_region(b, start, pos)
                     sidx += pos - start
                 else:
                     o = b[pos]
                     if o < 0x80:
                         # ASCII control byte: one codepoint, one byte.
-                        self._step(data[sidx])
+                        self._step_byte(o)
                         pos += 1
                         sidx += 1
                     else:
@@ -140,7 +141,12 @@ class Parser:
                     pos += 2
                 else:
                     pos += 1
-                self._step(data[sidx])
+                if o < 0x80 and (self.state == STATE_ESC or self.state == STATE_CSI):
+                    self._step_byte(o)
+                elif o < 0x80:
+                    self._step(chr(o))
+                else:
+                    self._step(data[sidx])
                 sidx += 1
 
     def _feed_str(self, data: str) -> None:
@@ -165,6 +171,111 @@ class Parser:
             else:
                 self._step(data[pos])
                 pos += 1
+
+    def _step_byte(self, o: int) -> None:
+        # ASCII controls and escape-sequence bytes dispatch as integers.
+        # The str form materializes and scans a one-character string for
+        # every byte; CSI-heavy input is exactly the shape that cannot
+        # afford that (issue #1947).
+        st = self.state
+        if st == STATE_GROUND:
+            if o == 27:
+                self.state = STATE_ESC
+            elif self._basic_byte(o):
+                pass
+            elif o != 0 and o != 127:
+                self.listener.draw(chr(o))
+        elif st == STATE_ESC:
+            self._esc_byte(o)
+        elif st == STATE_CSI:
+            self._csi_byte(o)
+        else:
+            self._step(chr(o))
+
+    def _basic_byte(self, o: int) -> bool:
+        listener_obj = self.listener
+        if o == 10 or o == 11 or o == 12:
+            listener_obj.linefeed()
+        elif o == 13:
+            listener_obj.carriage_return()
+        elif o == 7:
+            listener_obj.bell()
+        elif o == 8:
+            listener_obj.backspace()
+        elif o == 9:
+            listener_obj.tab()
+        elif o == 14:
+            listener_obj.shift_out()
+        elif o == 15:
+            listener_obj.shift_in()
+        else:
+            return False
+        return True
+
+    def _esc_byte(self, o: int) -> None:
+        if o == 91:
+            self._enter_csi()
+            return
+        if o == 93:
+            self.state = STATE_OSC
+            self.osc_param = ""
+            self.osc_code = ""
+            self.osc_escaped = False
+            return
+        if o == 35:
+            self.state = STATE_SHARP
+            return
+        if o == 37:
+            self.state = STATE_CHARSET_PCT
+            return
+        if o == 40 or o == 41:
+            self._charset_mode = chr(o)
+            self.state = STATE_CHARSET_DESIGNATE
+            return
+        listener_obj = self.listener
+        if o == 99:
+            listener_obj.reset()
+        elif o == 68:
+            listener_obj.index()
+        elif o == 69:
+            listener_obj.nel()
+        elif o == 77:
+            listener_obj.reverse_index()
+        elif o == 72:
+            listener_obj.set_tab_stop()
+        elif o == 55:
+            listener_obj.save_cursor()
+        elif o == 56:
+            listener_obj.restore_cursor()
+        else:
+            listener_obj.debug("")
+        self.state = STATE_GROUND
+
+    def _csi_byte(self, o: int) -> None:
+        if o == 63:
+            self.csi_private = True
+        elif o == 7 or o == 8 or o == 9 or o == 10 or o == 11 or o == 12 or o == 13:
+            self._basic_byte(o)
+        elif o == 32 or o == 62:
+            pass
+        elif o == 24 or o == 26:
+            self.listener.draw(chr(o))
+            self.state = STATE_GROUND
+        elif o >= 48 and o <= 57:
+            digit: int = o - 48
+            if self.csi_value < 9999:
+                self.csi_value = self.csi_value * 10 + digit
+                if self.csi_value > 9999:
+                    self.csi_value = 9999
+        elif o == 36:
+            self.state = STATE_CSI_DOLLAR
+        else:
+            self.csi_params.append(self.csi_value)
+            if o == 59:
+                self.csi_value = 0
+            else:
+                self._invoke_csi_byte(o)
+                self.state = STATE_GROUND
 
     def _step(self, ch: str) -> None:
         st = self.state
@@ -269,8 +380,9 @@ class Parser:
 
     def _enter_csi(self) -> None:
         self.state = STATE_CSI
-        self.csi_params = []
-        self.csi_current = ""
+        while len(self.csi_params) > 0:
+            self.csi_params.pop()
+        self.csi_value = 0
         self.csi_private = False
 
     def _csi(self, ch: str) -> None:
@@ -286,20 +398,19 @@ class Parser:
             self.listener.draw(ch)
             self.state = STATE_GROUND
         elif ch.isdigit():
-            self.csi_current += ch
+            digit_value: int = ord(ch) - 48
+            if self.csi_value < 9999:
+                self.csi_value = self.csi_value * 10 + digit_value
+                if self.csi_value > 9999:
+                    self.csi_value = 9999
         elif ch == "$":
             # xterm-specific ESC]...$[a-z] sequences unsupported: swallow
             # one more char and abort.
             self.state = STATE_CSI_DOLLAR
         else:
-            value = 0
-            if self.csi_current != "":
-                value = int(self.csi_current)
-            if value > 9999:
-                value = 9999
-            self.csi_params.append(value)
+            self.csi_params.append(self.csi_value)
             if ch == ";":
-                self.csi_current = ""
+                self.csi_value = 0
             else:
                 self._invoke_csi(ch)
                 self.state = STATE_GROUND
@@ -346,6 +457,9 @@ class Parser:
             self.use_utf8 = False
 
     def _invoke_csi(self, final: str) -> None:
+        self._invoke_csi_byte(ord(final[0]))
+
+    def _invoke_csi_byte(self, final: int) -> None:
         listener_obj = self.listener
         params = self.csi_params
         private = self.csi_private
@@ -358,55 +472,55 @@ class Parser:
         p1 = 0
         if len(params) > 1:
             p1 = params[1]
-        if final == "m":
+        if final == 109:
             listener_obj.select_graphic_rendition(params, private)
-        elif final == "H" or final == "f":
+        elif final == 72 or final == 102:
             listener_obj.cursor_position(p0, p1)
-        elif final == "A":
+        elif final == 65:
             listener_obj.cursor_up(p0)
-        elif final == "B" or final == "e":
+        elif final == 66 or final == 101:
             listener_obj.cursor_down(p0)
-        elif final == "C" or final == "a":
+        elif final == 67 or final == 97:
             listener_obj.cursor_forward(p0)
-        elif final == "D":
+        elif final == 68:
             listener_obj.cursor_back(p0)
-        elif final == "E":
+        elif final == 69:
             listener_obj.cursor_down1(p0)
-        elif final == "F":
+        elif final == 70:
             listener_obj.cursor_up1(p0)
-        elif final == "G" or final == "'":
+        elif final == 71 or final == 39:
             listener_obj.cursor_to_column(p0)
-        elif final == "J":
+        elif final == 74:
             listener_obj.erase_in_display(p0, private)
-        elif final == "K":
+        elif final == 75:
             listener_obj.erase_in_line(p0, private)
-        elif final == "@":
+        elif final == 64:
             listener_obj.insert_characters(p0)
-        elif final == "L":
+        elif final == 76:
             listener_obj.insert_lines(p0)
-        elif final == "M":
+        elif final == 77:
             listener_obj.delete_lines(p0)
-        elif final == "S":
+        elif final == 83:
             listener_obj.scroll_up(p0)
-        elif final == "T":
+        elif final == 84:
             listener_obj.scroll_down(p0)
-        elif final == "P":
+        elif final == 80:
             listener_obj.delete_characters(p0)
-        elif final == "X":
+        elif final == 88:
             listener_obj.erase_characters(p0)
-        elif final == "c":
+        elif final == 99:
             listener_obj.report_device_attributes(p0, private)
-        elif final == "d":
+        elif final == 100:
             listener_obj.cursor_to_line(p0)
-        elif final == "g":
+        elif final == 103:
             listener_obj.clear_tab_stop(p0, private)
-        elif final == "h":
+        elif final == 104:
             listener_obj.set_mode(params, private)
-        elif final == "l":
+        elif final == 108:
             listener_obj.reset_mode(params, private)
-        elif final == "n":
+        elif final == 110:
             listener_obj.report_device_status(p0, private)
-        elif final == "r":
+        elif final == 114:
             listener_obj.set_margins(p0, p1)
         else:
-            listener_obj.debug(final)
+            listener_obj.debug(chr(final))

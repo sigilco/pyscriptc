@@ -68,6 +68,19 @@ CURSOR_BAR: int = 5
 _DEFAULT_FG: int = 0
 _DEFAULT_BG: int = 0
 
+# Packed text cell encoding: the low 32 bits hold 0 for an empty
+# continuation cell, code point + 1 for a single-codepoint cell, or
+# CLUSTER_BASE + index for a multi-codepoint cluster. The high bits hold
+# the interned rendition id. Space is the blank cell.
+_CODE_EMPTY: int = 0
+_CODE_SPACE: int = 33
+_CLUSTER_BASE: int = 2097152
+_TEXT_MASK: int = 4294967295
+_REND_SHIFT: int = 32
+_REND_FG_MASK: int = 33554431
+_CHARSET_LATIN1: int = 0
+_CHARSET_DECSG: int = 1
+
 
 class Cursor:
     """A snapshot of cursor state, returned by Terminal.cursor()."""
@@ -118,10 +131,9 @@ class Terminal:
 
     cols: int
     rows: int
-    chars: list[str]
-    fgs: list[int]
-    bgs: list[int]
-    attrs: list[int]
+    cells: list[int]
+    cluster_texts: list[str]
+    rend_keys: list[int]
     rowmap: list[int]
     cursor_x: int
     cursor_y: int
@@ -140,9 +152,10 @@ class Terminal:
     cur_fg: int
     cur_bg: int
     cur_attrs: int
+    cur_rend_id: int
     tabstops: list[int]
-    g0_charset: str
-    g1_charset: str
+    g0_charset: int
+    g1_charset: int
     charset_active: int
     use_utf8: bool
     title: str
@@ -161,19 +174,17 @@ class Terminal:
     sb_cap: int
     sb_head: int
     sb_count: int
-    sb_chars: list[str]
-    sb_fgs: list[int]
-    sb_bgs: list[int]
-    sb_attrs: list[int]
+    sb_rows: list[int]
+    free_rows: list[int]
 
     def __init__(self, cols: int, rows: int, scrollback: int = 0) -> None:
         self.cols = cols
         self.rows = rows
-        n: int = cols * rows
-        self.chars = [" "] * n
-        self.fgs = [_DEFAULT_FG] * n
-        self.bgs = [_DEFAULT_BG] * n
-        self.attrs = [0] * n
+        phys_rows: int = rows + scrollback
+        n: int = cols * phys_rows
+        self.cluster_texts = []
+        self.rend_keys = []
+        self.cells = []
         rowmap: list[int] = []
         for r in range(self.rows):
             rowmap.append(r)
@@ -195,11 +206,13 @@ class Terminal:
         self.cur_fg = _DEFAULT_FG
         self.cur_bg = _DEFAULT_BG
         self.cur_attrs = 0
+        self.cur_rend_id = self._rend_id_for(_DEFAULT_FG, _DEFAULT_BG, 0)
+        self.cells = [self._pack_cell(_CODE_SPACE, self.cur_rend_id)] * n
         self.tabstops = []
         for i in range(8, cols, 8):
             self.tabstops.append(i)
-        self.g0_charset = "latin1"
-        self.g1_charset = "latin1"
+        self.g0_charset = _CHARSET_LATIN1
+        self.g1_charset = _CHARSET_LATIN1
         self.charset_active = 0
         self.use_utf8 = True
         self.title = ""
@@ -223,10 +236,60 @@ class Terminal:
         self.sb_cap = scrollback
         self.sb_head = 0
         self.sb_count = 0
-        self.sb_chars = [" "] * (scrollback * cols)
-        self.sb_fgs = [_DEFAULT_FG] * (scrollback * cols)
-        self.sb_bgs = [_DEFAULT_BG] * (scrollback * cols)
-        self.sb_attrs = [0] * (scrollback * cols)
+        self.sb_rows = [0] * scrollback
+        free_rows: list[int] = []
+        for r in range(rows, phys_rows):
+            free_rows.append(r)
+        self.free_rows = free_rows
+
+    def _text_code(self, text: str) -> int:
+        n: int = len(text)
+        if n == 0:
+            return _CODE_EMPTY
+        if n == 1:
+            return ord(text[0]) + 1
+        idx: int = 0
+        for existing in self.cluster_texts:
+            if existing == text:
+                return _CLUSTER_BASE + idx
+            idx += 1
+        self.cluster_texts.append(text)
+        return _CLUSTER_BASE + len(self.cluster_texts) - 1
+
+    def _code_text(self, code: int) -> str:
+        if code == _CODE_EMPTY:
+            return ""
+        if code >= _CLUSTER_BASE:
+            return self.cluster_texts[code - _CLUSTER_BASE]
+        return chr(code - 1)
+
+    def _rend_key(self, fg: int, bg: int, attrs: int) -> int:
+        return (attrs & 127) | (fg << 7) | (bg << 32)
+
+    def _rend_id_for(self, fg: int, bg: int, attrs: int) -> int:
+        key: int = self._rend_key(fg, bg, attrs)
+        idx: int = 0
+        for existing in self.rend_keys:
+            if existing == key:
+                return idx
+            idx += 1
+        self.rend_keys.append(key)
+        return len(self.rend_keys) - 1
+
+    def _sync_rend(self) -> None:
+        self.cur_rend_id = self._rend_id_for(self.cur_fg, self.cur_bg, self.cur_attrs)
+
+    def _pack_cell(self, code: int, rend_id: int) -> int:
+        return code | (rend_id << _REND_SHIFT)
+
+    def _cell_rend(self, packed: int) -> int:
+        return self.rend_keys[packed >> _REND_SHIFT]
+
+    def _rend_fg(self, key: int) -> int:
+        return (key >> 7) & _REND_FG_MASK
+
+    def _rend_bg(self, key: int) -> int:
+        return (key >> 32) & _REND_FG_MASK
 
     # -- read surface ------------------------------------------------
 
@@ -239,15 +302,21 @@ class Terminal:
     def cell(self, x: int, y: int) -> Cell:
         i: int = self._idx(x, y)
         cont: bool = False
-        if x > 0 and self.chars[i] == " ":
-            pass
-        return Cell(self.chars[i], self.fgs[i], self.bgs[i], self.attrs[i], cont)
+        packed: int = self.cells[i]
+        rend: int = self._cell_rend(packed)
+        return Cell(
+            self._code_text(packed & _TEXT_MASK),
+            self._rend_fg(rend),
+            self._rend_bg(rend),
+            rend & 127,
+            cont,
+        )
 
     def line_text(self, y: int) -> str:
         base: int = self.rowmap[y] * self.cols
         parts: list[str] = []
         for x in range(self.cols):
-            parts.append(self.chars[base + x])
+            parts.append(self._code_text(self.cells[base + x] & _TEXT_MASK))
         return "".join(parts).rstrip()
 
     def screen_text(self) -> str:
@@ -277,35 +346,27 @@ class Terminal:
 
     def _put(self, x: int, y: int, ch: str) -> None:
         i: int = self._idx(x, y)
-        self.chars[i] = ch
-        self.fgs[i] = self.cur_fg
-        self.bgs[i] = self.cur_bg
-        self.attrs[i] = self.cur_attrs
+        self.cells[i] = self._pack_cell(self._text_code(ch), self.cur_rend_id)
 
     def _blank(self, x: int, y: int) -> None:
         # BCE: blank fills carry the current background with the default
         # foreground and no attrs (xterm), so erase/scroll fills under an
         # active SGR background paint the row in that color.
         i: int = self._idx(x, y)
-        self.chars[i] = " "
-        self.fgs[i] = _DEFAULT_FG
-        self.bgs[i] = self.cur_bg
-        self.attrs[i] = 0
+        rend_id: int = self._rend_id_for(_DEFAULT_FG, self.cur_bg, 0)
+        self.cells[i] = self._pack_cell(_CODE_SPACE, rend_id)
 
     def _blank_row(self, y: int, x0: int, x1: int) -> None:
-        # Bulk blank: the row is contiguous in the flat arrays, so the loop
-        # writes the blank cell quadruple directly instead of routing every
-        # cell through _blank/_idx - the per-cell method calls were over half
-        # the feed time of a scrolling workload (issue #1947).
+        # Bulk blank: the row is contiguous in the flat cell array, so the
+        # fill writes one packed cell span instead of routing every cell
+        # through _blank/_idx (issue #1947).
         base: int = self.rowmap[y] * self.cols
         width: int = x1 - x0
         # Slice writes are the memmove-class bulk operation in both worlds:
         # the interpreted list assignment copies at C speed, and the
         # compiled lowering never touches per-element dispatch.
-        self.chars[base + x0 : base + x1] = [" "] * width
-        self.fgs[base + x0 : base + x1] = [_DEFAULT_FG] * width
-        self.bgs[base + x0 : base + x1] = [self.cur_bg] * width
-        self.attrs[base + x0 : base + x1] = [0] * width
+        rend_id: int = self._rend_id_for(_DEFAULT_FG, self.cur_bg, 0)
+        self.cells[base + x0 : base + x1] = [self._pack_cell(_CODE_SPACE, rend_id)] * width
         self._touch(y)
 
     # -- control events ----------------------------------------------
@@ -409,15 +470,13 @@ class Terminal:
         self.cur_attrs = self.saved_attrs
         self.origin_mode = self.saved_origin
         self.charset_active = self.saved_charset_active
+        self._sync_rend()
 
     def alignment_display(self) -> None:
         for y in range(self.rows):
             for x in range(self.cols):
                 i: int = self._idx(x, y)
-                self.chars[i] = "E"
-                self.fgs[i] = _DEFAULT_FG
-                self.bgs[i] = _DEFAULT_BG
-                self.attrs[i] = 0
+                self.cells[i] = self._pack_cell(70, self._rend_id_for(_DEFAULT_FG, _DEFAULT_BG, 0))
             self._touch(y)
 
     def debug(self, _info: str) -> None:
@@ -427,32 +486,31 @@ class Terminal:
         # DEC/ISO charset designation. v1 tracks latin1 vs the DEC
         # special-graphics set; the mapping is applied in draw().
         if mode == "(":
-            self.g0_charset = "decsg" if _code == "0" else "latin1"
+            self.g0_charset = _CHARSET_DECSG if _code == "0" else _CHARSET_LATIN1
         elif mode == ")":
-            self.g1_charset = "decsg" if _code == "0" else "latin1"
+            self.g1_charset = _CHARSET_DECSG if _code == "0" else _CHARSET_LATIN1
 
     # -- scrolling ----------------------------------------------------
 
-    def _capture_row(self, phys: int) -> None:
+    def _capture_row(self, phys: int) -> int:
+        # Scrollback is a ring of physical row slots, not a copy of the
+        # cells. A captured row keeps its bytes exactly where they are;
+        # the replacement row is either a never-used spare slot or the
+        # slot of the oldest evicted scrollback row. This removes the
+        # per-line allocation and row copy from the dominant scroll path
+        # (issue #1947).
         if self.sb_cap == 0:
-            return
-        slot: int = 0
+            return phys
         if self.sb_count < self.sb_cap:
-            slot = (self.sb_head + self.sb_count) % self.sb_cap
+            replacement: int = self.free_rows.pop()
+            slot: int = (self.sb_head + self.sb_count) % self.sb_cap
+            self.sb_rows[slot] = phys
             self.sb_count += 1
-        else:
-            slot = self.sb_head
-            self.sb_head = (self.sb_head + 1) % self.sb_cap
-        src: int = phys * self.cols
-        dst: int = slot * self.cols
-        end_src: int = src + self.cols
-        end_dst: int = dst + self.cols
-        # Slice copies: the row handoff is four memmove-class operations
-        # instead of a per-cell python loop (issue #1947).
-        self.sb_chars[dst:end_dst] = self.chars[src:end_src]
-        self.sb_fgs[dst:end_dst] = self.fgs[src:end_src]
-        self.sb_bgs[dst:end_dst] = self.bgs[src:end_src]
-        self.sb_attrs[dst:end_dst] = self.attrs[src:end_src]
+            return replacement
+        replacement = self.sb_rows[self.sb_head]
+        self.sb_rows[self.sb_head] = phys
+        self.sb_head = (self.sb_head + 1) % self.sb_cap
+        return replacement
 
     def scrollback_rows(self) -> int:
         """Rows of scrollback currently stored; 0 when capture is off."""
@@ -462,19 +520,27 @@ class Terminal:
         """Cell at scrollback row, column; row 0 is the oldest stored line."""
         if self.sb_cap == 0 or row < 0 or row >= self.sb_count:
             return Cell(" ", _DEFAULT_FG, _DEFAULT_BG, 0, False)
-        slot: int = (self.sb_head + row) % self.sb_cap
+        slot: int = self.sb_rows[(self.sb_head + row) % self.sb_cap]
         i: int = slot * self.cols + x
-        return Cell(self.sb_chars[i], self.sb_fgs[i], self.sb_bgs[i], self.sb_attrs[i], False)
+        packed: int = self.cells[i]
+        rend: int = self._cell_rend(packed)
+        return Cell(
+            self._code_text(packed & _TEXT_MASK),
+            self._rend_fg(rend),
+            self._rend_bg(rend),
+            rend & 127,
+            False,
+        )
 
     def scrollback_text(self, row: int) -> str:
         """Text of one scrollback row, right-stripped like line_text."""
         if self.sb_cap == 0 or row < 0 or row >= self.sb_count:
             return ""
-        slot: int = (self.sb_head + row) % self.sb_cap
+        slot: int = self.sb_rows[(self.sb_head + row) % self.sb_cap]
         base: int = slot * self.cols
         parts: list[str] = []
         for x in range(self.cols):
-            parts.append(self.sb_chars[base + x])
+            parts.append(self._code_text(self.cells[base + x] & _TEXT_MASK))
         return "".join(parts).rstrip()
 
     def _scroll_up(self, top: int, bottom: int) -> None:
@@ -483,13 +549,14 @@ class Terminal:
         # cell grid never moves, so a scroll is O(rows) swaps instead of
         # O(rows x cols) element copies.
         first: int = self.rowmap[top]
+        replacement: int = first
         if top == 0:
             # xterm semantics: lines enter scrollback when they leave the
             # screen top; margin scrolling below row 0 never captures.
-            self._capture_row(first)
+            replacement = self._capture_row(first)
         for y in range(top, bottom):
             self.rowmap[y] = self.rowmap[y + 1]
-        self.rowmap[bottom] = first
+        self.rowmap[bottom] = replacement
         self._blank_row(bottom, 0, self.cols)
         # The whole scroll region is dirty; batch the dirty-window update
         # instead of per-row _touch calls (the version counter stays
@@ -516,14 +583,61 @@ class Terminal:
 
     # -- drawing ------------------------------------------------------
 
+    def draw_run_bytes(self, run: bytes) -> None:
+        mutable: bytearray = bytearray(run)
+        self.draw_run_bytearray_region(mutable, 0, len(mutable))
+
+    def draw_run_bytes_region(self, run: bytes, start: int, end: int) -> None:
+        mutable: bytearray = bytearray(run[start:end])
+        self.draw_run_bytearray_region(mutable, 0, len(mutable))
+
+    def draw_run_bytearray_region(self, run: bytearray, start: int, end: int) -> None:
+        # Bytearray twin of draw_run for the parser's printable-ASCII fast
+        # path. Indexing it is a direct byte load in the compile-native
+        # lane; bytes indexing round-trips the immutable backing reference
+        # through retain/release for every cell (issue #1947).
+        active_set: int = self.g0_charset if self.charset_active == 0 else self.g1_charset
+        if not self.use_utf8 or self.insert_mode or active_set == _CHARSET_DECSG:
+            self.draw_run(bytes(run[start:end]).decode("ascii"))
+            return
+        pos: int = start
+        n: int = end
+        while pos < n:
+            if self.cursor_x >= self.cols:
+                if self.wraparound:
+                    self.cursor_x = 0
+                    if self.cursor_y == self.margin_bottom:
+                        self._scroll_up(self.margin_top, self.margin_bottom)
+                    elif self.cursor_y < self.rows - 1:
+                        self.cursor_y += 1
+                else:
+                    while pos < n:
+                        self.draw(chr(run[pos]))
+                        pos += 1
+                    return
+            fit: int = self.cols - self.cursor_x
+            take: int = fit if fit < n - pos else n - pos
+            phys: int = self.rowmap[self.cursor_y]
+            base: int = phys * self.cols
+            x: int = self.cursor_x
+            lo: int = base + x
+            rend_bits: int = self.cur_rend_id << _REND_SHIFT
+            k: int = 0
+            while k < take:
+                self.cells[lo + k] = rend_bits | (run[pos + k] + 1)
+                k += 1
+            self._touch(self.cursor_y)
+            self.cursor_x += take
+            pos += take
+
     def draw_run(self, run: str) -> None:
         # Bulk write of a printable narrow-ASCII run. Exact draw()
         # semantics for the common case (utf-8 mode, no insert mode,
         # no zero-width or wide glyphs - the parser only ever passes
         # printable ASCII here); anything exotic flushes through the
         # per-char path.
-        active_set: str = self.g0_charset if self.charset_active == 0 else self.g1_charset
-        if not self.use_utf8 or self.insert_mode or active_set == "decsg":
+        active_set: int = self.g0_charset if self.charset_active == 0 else self.g1_charset
+        if not self.use_utf8 or self.insert_mode or active_set == _CHARSET_DECSG:
             for ch in run:
                 self.draw(ch)
             return
@@ -551,23 +665,14 @@ class Terminal:
             x: int = self.cursor_x
             chunk: str = run[pos : pos + take]
             lo: int = base + x
-            hi: int = lo + take
-            # The color and attribute arrays receive the same value at every
-            # cell of the run (_put writes the current SGR state uniformly),
-            # so they write as bulk slices - memmove-class in both worlds.
-            # Only the character cells differ per position.
-            self.fgs[lo:hi] = [self.cur_fg] * take
-            self.bgs[lo:hi] = [self.cur_bg] * take
-            self.attrs[lo:hi] = [self.cur_attrs] * take
-            # Per-cell copy of the differing character cells. A
-            # list(chunk) explosion plus slice assignment measured
-            # SLOWER than this loop compiled (the explosion
-            # materializes each one-character str the expensive way,
-            # sigilco/pyscriptc#1947), so the bulk treatment stays
-            # limited to the uniform color/attr arrays above.
+            # The rendition is uniform across the run, so only the text
+            # code differs per cell. A list(chunk) explosion plus slice
+            # assignment measured slower compiled: it materializes each
+            # one-character str the expensive way (sigilco/pyscriptc#1947).
+            rend_bits: int = self.cur_rend_id << _REND_SHIFT
             k: int = 0
             while k < take:
-                self.chars[lo + k] = chunk[k]
+                self.cells[lo + k] = rend_bits | self._text_code(chunk[k])
                 k += 1
             self._touch(self.cursor_y)
             self.cursor_x += take
@@ -580,8 +685,8 @@ class Terminal:
         # DEC special graphics translation follows the active G0/G1 set in
         # every encoding mode: xterm honors it in UTF-8 mode too, and the
         # ncurses acs borders rely on exactly that.
-        active: str = self.g0_charset if self.charset_active == 0 else self.g1_charset
-        if active == "decsg":
+        active: int = self.g0_charset if self.charset_active == 0 else self.g1_charset
+        if active == _CHARSET_DECSG:
             out = _translate_decsg(ch)
 
         w: int = wcwidth(ord(out[0]))
@@ -589,7 +694,10 @@ class Terminal:
             # Zero-width combining: overlay onto the previous cell.
             if self.cursor_x > 0:
                 i: int = self._idx(self.cursor_x - 1, self.cursor_y)
-                self.chars[i] = self.chars[i] + out
+                packed_overlay: int = self.cells[i]
+                self.cells[i] = (packed_overlay & ~_TEXT_MASK) | self._text_code(
+                    self._code_text(packed_overlay & _TEXT_MASK) + out
+                )
                 self._touch(self.cursor_y)
             return
         if w < 0:
@@ -614,10 +722,7 @@ class Terminal:
                 if x >= cx + w:
                     i: int = self._idx(x, self.cursor_y)
                     j: int = self._idx(x - w, self.cursor_y)
-                    self.chars[i] = self.chars[j]
-                    self.fgs[i] = self.fgs[j]
-                    self.bgs[i] = self.bgs[j]
-                    self.attrs[i] = self.attrs[j]
+                    self.cells[i] = self.cells[j]
                 x -= 1
 
         self._put(self.cursor_x, self.cursor_y, out)
@@ -625,10 +730,7 @@ class Terminal:
         if w == 2:
             if self.cursor_x + 1 < self.cols:
                 j2: int = self._idx(self.cursor_x + 1, self.cursor_y)
-                self.chars[j2] = ""
-                self.fgs[j2] = self.cur_fg
-                self.bgs[j2] = self.cur_bg
-                self.attrs[j2] = self.cur_attrs
+                self.cells[j2] = self._pack_cell(_CODE_EMPTY, self.cur_rend_id)
         self.cursor_x += w if w > 0 else 1
 
     # -- cursor movement (CSI) ---------------------------------------
@@ -724,15 +826,9 @@ class Terminal:
             i: int = self._idx(x, y)
             if src >= cx:
                 j: int = self._idx(src, y)
-                self.chars[i] = self.chars[j]
-                self.fgs[i] = self.fgs[j]
-                self.bgs[i] = self.bgs[j]
-                self.attrs[i] = self.attrs[j]
+                self.cells[i] = self.cells[j]
             else:
-                self.chars[i] = " "
-                self.fgs[i] = _DEFAULT_FG
-                self.bgs[i] = _DEFAULT_BG
-                self.attrs[i] = 0
+                self.cells[i] = self._pack_cell(_CODE_SPACE, self._rend_id_for(_DEFAULT_FG, _DEFAULT_BG, 0))
             x -= 1
         self._touch(y)
 
@@ -745,15 +841,9 @@ class Terminal:
             i: int = self._idx(x, y)
             if src < self.cols:
                 j: int = self._idx(src, y)
-                self.chars[i] = self.chars[j]
-                self.fgs[i] = self.fgs[j]
-                self.bgs[i] = self.bgs[j]
-                self.attrs[i] = self.attrs[j]
+                self.cells[i] = self.cells[j]
             else:
-                self.chars[i] = " "
-                self.fgs[i] = _DEFAULT_FG
-                self.bgs[i] = _DEFAULT_BG
-                self.attrs[i] = 0
+                self.cells[i] = self._pack_cell(_CODE_SPACE, self._rend_id_for(_DEFAULT_FG, _DEFAULT_BG, 0))
         self._touch(y)
 
     def scroll_up(self, count: int) -> None:
@@ -819,10 +909,7 @@ class Terminal:
         for x in range(c):
             s: int = self.rowmap[src_y] * c + x
             d: int = self.rowmap[dst_y] * c + x
-            self.chars[d] = self.chars[s]
-            self.fgs[d] = self.fgs[s]
-            self.bgs[d] = self.bgs[s]
-            self.attrs[d] = self.attrs[s]
+            self.cells[d] = self.cells[s]
         self._touch(dst_y)
 
     # -- modes --------------------------------------------------------
@@ -909,6 +996,7 @@ class Terminal:
             self.cur_attrs = 0
             self.cur_fg = _DEFAULT_FG
             self.cur_bg = _DEFAULT_BG
+            self._sync_rend()
             return
         i: int = 0
         while i < len(params):
@@ -976,6 +1064,7 @@ class Terminal:
                             self.cur_bg = rgb
                         i += 4
             i += 1
+        self._sync_rend()
 
     # -- OSC ----------------------------------------------------------
 
@@ -988,39 +1077,63 @@ class Terminal:
     # -- resize / reset ----------------------------------------------
 
     def resize(self, cols: int, rows: int) -> None:
-        # Preserve the shared top-left window, clip the rest.
+        # Preserve the shared top-left window, clip the rest. Resize is
+        # rare, so it canonicalizes the physical row pool: active rows
+        # occupy slots 0..rows-1 and scrollback/spare rows follow. The
+        # hot scroll path itself never copies cells.
         width_before: int = self.cols
+        old_cols: int = self.cols
+        old_cells: list[int] = self.cells
+        old_rowmap: list[int] = self.rowmap
+        old_sb_rows: list[int] = self.sb_rows
+        old_sb_head: int = self.sb_head
+        old_sb_count: int = self.sb_count
         ncols: int = cols
         nrows: int = rows
-        n: int = ncols * nrows
-        new_chars: list[str] = [" "] * n
-        new_fgs: list[int] = [_DEFAULT_FG] * n
-        new_bgs: list[int] = [_DEFAULT_BG] * n
-        new_attrs: list[int] = [0] * n
+        phys_rows: int = nrows + self.sb_cap
+        blank: int = self._pack_cell(_CODE_SPACE, self._rend_id_for(_DEFAULT_FG, _DEFAULT_BG, 0))
+        new_cells: list[int] = [blank] * (ncols * phys_rows)
         ymax: int = min(self.rows, nrows)
-        xmax: int = min(self.cols, ncols)
+        xmax: int = min(old_cols, ncols)
         for y in range(ymax):
             for x in range(xmax):
-                s: int = self.rowmap[y] * self.cols + x
-                d: int = y * ncols + x
-                new_chars[d] = self.chars[s]
-                new_fgs[d] = self.fgs[s]
-                new_bgs[d] = self.bgs[s]
-                new_attrs[d] = self.attrs[s]
+                src: int = old_rowmap[y] * old_cols + x
+                dst: int = y * ncols + x
+                new_cells[dst] = old_cells[src]
         rowmap2: list[int] = []
         for r in range(nrows):
             rowmap2.append(r)
         self.rowmap = rowmap2
         self.cols = ncols
         self.rows = nrows
-        self.chars = new_chars
-        self.fgs = new_fgs
-        self.bgs = new_bgs
-        self.attrs = new_attrs
+        self.cells = new_cells
         self.margin_top = 0
         self.margin_bottom = nrows - 1
         self.cursor_x = min(self.cursor_x, ncols - 1)
         self.cursor_y = min(self.cursor_y, nrows - 1)
+        new_sb_rows: list[int] = [0] * self.sb_cap
+        free_rows: list[int] = []
+        kept_rows: int = 0
+        if ncols == width_before:
+            # Width-preserving resizes keep scrollback. Copy it once into
+            # the canonical spare slots; width changes still invalidate the
+            # flat rows rather than rewrapping them.
+            kept_rows = old_sb_count
+            for r in range(kept_rows):
+                old_slot: int = old_sb_rows[(old_sb_head + r) % self.sb_cap]
+                new_slot: int = nrows + r
+                new_sb_rows[r] = new_slot
+                for x in range(old_cols):
+                    new_cells[new_slot * ncols + x] = old_cells[old_slot * old_cols + x]
+            self.sb_head = 0
+            self.sb_count = kept_rows
+        else:
+            self.sb_head = 0
+            self.sb_count = 0
+        for r in range(nrows + kept_rows, phys_rows):
+            free_rows.append(r)
+        self.sb_rows = new_sb_rows
+        self.free_rows = free_rows
         kept: list[int] = []
         for stop in self.tabstops:
             if stop < ncols:
@@ -1030,26 +1143,12 @@ class Terminal:
                 kept.append(i)
         kept.sort()
         self.tabstops = kept
-        if ncols != width_before:
-            # Width changes invalidate the flat scrollback ring layout;
-            # v1 clears it rather than rewrapping. Height-only resizes
-            # keep the captured rows.
-            self.sb_head = 0
-            self.sb_count = 0
-            self.sb_chars = [" "] * (self.sb_cap * ncols)
-            self.sb_fgs = [_DEFAULT_FG] * (self.sb_cap * ncols)
-            self.sb_bgs = [_DEFAULT_BG] * (self.sb_cap * ncols)
-            self.sb_attrs = [0] * (self.sb_cap * ncols)
         self.dirty_lo = 0
         self.dirty_hi = nrows - 1
         self.version += 1
 
     def reset(self) -> None:
-        n: int = self.cols * self.rows
-        self.chars = [" "] * n
-        self.fgs = [_DEFAULT_FG] * n
-        self.bgs = [_DEFAULT_BG] * n
-        self.attrs = [0] * n
+        n: int = self.cols * (self.rows + self.sb_cap)
         rowmap: list[int] = []
         for r in range(self.rows):
             rowmap.append(r)
@@ -1070,12 +1169,14 @@ class Terminal:
         self.cur_fg = _DEFAULT_FG
         self.cur_bg = _DEFAULT_BG
         self.cur_attrs = 0
+        self._sync_rend()
+        self.cells = [self._pack_cell(_CODE_SPACE, self.cur_rend_id)] * n
         tabstops: list[int] = []
         for i in range(8, self.cols, 8):
             tabstops.append(i)
         self.tabstops = tabstops
-        self.g0_charset = "latin1"
-        self.g1_charset = "latin1"
+        self.g0_charset = _CHARSET_LATIN1
+        self.g1_charset = _CHARSET_LATIN1
         self.charset_active = 0
         self.use_utf8 = True
         self.title = ""
@@ -1087,9 +1188,16 @@ class Terminal:
         self.saved_attrs = 0
         self.saved_origin = False
         self.saved_charset_active = 0
-        # xterm semantics: a full reset clears scrollback.
+        # xterm semantics: a full reset clears scrollback. With ownership
+        # discarded, the first rows become the active canonical slots and
+        # every remaining physical row is spare again.
         self.sb_head = 0
         self.sb_count = 0
+        self.sb_rows = [0] * self.sb_cap
+        free_rows: list[int] = []
+        for r in range(self.rows, self.rows + self.sb_cap):
+            free_rows.append(r)
+        self.free_rows = free_rows
         self.dirty_lo = 0
         self.dirty_hi = self.rows - 1
         self.version += 1
