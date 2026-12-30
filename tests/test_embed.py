@@ -142,7 +142,7 @@ def test_host_has_shared_libpython_here() -> None:
 def test_pysc_runtime_dir_is_used_as_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pack_tree = _fake_pack(tmp_path)
     monkeypatch.setenv("PYSC_RUNTIME_DIR", str(pack_tree))
-    pack = embed.lock_pack(path=LOCK)
+    pack = embed.lock_pack("macos-arm64", path=LOCK)
     assert embed.pack_dir(pack) == pack_tree
     assert embed.pack_is_ready(pack)
     # fetch is a no-op against the override and never touches the network
@@ -153,7 +153,7 @@ def test_pysc_runtime_dir_missing_pack_is_refused(tmp_path: Path, monkeypatch: p
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setenv("PYSC_RUNTIME_DIR", str(empty))
-    pack = embed.lock_pack(path=LOCK)
+    pack = embed.lock_pack("macos-arm64", path=LOCK)
     with pytest.raises(embed.EmbedError, match="PYSC_RUNTIME_DIR"):
         embed.fetch(pack)
 
