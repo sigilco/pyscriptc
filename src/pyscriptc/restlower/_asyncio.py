@@ -367,7 +367,7 @@ def _cfuture_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dic
         if len(node.args) > 1:
             lo.fail(node, "PS2003", "Future.exception expects at most 1 argument(s)")
         timeout_arg = _future_timeout_arg(lo, node, "exception")
-        exc_t = {"kind": "exc"}
+        exc_t = _t_leaf("exc")
         opt_t = lo._opt_type(exc_t, node)
         res = lo._opt_box(None, opt_t, span)
         dest = tacc(res, "id")
