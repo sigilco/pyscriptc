@@ -833,12 +833,12 @@ class Gen:
 
         The ownership-transfer shapes ARC insertion lives in stay first; the
         widened tail covers object construction/method calls, default and
-        keyword calls, tuple returns and recursion. Verified byte-exact shapes
-        only; closures are intentionally absent because the subset fences them.
+        keyword calls, tuple returns, recursion, closures, generators and
+        module-level class dispatch. Verified byte-exact shapes only.
         """
         parts: list[str] = []
         shape = self.rng.random()
-        if shape < 0.25:
+        if shape < 0.2:
             mul = self.rng.randint(2, 3)
             parts.append(
                 "def make_values(n: int) -> list[int]:\n"
@@ -855,15 +855,15 @@ class Gen:
                 "    return total\n"
             )
             self.helper_kind = "make_consume"
-        elif shape < 0.45:
+        elif shape < 0.36:
             extra = self.rng.randint(10, 99)
             parts.append(f"def push_extra(xs: list[int]) -> None:\n    xs.append({extra})\n")
             self.helper_kind = "mutate_param"
-        elif shape < 0.62:
+        elif shape < 0.5:
             suffix = self.rng.choice(["!", "?", "."])
             parts.append(f'def shout(s: str) -> str:\n    return s.upper() + "{suffix}"\n')
             self.helper_kind = "transform"
-        elif shape < 0.78:
+        elif shape < 0.62:
             start = self.rng.randint(1, 4)
             step = self.rng.randint(2, 5)
             parts.append(
@@ -877,13 +877,64 @@ class Gen:
             self.helper_kind = "object_model"
             self.helper_start = start
             self.helper_step = step
-        elif shape < 0.9:
+        elif shape < 0.72:
             parts.append("def total_with_defaults(a: int, b: int = 3, c: int = 5) -> int:\n    return a + b * c\n")
             parts.append("def pair_after(n: int) -> tuple[int, int]:\n    return n + 1, n + 2\n")
             self.helper_kind = "call_forms"
-        else:
+        elif shape < 0.8:
             parts.append("def fact(n: int) -> int:\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\n")
             self.helper_kind = "recursion"
+        elif shape < 0.86:
+            parts.append("from typing import Callable\n")
+            parts.append(
+                "def make_adder(n: int) -> Callable[[int], int]:\n"
+                "    def add(x: int) -> int:\n"
+                "        return x + n\n"
+                "    return add\n"
+            )
+            parts.append(
+                "def bump_counter() -> int:\n"
+                "    total: int = 1\n"
+                "    def bump() -> None:\n"
+                "        nonlocal total\n"
+                "        total += 2\n"
+                "    bump()\n"
+                "    return total\n"
+            )
+            self.helper_kind = "closure"
+        elif shape < 0.93:
+            parts.append(
+                "def even_gen(n: int):\n    i: int = 0\n    while i < n:\n        yield i * 2\n        i += 1\n"
+            )
+            self.helper_kind = "generator"
+        else:
+            parts.append(
+                "class FuzzBase:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x = x\n"
+                "    def val(self) -> int:\n"
+                "        return self.x + 1\n"
+            )
+            parts.append("class FuzzChild(FuzzBase):\n    def val(self) -> int:\n        return self.x + 2\n")
+            parts.append(
+                "class FuzzProp:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x = x\n"
+                "    @property\n"
+                "    def double(self) -> int:\n"
+                "        return self.x * 2\n"
+            )
+            parts.append(
+                "class FuzzStatic:\n"
+                "    scale: int = 3\n"
+                "    @classmethod\n"
+                "    def make(cls, x: int) -> int:\n"
+                "        return x * cls.scale\n"
+                "    @staticmethod\n"
+                "    def twice(x: int) -> int:\n"
+                "        return x * 2\n"
+            )
+            self.helper_kind = "class_dispatch"
         return "\n".join(parts)
 
     def call_helper_stmt(self) -> None:
@@ -914,14 +965,86 @@ class Gen:
             self.emit(f"print(pa{self.counters}, pb{self.counters}, pair_after({n + 1}))")
         elif kind == "recursion":
             self.emit(f"print(fact({self.rng.randint(3, 5)}))")
+        elif kind == "closure":
+            n = self.rng.randint(2, 4)
+            self.emit(f"{var} = make_adder({n})")
+            self.emit(f"print({var}({n + 1}), bump_counter())")
+        elif kind == "generator":
+            total = f"gt{self.counters}"
+            item = f"gx{self.counters}"
+            self.emit(f"{total}: int = 0")
+            self.emit(f"for {item} in even_gen({self.rng.randint(3, 5)}):")
+            self.ind += 1
+            self.emit(f"{total} += {item}")
+            self.ind -= 1
+            self.emit(f"print({total})")
+        elif kind == "class_dispatch":
+            base = f"cb{self.counters}"
+            n = self.rng.randint(2, 5)
+            self.emit(f"{base}: FuzzBase = FuzzChild({n})")
+            self.emit(
+                f"print({base}.val(), FuzzBase({n}).val(), FuzzProp({n}).double, "
+                f"FuzzStatic.make({n}), FuzzStatic.twice({n}))"
+            )
+
+    def nested_container_mutation_stmt(self) -> None:
+        """Nested container indexing and single-ownership mutation shapes."""
+        self.counters += 1
+        grid = f"ng{self.counters}"
+        first = self.rng.randint(0, 4)
+        second = self.rng.randint(5, 9)
+        bump = self.rng.randint(2, 5)
+        self.emit(f"{grid}: list[list[int]] = [[{first}, {first + 1}], [{second}, {second + 1}]]")
+        self.emit(f"{grid}[0][1] += {bump}")
+        self.emit(f"print({grid}, {grid}[-1][0])")
+        mapping = f"nd{self.counters}"
+        extra = self.rng.randint(10, 19)
+        self.emit(f'{mapping}: dict[str, list[int]] = {{"a": [{first}, {first + 1}]}}')
+        self.emit(f'{mapping}["a"].append({extra})')
+        self.emit(f'print({mapping}["a"], len({mapping}))')
+
+    def nested_exception_stmt(self) -> None:
+        """Nested caught-exception control flow outside traceback divergence territory."""
+        self.counters += 1
+        bad = self.rng.choice(["x", "zz", ""])
+        good = self.rng.randint(2, 9)
+        self.emit("try:")
+        self.ind += 1
+        self.emit("try:")
+        self.ind += 1
+        self.emit(f'print(int("{bad}"))')
+        self.ind -= 1
+        self.emit("except KeyError as e:")
+        self.ind += 1
+        self.emit('print("inner", type(e).__name__)')
+        self.ind -= 1
+        self.ind -= 1
+        self.emit("except ValueError as e:")
+        self.ind += 1
+        self.emit('print("outer", type(e).__name__)')
+        self.ind -= 1
+        self.emit("try:")
+        self.ind += 1
+        self.emit(f'print(int("{good}"))')
+        self.ind -= 1
+        self.emit("except ValueError:")
+        self.ind += 1
+        self.emit('print("bad")')
+        self.ind -= 1
+        self.emit("else:")
+        self.ind += 1
+        self.emit('print("inner-else")')
+        self.ind -= 1
 
     def generate(self) -> str:
         helper_src = self.helper_defs()
         n = self.rng.randint(4, 8)
         for _ in range(n):
             pick = self.rng.random()
-            if pick < 0.28:
+            if pick < 0.26:
                 self.print_stmt()
+            elif pick < 0.28:
+                self.nested_container_mutation_stmt()
             elif pick < 0.38:
                 self.if_stmt()
             elif pick < 0.47:
@@ -954,12 +1077,16 @@ class Gen:
                 self.iteration_adapter_stmt()
             elif pick < 0.93:
                 self.slicing_stmt()
-            elif pick < 0.96:
+            elif pick < 0.955:
                 self.comprehension_stmt()
-            elif pick < 0.98:
+            elif pick < 0.97:
                 self.method_tail_stmt()
-            else:
+            elif pick < 0.98:
                 self.control_surface_stmt()
+            elif pick < 0.99:
+                self.nested_exception_stmt()
+            else:
+                self.nested_container_mutation_stmt()
         self.call_helper_stmt()
         body = "\n".join(self.lines)
         return (

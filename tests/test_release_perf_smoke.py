@@ -83,3 +83,13 @@ def test_workflows_wire_the_perf_smoke_and_keep_thresholds_in_env() -> None:
         assert "release_perf_smoke.py" in workflow
     assert "--perf-smoke-result /tmp/cut-release/perf-smoke.json" in cut
     assert "- name: Perf smoke" in release
+
+
+def test_cut_release_uses_public_prerelease_tag_spelling() -> None:
+    cut = (ROOT / ".github" / "workflows" / "cut-release.yml").read_text(encoding="utf-8")
+    assert "TAG: ${{ steps.plan.outputs.tag }}" in cut
+    assert "TAG: v${{ steps.plan.outputs.version }}" not in cut
+    assert 'msg="chore(release): $TAG"' in cut
+    assert '--title "chore(release): $TAG"' in cut
+    assert "release_bar.tag_version(prev)" in cut
+    assert "sys.modules[spec.name] = release_bar" in cut
