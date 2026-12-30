@@ -306,7 +306,11 @@ jobs:
       matrix:
         include:
           - platform: macos-arm64
-            runner: macos-26
+            # The pack job downloads, verifies and reshapes the pinned PBS
+            # asset; it neither compiles nor executes macOS code. Keep it off
+            # the scarce Apple runner pool so the release bar does not wait on
+            # macOS capacity for a packaging step (issue #2777).
+            runner: ubuntu-24.04
           - platform: linux-x86_64
             runner: ubuntu-24.04
     steps:

@@ -101,6 +101,15 @@ def test_windows_release_rows_encode_the_graduation_decision() -> None:
     assert any("experimental: true" in line for line in arm64)
 
 
+def test_macos_runtime_pack_stays_off_the_apple_runner_pool() -> None:
+    """Issue #2777: reshaping the pinned macOS asset does not need a macOS host."""
+    text = RELEASE_YML.read_text(encoding="utf-8")
+    block = text.split("  runtime-pack:", 1)[1].split("\n  browser-bundle:", 1)[0]
+    row = block.split("- platform: macos-arm64", 1)[1].split("- platform:", 1)[0]
+    assert "runner: ubuntu-24.04" in row
+    assert "runner: macos-" not in row
+
+
 @pytest.mark.parametrize(
     ("ref", "expected"),
     [("v0.8.0", "0.8.0"), ("v0.9.0-beta.1", "0.9.0-beta.1"), ("", "9.9.9")],
