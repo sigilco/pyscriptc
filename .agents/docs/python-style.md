@@ -10,17 +10,17 @@ Types are erased at compile time (no type objects, no annotation tables in the b
 A missing annotation is a fence (`PS1001`), not an inferred `Any`.
 2. `typing` and `typing_extensions` are annotation-only modules.
 Importing them is free and they never appear in the binary.
-Never use a typing name as a value: `cast(...)`, `get_type_hints(...)`, `NewType(...)`, `Annotated[...]` outside an annotation all fence with `PS2002`.
+Never use a typing name as a value: `cast(...)`, `get_type_hints(...)`, `Annotated[...]` outside an annotation all fence with `PS2002`. The one exception is the `NewType` declaration and constructor: `UserId = NewType("UserId", int)` binds a zero-cost phantom type over a scalar base or another NewType, and `UserId(x)` retypes its one argument at compile time; a bare NewType name read as a value still fences.
 Frame it exactly that way in answers and commits: typing is how to lower, not a module that fails.
 3. Annotate every binding before use.
 `counts: dict[str, int] = {}` lowers, `counts = {}` fences `PS1001`.
 A local first bound to a value cannot be widened later; declare the optional up front: `p: Path | None = None`.
-4. Optionals are single-arm only.
+4. Unions are closed and narrowable.
 `T | None`, `Optional[T]`, `Union[T, None]` lower to a tagged optional.
 `object | None` is the same type as `object`: the dynamic sum already contains `None`, so return `None` directly.
-`A | B` fences `PS1101`, `A | B | None` fences `PS1102`; split the function per arm or pick one arm.
+`A | B` over supported scalar, list, dict and class arms lowers to a closed tagged union; `A | B | None` wraps that union in a tagged optional. Tuple, set, nested-union and other unnarrowable arms keep the erasure or the `PS1102` optional fence.
 5. Narrow with `is None` / `is not None`, and combine with `and`, `or`, early returns and loops; it all lowers.
-`isinstance` narrowing does not: `isinstance` takes scalar and class names only, never generics (`isinstance(v, list[int])` fences `PS2001`).
+`isinstance` narrowing lowers for closed union arms and bare class patterns, but `isinstance` still takes scalar and class names only, never generics (`isinstance(v, list[int])` fences `PS2001`).
 6. Iteration shapes are erased to list forms.
 `Iterator[int]`, `Iterable[int]`, `Sequence[int]`, `Generator[int, None, None]` all lower in annotations.
 Spell them from `typing` or `collections.abc` in any import shape (`from`, `import collections.abc`, an alias, `if TYPE_CHECKING:`); `collections.abc` is annotation-only like `typing` (issue #412).
@@ -31,8 +31,7 @@ Spell them from `typing` or `collections.abc` in any import shape (`from`, `impo
 PEP 695 `def f[T](...)` fences (`PS1106`); `ParamSpec` and `TypeVar(..., default=...)` fence.
 A generic helper may carry the `@specialize` marker of the `pyscriptc._annotations` shadow module (`from pyscriptc._annotations import specialize`): it states the intent that the helper is monomorphized per call site, which is already what happens, and it changes nothing the definition means. The marker is checked, not ignored: marked on a definition that is not generic, it fences `PS1207`. `pyscriptc compile FILE --specializations` prints the copies the compiler emitted for the marked definitions.
 8. Abstract and structural bases erase.
-`class Shape(ABC)`, `@abstractmethod`, `Protocol` bases, `@overload` stubs: the class lowers as a plain class, stub bodies are skipped, there is no runtime enforcement (divergence 14), the preflight checker is the guard.
-Member reads through a protocol-typed name do not lower; read through a concrete-typed local.
+`class Shape(ABC)`, `@abstractmethod`, `Protocol` bases, `@overload` stubs: runtime metaclass machinery erases, while declaration-only methods and properties are compile-time contracts. Protocols and unimplemented abstract classes cannot instantiate. Nominal primary-chain subclasses and structural method/property implementors dispatch closed-world through the contract; Protocol data attributes, secondary-base views, `@runtime_checkable` and runtime class objects stay unsupported.
 `NamedTuple` and `TypedDict` class bases fence (`PS2002`); use `@dataclasses.dataclass` or a plain `dict[K, V]`.
 9. `Literal` and `Self` fence.
 Use a plain `str` parameter for modes and the class name (quoted only inside its own body before definition is fine for classes, but prefer `from __future__ import annotations`) for fluent returns.

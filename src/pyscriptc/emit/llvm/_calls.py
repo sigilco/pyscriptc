@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyscriptc.boxed import DEF_HANDLE_SYMBOL, INVOKE_SYMBOL, MOD_DEF_HANDLE_SYMBOL
+from pyscriptc.emit._direct_borrow import _direct_lane_borrow_summary
 from pyscriptc.emit._ir import (
     _arg_type,
     _callee_kind,
@@ -124,7 +125,39 @@ class CallsMixin(EmitterBase):
             # island and the merged module emits no body for it. A crash
             # here is a planning hole; name the callee instead.
             raise IRError(f"call to {cname} has no lowered body (its module planned it for the island floor)")
-        return self.call_function(fn, values)
+        result = self.call_function(fn, values)
+        self._release_borrowed_union_args(cname, args, values)
+        return result
+
+    def _release_borrowed_union_args(self, cname: str, args: list[dict[str, Any]], values: list[str]) -> None:
+        """End caller-owned union construction temporaries passed to proven borrows.
+
+        The direct lane passes object-shaped parameters as borrows. A union
+        construction written directly in the argument list therefore has no
+        owner left once the call returns: unlike a scalar argument, lowering
+        it allocated a cell. Release only the exact temporary shape and only
+        when the whole-program borrow proof says the callee never moves that
+        parameter past the call; every other shape keeps the conservative
+        leak rather than risking a use-after-free.
+        """
+        releasable: list[str] = []
+        for index, (arg, value) in enumerate(zip(args, values, strict=True)):
+            if tget(arg, "kind") != "call":
+                continue
+            if not str(tget(arg, "symbol") or "").startswith("ps_union_new_"):
+                continue
+            summary = self._dl_borrow_summary
+            if summary is None:
+                summary = _direct_lane_borrow_summary(self.module, set())
+                self._dl_borrow_summary = summary
+            if index not in summary.get(cname, set()):
+                continue
+            releasable.append(value)
+        if not releasable:
+            return
+        self._abi_decl("ps_obj_release", "void", ["ptr"])
+        for value in releasable:
+            self.line(f"call void @ps_obj_release(ptr {value})")
 
     def emit_builtin(self, name: str, values: list[str], arg_types: list[dict[str, Any]], expr: dict[str, Any]) -> str:
         if name == "print":
@@ -306,6 +339,20 @@ class CallsMixin(EmitterBase):
                 return self._emit_deque_load(expr, values)
             if symbol == "ps_task_result":
                 return self._emit_task_result(expr, values)
+            if symbol in {"ps_cfuture_result", "ps_cfuture_result_wait"}:
+                elem = typ
+                mem = "i8" if self._type_kind(elem) == "none" else _memory_type(elem)
+                size = 0 if self._type_kind(elem) == "none" else _elem_size(elem)
+                out = self._alloca(mem)
+                if symbol == "ps_cfuture_result":
+                    self._abi_decl(symbol, "void", ["ptr", "double", "i64", "ptr"])
+                    self._call_void(symbol, [f"ptr {values[0]}", f"double {values[1]}", f"i64 {size}", f"ptr {out}"])
+                else:
+                    self._abi_decl(symbol, "void", ["ptr", "i64", "ptr"])
+                    self._call_void(symbol, [f"ptr {values[0]}", f"i64 {size}", f"ptr {out}"])
+                if self._type_kind(elem) == "none":
+                    return "0"
+                return self._widen_cell(elem, out)
             if symbol == "ps_queue_put":
                 # The item travels as a pointer to a stashed slot, the shape
                 # `deque.append` uses: the queue stores element-sized slots.
@@ -365,6 +412,15 @@ class CallsMixin(EmitterBase):
                 self._abi_decl("ps_exc_isa_value", "i32", ["ptr", "i32"])
                 raw = self._call_ret("i32", "ps_exc_isa_value", [f"ptr {values[0]}", f"i32 {code}"])
                 return self._flag(raw)
+            if symbol.startswith("ps_obj_layout_is:") or symbol.startswith("ps_union_obj_layout_is:"):
+                # A subclass test inside a union arm: the concrete class name
+                # rides in the symbol because layout ids are emitter-side
+                # numbering, while the runtime only compares the rc word.
+                base, class_name = symbol.split(":", 1)
+                layout = self._layout_ids().get(class_name, 0)
+                self._abi_decl(base, "i32", ["ptr", "i64"])
+                raw_layout = self._call_ret("i32", base, [f"ptr {values[0]}", f"i64 {layout}"])
+                return self._flag(raw_layout)
             if symbol.startswith("ps_dyn_is:"):
                 # isinstance(v, T) on a dynamic value (issue #1226): the arm
                 # rides in the symbol name and the runtime reads the cell's
@@ -596,6 +652,8 @@ class CallsMixin(EmitterBase):
                         f"i64 {style}",
                     ],
                 )
+            if symbol == "ps_loop_call_threadsafe":
+                return self._emit_loop_call_threadsafe(expr, values)
             if symbol == "ps_thread_new":
                 return self._emit_thread_new(expr)
             if symbol == "ps_timer_new":

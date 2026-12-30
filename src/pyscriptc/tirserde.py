@@ -307,6 +307,8 @@ def _type_dict(typ: T) -> dict[str, Any]:
         # #448): the emitter reads the custom fields off the record's
         # payload with that class's layout.
         tset(out, "name", typ.name)
+    if typ.phantom != "":
+        tset(out, "phantom", typ.phantom)
     return out
 
 
@@ -595,10 +597,100 @@ def hash_module_node(module: Any) -> str:
 _PTAGS = {"str": P_STR, "int": P_INT, "float": P_FLOAT, "bool": P_BOOL, "none": P_NONE, "bytes": P_BYTES}
 
 
+class HybridType(dict):
+    """A union-carrying type dict with the `T` record's attribute spelling.
+
+    The typed record has no arm-list slot yet. Keeping the type a dict makes
+    serialization lossless; the attribute views keep the migration-era
+    consumers that read `.kind`, `.elem` or `.flags` working while the type
+    tree is hybrid.
+    """
+
+    @property
+    def kind(self) -> str:
+        return str(self.get("kind", ""))
+
+    @property
+    def elem(self) -> Any:
+        return dict_to_type(self.get("elem")) if self.get("elem") is not None else None
+
+    @property
+    def key(self) -> Any:
+        return dict_to_type(self.get("key")) if self.get("key") is not None else None
+
+    @property
+    def value(self) -> Any:
+        return dict_to_type(self.get("value")) if self.get("value") is not None else None
+
+    @property
+    def params(self) -> list[Any]:
+        return [dict_to_type(item) for item in self.get("params") or []]
+
+    @property
+    def ret(self) -> Any:
+        return dict_to_type(self.get("return")) if self.get("return") is not None else None
+
+    @property
+    def name(self) -> str:
+        return str(self.get("name", ""))
+
+    @property
+    def label(self) -> str:
+        return str(self.get("label", ""))
+
+    @property
+    def flags(self) -> int:
+        flags = 0
+        if self.get("optional"):
+            flags |= F_TOPT
+        if self.get("set"):
+            flags |= F_TSET
+        if self.get("vartuple"):
+            flags |= F_TMARK_VARTUPLE
+        if self.get("handle"):
+            flags |= F_TMARK_HANDLE
+        if self.get("island"):
+            flags |= F_TMARK_ISLAND
+        if self.get("counter"):
+            flags |= F_TMARK_COUNTER
+        if self.get("defaultdict"):
+            flags |= F_TMARK_DEFAULTDICT
+        if self.get("ordered"):
+            flags |= F_TMARK_ORDERED
+        return flags
+
+    @property
+    def arms(self) -> list[Any]:
+        return [dict_to_type(item) for item in self.get("arms") or []]
+
+
+def _type_carries_union(d: Any) -> bool:
+    """Whether a type tree carries the mixed/scalar union record.
+
+    `T` has no arm-list slot yet, so the enclosing type stays in its dict
+    spelling through the hybrid tree; converting the shell would silently
+    strip the arms that narrowing and emitter type equality need.
+    """
+    if not isinstance(d, dict):
+        return False
+    if tget(d, "union"):
+        return True
+    for key in ("elem", "key", "value", "return"):
+        if _type_carries_union(tget(d, key)):
+            return True
+    for key in ("params", "arms", "tuple_template"):
+        for item in tget(d, key) or []:
+            if _type_carries_union(item):
+                return True
+    return False
+
+
 def dict_to_type(d: Any) -> Any:
     """The `T` record one dict-IR type spells; plain values pass through."""
     if d is None or not isinstance(d, dict) or not thas(d, "kind"):
         return d
+    if _type_carries_union(d):
+        return HybridType(d)
     kind = tacc(d, "kind")
     if kind == "class":
         return t_class(
@@ -631,7 +723,11 @@ def dict_to_type(d: Any) -> Any:
         return t_exc(tget(d, "name", ""))
     if kind == "iter":
         return T(kind="iter", elem=dict_to_type(tget(d, "elem")), key=None, value=None, params=None, ret=None)
-    return t_leaf(kind)
+    leaf = t_leaf(kind)
+    phantom = tget(d, "phantom", "")
+    if phantom != "":
+        leaf.phantom = str(phantom)
+    return leaf
 
 
 def dict_to_span(d: Any) -> Any:

@@ -111,6 +111,10 @@ def _handler_names(lowerer: Lowerer, node: ast.expr) -> list[str]:
             continue
         if not isinstance(item, ast.Name):
             lowerer.fail(item, "PS2002", "except names a lowered exception")
+        binding = lowerer.bindings.get(item.id)
+        if binding is not None and binding.module == "concurrent.futures" and binding.attr == "CancelledError":
+            found.append("ConcurrentCancelledError")
+            continue
         resolved = lowerer.class_aliases.get(item.id, item.id)
         info = lowerer.classes.get(resolved)
         user_exception = info is not None and bool(tget(info, "exception"))
@@ -419,7 +423,7 @@ class StmtBMixin:
             # bool is a first-class scalar kind here even though _SCALAR
             # predates it: indexing a list[bool] already lowers, and the
             # iteration machinery is type-generic past this gate.
-            scalarish = _type_kind(elem) in _SCALAR | {"bool", "list", "dict", "dynval", "exc", "bytearray"}
+            scalarish = _type_kind(elem) in _SCALAR | {"bool", "list", "dict", "dynval", "exc", "bytearray", "union"}
             if not scalarish and not self._plain_class_elem(elem):
                 self.fail(stmt, "PS2002", f"for over list[{_show(elem)}] is not lowered")
         else:

@@ -42,6 +42,7 @@ QUEUE = (
     "logging",
     "asyncio",
     "asyncio.subprocess",
+    "concurrent.futures",
     "subprocess",
     "socket",
     "ssl",
@@ -179,7 +180,7 @@ def test_gate_examples_match_cpython(tmp_path: Path) -> None:
         # The island examples link the host libpython by design; the test
         # host has one, so the packaging gate's opt-in is the honest shape
         # here (the same position the threading island test takes).
-        extra = ["--allow-host-libpython"] if path.name == "rest_probe.py" else None
+        extra = ["--embed-python=host"] if path.name == "rest_probe.py" else None
         got = compile_run(tmp_path, path, func, args, extra=extra)
         assert got.returncode == 0, f"{func} {args}\n{got.stderr}"
         assert got.stdout == oracle(path, func, args)

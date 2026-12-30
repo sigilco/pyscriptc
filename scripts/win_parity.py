@@ -60,17 +60,27 @@ def zig_cc_cmd() -> list[str]:
     return [sys.executable, "-m", "ziglang", "cc"]
 
 
+_HELPER_TARGET_BUILDS: set[tuple[Path, Path, str]] = set()
+
+
 def _compile_helper_target(helper_c: Path, output: Path, target: str) -> str:
-    """Compile one helper fixture target; empty on success."""
+    """Compile one helper fixture target once per battery; empty on success."""
+    key = (helper_c.resolve(), output.resolve(), target)
+    if key in _HELPER_TARGET_BUILDS:
+        return ""
     build = subprocess.run(
         [*zig_cc_cmd(), "-target", target, str(helper_c), "-o", str(output)],
         capture_output=True,
-        timeout=120,
+        # A cold zig cache compiles the target's mingw runtime before the
+        # helper itself; on the hosted ubuntu lane the first aarch64 build
+        # can cross two minutes even though the warm-cache build is seconds.
+        timeout=300,
     )
     if build.returncode != 0:
         return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
     if not output.exists():
         return "helper compile produced no exe"
+    _HELPER_TARGET_BUILDS.add(key)
     return ""
 
 
@@ -203,6 +213,27 @@ def one(case: tuple[str, str]) -> tuple[str, str, str]:
     return run_case(workdir)
 
 
+def prewarm_helpers(out: Path) -> str:
+    """Build the helper fixtures before the parallel probe compile fanout.
+
+    The helper is scaffolding, but its cold zig link used to race three other
+    zig probe compilations in the build pool and intermittently exceeded its
+    timeout without producing a product signal.
+    """
+    for name, source in CASE_HELPERS.items():
+        workdir = out / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        helper_c = workdir / "helper.c"
+        helper_c.write_text(source, encoding="utf-8")
+        error = _compile_helper_target(helper_c, workdir / "helper.exe", "x86_64-windows-gnu")
+        if error:
+            return f"{name}: {error}"
+        error = _compile_helper_target(helper_c, workdir / "helper-aarch64.exe", "aarch64-windows-gnu")
+        if error:
+            return f"{name}: {error}"
+    return ""
+
+
 def build_all(out: Path) -> int:
     def build_one(case: tuple[str, str]) -> tuple[str, str, str]:
         name, source = case
@@ -211,6 +242,10 @@ def build_all(out: Path) -> int:
             record_oracle(name, source, out / name)
         return (name, status, detail)
 
+    helper_error = prewarm_helpers(out)
+    if helper_error:
+        print(f"COMPILE-FAIL helper fixtures {helper_error}")
+        return 1
     with cf.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(build_one, BATTERY_CASES))
     oks = sum(1 for r in results if r[1] == "BUILT")

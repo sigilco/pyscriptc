@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc import _irnode as _ir
 from pyscriptc.coro import GATHER_MARKER, SLEEP_MARKER, TASK_CLASS, WAIT_FOR_MARKER, enabled
 from pyscriptc.ir import types_equal
 from pyscriptc.restlower._shared import (
@@ -20,16 +21,22 @@ from pyscriptc.restlower._shared import (
     _call_builtin,
     _class,
     _class_elem,
+    _const_bool,
+    _const_int,
     _expr_stmt,
     _field,
+    _if_stmt,
+    _mk_span,
     _nm,
     _node_type,
+    _set_field,
     _t_leaf,
     _t_list,
     _type_kind,
     _type_name,
 )
-from pyscriptc.tacc import tacc, tset
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 def _frame_of(lo: Any, node: ast.expr, what: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -182,6 +189,226 @@ def _asyncio_sleep(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = 
     if result_expr is not None:
         tset(call, "sleep_result", _node_type(result_expr))
     return call
+
+
+def _asyncio_get_running_loop(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None, attr: str = ""
+) -> dict[str, Any]:
+    """`asyncio.get_running_loop()`: the opaque handle of the running loop.
+
+    The runtime validates the calling thread. The handle is a per-run record,
+    so a worker can hold it across the handoff but cannot resurrect it after
+    the run closes.
+    """
+    lo._reject_keywords(node)
+    if node.args:
+        lo.fail(node, "PS2003", "asyncio.get_running_loop expects 0 argument(s)")
+    return lo._abi_call("asyncio", "get_running_loop", [], _class("AsyncEventLoop"), "ps_loop_handle", span)
+
+
+def _loop_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+    """The reverse bridge's loop method surface."""
+    assert isinstance(node.func, ast.Attribute)
+    attr = node.func.attr
+    if attr == "is_closed":
+        lo._reject_keywords(node)
+        if node.args:
+            lo.fail(node, "PS2003", "AbstractEventLoop.is_closed expects 0 argument(s)")
+        return lo._abi_call("asyncio", "loop.is_closed", [receiver], _t_leaf("bool"), "ps_loop_is_closed", span)
+    if attr != "call_soon_threadsafe":
+        lo.fail(node, "PS2001", f"AbstractEventLoop.{attr} is not lowered")
+    lo._reject_keywords(node)
+    if not node.args:
+        lo.fail(node, "PS2003", "AbstractEventLoop.call_soon_threadsafe expects at least 1 argument(s)")
+    target = lo._expr(node.args[0])
+    target_type = _node_type(target)
+    if _type_kind(target_type) != "func":
+        lo.fail(node.args[0], "PS1003", "call_soon_threadsafe callback is a callable")
+    ret = tacc(target_type, "return")
+    if _type_kind(ret) != "none":
+        lo.fail(node.args[0], "PS2002", "call_soon_threadsafe callbacks return None")
+    fields = [lo._expr(arg) for arg in node.args[1:]]
+    want = tacc(target_type, "params")
+    if len(fields) != len(want):
+        lo.fail(node, "PS2003", f"call_soon_threadsafe callback expects {len(want)} argument(s)")
+    for index, (field, expect_type) in enumerate(zip(fields, want, strict=True)):
+        lo._expect(node.args[index + 1], _node_type(field), expect_type, f"call_soon_threadsafe argument {index + 1}")
+        if _type_kind(expect_type) not in {"int", "float", "bool", "str", "bytes"}:
+            lo.fail(
+                node.args[index + 1],
+                "PS2002",
+                "call_soon_threadsafe arguments are narrowed to scalar, str and bytes values",
+            )
+    # The callback must be a void env-first call on the loop thread. Bind the
+    # arguments into a partial-style closure exactly like a thread target;
+    # because the remaining parameter list is empty and the return is None,
+    # the runtime's `void (*)(void *)` invocation is the right ABI.
+    bound = want[: len(fields)]
+    env: list[_ir.EnvItem] = [_ir.EnvItem(dict_to_node(field), dict_to_type(_node_type(field))) for field in fields]
+    env.append(_ir.EnvItem(dict_to_node(target), dict_to_type(target_type)))
+    closure = _ir.closure(
+        "ps.loopcb",
+        env,
+        _ir.t_func([], dict_to_type(ret)),
+        _mk_span(span),
+        stub=_ir.Stub([dict_to_type(param) for param in bound], [], dict_to_type(ret)),
+    )
+    call = lo._abi_call(
+        "asyncio", "loop.call_soon_threadsafe", [receiver], _t_leaf("none"), "ps_loop_call_threadsafe", span
+    )
+    tset(call, "thread", {"closure": closure})
+    return call
+
+
+def _run_coroutine_threadsafe(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None, attr: str = ""
+) -> dict[str, Any]:
+    """`asyncio.run_coroutine_threadsafe(coro, loop)`.
+
+    The producer thread evaluates the coroutine object and enqueues it. Only
+    the loop thread turns it into a task. The future narrows cross-thread
+    result ownership to scalar and str/bytes results; containers and class
+    instances still need the ownership proof the memory model requires.
+    """
+    if len(node.args) > 2:
+        lo.fail(node, "PS2003", "asyncio.run_coroutine_threadsafe expects 2 argument(s)")
+    coro_arg: ast.expr | None = node.args[0] if node.args else None
+    loop_arg: ast.expr | None = node.args[1] if len(node.args) > 1 else None
+    for keyword in node.keywords:
+        if keyword.arg == "coro" and coro_arg is None:
+            coro_arg = keyword.value
+        elif keyword.arg == "loop" and loop_arg is None:
+            loop_arg = keyword.value
+        else:
+            lo.fail(node, "PS2003", "asyncio.run_coroutine_threadsafe expects 2 argument(s)")
+    if coro_arg is None or loop_arg is None:
+        lo.fail(node, "PS2003", "asyncio.run_coroutine_threadsafe expects 2 argument(s)")
+    frame, elem = _frame_of(lo, coro_arg, "asyncio.run_coroutine_threadsafe")
+    loop = lo._expr(loop_arg)
+    loop_t = _node_type(loop)
+    if _type_kind(loop_t) != "class" or tget(loop_t, "name") != "AsyncEventLoop":
+        lo._expect(loop_arg, loop_t, _class("AsyncEventLoop"), "asyncio.run_coroutine_threadsafe loop")
+    elem_kind = _type_kind(elem)
+    if elem_kind not in {"none", "int", "float", "bool", "str", "bytes"}:
+        lo.fail(
+            coro_arg,
+            "PS2002",
+            "asyncio.run_coroutine_threadsafe results are narrowed to None, scalar, str and bytes values",
+        )
+    frame_slot = lo._temp("rct")
+    frame_t = _node_type(frame)
+    tset(lo.locals, frame_slot, frame_t)
+    lo.prelude.append(_asg(frame_slot, frame, span))
+    pinned_frame = _nm(frame_slot, frame_t, span)
+    from pyscriptc.emit._ir import _elem_size
+
+    result_size = _elem_size(elem) if elem_kind != "none" else 0
+    retain = 1 if elem_kind in {"str", "bytes"} else 0
+    future_t = _class_elem("ConcurrentFuture", elem)
+    future = lo._abi_call(
+        "asyncio",
+        "run_coroutine_threadsafe.future",
+        [_const_int(result_size, span), _const_int(retain, span)],
+        future_t,
+        "ps_cfuture_new",
+        span,
+    )
+    future_slot = lo._temp("ctf")
+    tset(lo.locals, future_slot, future_t)
+    lo.prelude.append(_asg(future_slot, future, span))
+    pinned_future = _nm(future_slot, future_t, span)
+    submit = lo._abi_call(
+        "asyncio",
+        "run_coroutine_threadsafe",
+        [loop, pinned_frame, pinned_future],
+        _t_leaf("none"),
+        "ps_loop_submit_coroutine",
+        span,
+    )
+    lo.prelude.append(_expr_stmt(submit, span))
+    return pinned_future
+
+
+def _future_timeout_arg(lo: Any, node: ast.Call, what: str) -> ast.expr | None:
+    """The one optional `timeout` argument of a concurrent future reader.
+
+    CPython accepts it positionally or by keyword. Anything beyond that is
+    outside the narrowed surface and keeps the ordinary arity fence."""
+    timeout_arg: ast.expr | None = node.args[0] if node.args else None
+    for keyword in node.keywords:
+        if keyword.arg != "timeout" or timeout_arg is not None:
+            lo.fail(node, "PS2003", f"Future.{what} expects at most 1 argument(s)")
+        timeout_arg = keyword.value
+    return timeout_arg
+
+
+def _cfuture_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+    """The narrowed `concurrent.futures.Future` surface."""
+    assert isinstance(node.func, ast.Attribute)
+    attr = node.func.attr
+    elem = tacc(_node_type(receiver), "elem")
+    if attr in {"done", "cancelled", "cancel"}:
+        lo._reject_keywords(node)
+        if node.args:
+            lo.fail(node, "PS2003", f"Future.{attr} expects 0 argument(s)")
+        return lo._abi_call("asyncio", f"cfuture.{attr}", [receiver], _t_leaf("bool"), f"ps_cfuture_{attr}", span)
+    if attr == "result":
+        if len(node.args) > 1:
+            lo.fail(node, "PS2003", "Future.result expects at most 1 argument(s)")
+        timeout_arg = _future_timeout_arg(lo, node, "result")
+        if timeout_arg is not None:
+            timeout_node = lo._expr(timeout_arg)
+            if _type_kind(_node_type(timeout_node)) == "none":
+                return lo._abi_call("asyncio", "cfuture.result", [receiver], elem, "ps_cfuture_result_wait", span)
+            timeout = _as_float(lo, node, timeout_node, span, "Future.result")
+            return lo._abi_call("asyncio", "cfuture.result", [receiver, timeout], elem, "ps_cfuture_result", span)
+        return lo._abi_call("asyncio", "cfuture.result", [receiver], elem, "ps_cfuture_result_wait", span)
+    if attr == "exception":
+        if len(node.args) > 1:
+            lo.fail(node, "PS2003", "Future.exception expects at most 1 argument(s)")
+        timeout_arg = _future_timeout_arg(lo, node, "exception")
+        exc_t = _t_leaf("exc")
+        opt_t = lo._opt_type(exc_t, node)
+        res = lo._opt_box(None, opt_t, span)
+        dest = tacc(res, "id")
+        if timeout_arg is not None:
+            timeout_node = lo._expr(timeout_arg)
+            if _type_kind(_node_type(timeout_node)) == "none":
+                hit = lo._abi_call(
+                    "asyncio", "cfuture.exception", [receiver], _t_leaf("bool"), "ps_cfuture_exception_wait_all", span
+                )
+            else:
+                timeout = _as_float(lo, node, timeout_node, span, "Future.exception")
+                hit = lo._abi_call(
+                    "asyncio",
+                    "cfuture.exception",
+                    [receiver, timeout],
+                    _t_leaf("bool"),
+                    "ps_cfuture_exception_wait",
+                    span,
+                )
+        else:
+            hit = lo._abi_call(
+                "asyncio", "cfuture.exception", [receiver], _t_leaf("bool"), "ps_cfuture_exception_wait_all", span
+            )
+        value = lo._abi_call(
+            "asyncio", "cfuture.exception.value", [receiver], exc_t, "ps_cfuture_exception_value", span
+        )
+        box = _nm(dest, opt_t, span)
+        lo.prelude.append(
+            _if_stmt(
+                hit,
+                [
+                    _set_field(box, "_tag", _const_bool(True, span), span),
+                    _set_field(_nm(dest, opt_t, span), "_val", value, span),
+                ],
+                [],
+                span,
+            )
+        )
+        return res
+    lo.fail(node, "PS2001", f"Future.{attr} is not lowered")
+    raise AssertionError("unreachable")
 
 
 def _task_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:

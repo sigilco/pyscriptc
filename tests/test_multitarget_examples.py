@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The multi-target tier examples: the same typed core per deployment tier.
 
-Every leg here reaches a real ecosystem library or a real runtime; none
-of them stands in for one. The CPU leg compiles to a native binary, the
+Every leg here reaches a real ecosystem library or a real runtime where
+the platform has one. The CPU leg compiles to a native binary, the
 WASI legs to a module a real WASI runtime loads, the binding leg loads
 the compiled core as a C-ABI library next to real numpy, and the FFI
 legs link the real system SQLite and the real OpenMP runtime through a
-typed manifest.
+typed manifest. The vector leg reaches real Accelerate on macOS and uses
+its scalar fallback elsewhere, which is what lets the target-scoped
+framework link run in both lanes.
 
 The legs that need a third-party runtime or a system library skip when
 the machine does not have them; the CPU and WASI legs run everywhere a
@@ -249,15 +251,21 @@ def test_ffi_seam_links_the_real_openmp(tmp_path: Path) -> None:
     assert "num threads: 1" in native.stdout
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="Accelerate is a macOS framework")
 def test_ffi_seam_links_the_real_accelerate_framework(tmp_path: Path) -> None:
-    """A framework manifest links and calls Accelerate's vDSP symbols."""
+    """A target-scoped framework manifest links on macOS and stays linkable elsewhere."""
     source = MULTITARGET / "ffi_veclib" / "kern.py"
     manifest = MULTITARGET / "ffi_veclib" / "ffi.toml"
-    binary = _compile(tmp_path, source, "--ffi", str(manifest))
+    debug = tmp_path / "veclib-debug"
+    binary = _compile(tmp_path, source, "--ffi", str(manifest), "--debug-dir", str(debug))
+    cc_sh = (debug / "cc.sh").read_text(encoding="utf-8")
+    if sys.platform == "darwin":
+        assert "-framework Accelerate" in cc_sh
+    else:
+        assert "-framework Accelerate" not in cc_sh
     native = subprocess.run([str(binary)], capture_output=True, text=True)
     assert native.returncode == 0, native.stderr
     assert native.stdout == "vmul: [5.0, 12.0, 21.0, 32.0]\nsum: 10.0\n"
-    names = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True)
-    if names.returncode == 0:
-        assert "Accelerate.framework" in names.stdout
+    if sys.platform == "darwin":
+        names = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True)
+        if names.returncode == 0:
+            assert "Accelerate.framework" in names.stdout

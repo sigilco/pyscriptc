@@ -115,6 +115,7 @@ from pyscriptc.mir import (
     MirFunction,
     MirModule,
 )
+from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tacc import tacc, tget, thas, tisnode, titems, tset
 from pyscriptc.tirserde import dict_to_node
 
@@ -305,6 +306,8 @@ def _int_float_operands(
 _W_HELPER_OPS = {
     "//": "floordiv",
     "%": "imod",
+    "//nz": "floordivnz",
+    "%nz": "imodnz",
     "<<": "ishl",
     ">>": "ishr",
 }
@@ -351,6 +354,11 @@ def supported_type(typ: Dict[str, Any]) -> bool:
     kind: str = tacc(typ, "kind")
     if kind in ("int", "float", "bool", "str"):
         return True
+    if kind == "union":
+        # The closed tagged union is one rc-first pointer at the ABI. MIR
+        # carries the pointer shape only; the arm semantics stay in the
+        # lowering's tag tests and projections.
+        return True
     if kind == "class":
         return thas(typ, "name")
     if kind == "dict":
@@ -381,6 +389,8 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
     elements stay out: their records carry no rc word."""
     ekind: str = tacc(elem, "kind")
     if ekind in ("int", "float", "str", "bool"):
+        return True
+    if ekind == "union":
         return True
     if ekind in ("list", "dict", "set"):
         # The shell element kinds ride the same rc-first object-member
@@ -456,6 +466,11 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
         # death.
         return True
     if fkind == "class":
+        return supported_type(typ)
+    if fkind == "union":
+        # Optional unions store the payload cell as one rc-first pointer in
+        # the synthetic class layout; the same retain/release object-field
+        # discipline the container kinds use applies.
         return supported_type(typ)
     if fkind in ("list", "dict"):
         # The object-field read/write pair exists in the mir emission
@@ -675,7 +690,7 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
             atyp: Dict[str, Any] = tacc(arg, "type")
             akind: str = tacc(atyp, "kind")
             if (
-                akind not in ("int", "float", "bool", "str")
+                akind not in ("int", "float", "bool", "str", "union")
                 and not _is_supported_list(atyp)
                 and not _is_supported_class(atyp)
                 and akind != "dict"
@@ -782,6 +797,13 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
         if cmodule == "builtins" and mname in _CONTAINER_REPR_CALLS:
             return _supported_container_repr(expr)
         if _rt_call_shape(cmodule, mname, expr):
+            if cmodule == "builtins" and mname == "str_repeat":
+                # A top-level str const materializes lazily at this call
+                # rather than at its argument position. That is only a
+                # byte-order difference here: the materialization is
+                # effect-free, and the lane's correctness contract is
+                # CPython behavior rather than direct-lane byte identity.
+                return True
             return _rt_args_order_ok(args)
     return False
 
@@ -1117,6 +1139,27 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
     if not thas(expr, "symbol"):
         return False
     symbol: str = tacc(expr, "symbol")
+    if cmodule == "builtins" and mname == "str_repeat" and symbol == "ps_str_repeat":
+        # `"x" * n` borrows the source while the runtime copies it into one
+        # owned backing. Only the str spelling enters here: bytes has no MIR
+        # scalar tag of its own yet.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        seq_arg: Dict[str, Any] = args[0]
+        count_arg: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(seq_arg, "type")) == "str"
+            and _type_kind(tacc(count_arg, "type")) == "int"
+            and supported_expr(seq_arg)
+            and supported_expr(count_arg)
+        )
+    if cmodule == "builtins" and mname == "list" and symbol == "ps_str_chars":
+        # `list(s)` materializes through the pre-sized runtime expansion:
+        # the input is a borrowed str, the result is one owned list[str].
+        if len(args) != 1 or not _is_supported_list(tacc(expr, "type")):
+            return False
+        chars_arg: Dict[str, Any] = args[0]
+        return _type_kind(tacc(chars_arg, "type")) == "str" and supported_expr(chars_arg)
     if cmodule == "builtins" and mname == "sum":
         if symbol != "ps_sum_i64" and symbol != "ps_sum_f64":
             return False
@@ -1166,6 +1209,51 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(lhs_arg)
             and supported_expr(rhs_arg)
         )
+    if cmodule == "builtins" and mname == "class.is":
+        # Exact-runtime-layout proof for a class-only union arm. The class
+        # name rides the pseudo-symbol; the object argument is borrowed.
+        return (
+            len(args) == 1
+            and symbol.startswith("ps_obj_layout_is:")
+            and _type_kind(tacc(args[0], "type")) in ("class", "union")
+            and supported_expr(args[0])
+        )
+    if cmodule == "builtins" and mname.startswith("union."):
+        # The closed-union runtime surface. Constructors copy or retain
+        # their payload into the fresh cell; tag tests borrow the cell;
+        # projections copy the scalar or return one owned payload
+        # reference. MIR needs only the pointer/scalar marshalling - the
+        # arm correctness is already the lowering's proof.
+        if mname == "union.new":
+            if len(args) != 2 or _type_kind(tacc(expr, "type")) != "union":
+                return False
+            if symbol not in (
+                "ps_union_new_bool",
+                "ps_union_new_int",
+                "ps_union_new_float",
+                "ps_union_new_str",
+                "ps_union_new_bytes",
+                "ps_union_new_ptr",
+            ):
+                return False
+            return supported_expr(args[0]) and supported_expr(args[1])
+        if mname == "union.get":
+            if len(args) != 1 or symbol not in (
+                "ps_union_bool",
+                "ps_union_int",
+                "ps_union_float",
+                "ps_union_get_buf",
+                "ps_union_ptr",
+            ):
+                return False
+            return _type_kind(tacc(tacc(expr, "args")[0], "type")) == "union" and supported_expr(args[0])
+        if mname in ("union.is", "union.scalar.is", "union.class.is"):
+            if symbol not in ("ps_union_is", "ps_union_scalar_is") and not symbol.startswith("ps_union_obj_layout_is:"):
+                return False
+            if not args or _type_kind(tacc(args[0], "type")) != "union":
+                return False
+            return all(supported_expr(arg) for arg in args)
+        return False
     if cmodule == "builtins" and mname == "bytearray":
         # The constructor forms (issue #2477): the int count and the int
         # list are scalar/pointer arguments the slice already marshals;
@@ -1525,11 +1613,15 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol
-    if cmodule == "builtins" and mname == "repeat":
+    if cmodule == "builtins" and mname in ("repeat", "str_repeat"):
         return symbol
     if cmodule == "builtins" and mname == "concat":
         return symbol
     if cmodule == "builtins" and mname == "int":
+        return symbol
+    if cmodule == "builtins" and mname == "class.is":
+        return symbol
+    if cmodule == "builtins" and mname.startswith("union."):
         return symbol
     if cmodule == "builtins" and mname == "bytearray":
         return symbol
@@ -1572,7 +1664,9 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
 # pair set: `len` reads a str's code-point count, `str` renders a scalar
 # (a str argument is the identity), `int` converts a float or a str.
 _BUILTIN_CALLS = frozenset({"len", "str", "int"})
-_BUILTIN_CALL_ARGS = frozenset({"len:str", "str:int", "str:float", "str:bool", "str:str", "int:float", "int:str"})
+_BUILTIN_CALL_ARGS = frozenset(
+    {"len:str", "str:int", "str:float", "str:bool", "str:str", "int:float", "int:str", "int:bool"}
+)
 
 # The admitted `builtins` module calls the `_rt_call_shape` table does
 # not cover: each takes one argument and rides the direct emitter's
@@ -1639,7 +1733,10 @@ def _supported_binary(expr: Dict[str, Any]) -> bool:
         if op not in _D_BINOPS and op not in _D_HELPER_OPS:
             return False
     elif tkind == "bool" and op in ("&", "|", "^"):
-        pass
+        # The MIR op vocabulary carries bitwise ops only as i64 word ops.
+        # Keep bool bitwise in the adapter/direct lane until bool-shaped ops
+        # land; admitting it here reaches emission and fails the compile.
+        return False
     else:
         return False
     left: Dict[str, Any] = tacc(expr, "left")
@@ -1671,6 +1768,14 @@ def _supported_compare(expr: Dict[str, Any]) -> bool:
         if op not in ("==", "!=", "<", "<=", ">", ">="):
             return False
         return supported_expr(left) and supported_expr(right)
+    if lkind == "class" and op in ("==", "!="):
+        # A user class without __eq__ compares by identity. The standard
+        # value classes spell the same node shape for structural compares,
+        # so they stay outside this pointer-equality slice.
+        name = str(tget(ltyp, "name"))
+        if name == str(tget(rtyp, "name")) and name not in COMPARE_CLASSES and name not in {"Path", "TimeZone"}:
+            return supported_expr(left) and supported_expr(right)
+        return False
     if op not in _W_CMPOPS:
         return False
     if lkind not in ("int", "float", "bool"):
@@ -2165,9 +2270,17 @@ def _param_tag(kind: str) -> int:
         return MIR_D
     if kind == "bool":
         return MIR_B
-    if kind == "str":
+    if kind in ("str", "bytes"):
         return MIR_S
-    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer" or kind == "iter" or kind == "bytearray":
+    if (
+        kind == "list"
+        or kind == "dict"
+        or kind == "class"
+        or kind == "union"
+        or kind == "buffer"
+        or kind == "iter"
+        or kind == "bytearray"
+    ):
         return MIR_P
     return MIR_W
 
@@ -2275,6 +2388,68 @@ def _mir_written_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
     if thas(names, ""):
         del names[""]
     return names
+
+
+def _mir_owned_write_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
+    """Names whose every outline write is a fresh display construction.
+
+    The write-capture copy-out transfer is sound only when the outline's
+    final value carries an owned construction reference. A borrowed write
+    would make the parent adopt a reference nobody transferred, and a read
+    inside the unchecked outline could escape the object where the parent's
+    scan cannot see it. This walk is therefore deliberately narrow: plain
+    assignments of list/dict displays qualify, every other write form is
+    unknown, and any read of the name inside the fragment disqualifies it.
+    """
+    writes: Dict[str, list[Dict[str, Any]]] = {}
+    unknown: Dict[str, int] = {}
+    reads: Dict[str, int] = {}
+    stack: list[Any] = list(body)
+    while stack:
+        node: Any = stack.pop()
+        if isinstance(node, list):
+            stack.extend(node)
+            continue
+        if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
+            continue
+        kind: str | None = None
+        if thas(node, "kind"):
+            kind = tacc(node, "kind")
+        if kind == "assign":
+            target: str = tacc(node, "target")
+            value: Dict[str, Any] = tacc(node, "value")
+            writes.setdefault(target, []).append(value)
+        elif kind == "annassign" or kind == "augassign":
+            tset(unknown, tacc(node, "target"), 1)
+        elif kind == "for" or kind == "with":
+            target_name: str = ""
+            if thas(node, "target"):
+                target_name = tacc(node, "target")
+            tset(unknown, target_name, 1)
+        elif kind == "name":
+            tset(reads, tacc(node, "id"), 1)
+        elif kind is None and thas(node, "excslot"):
+            slot: str | None = None
+            if tacc(node, "excslot") is not None:
+                slot = tacc(node, "excslot")
+            if slot is not None:
+                tset(unknown, slot, 1)
+        for key, value in titems(node):
+            if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
+                continue
+            if tisnode(value) or isinstance(value, list):
+                stack.append(value)
+    owned: Dict[str, int] = {}
+    for name, values in writes.items():
+        if thas(unknown, name) or thas(reads, name) or not values:
+            continue
+        fresh = True
+        for value in values:
+            if tacc(value, "kind") not in {"list", "dict"}:
+                fresh = False
+        if fresh:
+            tset(owned, name, 1)
+    return owned
 
 
 def _mir_node_cost(node: Any) -> int:
@@ -2784,7 +2959,7 @@ class _FnLowerer:
                 touched.append(name)
         return touched
 
-    def _try_pack(self, names: list[str], written: list[str] | None = None) -> int:
+    def _try_pack(self, names: list[str], written: list[str] | None = None, owned: list[str] | None = None) -> int:
         vid: int = self.builder.emit_val(MIR_TRYPACK, -1, -1, MIR_P)
         entry = "trypack " + " ".join(names)
         if written:
@@ -2792,10 +2967,17 @@ class _FnLowerer:
             # separator: the outline's stores through the env pointers
             # are bare memory writes the parent's ownership counting
             # cannot see, so a slot the body writes must stay out of the
-            # teardown discipline. A slot it only reads is a borrowed
-            # alias the counting tolerates - the read-only capture is
-            # what lets try-region containers count at all.
+            # teardown discipline unless the copy-out transfer owns it.
+            # A slot it only reads is a borrowed alias the counting
+            # tolerates - the read-only capture is what lets try-region
+            # containers count at all.
             entry += " ;w " + " ".join(written)
+        if owned:
+            # `;ow` is the subset of writes whose values are provably
+            # fresh constructions and whose objects the outline never
+            # reads. Emission copies those slots through shadow storage
+            # and adopts the final construction reference after the call.
+            entry += " ;ow " + " ".join(owned)
         self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = entry
         return vid
 
@@ -2837,7 +3019,8 @@ class _FnLowerer:
         body: list[Dict[str, Any]] = _mir_items(stmt, "body")
         env_names: list[str] = self._try_env_names(body)
         written_names: list[str] = sorted(name for name in _mir_written_names(body) if name in env_names)
-        env: int = self._try_pack(env_names, written_names)
+        owned_names: list[str] = sorted(name for name in _mir_owned_write_names(body) if name in written_names)
+        env: int = self._try_pack(env_names, written_names, owned_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -2948,7 +3131,8 @@ class _FnLowerer:
                 tset(inner, flag, tacc(stmt, flag))
         env_names: list[str] = self._try_env_names([inner])
         written_names: list[str] = sorted(name for name in _mir_written_names([inner]) if name in env_names)
-        env: int = self._try_pack(env_names, written_names)
+        owned_names: list[str] = sorted(name for name in _mir_owned_write_names([inner]) if name in written_names)
+        env: int = self._try_pack(env_names, written_names, owned_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.

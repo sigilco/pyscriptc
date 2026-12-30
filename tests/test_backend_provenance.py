@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -146,6 +147,87 @@ path = "impl.c"
     assert rows[0]["capability"] == "net.http"
     assert rows[0]["inputs"][0]["path"] == "impl.c"
     assert rows[0]["manifestSha256"] == hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+
+
+def test_backend_provenance_uses_target_selected_link_inputs(tmp_path: Path) -> None:
+    (tmp_path / "impl.c").write_text("int impl(void) { return 1; }\n", encoding="utf-8")
+    manifest_path = tmp_path / "ffi.toml"
+    manifest_path.write_text(
+        """
+[manifest]
+module = "demo_backend"
+ps_abi = 1
+format = 1
+libs = ["curl"]
+
+[link.linux]
+libs = ["ssl"]
+lib_dirs = ["linux/lib"]
+
+[link.x86_64-linux-gnu]
+libs = ["z"]
+
+[backend]
+name = "demo"
+capability = "net.http"
+version = "1.0"
+abi = 0
+
+[[source]]
+path = "impl.c"
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    rows = backend_provenance([load_manifest(manifest_path)], target="x86_64-linux-gnu")
+
+    assert rows[0]["libs"] == ["z"]
+    assert rows[0]["libDirs"] == ["linux/lib"]
+    assert rows[0]["dynamicDependencies"] == [{"name": "z", "source": "libs"}]
+
+
+def test_compile_report_carries_target_selected_backend_inputs(tmp_path: Path) -> None:
+    (tmp_path / "impl.c").write_text("int demo_backend_impl(void) { return 1; }\n", encoding="utf-8")
+    manifest_path = tmp_path / "ffi.toml"
+    if sys.platform == "darwin":
+        selector = "macos"
+    elif sys.platform in {"win32", "cygwin"}:
+        selector = "windows"
+    else:
+        selector = "linux"
+    manifest_path.write_text(
+        f"""
+[manifest]
+module = "demo_backend"
+ps_abi = 1
+format = 1
+
+[link.{selector}]
+lib_dirs = ["target-vendor/lib"]
+
+[backend]
+name = "demo"
+capability = "net.http"
+version = "1.0"
+abi = 0
+
+[[source]]
+path = "impl.c"
+""".lstrip(),
+        encoding="utf-8",
+    )
+    source = write_case(tmp_path, "program.py", "print('ok')\n")
+    digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nname = "demo"\nversion = "0.1.0"\n\n[tool.pyscriptc]\ntrusted-backends = ["net.http={digest}"]\n',
+        encoding="utf-8",
+    )
+
+    got = run_cli("compile", str(source), "--skip-check", "--ffi", str(manifest_path))
+
+    assert got.returncode == 0, got.stderr
+    report = json.loads((tmp_path / "program.report.json").read_text(encoding="utf-8"))
+    assert report["backendBindings"][0]["libDirs"] == ["target-vendor/lib"]
 
 
 def manifest_for_trust_test(tmp_path: Path) -> Path:

@@ -59,6 +59,7 @@ Diagnostic codes, all in the `PS4xxx` block that belongs to the FFI lane:
 from __future__ import annotations
 
 import re
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,6 +129,7 @@ _METHOD_KEYS = frozenset(
 # return, so the row names the handle, the attribute's type and the abi.
 _ATTR_KEYS = frozenset({"name", "handle", "type", "abi", "probe"})
 _BACKEND_KEYS = frozenset({"name", "capability", "version", "abi"})
+_LINK_TARGET_KEYS = frozenset({"libs", "lib_dirs", "frameworks", "framework_dirs", "msvc_libs"})
 # A Python identifier, the only name shape the manifest accepts.
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -141,6 +143,38 @@ _C_SYMBOL = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # are allowed (`stdc++`, `foo-1`); a dot is not (`libz.so` means the author
 # wrote the file name where `-l` wants the bare name).
 _LIB_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_+-]*$")
+
+# A target selector: an OS family (`macos`, `ios`, `linux`, `android`,
+# `windows` or `wasm`) or an exact zig-style triple. Dots are part of exact
+# triples such as `aarch64-linux-gnu.2.39`.
+_TARGET_SELECTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_+.-]*$")
+
+
+def _target_family(target: str | None) -> str:
+    """The OS-family selector for a compile target, or the host when unspecified."""
+    if target is None:
+        if sys.platform == "darwin":
+            return "macos"
+        if sys.platform == "linux":
+            return "linux"
+        if sys.platform in {"win32", "cygwin"}:
+            return "windows"
+        return ""
+    lowered = target.lower()
+    if lowered.startswith("wasm") or "wasi" in lowered:
+        return "wasm"
+    if "apple-ios" in lowered or "-ios" in lowered:
+        return "ios"
+    if "android" in lowered:
+        return "android"
+    if "macos" in lowered or "apple-darwin" in lowered:
+        return "macos"
+    if "linux" in lowered:
+        return "linux"
+    if "windows" in lowered or "mingw" in lowered:
+        return "windows"
+    return ""
+
 
 # A C type spelling for a handle, `sqlite3 *` or `struct foo *`.
 _C_TYPE = re.compile(r"^[A-Za-z_][A-Za-z0-9_ ]*\*$|^[A-Za-z_][A-Za-z0-9_]*$")
@@ -365,6 +399,23 @@ class BackendBinding:
 
 
 @dataclass(frozen=True)
+class TargetLink:
+    """The link inputs selected by one `[link.<target>]` table.
+
+    `libs` is tri-state: `None` leaves the library list untouched, while a
+    tuple (including the empty tuple) replaces the default library list for
+    the selected target. The other vectors are additive.
+    """
+
+    selector: str
+    libs: tuple[str, ...] | None
+    lib_dirs: tuple[str, ...]
+    frameworks: tuple[str, ...]
+    framework_dirs: tuple[str, ...]
+    msvc_libs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class FfiManifest:
     """A validated manifest: the module surface plus the link inputs.
 
@@ -375,7 +426,10 @@ class FfiManifest:
     frameworks use the same bare-name contract: `framework_dirs` becomes
     `-F` search paths and each `frameworks` entry becomes one
     `-framework <name>` pair. `msvc_libs` entries are the MSVC spelling:
-    each bare name becomes one `<name>.lib` link input.
+    each bare name becomes one `<name>.lib` link input. `[link.<target>]`
+    tables select the same vectors for an OS family or an exact target
+    triple; a selected `libs` row replaces the default library list, while
+    search directories, frameworks and MSVC inputs are additive.
     """
 
     module: str
@@ -393,6 +447,7 @@ class FfiManifest:
     frameworks: tuple[str, ...] = ()
     framework_dirs: tuple[str, ...] = ()
     msvc_libs: tuple[str, ...] = ()
+    target_links: tuple[TargetLink, ...] = ()
     methods: tuple[ManifestMethod, ...] = ()
     attrs: tuple[ManifestAttr, ...] = ()
     aliases: tuple[str, ...] = ()
@@ -491,27 +546,65 @@ class FfiManifest:
                     units.append(resolved_units[unit_index])
         return units
 
-    def link_flags(self) -> list[str]:
+    def _matching_target_links(self, target: str | None) -> list[TargetLink]:
+        """The target link rows that select `target`, family rows before exact rows."""
+        family: str = _target_family(target)
+        selected: list[TargetLink] = []
+        exact: list[TargetLink] = []
+        for row in self.target_links:
+            if row.selector == family:
+                selected.append(row)
+            elif target is not None and row.selector == target:
+                exact.append(row)
+        for row in exact:
+            selected.append(row)
+        return selected
+
+    def selected_link_inputs(
+        self, target: str | None = None
+    ) -> tuple[list[str], list[str], list[str], list[str], list[str]]:
+        """The effective link vectors for `target`, after target-row selection.
+
+        The tuple order is libs, library search directories, frameworks,
+        framework search directories and MSVC libraries. Omitting `target`
+        means the host target, matching the compile driver's own default.
+        """
+        libs: list[str] = list(self.libs)
+        lib_dirs: list[str] = list(self.lib_dirs)
+        frameworks: list[str] = list(self.frameworks)
+        framework_dirs: list[str] = list(self.framework_dirs)
+        msvc_libs: list[str] = list(self.msvc_libs)
+        for row in self._matching_target_links(target):
+            if row.libs is not None:
+                libs = list(row.libs)
+            lib_dirs.extend(row.lib_dirs)
+            frameworks.extend(row.frameworks)
+            framework_dirs.extend(row.framework_dirs)
+            msvc_libs.extend(row.msvc_libs)
+        return libs, lib_dirs, frameworks, framework_dirs, msvc_libs
+
+    def link_flags(self, target: str | None = None) -> list[str]:
         """The `-L` and `-l` arguments this manifest adds, in that order.
 
         A manifest that vendors its C contributes nothing here, so the link
         line of a manifest-free build stays exactly the shape it had before
         the FFI gate.
         """
+        libs, lib_dirs, frameworks, framework_dirs, msvc_libs = self.selected_link_inputs(target)
         flags: list[str] = []
-        for directory in self.lib_dirs:
+        for directory in lib_dirs:
             flags.append(f"-L{directory}")
-        for library in self.libs:
+        for library in libs:
             flags.append(f"-l{library}")
         base = self.path.parent
-        for directory in self.framework_dirs:
+        for directory in framework_dirs:
             search = Path(directory)
             if not search.is_absolute():
                 search = base / search
             flags.append(f"-F{search}")
-        for framework in self.frameworks:
+        for framework in frameworks:
             flags.extend(["-framework", framework])
-        for library in self.msvc_libs:
+        for library in msvc_libs:
             flags.append(f"{library}.lib")
         return flags
 
@@ -679,6 +772,7 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
     attrs = _build_attrs(data, path=path, handle_names=handle_names)
     _reject_name_collisions(handles, consts, functions, path=path)
     backend = _build_backend(data, path=path)
+    target_links = _build_target_links(data, path=path)
 
     return FfiManifest(
         module,
@@ -696,6 +790,7 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
         tuple(frameworks),
         tuple(framework_dirs),
         tuple(msvc_libs),
+        target_links,
         methods,
         attrs,
         tuple(aliases),
@@ -768,6 +863,55 @@ def _check_lib_dir(directory: str, *, key: str = "lib_dirs", path: Path | None, 
             path,
             where,
         )
+
+
+def _build_target_links(data: dict[str, Any], *, path: Path | None) -> tuple[TargetLink, ...]:
+    """Validate the optional `[link.<target>]` tables."""
+    if "link" not in data:
+        return ()
+    raw: Any = data["link"]
+    if not isinstance(raw, dict):
+        raise FfiManifestError("PS4005", "[link] is not a table", path, "[link]")
+    rows: list[TargetLink] = []
+    for selector, entry_raw in raw.items():
+        where = f"[link.{selector}]"
+        if not isinstance(selector, str) or not _TARGET_SELECTOR.match(selector):
+            raise FfiManifestError("PS4005", f"the target selector {selector!r} is not a target name", path, where)
+        if not isinstance(entry_raw, dict):
+            raise FfiManifestError("PS4005", "a target link entry is not a table", path, where)
+        table: dict[str, Any] = entry_raw
+        _reject_unknown_keys(table, _LINK_TARGET_KEYS, path=path, where=where)
+        libs: tuple[str, ...] | None = None
+        if "libs" in table:
+            libs = _optional_str_list(table, "libs", path=path, where=where)
+        lib_dirs = _optional_str_list(table, "lib_dirs", path=path, where=where)
+        frameworks = _optional_str_list(table, "frameworks", path=path, where=where)
+        framework_dirs = _optional_str_list(table, "framework_dirs", path=path, where=where)
+        msvc_libs = _optional_str_list(table, "msvc_libs", path=path, where=where)
+        if libs is None and not lib_dirs and not frameworks and not framework_dirs and not msvc_libs:
+            raise FfiManifestError("PS4005", "a target link entry declares no link inputs", path, where)
+        if libs is not None:
+            for library in libs:
+                _check_link_name(library, key="libs", path=path, where=where)
+        for directory in lib_dirs:
+            _check_lib_dir(directory, path=path, where=where)
+        for framework in frameworks:
+            _check_link_name(framework, key="frameworks", path=path, where=where)
+        for directory in framework_dirs:
+            _check_lib_dir(directory, key="framework_dirs", path=path, where=where)
+        for library in msvc_libs:
+            _check_link_name(library, key="msvc_libs", path=path, where=where)
+        rows.append(
+            TargetLink(
+                selector=selector,
+                libs=libs,
+                lib_dirs=lib_dirs,
+                frameworks=frameworks,
+                framework_dirs=framework_dirs,
+                msvc_libs=msvc_libs,
+            )
+        )
+    return tuple(rows)
 
 
 def _table_list(data: dict[str, Any], key: str) -> list[Any]:

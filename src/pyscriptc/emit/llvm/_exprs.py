@@ -56,6 +56,8 @@ _INT_HELPER = {
     "*": "imul",
     "//": "floordiv",
     "%": "imod",
+    "//nz": "floordivnz",
+    "%nz": "imodnz",
     "<<": "ishl",
     ">>": "ishr",
 }
@@ -296,6 +298,10 @@ class ExprsMixin(EmitterBase):
                 self.line(f"{reg} = {_INT_INS[op]} i64 {left}, {right}")
                 return reg
             return self.helper_call(_INT_HELPER[op], "i64", [left, right])
+        if kind == "bool" and op in _INT_INS:
+            reg = self.tmp()
+            self.line(f"{reg} = {_INT_INS[op]} i1 {left}, {right}")
+            return reg
         if kind == "float":
             if op in _FOP:
                 reg = self.tmp()

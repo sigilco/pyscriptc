@@ -39,6 +39,7 @@ TYPE_KINDS = {
     "buffer",
     "bytearray",
     "dynval",
+    "union",
     "iter",
 }
 # The element kinds a buffer may carry (issue #372): flat numeric arrays
@@ -155,6 +156,12 @@ def zdi_variants() -> dict[str, int]:
 
 
 def type_key(typ: dict[str, Any]) -> str:
+    key = _type_key_shaped(typ)
+    mark = tget(typ, "phantom")
+    return f"{key}#{mark}" if mark else key
+
+
+def _type_key_shaped(typ: dict[str, Any]) -> str:
     kind = _kind(typ)
     if kind == "list":
         if not thas(typ, "elem"):
@@ -189,6 +196,11 @@ def type_key(typ: dict[str, Any]) -> str:
         # It matches only itself: a dynamic value is never type-equal to a
         # concrete type, the same rule the unresolved slot follows.
         return "dynval"
+    if kind == "union":
+        # A mixed/scalar tagged union: the arm list is the type, so the key
+        # is order-insensitive exactly like the annotation former's sort.
+        arms = sorted(type_key(arm) for arm in typ.get("arms", []))
+        return "union[" + ", ".join(arms) + "]"
     return str(kind)
 
 
@@ -309,7 +321,7 @@ def validate_expr(expr: Any, where: str) -> None:
             raise IRError(f"{where}: unsupported unary op")
         validate_expr(tget(expr, "operand"), f"{where}.operand")
     elif kind == "binary":
-        if tget(expr, "op") not in {"+", "-", "*", "//", "/", "%", "&", "|", "^", "<<", ">>", "**"}:
+        if tget(expr, "op") not in {"+", "-", "*", "//", "//nz", "/", "%", "%nz", "&", "|", "^", "<<", ">>", "**"}:
             raise IRError(f"{where}: unsupported binary op")
         validate_expr(tget(expr, "left"), f"{where}.left")
         validate_expr(tget(expr, "right"), f"{where}.right")

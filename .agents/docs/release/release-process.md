@@ -4,7 +4,7 @@ Releases are cut from master by a manual workflow and built by a tag-triggered w
 
 ## Rehearse before tagging
 
-Every release, including rc and hotfix, needs a successful rehearsal of the exact commit first. A rehearsal is a `workflow_dispatch` run of `release.yml`: the full build matrix, smoke, wheel build and wheel verify, with the version read from `pyproject.toml`. It never creates a GitHub Release and never publishes to PyPI.
+Every release, including rc and hotfix, needs a successful rehearsal of the exact commit first. A rehearsal is a `workflow_dispatch` run of `release.yml`: the preflight perf smoke and release-step tests, the full build matrix, smoke, wheel build and wheel verify, with the version read from `pyproject.toml`. It never creates a GitHub Release and never publishes to PyPI.
 
 Dispatch it on the commit you intend to release (the tip of master) with the full SHA, so the run title is `rehearsal <full SHA>`:
 
@@ -31,7 +31,9 @@ Master is PR-only, so a release is two runs of the `cut-release` workflow (Actio
 
 ## The bar
 
-`cut-release` computes the checks in `.github/scripts/release_bar.py`. Thresholds live in the top-level `env` block of `cut-release.yml`: `PATCH_MIN_COMMITS`, `PATCH_MIN_HOURS`, `PATCH_MIN_PRS`, `PATCH_MIN_USER_CHANGES`, `MINOR_MIN_FEATURES`, `MINOR_MIN_DAYS`, `MAX_PRE` (the cap shared by beta and rc iterations). Change one line there to tune. A user-visible change is a `feat`, `fix` or `perf` commit touching `src/` (runtime C included), `packaging/`, `README.md` or a user doc (anything under `docs/`).
+`cut-release` computes the checks in `.github/scripts/release_bar.py`. Thresholds live in the top-level `env` block of `cut-release.yml`: `PATCH_MIN_COMMITS`, `PATCH_MIN_HOURS`, `PATCH_MIN_PRS`, `PATCH_MIN_USER_CHANGES`, `MINOR_MIN_FEATURES`, `MINOR_MIN_DAYS`, `MAX_PRE` (the cap shared by beta and rc iterations), plus the perf-smoke knobs `PERF_SMOKE_WORKLOADS`, `PERF_SMOKE_RUNS` and `PERF_SMOKE_TIMEOUT_SECONDS`. The same three lines are mirrored in `release.yml` because the rehearsal enforces the smoke on the exact commit; tune both together. A user-visible change is a `feat`, `fix` or `perf` commit touching `src/` (runtime C included), `packaging/`, `README.md` or a user doc (anything under `docs/`).
+
+The perf smoke runs the small baseline subset in `.github/scripts/release_perf_smoke.py`: the five data workloads from the Linux reference plus `sum-squares` and `json-roundtrip`. `cut-release` turns its JSON result into the `perf smoke` bar row, so a regression uses the same `bypass_reason` discipline as every other failing check. `release.yml` runs the same smoke in preflight, so a rehearsal of the release commit cannot succeed while a data workload is beyond the committed reference ratio limit. If the host reference file is absent the smoke is a manual skip, not a failure.
 
 Inputs:
 

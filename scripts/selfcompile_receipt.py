@@ -124,7 +124,7 @@ def main() -> int:
     try:
         stage_package(workspace)
         binary = workspace / "psc-self"
-        build = compile_self(workspace, binary, ["--allow-host-libpython"])
+        build = compile_self(workspace, binary, ["--embed-python=host"])
         report["selfCompile"] = {
             "exit": build["exit"],
             "wall_seconds": build["wall_seconds"],

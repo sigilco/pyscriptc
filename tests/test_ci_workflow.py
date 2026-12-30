@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+EMBED = (ROOT / ".github" / "workflows" / "embed.yml").read_text(encoding="utf-8")
 
 
 def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
@@ -17,6 +18,18 @@ def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
     assert "needs: [unit-shards, changes]" in CI
     assert "Download this shard's result" in CI
     assert 'echo "shard $GROUP/3: skipped (compiler lanes disabled)"' in CI
+
+
+def test_windows_wheel_smoke_is_a_ci_lane() -> None:
+    """Issue #290: the pure-Python wheel proves install, compile and run on Windows."""
+    assert "windows-wheel-smoke:" in CI
+    assert "name: windows wheel install smoke" in CI
+    assert "runs-on: windows-2022" in CI
+    assert "- windows-wheel-smoke" in CI
+    assert 'uv pip install --python "$work\\venv\\Scripts\\python.exe" "$($wheel.FullName)" ziglang' in CI
+    assert (
+        '& "$work\\venv\\Scripts\\pyscriptc.exe" compile "$work\\hello.py" --emit bin -o "$work\\hello-bin.exe"' in CI
+    )
 
 
 def test_root_architecture_doc_is_in_the_documentation_bubble() -> None:
@@ -37,7 +50,15 @@ def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
     platform = CI.split("  macos-platform:", 1)[1]
     platform = platform.split("\n  linux-container-suite:", 1)[0]
     assert "runs-on: macos-15" in platform
+    assert "group: ci-macos-platform" in platform
+    assert "cancel-in-progress: false" in platform
     mobile = CI.split("  mobile-archives:", 1)[1]
     mobile = mobile.split("\n  # The library receipt", 1)[0]
     assert "os: macos-26" not in mobile
     assert "- os: ubuntu-24.04" in mobile
+
+
+def test_embed_acceptance_uses_the_available_pr_apple_pool() -> None:
+    """The embed PR cell shares the macos-15 capacity direction."""
+    assert "- os: macos-15" in EMBED
+    assert "os: macos-26" not in EMBED

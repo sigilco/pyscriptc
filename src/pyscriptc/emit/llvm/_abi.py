@@ -810,7 +810,11 @@ class AbiMixin(EmitterBase):
             for cls in _items(self.module, "classes"):
                 cls_name = _opt_str(cls, "name")
                 if cls_name and cls_name not in ids:
-                    ids[cls_name] = next_id if next_id < 64 else 0
+                    # The rc word carries thirty layout bits. The runtime's
+                    # first 64 rows are its fast table; larger user layouts
+                    # register in its exact overflow rows, so class identity
+                    # must never collapse onto zero.
+                    ids[cls_name] = next_id if next_id < (1 << 30) else 0
                     next_id += 1
             self._class_layout_ids = ids
         ids: dict[str, int] = self._class_layout_ids
@@ -890,7 +894,7 @@ class AbiMixin(EmitterBase):
         if kind in {"str", "bytes"}:
             length, ptr = self._buf_parts(value)
             return [(f"i64 {length}", "i64"), (f"ptr {ptr}", "ptr")]
-        if kind in {"list", "dict", "class", "exc", "func", "dynval", "iter", "bytearray"}:
+        if kind in {"list", "dict", "class", "exc", "func", "dynval", "union", "iter", "bytearray"}:
             return [(f"ptr {value}", "ptr")]
         raise IRError(f"cannot pass {kind} to a runtime call")
 
@@ -951,7 +955,19 @@ class AbiMixin(EmitterBase):
         if kind == "bool":
             width: str = (
                 "i64"
-                if symbol in {"ps_server_is_serving", "ps_task_done", "ps_task_cancel", "ps_task_cancelled"}
+                if symbol
+                in {
+                    "ps_server_is_serving",
+                    "ps_task_done",
+                    "ps_task_cancel",
+                    "ps_task_cancelled",
+                    "ps_loop_is_closed",
+                    "ps_cfuture_exception_wait",
+                    "ps_cfuture_exception_wait_all",
+                    "ps_cfuture_done",
+                    "ps_cfuture_cancel",
+                    "ps_cfuture_cancelled",
+                }
                 else "i32"
             )
             self._abi_decl(symbol, width, types)
@@ -960,7 +976,13 @@ class AbiMixin(EmitterBase):
             self._abi_decl(symbol, "void", types)
             self._call_void(symbol, rendered)
             return finish("")
-        if kind in {"list", "dict", "func", "exc", "dynval", "iter", "bytearray"} or (
+        if symbol == "ps_union_ptr":
+            # Unlike a class constructor helper, the union projection returns
+            # the payload pointer itself; the class-allocation/out-parameter
+            # ABI would fabricate a fresh shell and destroy object identity.
+            self._abi_decl(symbol, "ptr", types)
+            return finish(self._call_ret("ptr", symbol, rendered))
+        if kind in {"list", "dict", "func", "exc", "dynval", "union", "iter", "bytearray"} or (
             kind == "class"
             and (
                 _opt_str_or_none(ret, "name")
@@ -979,6 +1001,8 @@ class AbiMixin(EmitterBase):
                     "AsyncSemaphore",
                     "AsyncQueue",
                     "AsyncTaskGroup",
+                    "AsyncEventLoop",
+                    "ConcurrentFuture",
                     "ThreadCall",
                     # The ndarray carrier (issue #496): the value is the
                     # pointer to the runtime's record, not a class layout.
@@ -1174,6 +1198,39 @@ class AbiMixin(EmitterBase):
         name_len, name_ptr = self._buf_parts(name)
         daemon: int = _opt_int(meta, "daemon", 0)
         return self._call_ret("ptr", "ps_thread_new", [f"ptr {pair}", f"i64 {daemon}", f"ptr {name_ptr}"])
+
+    def _emit_loop_call_threadsafe(self, expr: dict[str, Any], values: list[str]) -> str:
+        """`loop.call_soon_threadsafe(fn, ...)`: build the bound callback pair
+        in the producer thread and push it through the loop's synchronized
+        handoff queue. The pair is void env-first because the lowering only
+        accepts None-returning callbacks with every argument bound."""
+        meta: dict[str, Any] = _node_thread(expr)
+        closure = _thread_closure(meta)
+        pair = self.emit_closure(closure)
+        env_slot = self.tmp()
+        env = self.tmp()
+        self.line(f"{env_slot} = getelementptr ptr, ptr {pair}, i64 1")
+        self.line(f"{env} = load ptr, ptr {env_slot}")
+        # The producer may end its own reference before the loop drains the
+        # row. Explicit str/bytes arguments therefore acquire one bridge-owned
+        # backing reference in addition to the closure cell.
+        for index, item in enumerate(closure.get("env") or []):
+            if item.get("init") is None or self._t_kind(item.get("type")) not in {"str", "bytes"}:
+                continue
+            entry = env if index == 0 else self.tmp()
+            if index != 0:
+                self.line(f"{entry} = getelementptr ptr, ptr {env}, i64 {index}")
+            cell = self.tmp()
+            data_slot = self.tmp()
+            data = self.tmp()
+            self.line(f"{cell} = load ptr, ptr {entry}")
+            self.line(f"{data_slot} = getelementptr %ps.buf, ptr {cell}, i32 0, i32 1")
+            self.line(f"{data} = load ptr, ptr {data_slot}")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {data})")
+        self._abi_decl("ps_loop_call_threadsafe", "void", ["ptr", "ptr"])
+        self._call_void("ps_loop_call_threadsafe", [f"ptr {values[0]}", f"ptr {pair}"])
+        return ""
 
     def _emit_timer_new(self, expr: dict[str, Any], values: list[str]) -> str:
         """`threading.Timer(interval, fn, args)`: the thread record with the

@@ -1,14 +1,17 @@
 /* The FFI adapter unit for Apple Accelerate (vDSP), the platform's
-   vector library. The library is the real one (the framework Accelerate
-   on the link line); this file is only the marshalling glue the
-   manifest needs: the runtime's PsSeq handles carry tagged 8-byte
+   vector library. On macOS the library is the real one (the framework
+   Accelerate on the link line); other platforms use the scalar fallback
+   so the conformance program still links. This file is the marshalling
+   glue the manifest needs: the runtime's PsSeq handles carry tagged 8-byte
    slots, so the adapter copies the slots into the float arrays vDSP
    wants and copies the result back into a fresh sequence. The library
    does the vector work. */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __APPLE__
 #include <Accelerate/Accelerate.h>
+#endif
 #include "ps_rt.h"
 
 /* The float payload of one list slot. The runtime's list slot is 8
@@ -46,7 +49,13 @@ void *ps_ffi_veclib_vmul(void *a_handle, void *b_handle) {
         fa[i] = (float)slot_double(a, i);
         fb[i] = (float)slot_double(b, i);
     }
+#ifdef __APPLE__
     vDSP_vmul(fa, 1, fb, 1, fc, 1, (vDSP_Length)n);
+#else
+    for (int64_t i = 0; i < n; i++) {
+        fc[i] = fa[i] * fb[i];
+    }
+#endif
     PsSeq *out = seq_of_floats(fc, n);
     free(fa);
     free(fb);
@@ -63,7 +72,13 @@ double ps_ffi_veclib_sum(void *a_handle) {
         fa[i] = (float)slot_double(a, i);
     }
     float total = 0.0f;
+#ifdef __APPLE__
     vDSP_sve(fa, 1, &total, (vDSP_Length)n);
+#else
+    for (int64_t i = 0; i < n; i++) {
+        total += fa[i];
+    }
+#endif
     free(fa);
     return (double)total;
 }

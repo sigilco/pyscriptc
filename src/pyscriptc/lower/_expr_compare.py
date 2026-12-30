@@ -28,6 +28,7 @@ from pyscriptc.lower._core import (
     _SCALAR,
     _attr,
     _binary_int,
+    _carries_union,
     _compare,
     _const_bool,
     _const_int,
@@ -67,6 +68,10 @@ class ExprCompareMixin:
             left = self._expr(node.left, left_expect)
         else:
             left = self._expr(node.left)
+            if tacc(tacc(left, "type"), "kind") == "class" and not tget(
+                self.classes.get(tget(tacc(left, "type"), "name", ""), {}), "synthetic"
+            ):
+                left = self._pin_strict(left, self.prelude, span)
             right_expect = {"kind": "dynval"} if tacc(tacc(left, "type"), "kind") == "dynval" else None
             if (
                 right_expect is None
@@ -117,6 +122,118 @@ class ExprCompareMixin:
         if isinstance(display, ast.Dict) and not display.keys and tacc(typ, "kind") in {"dict", "dynval"}:
             return self._dict(display, span, typ)
         return None
+
+    def _union_pair_compatible(self, left_type: dict[str, Any], right_type: dict[str, Any]) -> bool:
+        """Whether two union arm types can compare equal in the lowered rules."""
+        if types_equal(left_type, right_type):
+            return True
+        lk = tacc(left_type, "kind")
+        rk = tacc(right_type, "kind")
+        if lk in _NUMERIC_EQUALITY and rk in _NUMERIC_EQUALITY:
+            return True
+        if lk == "class" and rk == "class":
+            lname = str(tget(left_type, "name"))
+            rname = str(tget(right_type, "name"))
+            return self._class_in_chain(lname, rname) or self._class_in_chain(rname, lname)
+        if lk == "list" and rk == "list" and _numeric_lists(left_type, right_type):
+            return True
+        return False
+
+    def _union_eq_union(
+        self,
+        node: ast.AST,
+        op: str,
+        left: dict[str, Any],
+        right: dict[str, Any],
+        span: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Equality of two closed unions, dispatched over both tag spaces.
+
+        Impossible arm pairs answer false for `==` (true for `!=`); possible
+        pairs recurse through the ordinary comparison rules. Both receivers
+        pin once outside the nested dispatch, while every arm-specific prelude
+        stays inside the arm branch that needs it.
+        """
+        left_type = tacc(left, "type")
+        right_type = tacc(right, "type")
+        left_pin = self._temp("uueql")
+        right_pin = self._temp("uueqr")
+        tset(self.locals, left_pin, left_type)
+        tset(self.locals, right_pin, right_type)
+        self.prelude.append(_assign_node(left_pin, left, span))
+        self.prelude.append(_assign_node(right_pin, right, span))
+        left_ref = _name(left_pin, left_type, span)
+        right_ref = _name(right_pin, right_type, span)
+        result = self._temp("uueqout")
+        tset(self.locals, result, {"kind": "bool"})
+        self.prelude.append(_assign_node(result, _const_bool(False, span), span))
+
+        def compare_left(left_projected: dict[str, Any], left_arm: dict[str, Any]) -> dict[str, Any]:
+            inner = self._temp("uueqinner")
+            tset(self.locals, inner, {"kind": "bool"})
+            self.prelude.append(_assign_node(inner, _const_bool(False, span), span))
+
+            def compare_right(right_projected: dict[str, Any], right_arm: dict[str, Any]) -> dict[str, Any]:
+                if not self._union_pair_compatible(left_arm, right_arm):
+                    return _const_bool(op == "!=", span)
+                return self._compare_values(node, op, left_projected, right_projected, span)
+
+            self.prelude.extend(self._union_dispatch_statements(right_ref, inner, span, compare_right))
+            return _name(inner, {"kind": "bool"}, span)
+
+        self.prelude.extend(self._union_dispatch_statements(left_ref, result, span, compare_left))
+        return _name(result, {"kind": "bool"}, span)
+
+    def _union_eq(
+        self,
+        node: ast.AST,
+        op: str,
+        union: dict[str, Any],
+        other: dict[str, Any],
+        span: dict[str, Any],
+        union_is_left: bool,
+    ) -> dict[str, Any]:
+        """Equality of a closed union and a non-union value.
+
+        Equality is total in Python: an arm whose type cannot meet the other
+        operand answers false rather than fencing. Compatible arms recurse
+        through the ordinary comparison rules with both operands exactly
+        typed, so user `__eq__`, container equality and numeric promotion
+        keep one implementation.
+        """
+        other_type = tacc(other, "type")
+        other_pin = self._temp("unioncmp")
+        tset(self.locals, other_pin, other_type)
+        self.prelude.append(_assign_node(other_pin, other, span))
+        pinned_other = _name(other_pin, other_type, span)
+        result = self._temp("unioneq")
+        tset(self.locals, result, {"kind": "bool"})
+        self.prelude.append(_assign_node(result, _const_bool(False, span), span))
+
+        def compatible(arm: dict[str, Any]) -> bool:
+            if types_equal(arm, other_type):
+                return True
+            ak = tacc(arm, "kind")
+            ok = tacc(other_type, "kind")
+            if ak in _NUMERIC_EQUALITY and ok in _NUMERIC_EQUALITY:
+                return True
+            if ak == "class" and ok == "class":
+                aname = str(tget(arm, "name"))
+                oname = str(tget(other_type, "name"))
+                return self._class_in_chain(aname, oname) or self._class_in_chain(oname, aname)
+            if ak == "list" and ok == "list" and _numeric_lists(arm, other_type):
+                return True
+            return False
+
+        def compare_arm(projected: dict[str, Any], arm: dict[str, Any]) -> dict[str, Any]:
+            if not compatible(arm):
+                return _const_bool(op == "!=", span)
+            if union_is_left:
+                return self._compare_values(node, op, projected, pinned_other, span)
+            return self._compare_values(node, op, pinned_other, projected, span)
+
+        self.prelude.extend(self._union_dispatch_statements(union, result, span, compare_arm))
+        return _name(result, {"kind": "bool"}, span)
 
     def _compare_values(
         self,
@@ -183,6 +300,13 @@ class ExprCompareMixin:
                 right = self._dyn_box(right, span, node)
             eq = self._abi_call("builtins", "dyn.eq", [left, right], {"kind": "bool"}, "ps_dyn_eq", span)
             return _unary_node("not", eq, {"kind": "bool"}, span) if op == "!=" else eq
+        if op in {"==", "!="} and left_kind == "union" and right_kind == "union":
+            return self._union_eq_union(node, op, left, right, span)
+        if op in {"==", "!="} and (left_kind == "union" or right_kind == "union"):
+            union_is_left = left_kind == "union"
+            union = left if union_is_left else right
+            other = right if union_is_left else left
+            return self._union_eq(node, op, union, other, span, union_is_left)
         if op in {"==", "!="}:
             if same_class:
                 info = self.classes.get(str(tacc(tacc(left, "type"), "name")))
@@ -262,6 +386,16 @@ class ExprCompareMixin:
             else:
                 eq = self._abi_call("builtins", "bytearray.eq", [left, right], {"kind": "bool"}, "ps_bytes_eq_ba", span)
             return _unary_node("not", eq, {"kind": "bool"}, span) if op == "!=" else eq
+        if op in {"==", "!="} and left_kind in _NUMERIC_EQUALITY and right_kind in _NUMERIC_EQUALITY:
+            # CPython's bool is an int subclass. Equality normalizes it to
+            # its integer value first; a bool/float pair then rides the exact
+            # int/float comparison rather than a lossy double widen.
+            if left_kind == "bool" and right_kind != "bool":
+                left = _bool_to_int_node(left, span)
+                left_kind = "int"
+            if right_kind == "bool" and left_kind != "bool":
+                right = _bool_to_int_node(right, span)
+                right_kind = "int"
         if left_kind != right_kind or left_kind not in {
             "int",
             "float",
@@ -827,6 +961,18 @@ class ExprCompareMixin:
 
 
 _NUMERIC = {"int", "float"}
+_NUMERIC_EQUALITY = {"bool", "int", "float"}
+
+
+def _bool_to_int_node(value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+    """The `int()` conversion node for a bool, without routing through the source-level call gate."""
+    return {
+        "kind": "call",
+        "callee": {"kind": "builtin", "name": "int"},
+        "args": [value],
+        "type": {"kind": "int"},
+        "span": span,
+    }
 
 
 def _is_empty_display(node: ast.expr) -> bool:
@@ -850,8 +996,10 @@ def _mk_span(span: dict[str, Any]) -> _ir.Span:
     return dict_to_span_local(span)
 
 
-def _mk_type(typ: dict[str, Any]) -> _ir.T:
-    """The T record the dict-IR type spells."""
+def _mk_type(typ: dict[str, Any]) -> Any:
+    """The T record the dict-IR type spells; union-carrying types stay raw."""
+    if isinstance(typ, dict) and _carries_union(typ):
+        return typ
     return dict_to_type(typ)
 
 

@@ -62,6 +62,7 @@ class CompileReport(TypedDict, total=False):
     backendBindings: list[dict]
     fallback: PlaneMap
     fences: list[Diagnostic]
+    hostDependencyStaging: str
     islandImports: list[str]
     notes: list[Note]
     outcome: str

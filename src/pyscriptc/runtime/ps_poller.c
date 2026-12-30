@@ -31,19 +31,21 @@
      descriptor number the process reuses later starts clean.
 
    The self-pipe: the loop owns one pipe it writes a single byte into from a
-   context outside the loop's drive (a signal handler today, a worker thread
-   later). The poller registers the pipe's read end on the same handle, so
-   an external wakeup interrupts the wait without a signal to the poll call
-   itself. `ps_poller_wake()` writes the byte; the poller drains the pipe
-   itself after the wait returns.
+   worker thread. The poller registers the pipe's read end on the same
+   handle, so an external wakeup interrupts the wait without a signal to the
+   poll call itself. `ps_poller_wake()` writes the byte; the poller drains
+   the pipe itself after the wait returns. The pipe is process-lifetime once
+   created: a producer can be preempted between accepting a bridge row and
+   writing the wakeup byte, so closing the pipe at run reset would let that
+   late write hit a closed or reused descriptor.
 
    Readiness is level-triggered, the way `selectors` and `poll` report it: a
    row is ready when the fd is ready right now. The caller must drain what it
    read; a row that stays ready stays ready.
 
    The poller is not reentrant and is owned by the loop: one per thread that
-   runs a loop, created lazily on the first poll and closed at reset. The
-   kernel handle (a kqueue or an epoll set) persists across waits, so a
+   runs a loop, created lazily on the first poll; its self-pipe is process-lifetime
+   once created. The kernel handle (a kqueue or an epoll set) persists across waits, so a
    registration made on one wait is still live on the next.
 */
 
@@ -840,11 +842,11 @@ int ps_poller_wait(PsPollFd *fds, int count, int timeout_ms) {
 
 void ps_poller_reset(void) {
     ps_nwatches = 0;
-    if (ps_pipe_read >= 0) {
-        close(ps_pipe_read);
-        close(ps_pipe_write);
-        ps_pipe_read = ps_pipe_write = -1;
-    }
+    /* The self-pipe deliberately survives the run reset. A reverse-bridge
+       producer can be descheduled after its row is accepted and before it
+       writes the wakeup byte; closing the pipe here would turn that legal
+       race into a write on a closed or reused descriptor. A stale byte is
+       harmless: the next wait drains it once. */
 }
 
 #endif /* poller backends */

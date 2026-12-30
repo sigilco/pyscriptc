@@ -303,6 +303,7 @@ def _lower_units(
     main_package: str = "",
     path0: Path | None = None,
     staged_data: list[tuple[Path, bytes]] | None = None,
+    payload_root: Path | None = None,
     package_mode: bool = False,
     unit_failures: list[dict[str, Any]] | None = None,
     roots: RootSet | None = None,
@@ -332,8 +333,9 @@ def _lower_units(
     # sibling data files threads the compile-time root and the program name
     # into every unit, so `__file__` and the constants folded from it emit
     # the relocation rebase instead of the bare frozen path.
-    data_rebase_root = os.path.abspath(str(root)) if staged_data else ""
-    data_rebase_name = root.name if staged_data else ""
+    data_base = payload_root if payload_root is not None else root
+    data_rebase_root = os.path.abspath(str(data_base)) if staged_data else ""
+    data_rebase_name = data_base.name if staged_data else ""
 
     # A bridge is built per file: mypy's TypeMap covers one module, so a
     # package tree runs the checker once per unit and lowering consults the
@@ -388,7 +390,7 @@ def _lower_units(
     if program and _boxed.force_island():
         forced = _program_island(
             units,
-            root,
+            data_base,
             entry,
             main_package,
             path0,
@@ -426,7 +428,7 @@ def _lower_units(
             # boxed:begin
             island = _program_island(
                 units,
-                root,
+                data_base,
                 entry,
                 main_package,
                 path0,
@@ -442,7 +444,20 @@ def _lower_units(
             return _fenced_module(root, fences), []
     else:
         owners = {}
+    program_class_exports: dict[str, dict[str, Any]] = {}
+    for unit_name, _unit_path, _unit_pkg in units:
+        for _export_name, row in (exports.get(unit_name) or {}).items():
+            if not isinstance(row, dict) or tget(row, "kind") != "class" or not thas(row, "info"):
+                continue
+            class_name = tget(row, "name")
+            if isinstance(class_name, str) and class_name and class_name not in program_class_exports:
+                program_class_exports[class_name] = copy.deepcopy(tacc(row, "info"))
     ir_common = _dep_ir_common(dep_cache, program, entry, dep_names, island_group, root_set, exports)
+    if ir_common is not None:
+        # Closed-world dispatch reads the whole active class table, not only
+        # the import rows one unit names. A sibling subclass is therefore
+        # cache-relevant even when the unit never imports it directly.
+        tset(ir_common, "classes", _depir.digest_of(program_class_exports))
 
     functions: list[dict[str, Any]] = []
     classes: list[dict[str, Any]] = []
@@ -501,6 +516,7 @@ def _lower_units(
                         ir_ctx=ir_ctx,
                         data_rebase_root=data_rebase_root,
                         data_rebase_name=data_rebase_name,
+                        program_classes=program_class_exports,
                     )
                 # boxed:begin
                 needs_island = needs_island or _boxed.unit_needs_island(module)
@@ -611,7 +627,7 @@ def _lower_units(
         if not split_ready:
             island = _program_island(
                 units,
-                root,
+                data_base,
                 entry,
                 main_package,
                 path0,
@@ -805,6 +821,7 @@ def _lower_one_unit(
     ir_ctx: dict[str, Any] | None,
     data_rebase_root: str = "",
     data_rebase_name: str = "",
+    program_classes: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], int, list[dict[str, Any]]]:
     """Lower one unit of the real pass: its module, the exception codes it used, its module fences.
 
@@ -837,6 +854,7 @@ def _lower_one_unit(
     # its seed is its own source and CPython resolves the cycle.
     lowerer._boxed_island_unit = name in island_group
     lowerer._boxed_island_group = island_group
+    lowerer.program_class_exports = program_classes or {}
     per_file_bridge = bridge_for(path)
     lowerer.bridge = per_file_bridge
     # The package-wide pin map rides the per-file bridge: the
@@ -2581,6 +2599,13 @@ def _class_export(info: dict[str, Any]) -> dict[str, Any]:
         for mname in raw_methods:
             tset(methods, mname, raw_methods[mname])
     tset(exported, "methods", methods)
+    contract_methods: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
+    if thas(info, "contract_methods"):
+        raw_contracts: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = tacc(info, "contract_methods")
+        for mname in raw_contracts:
+            tset(contract_methods, mname, raw_contracts[mname])
+    if contract_methods:
+        tset(exported, "contract_methods", contract_methods)
     method_kind: dict[str, str] = {}
     if thas(info, "method_kind"):
         raw_kind: dict[str, str] = tacc(info, "method_kind")
@@ -2642,6 +2667,14 @@ def _class_export(info: dict[str, Any]) -> dict[str, Any]:
             chain.append(cname)
     tset(exported, "chain", chain)
     tset(exported, "imported", True)
+    if tget(info, "protocol"):
+        tset(exported, "protocol", True)
+    if tget(info, "abstract_capable"):
+        tset(exported, "abstract_capable", True)
+    if thas(info, "abstract_methods"):
+        tset(exported, "abstract_methods", list(tacc(info, "abstract_methods")))
+    if tget(info, "generated_eq"):
+        tset(exported, "generated_eq", True)
     if thas(info, "generated_init"):
         generated_init: str = tacc(info, "generated_init")
         tset(exported, "generated_init", generated_init)

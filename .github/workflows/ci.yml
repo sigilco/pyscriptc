@@ -309,6 +309,7 @@ jobs:
       - windows-native-compile
       - windows-native-compile-arm64
       - wheel-smoke
+      - windows-wheel-smoke
       - sanitize-smoke
       - tsan-smoke
       - mobile-archives
@@ -617,6 +618,13 @@ jobs:
     # iOS 15 and the release matrix keeps the macos-26 coverage.
     name: macos platform tests
     runs-on: macos-15
+    # Keep every pull request and master in one Apple queue. Without this,
+    # simultaneous PRs race for the scarce runner pool and the queued jobs are
+    # cancelled before their first step; the lane is already serial within
+    # itself, so waiting behind one repository-wide queue costs no coverage.
+    concurrency:
+      group: ci-macos-platform
+      cancel-in-progress: false
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
     timeout-minutes: 60
@@ -1118,6 +1126,11 @@ jobs:
         with:
           path: /tmp/zig.tar.xz
           key: zig-0.16.0-x86_64-linux
+      - name: Cache zig target runtimes
+        uses: actions/cache@v5
+        with:
+          path: /home/runner/.cache/zig
+          key: zig-0.16.0-windows-runtime-v1
       - name: Install zig 0.16.0
         run: |
           set -euo pipefail
@@ -1376,6 +1389,54 @@ jobs:
             echo "$py: $out"
             [ "$out" = "hello" ]
           done
+
+  # The same wheel smoke on the Windows host the pure-Python wheel claims to
+  # support (#290): install the artifact into a fresh venv, compile natively
+  # through the ziglang wheel and execute the emitted binary.
+  windows-wheel-smoke:
+    name: windows wheel install smoke
+    runs-on: windows-2022
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Stamp PostHog token
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
+        run: |
+          "TOKEN = `"$env:POSTHOG_PROJECT_TOKEN`"" | Set-Content -Encoding utf8 src/pyscriptc/_posthog_token.py
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Fresh venv, install wheel, compile and run fixture
+        env:
+          PYSC_INTERNAL: "1"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $wheel = Get-ChildItem dist\pyscriptc-*-any.whl | Select-Object -First 1
+          if ($null -eq $wheel) { throw "wheel build produced no pyscriptc wheel" }
+          $work = Join-Path $env:RUNNER_TEMP "wheel-smoke-windows"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          uv venv --python 3.14 "$work\venv"
+          uv pip install --python "$work\venv\Scripts\python.exe" "$($wheel.FullName)" ziglang
+          @'
+          def main() -> None:
+              print("hello")
+          '@ | Set-Content -Encoding utf8 "$work\hello.py"
+          & "$work\venv\Scripts\pyscriptc.exe" compile "$work\hello.py" --emit bin -o "$work\hello-bin.exe"
+          if ($LASTEXITCODE -ne 0) { throw "wheel-installed compile failed with exit $LASTEXITCODE" }
+          $out = & "$work\hello-bin.exe"
+          if ($out -ne "hello") { throw "got '$out', want 'hello'" }
+          Write-Host "windows wheel smoke: $out"
 
   # ASan+UBSan smoke: compile a small program with --sanitize=address,undefined
   # and run it. The sanitizer runtime must stay silent: any reported error or
