@@ -966,6 +966,12 @@ class Lowerer(
         db_names = getattr(self, "parse_names", None) or {}
         tree, _added_json = rewrite_db_queries(tree, db_names)
         self.parse_names = db_names
+        # The pool veneer is the same compile-time intrinsic shape: rewrite
+        # it before the compat import drops, after the db pass has added any
+        # generated compat names it needs (issue #2751).
+        from pyscriptc.lower._poolmap import rewrite_pool_maps
+
+        tree = rewrite_pool_maps(tree, self.parse_names, self.filename)
         return rewrite_compat_imports(tree)
 
     def _ir_name(self, name: str) -> str:

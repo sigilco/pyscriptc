@@ -43,7 +43,20 @@ def worker(q: queue.Queue, out: queue.Queue) -> None:
         q.task_done()
 ```
 
-**2. Bounded parallel map.** Fan out N threads over pre-sliced input, join all of them, concatenate. No shared mutable state at all: each thread writes only its own output list, and `join` publishes it. This is the fastest correct shape because it never contends.
+**2. Bounded parallel map.** Fan out N threads over pre-sliced input, join all of them, concatenate. No shared mutable state at all: each thread writes only its own output list, and `join` publishes it. This is the fastest correct shape because it never contends. `pyscriptc.pool_map(fn, xs, workers)` is the structured form of this pattern:
+
+```python
+from pyscriptc import pool_map
+
+
+def square(value: int) -> int:
+    return value * value
+
+
+values: list[int] = pool_map(square, [1, 2, 3], 2)
+```
+
+The veneer copies the input list before any worker starts, splits it into contiguous chunks, gives every worker its own output and error slots, joins every worker, and then concatenates in input order. A worker exception is captured and re-raised by the calling thread after all joins. This is an ownership boundary, not a deep immutable snapshot: integers, floats, booleans, strings and bytes are safe values to map; if an element is itself mutable, no worker or caller may mutate it concurrently. `pool_map` is one bounded fan-out call, not a long-lived worker-pool object, and it does not implement `Portable` or `Shareable` proof types. The compile-time rewrite accepts the three arguments positionally or by their `fn`, `xs` and `workers` names; `*args` and `**kwargs` spellings are outside the v1 veneer and fence honestly. Because annotations are the lowering input, an empty input needs a typed variable rather than a bare `[]` literal.
 
 **3. Locked shared counter/table.** When state really is shared, exactly one lock guards every access, including the reads. The increment has to be inside the lock: read-modify-write is three operations, and the race window is between them.
 
