@@ -1,15 +1,11 @@
-"""Covariant nominal subclass returns (#1243).
+"""Nominal subclass substitution and closed-world virtual dispatch.
 
-A slot annotated with a class accepts a value whose class is a nominal
-subclass of it when the subclass adds no instance fields. The slot keeps
-the concrete class: dispatch is static (`cls.{owner}.{method}`), so a
-`Base`-typed slot would call the base's method on a subclass value and
-answer differently from CPython. A subclass that adds a field keeps the
-PS1003 fence and the fence names the field; a def whose returns split
-over two subclasses proves no concrete class and keeps the fence at the
-return sites (the signature could not widen, so the static call would
-mis-dispatch). An argument annotated with the base still fences: the
-callee's body would dispatch on the annotation's class.
+A slot, parameter or return annotated with a base class accepts a primary-
+chain subclass whether or not the subclass adds instance fields: the base
+layout is a literal prefix of the object, and method/dunder reads dispatch
+on the exact runtime layout. A factory may therefore answer different
+subclasses through one base annotation and a base-typed variable may be
+reassigned across the hierarchy.
 """
 
 from __future__ import annotations
@@ -81,7 +77,7 @@ def test_direct_construction_keeps_the_concrete_slot() -> None:
     assert module["fences"] == []
 
 
-def test_subclass_with_a_field_fences_and_names_it() -> None:
+def test_subclass_with_a_field_substitutes() -> None:
     got = _fences(
         "class Base:\n"
         "    def who(self) -> str:\n"
@@ -101,12 +97,10 @@ def test_subclass_with_a_field_fences_and_names_it() -> None:
         "def make() -> Base:\n"
         "    return Sub(1)\n",
     )
-    assert got, "the field-bearing subclass must fence"
-    assert got[0]["code"] == "PS1003"
-    assert "extra" in got[0]["message"]
+    assert got == []
 
 
-def test_two_subclasses_prove_nothing_and_fence_at_the_returns() -> None:
+def test_two_subclasses_share_the_base_return_annotation() -> None:
     got = _fences(
         "class Base:\n"
         "    def who(self) -> str:\n"
@@ -128,11 +122,10 @@ def test_two_subclasses_prove_nothing_and_fence_at_the_returns() -> None:
         "        return Sub()\n"
         "    return Other()\n",
     )
-    assert got, "the split-factory def must fence"
-    assert {fence["code"] for fence in got} == {"PS1003"}
+    assert got == []
 
 
-def test_base_annotated_argument_still_fences() -> None:
+def test_base_annotated_argument_dispatches_to_the_subclass() -> None:
     got = _fences(
         "class Sender:\n"
         "    def send(self, msg: str) -> str:\n"
@@ -151,9 +144,7 @@ def test_base_annotated_argument_still_fences() -> None:
         "def probe() -> str:\n"
         '    return deliver(Logging(), "x")\n',
     )
-    assert got, "the base-annotated parameter must keep its fence"
-    assert got[0]["code"] == "PS2001"
-    assert "dispatches statically" in got[0]["message"]
+    assert got == []
 
 
 def test_covariant_compiles_and_runs_against_the_oracle(tmp_path: Path) -> None:

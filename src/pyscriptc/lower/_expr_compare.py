@@ -68,6 +68,10 @@ class ExprCompareMixin:
             left = self._expr(node.left, left_expect)
         else:
             left = self._expr(node.left)
+            if tacc(tacc(left, "type"), "kind") == "class" and not tget(
+                self.classes.get(tget(tacc(left, "type"), "name", ""), {}), "synthetic"
+            ):
+                left = self._pin_strict(left, self.prelude, span)
             right_expect = {"kind": "dynval"} if tacc(tacc(left, "type"), "kind") == "dynval" else None
             if (
                 right_expect is None

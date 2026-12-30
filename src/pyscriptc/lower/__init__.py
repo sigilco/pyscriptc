@@ -1671,15 +1671,17 @@ class Lowerer(
     def _expect_return(self, node: ast.AST, got: dict[str, Any], want: dict[str, Any]) -> None:
         """The strict return check: the signature's type is the contract.
 
-        Issue #1243's carve-out is decided in the signature pass (the
-        body proves one concrete subclass, or it proves none). The return
-        site therefore compares against the signature's own type with no
-        second chance: a subclass the signature kept as the base stays a
-        fence, because the static call would dispatch to the base's body
-        and answer differently from CPython.
+        Primary-chain nominal subclasses satisfy the base contract because
+        their layout carries the base as a prefix and dispatch reads the
+        exact runtime layout. The remaining mismatch is the strict fence.
         """
 
-        if types_equal(got, want) or _any_accepts(want, got) or self._accepts_protocol(want, got):
+        if (
+            types_equal(got, want)
+            or _any_accepts(want, got)
+            or self._accepts_protocol(want, got)
+            or self._accepts_nominal(want, got)
+        ):
             return
         added = self._nominal_subclass_field(want, got)
         if added is not None:
@@ -1692,13 +1694,17 @@ class Lowerer(
         self.fail(node, "PS1003", f"return is {_show(got)}, annotation says {_show(want)}")
 
     def _expect(self, node: ast.AST, got: dict[str, Any], want: dict[str, Any], what: str) -> None:
-        if types_equal(got, want) or _any_accepts(want, got) or self._accepts_protocol(want, got):
+        if (
+            types_equal(got, want)
+            or _any_accepts(want, got)
+            or self._accepts_protocol(want, got)
+            or self._accepts_nominal(want, got)
+        ):
             return
         added = self._nominal_subclass_field(want, got)
         if added is not None:
-            # The carve-out's refusal shape (issue #1243): the subclass is
-            # nominal but adds a field, so the static layout cannot hold it
-            # under the base's slot; the fence names the field.
+            # A secondary-base view can still name the wider layout that
+            # makes the substitution representation-unsafe.
             self.fail(
                 node,
                 "PS1003",
