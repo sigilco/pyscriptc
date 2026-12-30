@@ -437,7 +437,7 @@ class ExprCompareMixin:
             return _compare("!=" if negated else "==", left, right, span)
         if lk == "none":
             return _const_bool(not negated, span)
-        if lk in {"str", "bytes", "list", "dict", "class", "exc"}:
+        if lk in {"str", "bytes", "list", "dict", "class", "exc", "iter"}:
             return _compare("is not" if negated else "is", left, right, span)
         self.fail(node, "PS2004", "is is not lowered")
         raise AssertionError("unreachable")
