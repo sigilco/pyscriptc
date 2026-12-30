@@ -22,6 +22,8 @@ They are sizes of one specific probe, not guarantees; a real program adds its ow
 | bundle + `--embed-stdlib minimal` | a tree | 41 MB apparent | 16.4 MB | nothing |
 | bundle + `--onefile` | one file | 17.0 MB | already compressed | nothing |
 
+The measured `host` row is the Linux shape. On Windows a `host` compile also copies the exact `pythonXY.dll` and `python3.dll` beside the executable, because static DLL imports resolve before the program can repair the loader search path; those side-by-side DLLs make the linked interpreter deterministic but do not carry the stdlib or installed packages, so the output is still a host embed rather than a bundle.
+
 Three facts the table surfaces:
 
 - The island tax is libpython, not the program. The bundled `libpython3.14.so` is 33 MB of the 41 MB tree; the byte-compiled stdlib zip is 4.5 MB, and trimming it to the minimal closure saves under 1 MB compressed. Program size is noise next to the runtime.

@@ -10,7 +10,6 @@ import importlib.util
 import io
 import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -2343,13 +2342,11 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
         args.debug_info = tget(os.environ, "PYSC_DEBUG_INFO", "") not in ("", "0", "false", "no")
 
 
-def _island_fallback_default(
-    args: argparse.Namespace, config_fallback: bool, cross_target: bool, unproven_island_host: bool
-) -> bool:
+def _island_fallback_default(args: argparse.Namespace, config_fallback: bool, cross_target: bool) -> bool:
     """Whether the compile defaults unlowered units into the island."""
     strict_mode: bool = bool(getattr(args, "strict", False))
     return (
-        (not strict_mode and not cross_target and not unproven_island_host)
+        (not strict_mode and not cross_target)
         or bool(getattr(args, "strict_no_explicit", False))
         or getattr(args, "fallback", None) == "cpython"
         or bool(getattr(args, "force_island", False))
@@ -2834,18 +2831,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # cross-built-libpython note). Native-target compiles keep the
         # tiered default (issue #2231, issue #2261).
         cross_target: bool = bool(getattr(args, "target", None))
-        # The island runtime is unproven on windows-arm64: an islanded
-        # binary crashes in the loader there (the threads parity sample,
-        # empty stdout with a status-correctness exit), while the same
-        # shape compiles native and runs clean. Until the platform lane
-        # carries a proven libpython embed, the honest contract on that
-        # host is the strict one - the same promise cross-compile makes -
-        # and --no-strict re-asks for the island explicitly (issue #2231,
-        # issue #2264).
-        unproven_island_host: bool = sys.platform == "win32" and platform.machine().lower() in {"arm64", "aarch64"}
-        fallback: bool = _island_fallback_default(
-            args, config.fallback_definitions(), cross_target, unproven_island_host
-        )
+        fallback: bool = _island_fallback_default(args, config.fallback_definitions(), cross_target)
         # N2 (issue #1308): the default island routing is on, so an import
         # outside the closed table routes to the island with no flag. A
         # named policy lane (`compile`, `replace`, `extern`) pins that
