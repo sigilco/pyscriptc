@@ -31,8 +31,7 @@ Spell them from `typing` or `collections.abc` in any import shape (`from`, `impo
 PEP 695 `def f[T](...)` fences (`PS1106`); `ParamSpec` and `TypeVar(..., default=...)` fence.
 A generic helper may carry the `@specialize` marker of the `pyscriptc._annotations` shadow module (`from pyscriptc._annotations import specialize`): it states the intent that the helper is monomorphized per call site, which is already what happens, and it changes nothing the definition means. The marker is checked, not ignored: marked on a definition that is not generic, it fences `PS1207`. `pyscriptc compile FILE --specializations` prints the copies the compiler emitted for the marked definitions.
 8. Abstract and structural bases erase.
-`class Shape(ABC)`, `@abstractmethod`, `Protocol` bases, `@overload` stubs: the class lowers as a plain class, stub bodies are skipped, there is no runtime enforcement (divergence 14), the preflight checker is the guard.
-Member reads through a protocol-typed name do not lower; read through a concrete-typed local.
+`class Shape(ABC)`, `@abstractmethod`, `Protocol` bases, `@overload` stubs: runtime metaclass machinery erases, while declaration-only methods and properties are compile-time contracts. Protocols and unimplemented abstract classes cannot instantiate. Nominal primary-chain subclasses and structural method/property implementors dispatch closed-world through the contract; Protocol data attributes, secondary-base views, `@runtime_checkable` and runtime class objects stay unsupported.
 `NamedTuple` and `TypedDict` class bases fence (`PS2002`); use `@dataclasses.dataclass` or a plain `dict[K, V]`.
 9. `Literal` and `Self` fence.
 Use a plain `str` parameter for modes and the class name (quoted only inside its own body before definition is fine for classes, but prefer `from __future__ import annotations`) for fluent returns.

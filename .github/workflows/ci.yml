@@ -1125,6 +1125,11 @@ jobs:
         with:
           path: /tmp/zig.tar.xz
           key: zig-0.16.0-x86_64-linux
+      - name: Cache zig target runtimes
+        uses: actions/cache@v5
+        with:
+          path: /home/runner/.cache/zig
+          key: zig-0.16.0-windows-runtime-v1
       - name: Install zig 0.16.0
         run: |
           set -euo pipefail

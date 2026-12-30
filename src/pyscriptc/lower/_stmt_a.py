@@ -1349,6 +1349,22 @@ class StmtAMixin:
         stmts.append(_assign(holder, value, span))
         return _name(holder, tacc(value, "type"), span)
 
+    def _pin_strict(self, value: dict[str, Any], stmts: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
+        """Pin even a plain name, preserving the pre-side-effect binding.
+
+        `_pin` deliberately leaves names alone for the ordinary read-once
+        shape. Operator and receiver evaluation need the stronger form when
+        a later operand may rebind the same name: CPython has already loaded
+        the object reference by then, so the lowered graph must copy it into
+        a temporary before the later operand's prelude runs.
+        """
+        if _node_kind(value) != "name":
+            return self._pin(value, stmts, span)
+        holder = self._temp("hold")
+        tset(self.locals, holder, tacc(value, "type"))
+        stmts.append(_assign(holder, value, span))
+        return _name(holder, tacc(value, "type"), span)
+
     def _store_target(self, node: ast.AST, name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """One name target: a global slot stores through `ps_global_set`; a local binds."""
         if name in self.fn_globals:
