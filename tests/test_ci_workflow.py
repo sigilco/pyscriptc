@@ -54,6 +54,13 @@ def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
     assert "group: ci-macos-platform" in platform
     assert "cancel-in-progress: false" in platform
     assert "queue: max" in platform
+    warm = platform.index("- name: Warm the runtime-object cache")
+    tests = platform.index("uv run pytest -q")
+    assert warm < tests
+    assert "--fallback=cpython" in platform
+    assert "--skip-check" in platform
+    assert "--embed-python=host" in platform
+    assert 'fractions = "island"' in platform
     mobile = CI.split("  mobile-archives:", 1)[1]
     mobile = mobile.split("\n  # The library receipt", 1)[0]
     assert "os: macos-26" not in mobile
