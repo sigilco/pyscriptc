@@ -1,9 +1,9 @@
 /* Sample VmHWM until a child exits.
 
-Linux ru_maxrss in this environment follows the cgroup high-water mark, so
-every process looks the same size. VmHWM from /proc/<pid>/status is the
-process peak, and it disappears once the process is reaped, so this loop
-reads it while the child is still alive.
+The child can finish before the first /proc read, so sampling alone races
+for the short benchmark binaries. The wait4 rusage of the reaped child is the
+kernel's per-process peak RSS; the result is the higher of the sampled VmHWM
+and that final rusage.
 
 Usage: rss-sample <peak-file> -- command [args...]
 The peak file receives "<rss_kb> <elapsed_ms>". The exit status is the child's.
@@ -14,6 +14,7 @@ The peak file receives "<rss_kb> <elapsed_ms>". The exit status is the child's.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -75,8 +76,12 @@ int main(int argc, char **argv) {
         if (kb > max_kb) {
             max_kb = kb;
         }
-        got = waitpid(pid, &status, WNOHANG);
+        struct rusage usage;
+        got = wait4(pid, &status, WNOHANG, &usage);
         if (got == pid) {
+            if (usage.ru_maxrss > max_kb) {
+                max_kb = (int)usage.ru_maxrss;
+            }
             break;
         }
         if (got < 0 && errno != EINTR) {

@@ -753,6 +753,31 @@
       },
       "notes": "cell-kind-tagged sequence construction (stage 3): kind 0 no-walk scalar cells, kind 1 buf cells with backing to release, kind 2 object shells to recurse into; untagged ps_seq_new delegates with kind 0, the leak-safe default"
     },
+    "ps_layout_register": {
+      "params": {
+        "layout": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "count": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "offsets": {
+          "type": "int64_t[]",
+          "ownership": "borrowed"
+        },
+        "kinds": {
+          "type": "int32_t[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the compiler-provided parallel field arrays into a runtime-owned layout descriptor during module init; the input arrays are borrowed and the registered descriptor is process-lifetime plain memory"
+    },
     "ps_obj_retain": {
       "params": {
         "obj": {
@@ -936,7 +961,7 @@
         "type": "PsSeq*",
         "ownership": "owned"
       },
-      "notes": "shallow copy; acquires one str/bytes reference for every copied element"
+      "notes": "shallow copy; acquires one str/bytes or object-shell reference for every copied element, driven by the sequence cell kind"
     },
     "ps_copy_map": {
       "params": {
@@ -949,7 +974,28 @@
         "type": "PsMap*",
         "ownership": "owned"
       },
-      "notes": "shallow copy; acquires str/bytes key and value references for the copy"
+      "notes": "shallow copy; acquires str/bytes key and value references for the copy, plus one object-shell reference for each object-valued row"
+    },
+    "ps_copy_deep": {
+      "params": {
+        "t": {
+          "type": "PsCpType[]",
+          "ownership": "borrowed"
+        },
+        "root": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "src": {
+          "type": "void*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "owned"
+      },
+      "notes": "deep-copies a borrowed list or dict root into a fresh composite owned by the caller; str/bytes members share immutable backing only after acquiring a reference for the copy, and nested composites are newly owned shells"
     },
     "ps_seq_splice": {
       "params": {
@@ -1032,6 +1078,426 @@
       },
       "notes": "acquires one str/bytes reference for every element copied into the deque"
     },
+    "ps_date_iso": {
+      "params": {
+        "d": {
+          "type": "PsDate*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the ISO calendar text into out.data as backing-shaped memory owned by the caller; the source date record is borrowed"
+    },
+    "ps_delta_add": {
+      "params": {
+        "a": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "sign": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsDelta*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the normalized scalar delta into caller storage; both source records are only read and no heap memory changes hands"
+    },
+    "ps_delta_neg": {
+      "params": {
+        "d": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsDelta*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the negated scalar delta into caller storage; the source record is only read and no heap memory changes hands"
+    },
+    "ps_dt_replace": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "y": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "m": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "dd": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "h": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mi": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "us": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsDateTime*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed datetime record into caller storage with scalar overrides applied; no heap memory changes hands"
+    },
+    "ps_dt_replace_strip": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "y": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "m": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "dd": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "h": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mi": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "us": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsDateTime*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed datetime record into caller storage, applies scalar overrides and marks the result naive; no heap memory changes hands"
+    },
+    "ps_dt_replace_tz": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "y": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "m": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "dd": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "h": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mi": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "us": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "tz": {
+          "type": "PsTimeZone*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsDateTime*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed datetime record into caller storage, applies scalar overrides and reads the borrowed timezone offset; no heap memory changes hands"
+    },
+    "ps_dt_str": {
+      "params": {
+        "d": {
+          "type": "PsDateTime*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the datetime string form into out.data as backing-shaped memory owned by the caller; the source datetime record is borrowed"
+    },
+    "ps_td_str": {
+      "params": {
+        "d": {
+          "type": "PsDelta*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the timedelta string form into out.data as backing-shaped memory owned by the caller; the source delta record is borrowed"
+    },
+    "ps_tod_iso": {
+      "params": {
+        "t": {
+          "type": "PsTod*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the ISO time-of-day text into out.data as backing-shaped memory owned by the caller; the source time record is borrowed"
+    },
+    "ps_tz_str": {
+      "params": {
+        "tz": {
+          "type": "PsTimeZone*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the timezone string form into out.data as backing-shaped memory owned by the caller; the source timezone record is borrowed"
+    },
+    "ps_argv_get": {
+      "params": {},
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "borrowed"
+      },
+      "notes": "returns the process-global argv sequence owned by the runtime; the caller borrows it and must not release it"
+    },
+    "ps_argv_init": {
+      "params": {
+        "argc": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "argv": {
+          "type": "char**",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies every process argument into runtime-owned backing stored in the global argv sequence; the C argv vector is only borrowed during initialization"
+    },
+    "ps_env_has": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int32_t",
+        "ownership": "plain"
+      },
+      "notes": "copies the borrowed name into temporary cstring storage for the lookup and retains no environment memory"
+    },
+    "ps_os_env_setdefault": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "dn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "d": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the existing or newly stored value into out.data as backing-shaped memory owned by the caller; the key and default bytes are borrowed and copied before return"
+    },
+    "ps_os_environ_copy": {
+      "params": {},
+      "return": {
+        "type": "PsMap*",
+        "ownership": "owned"
+      },
+      "notes": "returns a fresh owned str-to-str map whose copied key and value backing strings are owned by the map"
+    },
+    "ps_os_getenv": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the decoded environment value into out.data as backing-shaped memory owned by the caller; the key bytes are borrowed"
+    },
+    "ps_os_getenv_or": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "dn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "d": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the decoded environment value or the default into out.data as backing-shaped memory owned by the caller; the key and default bytes are borrowed"
+    },
+    "ps_os_setenv": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "vn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "v": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed key and value into temporary cstring storage for setenv and retains neither after the call"
+    },
     "ps_bytes_from_ints": {
       "params": {
         "seq": {
@@ -1070,6 +1536,193 @@
         "ownership": "none"
       },
       "notes": "out.data is backing-shaped from birth and owned by the caller; decode-error paths release the partial backing before raising"
+    },
+    "ps_match_end": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int64_t",
+        "ownership": "plain"
+      },
+      "notes": "reads one capture end offset from the borrowed match record; an out-of-range group raises"
+    },
+    "ps_match_group": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the capture out of the borrowed match subject; out.data is backing-shaped memory owned by the caller, including the empty no-participation result"
+    },
+    "ps_match_group_hit": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int32_t",
+        "ownership": "plain"
+      },
+      "notes": "capture-participation probe over a borrowed match record"
+    },
+    "ps_match_start": {
+      "params": {
+        "m": {
+          "type": "PsMatch*",
+          "ownership": "borrowed"
+        },
+        "g": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int64_t",
+        "ownership": "plain"
+      },
+      "notes": "reads one capture start offset from the borrowed match record; an out-of-range group raises"
+    },
+    "ps_re_findall_groups": {
+      "params": {
+        "pn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "pat": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "text": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "flags": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "csize": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "foff": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "rcword": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "returns a fresh sequence owned by the caller; every row is a counted tuple record owned by that sequence, with group text copied into backing-shaped memory owned by the row"
+    },
+    "ps_re_search_hit": {
+      "params": {
+        "pn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "pat": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "text": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "flags": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int32_t",
+        "ownership": "plain"
+      },
+      "notes": "match probe only; the pattern and subject bytes are borrowed for the scan and no capture state is retained"
+    },
+    "ps_re_subn": {
+      "params": {
+        "pn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "pat": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "rn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "repl": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "text": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "count": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "flags": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsSubN*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the substitution count and a backing-shaped result string into caller storage; out.s.data is owned by the caller while the pattern, replacement and subject stay borrowed"
     },
     "ps_re_match_make": {
       "params": {
@@ -1829,6 +2482,23 @@
       },
       "notes": "removes scalar payload from the borrowed sequence"
     },
+    "ps_seq_push": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "src": {
+          "type": "element-cell",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "bitwise element-cell append over borrowed memory: the runtime neither retains nor releases through this primitive, so the caller must pre-acquire any str/bytes or object reference the stored cell is meant to own"
+    },
     "ps_seq_repeat": {
       "params": {
         "seq": {
@@ -2034,6 +2704,1409 @@
         "ownership": "none"
       },
       "notes": "writes the formatted result into out.data as backing-shaped memory owned by the caller; the format byte run and argument array are borrowed for the call"
+    },
+    "ps_ba_clear": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "mutates the borrowed bytearray in place; byte cells are scalar storage, so no object ownership transfers"
+    },
+    "ps_ba_copy_of": {
+      "params": {
+        "len": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "copies borrowed source bytes into a fresh bytearray sequence owned by the caller"
+    },
+    "ps_ba_eq": {
+      "params": {
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "compares two borrowed bytearray sequences without consuming or retaining either one"
+    },
+    "ps_ba_eq_bytes": {
+      "params": {
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "bn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "compares a borrowed bytearray with borrowed immutable bytes without consuming either input"
+    },
+    "ps_ba_extend_buf": {
+      "params": {
+        "dst": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "len": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies borrowed bytes into the borrowed destination bytearray; the runtime retains no reference to the source memory"
+    },
+    "ps_ba_get": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "reads one scalar byte from a borrowed bytearray; no memory crosses the boundary"
+    },
+    "ps_ba_hex": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytearray is borrowed"
+    },
+    "ps_buf_hex": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_buf_strip": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "which": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the stripped bytes into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_buf_strip_chars": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "cn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "cp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "which": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the stripped bytes into out.data as backing-shaped memory owned by the caller; source and strip-set bytes are borrowed"
+    },
+    "ps_bytes_encode": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies borrowed bytes into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_bytes_eq_ba": {
+      "params": {
+        "bn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "a": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "compares borrowed immutable bytes with a borrowed bytearray without consuming either input"
+    },
+    "ps_bytes_of_ba": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "freezes a borrowed bytearray into out.data as backing-shaped memory owned by the caller, so later mutation cannot reach the immutable copy"
+    },
+    "ps_int_frombytes": {
+      "params": {
+        "blen": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "b": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "olen": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "order": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sgn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "parses borrowed bytes into a plain integer result; the byteorder spelling is borrowed and no memory escapes"
+    },
+    "ps_repr_quoted": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the quoted representation into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_str_cmp": {
+      "params": {
+        "an": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "ap": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "bn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "compares two borrowed byte runs without consuming or retaining either input"
+    },
+    "ps_str_counts": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nchars": {
+          "type": "int64_t*",
+          "ownership": "plain"
+        },
+        "flags": {
+          "type": "int32_t*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "scans borrowed UTF-8 bytes and writes only scalar counts through caller-owned output cells"
+    },
+    "ps_str_expandtabs": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "tabsize": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the expanded string into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_str_get": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the selected code point into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_str_isascii": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain predicate over borrowed UTF-8 bytes; no memory crosses the boundary"
+    },
+    "ps_str_isidentifier": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain identifier predicate over borrowed UTF-8 bytes; no memory crosses the boundary"
+    },
+    "ps_str_join": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sep": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "parts": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed separator and sequence elements into one backing-shaped result owned by the caller; neither the sequence nor its elements are consumed"
+    },
+    "ps_str_replace": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "on": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "op": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "np": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the replacement result into out.data as backing-shaped memory owned by the caller; all three input byte runs are borrowed"
+    },
+    "ps_str_replace_count": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "on": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "op": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "np": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "maxcount": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the bounded replacement result into out.data as backing-shaped memory owned by the caller; all three input byte runs are borrowed"
+    },
+    "ps_str_split_m": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "mode": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "maxsplit": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "right": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "returns a fresh sequence owned by the caller whose string elements have their own backing copies; the source and separator bytes are borrowed"
+    },
+    "ps_str_strip_chars": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "cn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "cp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "which": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the stripped string into out.data as backing-shaped memory owned by the caller; the source and strip-set bytes are borrowed"
+    },
+    "ps_i64_str": {
+      "params": {
+        "v": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the decimal representation into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_f64_str": {
+      "params": {
+        "v": {
+          "type": "double",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the shortest-round-trip representation into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_float_from_str": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "float",
+        "ownership": "plain"
+      },
+      "notes": "parses a borrowed byte run into a plain float result; no memory escapes"
+    },
+    "ps_float_hex": {
+      "params": {
+        "x": {
+          "type": "double",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the exact hexadecimal float representation into out.data as backing-shaped memory owned by the caller"
+    },
+    "ps_float_is_integer": {
+      "params": {
+        "x": {
+          "type": "double",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain float predicate; no memory crosses the boundary"
+    },
+    "ps_float_ratio": {
+      "params": {
+        "x": {
+          "type": "double",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "ratio-record*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the numerator and denominator cells of the caller-owned synthetic ratio tuple; the record memory and rc word stay the caller's responsibility"
+    },
+    "ps_i64_lex": {
+      "params": {
+        "a": {
+          "type": "i64-record*",
+          "ownership": "borrowed"
+        },
+        "b": {
+          "type": "i64-record*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "compares borrowed rc-first integer-field records without consuming or retaining either record"
+    },
+    "ps_int_is_integer": {
+      "params": {
+        "v": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "bool",
+        "ownership": "plain"
+      },
+      "notes": "plain integer predicate; no memory crosses the boundary"
+    },
+    "ps_int_ratio": {
+      "params": {
+        "v": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "ratio-record*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes v and 1 into the numerator and denominator cells of the caller-owned synthetic ratio tuple"
+    },
+    "ps_int_to_bytes": {
+      "params": {
+        "value": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "length": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "blen": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "bp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sgn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the integer bytes into out.data as backing-shaped memory owned by the caller; the byteorder spelling is borrowed"
+    },
+    "ps_island_call": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "calls a method on a borrowed island handle after copying the argument cells into CPython objects; the result is a new CPython reference owned by the native caller and ended through ps_island_free unless it is carried onward as a handle"
+    },
+    "ps_island_call_value": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "calls through a borrowed island handle and marshals the new result into out; a handle output owns that new reference, while scalar and container outputs are copies and the runtime ends the temporary CPython reference"
+    },
+    "ps_island_getattr": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reads an attribute from a borrowed island handle; a handle output owns the new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_getitem": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "key": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reads an item from a borrowed island handle; a handle output owns the new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_unmarshal": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "reads a borrowed handle without creating a CPython reference; scalar and container outputs are owned native copies, while a handle output is only a borrowed alias of the input handle"
+    },
+    "ps_island_free": {
+      "params": {
+        "handle": {
+          "type": "island-handle",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "ends one owned island-handle CPython reference; the caller must not use the handle afterwards"
+    },
+    "ps_island_fn_seed": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies and decodes the borrowed program source before executing it in the island namespace"
+    },
+    "ps_island_mod_seed": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "src_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "path_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "path": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "root_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "root": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "prog_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "prog": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies and decodes the borrowed module source and path strings before executing the module in its island namespace"
+    },
+    "ps_island_fn_invoke": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "invokes a top-level island function after copying the argument cells into CPython objects; the result is a new CPython reference owned by the native caller"
+    },
+    "ps_island_fn_invoke_value": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "invokes a top-level island function and marshals the new result into out; a handle output owns that new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_def_handle": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "returns a top-level island definition as a new CPython reference owned by the caller and ended through ps_island_free"
+    },
+    "ps_island_mod_fn_invoke": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "invokes a module island function after copying the argument cells into CPython objects; the result is a new CPython reference owned by the native caller"
+    },
+    "ps_island_mod_fn_invoke_value": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "nargs": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "args": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "nkw": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "kws": {
+          "type": "PsArg[]",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsArg*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "invokes a module island function and marshals the new result into out; a handle output owns that new reference, while scalar and container outputs are copies"
+    },
+    "ps_island_import": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "imports the named module and returns it as a new CPython reference owned by the caller and ended through ps_island_free"
+    },
+    "ps_island_mod_def_handle": {
+      "params": {
+        "mod_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "mod": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "island-handle",
+        "ownership": "owned"
+      },
+      "notes": "returns a module island definition as a new CPython reference owned by the caller and ended through ps_island_free"
+    },
+    "ps_island_codecache": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "blob": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the borrowed compressed code-cache blob into a CPython bytes object owned by the seedcache module"
+    },
+    "ps_island_top_seed": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "path_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "path": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "package_mode": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies and decodes the borrowed top-level source and path before executing the program seed"
+    },
+    "ps_island_top_seed_payload": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "path_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "path": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "index_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "index": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "body_n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "body": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "package_mode": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies the source and index byte runs, but exposes body through a borrowed read-only memoryview; body must be static storage valid for the process lifetime"
+    },
+    "ps_island_top_global": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies one annotated island global into the native process-global slot; the name is borrowed and no island reference escapes"
     },
     "ps_sum_f64": {
       "params": {
