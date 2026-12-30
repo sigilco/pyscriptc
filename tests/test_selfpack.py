@@ -166,3 +166,5 @@ def test_the_self_built_compiler_is_one_file_that_compiles_hello(tmp_path: Path)
     assert extracted, "the selfpack did not materialize its payload"
     assert (extracted[0] / "runtime" / "ps_rt.c").is_file()
     assert (extracted[0] / "target.json").is_file()
+    for name in ("__init__.py", "_annotations.py", "_runtime_model.py", "_runtime_db.py"):
+        assert (extracted[0] / name).is_file()
