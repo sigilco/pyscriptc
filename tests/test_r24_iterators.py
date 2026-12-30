@@ -93,6 +93,30 @@ def test_iter_of_iterator_is_same_cursor(tmp_path: Path) -> None:
     )
 
 
+def test_iter_identity_compares_the_cursor_object(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r24_iteridentity.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    xs: list[int] = [5, 6, 7]",
+                "    it: Iterator[int] = iter(xs)",
+                "    same: Iterator[int] = iter(it)",
+                "    fresh: Iterator[int] = iter(xs)",
+                "    print(it is same)",
+                "    print(it is fresh)",
+                "    print(it is not fresh)",
+                "    print(fresh is iter(fresh))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
 def test_list_drains_iterator(tmp_path: Path) -> None:
     _oracle_diff(
         tmp_path,
