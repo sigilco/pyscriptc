@@ -471,8 +471,11 @@ def test_self_census_ballpark() -> None:
     # 144,110, so the ceiling moves to 145k. The positional pure-row migration
     # train (#2232) generates the scalar, list[str], class-returning, math,
     # urllib, re, time, shutil and hashlib member handlers; over that merged
-    # master the integrated train measures 146,661, so the ceiling moves to 147k.
-    assert 11_000 <= census["lines"] <= 147_000
+    # master the integrated train measures 146,661. The loop boundary,
+    # deterministic clock and reverse bridge add the async scheduler machinery;
+    # over the merged try-write capture and runtime ABI waves the integrated
+    # tree measures 147,167, so the ceiling moves to 148k.
+    assert 11_000 <= census["lines"] <= 148_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
