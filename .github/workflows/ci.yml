@@ -621,13 +621,14 @@ jobs:
     # hosted macOS capacity while public arm64 jobs time out unassigned.
     name: macos platform tests
     runs-on: macos-15-intel
-    # Keep every pull request and master in one Apple queue. Without this,
-    # simultaneous PRs race for the scarce runner pool and the queued jobs are
-    # cancelled before their first step; the lane is already serial within
-    # itself, so waiting behind one repository-wide queue costs no coverage.
+    # Keep every pull request and master in one Apple queue. The default
+    # concurrency queue is not a FIFO: it cancels the older pending job when
+    # another arrives. `queue: max` keeps the serialization while allowing
+    # the waiting lanes to queue instead of cancelling before runner assignment.
     concurrency:
       group: ci-macos-platform
       cancel-in-progress: false
+      queue: max
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
     timeout-minutes: 60
