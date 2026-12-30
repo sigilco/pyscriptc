@@ -217,6 +217,7 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rows.int": (0,),
     "wide.int": (0,),
     "rt:ps_seq_slice": (0,),
+    "rt:ps_str_chars": (0,),
     "rt:ps_copy_map": (0,),
     "rt:ps_sorted_i64": (0,),
     "rt:ps_sorted_f64": (0,),
@@ -923,6 +924,7 @@ class MirEmitter(TupleKeyMixin):
                     "rt:ps_dict_items",
                     "dict.items",
                     "rt:ps_seq_slice",
+                    "rt:ps_str_chars",
                     "rt:ps_seq_concat",
                     "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
@@ -1425,6 +1427,7 @@ class MirEmitter(TupleKeyMixin):
                     "rt:ps_dict_items",
                     "dict.items",
                     "rt:ps_seq_slice",
+                    "rt:ps_str_chars",
                     "rt:ps_seq_concat",
                     "rt:ps_seq_repeat",
                     "rt:ps_copy_map",
@@ -2599,6 +2602,7 @@ class MirEmitter(TupleKeyMixin):
             "rt:ps_ba_from_ints",
             "rt:ps_ba_copy_ba",
             "rt:ps_seq_pop_obj",
+            "rt:ps_str_chars",
             "str.split",
             "str.rsplit",
             "str.splitlines",
@@ -2679,6 +2683,7 @@ class MirEmitter(TupleKeyMixin):
             "rt:ps_dict_keys",
             "rt:ps_dict_values",
             "rt:ps_seq_slice",
+            "rt:ps_str_chars",
             "rt:ps_copy_map",
             "rt:ps_iter_new",
             "rt:ps_sorted_i64",
@@ -3439,6 +3444,7 @@ class MirEmitter(TupleKeyMixin):
             values.append(self.operand(fn, operand))
             tags.append(otag)
         parts: list[str] = []
+        types: list[str] = []
         for position in range(len(args_i)):
             otag = tags[position]
             value = values[position]
@@ -3449,12 +3455,17 @@ class MirEmitter(TupleKeyMixin):
                 self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
                 parts.append(f"i64 {length}")
                 parts.append(f"ptr {ptr}")
+                types.append("i64")
+                types.append("ptr")
             elif otag == MIR_D:
                 parts.append(f"double {value}")
+                types.append("double")
             elif otag == MIR_P:
                 parts.append(f"ptr {value}")
+                types.append("ptr")
             elif otag == MIR_W:
                 parts.append(f"i64 {value}")
+                types.append("i64")
             elif otag == MIR_B:
                 # Runtime integer parameters are word-wide; a bool argument
                 # zero-extends into that ABI the way the direct lane's flag
@@ -3462,6 +3473,7 @@ class MirEmitter(TupleKeyMixin):
                 widened = self.tmp_reg()
                 self.line(f"{widened} = zext i1 {value} to i64")
                 parts.append(f"i64 {widened}")
+                types.append("i64")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
         if symbol == "ps_union_get_buf":
@@ -3555,6 +3567,13 @@ class MirEmitter(TupleKeyMixin):
             reg: str = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)
+        elif tag == MIR_S:
+            # Str-returning runtime helpers use the `_buf_out` ABI: the
+            # output cell rides last and the widened aggregate is the value.
+            abi_params: list[str] = list(types)
+            abi_params.append("ptr")
+            self._abi_decl(symbol, "void", abi_params)
+            tset(self.reg, dst, self._buf_out(symbol, parts))
         else:
             llvm: str = _tag_llvm(tag)
             reg2: str = self.tmp_reg()
