@@ -1207,6 +1207,11 @@ class ClassesMoreMixin:
             want_name = tget(want, "name")
             if isinstance(got_name, str) and isinstance(want_name, str) and self._is_subclass_name(got_name, want_name):
                 return True
+        if thas(got, "phantom") and self._accepts_phantom(want, got):
+            # A phantom arm is its base type at runtime, so a probe of the
+            # base holds for the arm; the proof narrows to the phantom arm
+            # itself, which is exactly the payload the union cell carries.
+            return True
         return types_equal(got, want)
 
     def _accepts_nominal(self, want: dict[str, Any], got: dict[str, Any]) -> bool:

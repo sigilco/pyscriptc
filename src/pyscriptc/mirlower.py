@@ -306,6 +306,8 @@ def _int_float_operands(
 _W_HELPER_OPS = {
     "//": "floordiv",
     "%": "imod",
+    "//nz": "floordivnz",
+    "%nz": "imodnz",
     "<<": "ishl",
     ">>": "ishr",
 }

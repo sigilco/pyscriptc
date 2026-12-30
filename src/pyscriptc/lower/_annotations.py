@@ -337,6 +337,11 @@ class AnnotationMixin:
             if bound is not None:
                 return bound
             return _type({"kind": "typevar", "name": node.id})
+        if isinstance(node, ast.Name) and node.id in self.newtypes:
+            # A phantom type: statically distinct from its base and every
+            # other NewType, representation-identical to the base, so the
+            # node is the base node carrying the phantom marker.
+            return self._phantom_type(node.id)
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
             opt = self._optional_pipe(node)
             if opt is not None:

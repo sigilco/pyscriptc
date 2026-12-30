@@ -574,6 +574,9 @@ def _show(typ: dict[str, Any]) -> str:
         return " | ".join(_show(arm) for arm in typ.get("arms", []))
     if kind == "any":
         return "Any"
+    if thas(typ, "phantom"):
+        mark: str = tacc(typ, "phantom")
+        return str(mark)
     return str(kind)
 
 

@@ -10,7 +10,7 @@ Types are erased at compile time (no type objects, no annotation tables in the b
 A missing annotation is a fence (`PS1001`), not an inferred `Any`.
 2. `typing` and `typing_extensions` are annotation-only modules.
 Importing them is free and they never appear in the binary.
-Never use a typing name as a value: `cast(...)`, `get_type_hints(...)`, `NewType(...)`, `Annotated[...]` outside an annotation all fence with `PS2002`.
+Never use a typing name as a value: `cast(...)`, `get_type_hints(...)`, `Annotated[...]` outside an annotation all fence with `PS2002`. The one exception is the `NewType` declaration and constructor: `UserId = NewType("UserId", int)` binds a zero-cost phantom type over a scalar base or another NewType, and `UserId(x)` retypes its one argument at compile time; a bare NewType name read as a value still fences.
 Frame it exactly that way in answers and commits: typing is how to lower, not a module that fails.
 3. Annotate every binding before use.
 `counts: dict[str, int] = {}` lowers, `counts = {}` fences `PS1001`.
