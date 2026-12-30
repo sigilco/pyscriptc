@@ -39,6 +39,7 @@ TYPE_KINDS = {
     "buffer",
     "bytearray",
     "dynval",
+    "union",
     "iter",
 }
 # The element kinds a buffer may carry (issue #372): flat numeric arrays
@@ -189,6 +190,11 @@ def type_key(typ: dict[str, Any]) -> str:
         # It matches only itself: a dynamic value is never type-equal to a
         # concrete type, the same rule the unresolved slot follows.
         return "dynval"
+    if kind == "union":
+        # A mixed/scalar tagged union: the arm list is the type, so the key
+        # is order-insensitive exactly like the annotation former's sort.
+        arms = sorted(type_key(arm) for arm in typ.get("arms", []))
+        return "union[" + ", ".join(arms) + "]"
     return str(kind)
 
 

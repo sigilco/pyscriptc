@@ -20,6 +20,7 @@ from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
     _assign,
     _attr,
+    _carries_union,
     _const_none,
     _const_str,
     _dotted,
@@ -134,8 +135,9 @@ def _mk_span(span: dict[str, Any]) -> Any:
 
 
 def _mk_type(typ: dict[str, Any]) -> Any:
-    """The T record the dict-IR type spells."""
-
+    """The T record the dict-IR type spells; union-carrying types stay raw."""
+    if isinstance(typ, dict) and _carries_union(typ):
+        return typ
     return dict_to_type(typ)
 
 

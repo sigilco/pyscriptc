@@ -17,11 +17,11 @@
   "top_families": [
     {
       "family": "unlowered-call",
-      "count": 24
+      "count": 28
     },
     {
       "family": "type-mismatch",
-      "count": 13
+      "count": 9
     },
     {
       "family": "construct-other",
@@ -31,11 +31,11 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 60
+      "count": 64
     },
     {
       "code": "PS1003",
-      "count": 14
+      "count": 10
     },
     {
       "code": "PS2001",

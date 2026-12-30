@@ -2,7 +2,7 @@
   "name": "urllib3",
   "version": "2.8.0",
   "status": "🟡",
-  "ratio": "207/617",
-  "blocking": "construct-other (66), unlowered-type-name (60), dynamic-annotation (22)",
+  "ratio": "204/617",
+  "blocking": "construct-other (65), unlowered-type-name (63), dynamic-annotation (23)",
   "codes": "PS2002, PS1106, PS2001"
 }

@@ -11,7 +11,7 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
+from pyscriptc._irnode import P_FLOAT, P_INT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tacc import tacc, tget, thas, titems, tset, tupdate
@@ -25,9 +25,36 @@ def _mk_span(span: dict[str, Any]) -> Any:
 
 
 def _mk_type(typ: dict[str, Any]) -> Any:
-    """The T record the dict-IR type spells."""
+    """The T record the dict-IR type spells.
 
+    A tagged union's arm list has no typed-record spelling yet, so it stays
+    the raw dict the serializer already passes through losslessly.
+    """
+    if isinstance(typ, dict) and _carries_union(typ):
+        return typ
     return dict_to_type(typ)
+
+
+def _carries_union(typ: dict[str, Any]) -> bool:
+    """Whether a type tree carries a mixed/scalar tagged union.
+
+    The typed `T` record has no arm-list spelling yet, so any enclosing
+    optional, container or signature type has to stay a raw dict as well;
+    converting the outer shell would silently strip the union's arms.
+    """
+    if not isinstance(typ, dict):
+        return False
+    if tget(typ, "union"):
+        return True
+    for key in ("elem", "key", "value", "return"):
+        inner = tget(typ, key)
+        if isinstance(inner, dict) and _carries_union(inner):
+            return True
+    for key in ("params", "arms", "tuple_template"):
+        for inner in tget(typ, key) or []:
+            if isinstance(inner, dict) and _carries_union(inner):
+                return True
+    return False
 
 
 def _type_rt(typ: dict[str, Any]) -> dict[str, Any]:
@@ -543,6 +570,8 @@ def _show(typ: dict[str, Any]) -> str:
     if kind == "iter":
         elem_t: dict[str, Any] = tacc(typ, "elem")
         return f"iter[{_show(elem_t)}]"
+    if kind == "union":
+        return " | ".join(_show(arm) for arm in typ.get("arms", []))
     if kind == "any":
         return "Any"
     return str(kind)
@@ -795,6 +824,32 @@ def _zero(typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         tset(out, "type", typ)
         tset(out, "span", span)
         return out
+    if kind == "union":
+        # The definite-assignment zero is the first canonical arm's zero
+        # boxed into the cell. The arm order is sorted at annotation time,
+        # so the otherwise-unobservable pre-bind is deterministic.
+        arms = tget(typ, "arms") or []
+        first = arms[0] if arms else {"kind": "int"}
+        payload = _zero(first, span)
+        payload_kind = _type_kind(first)
+        symbol = {
+            "none": "ps_union_new_none",
+            "bool": "ps_union_new_bool",
+            "int": "ps_union_new_int",
+            "float": "ps_union_new_float",
+            "str": "ps_union_new_str",
+            "bytes": "ps_union_new_bytes",
+        }.get(payload_kind, "ps_union_new_ptr")
+        args = [] if payload_kind == "none" else [dict_to_node(payload)]
+        return _ir.call(
+            _ir.module_callee("builtins", "union.new"),
+            [_ir.const_node(P_INT, "0", _ir.t_leaf("int"), _mk_span(span)), *args],
+            dict_to_type(typ),
+            _mk_span(span),
+            symbol,
+            "",
+            -1,
+        )
     if kind == "dynval":
         # The tagged dynamic value (issue #1226): the zero is the None arm
         # of the sum, so a fresh loop target starts as the null value. The
