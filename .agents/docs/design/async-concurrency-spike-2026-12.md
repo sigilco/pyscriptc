@@ -94,6 +94,8 @@ The ownership ladder should stay conservative:
 
 The important boundary is that ARC atomicity is not ownership proof. Atomic refcounts can keep memory alive across threads, but they do not prove a container is immutable, uniquely owned or safe to mutate. Treating them as equivalent would recreate data races safely enough to corrupt memory later rather than immediately.
 
+Implementation addendum, issue #2751: `pyscriptc.pool_map` is the first structured worker-pool surface. The generated implementation copies the input list before workers start, preallocates one output list and one error list per worker before any thread starts, and passes each worker an immutable integer work packet. Workers index those preallocated slots rather than receiving generic output lists as thread parameters; that keeps the thread-target boundary concrete while the generic helper still specializes per input/output type. The slots are written only by their owning worker and read by the caller only after join. The snapshot remains shallow, mutable element objects are outside the proof, and `Portable`/`Shareable` remain unimplemented future proof types rather than documentation claims.
+
 ## WASM turn-taking boundary
 
 There are two different statements that must not be conflated.

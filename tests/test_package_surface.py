@@ -52,5 +52,5 @@ def test_all_is_the_lazy_table() -> None:
     probe = "import pyscriptc; print(sorted(pyscriptc.__all__))"
     got = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=ENV)
     assert got.returncode == 0, got.stderr
-    expected = ["AfterValidator", "Field", "db_execute", "db_query", "db_query_one", "dump", "parse"]
+    expected = ["AfterValidator", "Field", "db_execute", "db_query", "db_query_one", "dump", "parse", "pool_map"]
     assert got.stdout.strip() == str(sorted(expected))
