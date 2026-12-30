@@ -602,6 +602,20 @@ fn tupleKeyWalk(obj: ?*anyopaque) callconv(.c) void {
 }
 
 const PS_LAYOUT_TABLE_SIZE = 64;
+
+// User layouts beyond the small builtin-adjacent table are exact too:
+// registration time is module-init single-threaded, so a linked overflow
+// row is enough. The row count is the number of overflow classes, not a
+// fixed process tax, and lookup never collapses two classes onto layout
+// zero the way the original cap did.
+const PsLayoutOverflow = extern struct {
+    layout: usize,
+    entry: PsLayoutEntry,
+    next: ?*PsLayoutOverflow,
+};
+
+var ps_layout_overflow: ?*PsLayoutOverflow = null;
+
 var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
     var table: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = @splat(.{ .custom = null, .desc = null });
     table[ps.PS_LAYOUT_LIST] = .{ .custom = seqWalk, .desc = null };
@@ -649,7 +663,7 @@ fn walkRecord(obj: ?*anyopaque, desc: *const PsLayoutDesc) void {
 // the walker reads the data word eight bytes in); kind 2 slots point at
 // the object pointer field itself.
 pub fn ps_layout_register(layout: i32, count: i32, offsets: ?[*]const i64, kinds: ?[*]const i32) callconv(.c) void {
-    if (layout < ps.PS_LAYOUT_USER_BASE or layout >= PS_LAYOUT_TABLE_SIZE or count < 0) {
+    if (layout < ps.PS_LAYOUT_USER_BASE or count < 0) {
         return;
     }
     var fields: ?[*]PsFieldDesc = null;
@@ -669,7 +683,30 @@ pub fn ps_layout_register(layout: i32, count: i32, offsets: ?[*]const i64, kinds
     const desc: *PsLayoutDesc = @ptrCast(@alignCast(ps.ps_alloc(@sizeOf(PsLayoutDesc)).?));
     desc.field_count = @intCast(count);
     desc.fields = fields;
-    ps_layouts[@intCast(layout)].desc = desc;
+    const wide: usize = @intCast(layout);
+    if (wide < PS_LAYOUT_TABLE_SIZE) {
+        ps_layouts[wide].desc = desc;
+        return;
+    }
+    const row: *PsLayoutOverflow = @ptrCast(@alignCast(ps.ps_alloc(@sizeOf(PsLayoutOverflow)).?));
+    row.layout = wide;
+    row.entry = .{ .custom = null, .desc = desc };
+    row.next = ps_layout_overflow;
+    ps_layout_overflow = row;
+}
+
+fn layoutEntry(layout: usize) ?*PsLayoutEntry {
+    if (layout < PS_LAYOUT_TABLE_SIZE) {
+        return &ps_layouts[layout];
+    }
+    var row = ps_layout_overflow;
+    while (row) |cur| {
+        if (cur.layout == layout) {
+            return &cur.entry;
+        }
+        row = cur.next;
+    }
+    return null;
 }
 
 // The generic object release: one table dispatch on the rc word's
@@ -692,10 +729,16 @@ pub fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
     // bits, so it fits usize even on 32-bit targets (wasm32 surfaces the
     // mismatch a plain index expression hides on 64-bit hosts).
     const layout: usize = @intCast((word >> 32) & 0x3FFFFFFF);
-    if (layout >= PS_LAYOUT_TABLE_SIZE) {
+    const entry = layoutEntry(layout) orelse {
+        if (layout >= ps.PS_LAYOUT_USER_BASE) {
+            if (!releaseCountdown(@ptrCast(@alignCast(obj)), "object")) {
+                return;
+            }
+            ps_disown(obj);
+            ps.ps_free(obj);
+        }
         return;
-    }
-    const entry = &ps_layouts[layout];
+    };
     if (entry.custom) |walker| {
         walker(obj);
         return;

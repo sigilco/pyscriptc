@@ -65,7 +65,13 @@ def probe(p0: int) -> int:
     assert call.symbol == "ps_list_push"
     assert call.type.kind == "none"
     target, value = call.args
-    assert target.kind == "name" and target.id == "xs"
+    assert target.kind == "name" and target.id.startswith(".ps_hold_")
+    pin = next(
+        dict_to_node(stmt)
+        for stmt in entry["body"]
+        if dict_to_node(stmt).kind == "assign" and dict_to_node(stmt).target == target.id
+    )
+    assert pin.value.kind == "name" and pin.value.id == "xs"
     assert target.type.kind == "list" and target.type.elem.kind == "int"
     assert value.type.kind == "int"
 
@@ -82,10 +88,9 @@ def probe() -> int:
     assert mod["fences"] == []
     entry = _entry(mod)
     assert entry is not None
-    stmt = dict_to_node(entry["body"][1])
-    assert stmt.kind == "expr"
-    expr = stmt.expr
-    typ = expr["type"] if isinstance(expr, dict) else expr.type
+    push = _pushes(entry["body"])
+    assert len(push) == 1
+    typ = push[0]["type"] if isinstance(push[0], dict) else push[0].type
     assert dict_to_type(typ).kind == "none" if isinstance(typ, dict) else typ.kind == "none"
 
 

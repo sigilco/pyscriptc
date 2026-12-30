@@ -2,7 +2,7 @@
   "name": "packaging",
   "version": "26.3",
   "status": "🟡",
-  "ratio": "247/558",
+  "ratio": "246/558",
   "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (54)",
   "codes": "PS2002, PS2001, PS1106"
 }

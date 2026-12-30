@@ -473,8 +473,11 @@ def test_self_census_ballpark() -> None:
     # measures 146,661 over that master, and the closed scalar/mixed union
     # representation plus its MIR ownership lane adds the union machinery on
     # top; the integrated tree measures 147,884. Over the merged try-write capture
-    # and runtime ABI waves the same union tree measures 148,095, so the
-    # ceiling moves to 149k.
+    # and runtime ABI waves the same union tree measures 148,095. The
+    # closed-world class/protocol dispatch lane adds virtual dispatch entries,
+    # structural Protocol conformance, contract signatures and abstract
+    # enforcement; the integrated tree measures 148,663, so the ceiling moves
+    # to 149k.
     assert 11_000 <= census["lines"] <= 149_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
