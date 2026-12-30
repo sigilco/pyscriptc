@@ -734,6 +734,32 @@ class Gen:
             self.ind += 1
             self.emit('print("no-break")')
             self.ind -= 1
+        elif shape < 0.9:
+            stem = f"od{self.counters}"
+            self.emit(f"{stem}: list[int] = [1, 2]")
+            self.emit(f"oc{self.counters}: list[int] = {stem}.copy()")
+            self.emit(f"oc{self.counters}.append(3)")
+            self.emit(f"om{self.counters}: list[int] = {stem} * 2")
+            self.emit(f"print({stem}, oc{self.counters}, om{self.counters})")
+            self.emit(f'dd{self.counters}: dict[str, int] = {{"a": 1}}')
+            self.emit(f'dd{self.counters}.update({{"b": 2}})')
+            self.emit(f'print(dd{self.counters}.pop("a"), dd{self.counters}, len(dd{self.counters}))')
+            self.emit(f'bd{self.counters}: bytes = b"abc"')
+            self.emit(f'ds{self.counters}: str = bd{self.counters}.decode("ascii")')
+            self.emit(f'print(ds{self.counters}, ds{self.counters}.encode("ascii"), bd{self.counters}.hex())')
+            self.emit(f"da{self.counters}: int = 2")
+            self.emit(f"assert da{self.counters} == 2")
+            self.emit('print("ok")')
+            self.emit(f"dw{self.counters}: int = 0")
+            self.emit(f"while dw{self.counters} < 2:")
+            self.ind += 1
+            self.emit(f"print(dw{self.counters})")
+            self.emit(f"dw{self.counters} += 1")
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("done")')
+            self.ind -= 1
         else:
             var = f"sa{self.counters}"
             vals = [str(self.rng.randint(0, 4)) for _ in range(2)]
@@ -804,13 +830,15 @@ class Gen:
 
     def helper_defs(self) -> str:
         """Small typed helpers the probe calls across function boundaries.
-        The ownership-transfer shapes ARC insertion lives in: a container
-        built in one function and consumed in another, in-place mutation
-        through a parameter (byte-exact under single ownership), scalar
-        transformation chains. Verified byte-exact shapes only."""
+
+        The ownership-transfer shapes ARC insertion lives in stay first; the
+        widened tail covers object construction/method calls, default and
+        keyword calls, tuple returns and recursion. Verified byte-exact shapes
+        only; closures are intentionally absent because the subset fences them.
+        """
         parts: list[str] = []
         shape = self.rng.random()
-        if shape < 0.4:
+        if shape < 0.25:
             mul = self.rng.randint(2, 3)
             parts.append(
                 "def make_values(n: int) -> list[int]:\n"
@@ -827,14 +855,35 @@ class Gen:
                 "    return total\n"
             )
             self.helper_kind = "make_consume"
-        elif shape < 0.7:
+        elif shape < 0.45:
             extra = self.rng.randint(10, 99)
             parts.append(f"def push_extra(xs: list[int]) -> None:\n    xs.append({extra})\n")
             self.helper_kind = "mutate_param"
-        else:
+        elif shape < 0.62:
             suffix = self.rng.choice(["!", "?", "."])
             parts.append(f'def shout(s: str) -> str:\n    return s.upper() + "{suffix}"\n')
             self.helper_kind = "transform"
+        elif shape < 0.78:
+            start = self.rng.randint(1, 4)
+            step = self.rng.randint(2, 5)
+            parts.append(
+                "class FuzzCounter:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x = x\n"
+                "    def bump(self, n: int) -> int:\n"
+                "        self.x += n\n"
+                "        return self.x\n"
+            )
+            self.helper_kind = "object_model"
+            self.helper_start = start
+            self.helper_step = step
+        elif shape < 0.9:
+            parts.append("def total_with_defaults(a: int, b: int = 3, c: int = 5) -> int:\n    return a + b * c\n")
+            parts.append("def pair_after(n: int) -> tuple[int, int]:\n    return n + 1, n + 2\n")
+            self.helper_kind = "call_forms"
+        else:
+            parts.append("def fact(n: int) -> int:\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\n")
+            self.helper_kind = "recursion"
         return "\n".join(parts)
 
     def call_helper_stmt(self) -> None:
@@ -853,8 +902,21 @@ class Gen:
         elif kind == "transform":
             word = repr(self.rng.choice(STR_POOL[:6]))
             self.emit(f"print(shout({word}), shout(shout({word})[0:1]))")
+        elif kind == "object_model":
+            start = getattr(self, "helper_start", 1)
+            step = getattr(self, "helper_step", 2)
+            self.emit(f"{var} = FuzzCounter({start})")
+            self.emit(f"print({var}.bump({step}), {var}.x)")
+        elif kind == "call_forms":
+            n = self.rng.randint(1, 4)
+            self.emit(f"print(total_with_defaults({n}), total_with_defaults({n}, 2), total_with_defaults({n}, c=2))")
+            self.emit(f"pa{self.counters}, pb{self.counters} = pair_after({n})")
+            self.emit(f"print(pa{self.counters}, pb{self.counters}, pair_after({n + 1}))")
+        elif kind == "recursion":
+            self.emit(f"print(fact({self.rng.randint(3, 5)}))")
 
     def generate(self) -> str:
+        helper_src = self.helper_defs()
         n = self.rng.randint(4, 8)
         for _ in range(n):
             pick = self.rng.random()
@@ -903,7 +965,7 @@ class Gen:
         return (
             "# SPDX-License-Identifier: Apache-2.0\n"
             '"""Generated by scripts/differential_fuzz.py (#2326 lane 2)."""\n\n\n'
-            + self.helper_defs()
+            + helper_src
             + "\n\ndef probe_main() -> None:\n"
             + "\n".join("    " + line for line in body.splitlines())
             + "\n\n\nprobe_main()\n"
