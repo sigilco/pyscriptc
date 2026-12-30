@@ -1,0 +1,68 @@
+# pyscriptc-pty: Windows ConPTY transport behind the ptyio_low ABI.
+#
+# This is the Windows backend consumers select instead of ffi.toml. It is
+# intentionally not a POSIX termios compatibility shim: process creation is
+# CreatePseudoConsole + PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, resizing is
+# ResizePseudoConsole, and group termination is a Job Object. The typed
+# ptylib API and the frame/blob contracts are unchanged.
+
+[manifest]
+module = "ptyio_low"
+ps_abi = 1
+format = 1
+
+[[source]]
+path = "ps_ffi_pty_conpty.c"
+
+[[const]]
+name = "PTYIO_WINDOWS"
+type = "int"
+value = 1
+
+[[fn]]
+name = "spawn_pty"
+py = "(cols: int, rows: int, blob: bytes) -> bytes"
+c_symbol = "ps_pty_spawn"
+abi = "ps_pty_spawn"
+
+[[fn]]
+name = "read_pty"
+py = "(master: int, bufsize: int) -> bytes"
+c_symbol = "ps_pty_read"
+abi = "ps_pty_read"
+
+[[fn]]
+name = "write_pty"
+py = "(master: int, data: bytes) -> int"
+c_symbol = "ps_pty_write"
+abi = "ps_pty_write"
+
+[[fn]]
+name = "resize_pty"
+py = "(master: int, cols: int, rows: int) -> int"
+c_symbol = "ps_pty_resize"
+abi = "ps_pty_resize"
+
+[[fn]]
+name = "close_pty"
+py = "(master: int) -> int"
+c_symbol = "ps_pty_close"
+abi = "ps_pty_close"
+
+[[fn]]
+name = "reap_pty"
+py = "() -> bytes"
+c_symbol = "ps_pty_reap"
+abi = "ps_pty_reap"
+
+[[fn]]
+name = "kill_pty"
+py = "(pid: int, sig: int) -> int"
+c_symbol = "ps_pty_kill"
+abi = "ps_pty_kill"
+
+[[fn]]
+name = "kill_group_pty"
+py = "(pid: int, sig: int) -> int"
+c_symbol = "ps_pty_kill_group"
+abi = "ps_pty_kill_group"

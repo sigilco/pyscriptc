@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+from _native import compile_native_failure
+
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 sys.path.insert(0, os.path.join(repo, "packaging", "vtlib"))
@@ -127,13 +129,30 @@ def main() -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = os.path.join(repo, "src")
     proc = subprocess.run(
-        [compiler, "-m", "pyscriptc", "compile", prog, "--skip-check", "--emit", "bin", "-o", binary],
+        [
+            compiler,
+            "-m",
+            "pyscriptc",
+            "build",
+            prog,
+            "--skip-check",
+            "--emit",
+            "bin",
+            "--embed-python",
+            "host",
+            "-o",
+            binary,
+        ],
         capture_output=True,
         timeout=900,
         env=env,
     )
     if proc.returncode != 0:
         print("compile failed:", proc.stderr.decode()[-600:])
+        return 1
+    native_failure = compile_native_failure(binary)
+    if native_failure:
+        print(native_failure)
         return 1
     compiled = subprocess.run([binary], capture_output=True, timeout=60)
     env["PYTHONPATH"] = prog + os.pathsep + os.path.join(repo, "src")

@@ -31,8 +31,8 @@ better feed throughput and cheap snapshot reads.
   and attribute lifecycles (incl 256-palette and truecolor packing),
   scrolling inside and outside margins, insert mode, erase in line and
   display all variants, OSC title/icon, DECSTBM margins with origin
-  mode, insert/delete chars and lines, tab stops, save/restore cursor,
-  alignment display, resize.
+  mode, insert/delete chars and lines, CSI scroll-up/scroll-down (S/T),
+  tab stops, save/restore cursor, alignment display, resize.
 - Two-world receipt (`tests/test_two_worlds.py`): the 4.7MB static
   binary replays a session mixing all of the above byte-identically to
   the interpreted package.
@@ -98,6 +98,52 @@ quadratic, a 10x cliff exactly at the threshold, now flat-scaling. The
 uniform throughput across shapes is the healthy-pipeline signature: no
 input class hits a pathological path.
 
+Update (2026-12-29, terminal consolidation spike): the parser no longer
+materializes or consults dispatch dictionaries. Escape, control and CSI
+final-byte handling is a static direct-call chain on the concrete listener,
+the compile-native analogue of Rust's `Perform` parameterization and
+Ghostty's compile-time stream handler. On a 619,850-byte scroll-heavy
+colored-row workload (12000 rows, 80x24 plus 1000 scrollback, 64 KiB
+chunks), five interleaved compiled runs measured median 4.67 MB/s with
+the instance dispatch tables and 5.32 MB/s with static dispatch, a 1.14x
+parser-pipeline improvement. The xterm/headless bar remains the recorded
+67 MB/s, so this is a measured consolidation step for #1947 rather than
+parity. The 64-case xterm corpus stayed byte-identical in both worlds.
+
+Update (2026-12-30, throughput consolidation): the remaining measured
+gaps were ownership and representation costs, not parser states. The
+terminal grid is now one packed integer cell array - text code plus an
+interned rendition id - rather than parallel text/foreground/background/
+attribute arrays. Scrollback is a ring of physical row slots in the same
+backing array, so a line entering scrollback is not copied and the
+replacement row is recycled from the slot ring. The parser scans a
+bytearray because compile-native bytearray indexing is a direct byte
+load, while bytes indexing retains and releases the immutable backing at
+every byte. CSI digits and final bytes dispatch as integers rather than
+fresh one-character strings.
+
+Interleaved measurements on this machine, median of five outer runs,
+80x24 plus 1000 scrollback, xterm/headless 6.1.0-beta.302 on node 26
+writing the same input in one callback-awaited write. The corpora and
+harness are reproducible with `tests/bench_throughput.py`:
+
+| workload | input | vtlib compiled | xterm/headless | ratio |
+| --- | ---: | ---: | ---: | ---: |
+| escape-dense repaint stream | 7.68 MB | 70.7 MB/s | 71.6 MB/s | 0.99x |
+| scroll-heavy colored rows | 63.6 MB | 112.6 MB/s | 75.6 MB/s | 1.49x |
+| long printable rows | 5.36 MB | 134.8 MB/s | 55.7 MB/s | 2.42x |
+
+The dense shape is parity within measurement noise and the two printable
+shapes are faster than xterm/headless, so #1947's competitiveness bar is
+met on these corpora rather than merely approached. Interpreted vtlib on
+the same shapes measures roughly 3.1 MB/s dense, 4.8-5.3 MB/s scrolling,
+and 7.3 MB/s long printable input. Correctness stayed pinned: the
+64-case xterm corpus passes interpreted and compiled byte-identically,
+the two-world receipt passes, and a 30-seed randomized resize/scrollback
+comparison against the prior copying implementation passes. The compile
+receipt for the benchmark is fully native (108/108 definitions) with
+`requiresLibpython: false`.
+
 ## Performance evidence (2026-12-15)
 
 Mixed realistic workload (113 KB, 2000 rows with SGR/color/positioning/erase
@@ -123,9 +169,9 @@ sequences) fed end-to-end:
 No DECRQSS. The charset translation covers the DEC special-graphics
 set. Roadmap, not fences.
 Scrollback shipped in the follow-up slice: Terminal(cols, rows,
-scrollback=N) captures rows leaving the screen top into a flat ring
-(xterm semantics: capture only when the scroll region starts at row 0,
-width-changing resizes and full resets clear it), readable through
+scrollback=N) captures rows leaving the screen top into a physical-row
+ring (xterm semantics: capture only when the scroll region starts at row
+0, width-changing resizes and full resets clear it), readable through
 scrollback_rows/scrollback_text/scrollback_cell.
 
 ## Compile-shape note (2026-12-15, retired 2026-12-16)

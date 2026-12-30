@@ -8,17 +8,37 @@ programs, with the same `import ptylib` debugging on CPython.
 
 - `ptyio_low` - the FFI seam: spawn/read/write/resize/close/reap/kill,
   each verb one small crossing, the read crossing draining everything the
-  terminal has in one frame. One C translation unit, no vendored
-  dependencies (forkpty is libc/libutil on every posix target).
+  terminal has in one frame. POSIX is one C translation unit with no
+  vendored dependencies (forkpty is libc/libutil); Windows is a separate
+  ConPTY translation unit selected through `ffi-windows.toml`.
 - `ptylib` - the composer package: typed `spawn()`/`PtyProcess` owning
-  the blob encoding, frame decoding, and waitpid-status bit math in pure
-  Python. CPython twin rides a shared build of the same shim through
-  ctypes, byte-identical by construction.
-- `tests/test_two_worlds.py` - the differential receipt: a two-session
-  transcript (echo round-trip, resize visible inside the session through
-  `stty size`, exact exit-42 reaping, process-group kill reaping signal
-  9) byte-identical between the compiled static binary and the CPython
-  twin. **Passes.**
+  the blob encoding, frame decoding, POSIX waitpid-status bit math and
+  Windows raw-exit decoding in pure Python. The CPython twin rides a
+  shared build of the same platform shim through ctypes.
+- `tests/test_two_worlds.py` - the POSIX differential receipt: a
+  two-session transcript (echo round-trip, resize visible inside the
+  session through `stty size`, exact exit-42 reaping, process-group kill
+  reaping signal 9) byte-identical between the compiled static binary and
+  the CPython twin. **Passes.**
+- `ffi-windows.toml` plus `ps_ffi_pty_conpty.c` - the separate native
+  Windows backend behind the same typed ptylib transport API. It uses
+  CreatePseudoConsole and `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` for
+  spawn, ResizePseudoConsole for resize, PeekNamedPipe + bounded ReadFile
+  for nonblocking drains, raw Windows process exit codes for reaping, and
+  Job Objects for group termination. It deliberately does not emulate
+  POSIX termios or synthesize POSIX signals. `tests/test_conpty.py`
+  cross-compiles the translation unit with zig's real Windows headers and
+  verifies exact ABI surface parity with the POSIX manifest, then
+  cross-links the exported ctypes DLL. The CI windows parity lane also
+  cross-compiles `tests/conpty_probe.c` plus `tests/conpty_child.c` and
+  executes them on windows-2022 through `tests/run_conpty_receipt.py`,
+  deliberately placing the child behind a spaced path. That receipt covers
+  spawn through a quoted CreateProcess command line, output capture,
+  input writes, ResizePseudoConsole visibility inside the child, raw
+  exit-code reaping and close. **Compile and link shape pass locally; the
+  CI job is the runtime receipt. Wine is not accepted as evidence because
+  its pseudoconsole implementation does not faithfully redirect output or
+  resize in the manual probe.**
 
 ## Lane recipes harvested
 

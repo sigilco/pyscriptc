@@ -1150,10 +1150,21 @@ jobs:
       - run: uv sync --frozen
       - name: Build the parity battery and record the oracle
         run: uv run python scripts/win_parity.py build "$RUNNER_TEMP/winparity"
+      - name: Build the ConPTY runtime receipt
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/conpty-receipt"
+          zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror packaging/adapters/pyscriptc-pty/tests/conpty_child.c -o "$RUNNER_TEMP/conpty-receipt/conpty_child.exe"
+          zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -I src/pyscriptc/runtime packaging/adapters/pyscriptc-pty/tests/conpty_probe.c packaging/adapters/pyscriptc-pty/ps_ffi_pty_conpty.c packaging/adapters/pyscriptc-pty/ps_rt_stub.c -o "$RUNNER_TEMP/conpty-receipt/conpty_probe.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: winparity-battery
           path: ${{ runner.temp }}/winparity
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conpty-receipt
+          path: ${{ runner.temp }}/conpty-receipt
           retention-days: 1
 
   windows-parity-run:
@@ -1169,8 +1180,14 @@ jobs:
         with:
           name: winparity-battery
           path: ${{ runner.temp }}\winparity
+      - uses: actions/download-artifact@v4
+        with:
+          name: conpty-receipt
+          path: ${{ runner.temp }}\conpty-receipt
       - name: Execute the battery on real windows
         run: python scripts/win_parity.py run "$env:RUNNER_TEMP\winparity"
+      - name: Execute the ConPTY receipt on real windows
+        run: python packaging/adapters/pyscriptc-pty/tests/run_conpty_receipt.py "$env:RUNNER_TEMP\conpty-receipt"
 
   # The self-host ratchet (issue #2290): the scriptc transplant measured as
   # an informational lane. The comparison regenerates the browser-kernel

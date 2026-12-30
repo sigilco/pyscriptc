@@ -1,10 +1,14 @@
-"""ptylib: posix pseudo-terminals, compilable and CPython-debuggable.
+"""ptylib: pseudo-terminal transport, compilable and CPython-debuggable.
 
-The pyscriptc port of espetro/ptylib's syscall shape (MIT): forkpty +
-execvpe spawn, TIOCSWINSZ resize, nonblocking drain reads, WNOHANG
-reaping, signal and process-group kill. The same `import ptylib` runs on
-CPython (ctypes twin against the shared shim) and lowers when compiling
-with `--ffi packaging/adapters/pyscriptc-pty/ffi.toml`.
+The POSIX backend is the pyscriptc port of espetro/ptylib's syscall shape
+(MIT): forkpty + execvpe spawn, TIOCSWINSZ resize, nonblocking drain
+reads, WNOHANG reaping, signal and process-group kill. Windows uses a
+separate native ConPTY backend: CreatePseudoConsole spawn,
+ResizePseudoConsole, nonblocking pipe drains, process reaping and Job
+Object group termination. It does not emulate POSIX termios. The same
+typed composer API runs on CPython (ctypes twin against the shared shim)
+and lowers with `--ffi packaging/adapters/pyscriptc-pty/ffi.toml` on
+POSIX or `ffi-windows.toml` on Windows.
 
 The seam is the control-plane shape the TS sidecar proved: each verb is
 one small crossing, and the read crossing drains everything the terminal
@@ -12,8 +16,9 @@ has in one frame - the throughput trick the ptylib README measures (the
 kernel chunks pty reads at the line-discipline size, so per-read overhead
 dominates naive loops).
 
-The composer owns the blob encoding, the frame decoding, and the exit
-status bit math; the shim speaks raw integers and bytes.
+The composer owns the blob encoding, the frame decoding, POSIX waitpid
+status bit math and Windows raw-exit decoding; the shim speaks raw
+integers and bytes.
 """
 
 from dataclasses import dataclass
@@ -78,12 +83,19 @@ def _reap_once() -> None:
         return
     pid = _u32le(frame, 1)
     status = _u32le(frame, 5)
-    _pending[pid] = PtyExit(exit_code=exit_code_of(status), signal=exit_signal_of(status))
+    if ptyio_low.PTYIO_WINDOWS:
+        # ConPTY reports the native process exit code directly. Windows
+        # termination is not a POSIX signal and never becomes one here.
+        # The constant comes from the selected FFI backend when compiled,
+        # not from the build host's sys.platform.
+        _pending[pid] = PtyExit(exit_code=status, signal=0)
+    else:
+        _pending[pid] = PtyExit(exit_code=exit_code_of(status), signal=exit_signal_of(status))
 
 
 class PtyProcess:
-    """One pseudo-terminal child: the master fd and the pid, the verbs
-    the TS PtyProcess interface names."""
+    """One pseudo-terminal child: a small transport token and the pid,
+    with the verbs the TS PtyProcess interface names."""
 
     pid: int
     master: int
@@ -111,11 +123,14 @@ class PtyProcess:
         return ptyio_low.resize_pty(self.master, cols, rows)
 
     def kill(self, sig: int = 15) -> int:
-        """Signal the child; 15 is SIGTERM. Use kill_group for the whole
-        foreground tree - forkpty makes the child a session leader."""
+        """Terminate or signal the child. On POSIX sig is the signal number
+        (15 is SIGTERM). On Windows the native backend terminates the process
+        and sig is ignored because Windows has no POSIX signal namespace."""
         return ptyio_low.kill_pty(self.pid, sig)
 
     def kill_group(self, sig: int = 15) -> int:
+        """Kill the foreground process group on POSIX, or the native Job
+        Object on Windows. The Windows backend ignores sig."""
         return ptyio_low.kill_group_pty(self.pid, sig)
 
     def close(self) -> int:
@@ -157,12 +172,12 @@ class PtyProcess:
 def spawn(shell: str, args: list[str], cwd: str, cols: int, rows: int, env: dict[str, str]) -> PtyProcess:
     """Spawn a command on a fresh pseudo-terminal.
 
-    shell is the executable (resolved through PATH by execvpe), args the
-    argv tail (argv[0] is the shell itself, mirroring execvpe), cwd the
-    child's working directory, cols/rows the initial window size, env the
-    full environment - the child inherits nothing the dict does not name,
-    matching the TS sidecar's explicit-env contract. Raises ValueError on
-    a shim-level failure."""
+    shell is the executable (resolved through PATH on POSIX, or through
+    CreateProcess command-line resolution on Windows), args the argv tail,
+    cwd the child's working directory, cols/rows the initial window size,
+    env the full environment - the child inherits nothing the dict does not
+    name, matching the TS sidecar's explicit-env contract. Raises ValueError
+    on a shim-level failure."""
     argv = [shell]
     for arg in args:
         argv.append(arg)
