@@ -18,6 +18,12 @@ def width(data: bytes) -> int:
     return len(data)
 
 
+def brittle(value: int) -> int:
+    if value == 2 or value == 4:
+        raise ValueError("bad " + str(value))
+    return value
+
+
 def main() -> int:
     ints: list[int] = pmap(square, [1, 2, 3], 2)
     print("ints", ints)
@@ -36,6 +42,10 @@ def main() -> int:
         pmap(square, [1, 2, 3, 4, 5], 2)
     except ValueError as exc:
         print("error", str(exc))
+    try:
+        pmap(brittle, [1, 2, 3, 4, 5], 2)
+    except ValueError as exc:
+        print("first error", str(exc))
     return 0
 
 
