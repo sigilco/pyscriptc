@@ -71,7 +71,10 @@ def _compile_helper_target(helper_c: Path, output: Path, target: str) -> str:
     build = subprocess.run(
         [*zig_cc_cmd(), "-target", target, str(helper_c), "-o", str(output)],
         capture_output=True,
-        timeout=120,
+        # A cold zig cache compiles the target's mingw runtime before the
+        # helper itself; on the hosted ubuntu lane the first aarch64 build
+        # can cross two minutes even though the warm-cache build is seconds.
+        timeout=300,
     )
     if build.returncode != 0:
         return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
