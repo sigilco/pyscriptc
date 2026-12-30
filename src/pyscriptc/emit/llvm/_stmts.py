@@ -789,8 +789,7 @@ class StmtsMixin(EmitterBase):
             self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
             # The object keeps the field past the statement, so the store
             # retains the backing like every owning container store.
-            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
-            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            self._retain_str_value(value)
             len_ptr = self.tmp()
             data_ptr = self.tmp()
             self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")

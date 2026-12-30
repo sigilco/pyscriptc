@@ -315,10 +315,7 @@ class CoreMixin(EmitterBase):
         retained, so the reference the store copies carries its own count.
         Lookups and deletes borrow and keep the plain stash."""
         if dict_to_type(typ).kind in {"str", "bytes"}:
-            ptr = self.tmp()
-            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
-            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
-            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            self._retain_str_value(value)
         return self._stash_cell(typ, value)
 
     def _widen_cell(

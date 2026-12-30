@@ -4230,10 +4230,7 @@ class MirEmitter(TupleKeyMixin):
         if owns:
             # The object keeps the field past the statement: the store
             # retains like every owning container store (stage 2 of #2337).
-            ptr = self.tmp_reg()
-            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
-            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
-            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            self._retain_str_value(value)
             # The overwrite ends the field's reference to the backing it
             # held: the walker releases the field at teardown exactly
             # once, so a rebind that skipped this release would leak the
@@ -4469,10 +4466,7 @@ class MirEmitter(TupleKeyMixin):
         container keeps past the statement is retained, so the reference
         the store copies carries its own count (stage 2 of #2337)."""
         if tag == MIR_S:
-            ptr = self.tmp_reg()
-            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
-            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
-            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            self._retain_str_value(value)
         return self._stash_cell_tag(tag, value)
 
     def _widen_str_slot(self, a1: int) -> str:

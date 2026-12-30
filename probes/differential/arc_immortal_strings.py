@@ -60,3 +60,29 @@ def unicode_loop(n: int) -> int:
 
 
 print(unicode_loop(4))
+
+
+class WordBox:
+    word: str
+
+    def __init__(self, word: str) -> None:
+        self.word = word
+
+
+def owning_shapes(n: int) -> int:
+    word: str = "abc"
+    table: dict[str, str] = {}
+    table["key"] = word
+    values: list[str] = []
+    values.append(word)
+    box: WordBox = WordBox(word)
+    combined: str = word + "def"
+    total: int = 0
+    i: int = 0
+    while i < n:
+        total = total + len(values[0]) + len(table["key"]) + len(box.word) + len(combined)
+        i = i + 1
+    return total
+
+
+print(owning_shapes(3))
