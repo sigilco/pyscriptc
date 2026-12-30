@@ -113,7 +113,7 @@ def test_union_arm_order_is_canonical(tmp_path: Path) -> None:
     assert got[2] == 0
 
 
-def test_scalar_union_still_erases(tmp_path: Path) -> None:
+def test_scalar_union_return_boxes_the_scalar_arm(tmp_path: Path) -> None:
     got = compile_and_run(
         tmp_path,
         "scalar.py",

@@ -48,7 +48,8 @@ MUST_FENCE: list[tuple[str, str, tuple[str, ...]]] = [
     # so the must-fence case is a name the module never defines.
     ("ann-string-literal", "def f(x: 'NeverDefinedHere') -> int:\n    return x\n", ("PS1105",)),
     ("ann-non-name-subscript", "def f(x: list[0]) -> int:\n    return 0\n", ("PS1001",)),
-    ("ann-union-of-three", "def f(x: int | str | None) -> int:\n    return 0\n", ("PS1102",)),
+    ("ann-union-of-three", "def f(x: int | str | None) -> int:\n    return 0\n", ()),
+    ("ann-union-unsupported-arm", "def f(x: int | tuple[int, str] | None) -> int:\n    return 0\n", ("PS1102",)),
     ("ann-optional", "def f(x: int | None) -> int:\n    return 0\n", ()),
     ("ann-ellipsis-return", "def f() -> ...:\n    return 1\n", ("PS1001",)),
     ("ann-none-return-is-clean", "def f(x: int) -> None:\n    pass\n", ()),

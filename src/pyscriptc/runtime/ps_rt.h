@@ -178,6 +178,37 @@ typedef struct PsDyn {
     void *p;
 } PsDyn;
 
+/* The closed tagged union cell. Its tag is the union arm index assigned by
+   the compiler; unlike PsDyn it carries no global dynamic-shape tag, so one
+   union's arm zero cannot be mistaken for another union's arm zero. The
+   payload words mirror PsDyn because the same three shapes cover the lowered
+   types: scalar word, buffer prefix, or rc-first object pointer. */
+typedef struct PsUnion {
+    uint64_t rc;
+    int32_t tag;
+    int32_t shape;
+    int64_t i;
+    PsBuf b;
+    void *p;
+} PsUnion;
+
+PsUnion *ps_union_new_none(int64_t tag);
+PsUnion *ps_union_new_bool(int64_t tag, int64_t b);
+PsUnion *ps_union_new_int(int64_t tag, int64_t i);
+PsUnion *ps_union_new_float(int64_t tag, double f);
+PsUnion *ps_union_new_str(int64_t tag, int64_t len, char *data);
+PsUnion *ps_union_new_bytes(int64_t tag, int64_t len, char *data);
+PsUnion *ps_union_new_ptr(int64_t tag, void *obj);
+int ps_union_is(const PsUnion *v, int64_t tag);
+int ps_obj_layout_is(const void *obj, int64_t layout);
+int ps_union_obj_layout_is(const PsUnion *v, int64_t layout);
+int ps_union_scalar_is(const PsUnion *v, int64_t scalar);
+int ps_union_bool(const PsUnion *v);
+int64_t ps_union_int(const PsUnion *v);
+double ps_union_float(const PsUnion *v);
+void *ps_union_ptr(const PsUnion *v);
+void ps_union_get_buf(const PsUnion *v, PsBuf *out);
+
 /* The constructors marshal like every other runtime call: an int rides
    i64, a float its double bits, a str the (len, ptr) pair, a list or a
    dict its heap pointer. */

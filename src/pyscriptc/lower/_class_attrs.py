@@ -45,6 +45,8 @@ INIT_PREFIX = "__clsattr_"
 
 def _type_kind(typ: dict[str, Any]) -> str:
     """The kind tag of a type record."""
+    if isinstance(typ, dict) and "kind" in typ:
+        return typ["kind"]
     return _mk_type(typ).kind
 
 
