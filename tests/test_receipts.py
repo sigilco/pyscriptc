@@ -16,6 +16,8 @@ Design doc: .agents/docs/benchmarks/target-receipts.md
 from __future__ import annotations
 
 import json
+import platform
+import shutil
 import sys
 from pathlib import Path
 
@@ -44,6 +46,27 @@ def test_the_probe_set_is_toolchain_independent() -> None:
         source = probe.path.read_text(encoding="utf-8")
         for forbidden in ("ps_island", "fallback", "dlopen", "ctypes", "threading", "random", "time.time"):
             assert forbidden not in source, f"{probe.id} uses {forbidden}"
+
+
+@pytest.mark.linux_container
+@pytest.mark.skipif(
+    sys.platform != "linux" or platform.machine() != "x86_64", reason="the static musl binary runs native x86-64 Linux"
+)
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+def test_float_math_probe_runs_on_static_musl(tmp_path: Path) -> None:
+    # The glibc libm shim must compile away on statically linked musl:
+    # resolving libm.so.6 there leaves a null function pointer (the 2026-12
+    # nightly timeout rows), while the static libm executes the probe.
+    from benchmarks.receipts.harness import compile_probe, run_probe
+
+    probe = next(probe for probe in load_probes() if probe.id == "float_math")
+    binary, row = compile_probe(probe, by_name("x86_64-linux-musl"), tmp_path)
+    assert row.built, row.detail
+    assert binary is not None
+    stdout, _stderr, code, reason = run_probe(binary, "native", tmp_path)
+    assert reason == ""
+    assert code == 0
+    assert stdout == probe.expected
 
 
 def test_riscv64_rows_are_compile_only_by_decision() -> None:
