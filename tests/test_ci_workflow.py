@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+EMBED = (ROOT / ".github" / "workflows" / "embed.yml").read_text(encoding="utf-8")
 
 
 def test_shard_mirrors_read_their_own_cell_not_the_matrix_aggregate() -> None:
@@ -43,3 +44,9 @@ def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
     mobile = mobile.split("\n  # The library receipt", 1)[0]
     assert "os: macos-26" not in mobile
     assert "- os: ubuntu-24.04" in mobile
+
+
+def test_embed_acceptance_uses_the_available_pr_apple_pool() -> None:
+    """The embed PR cell shares the macos-15 capacity direction."""
+    assert "- os: macos-15" in EMBED
+    assert "os: macos-26" not in EMBED
