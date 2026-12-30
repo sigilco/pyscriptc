@@ -35,6 +35,8 @@ def _prebaked_declarations() -> list[str]:
             "strconcat",
             "floordiv",
             "imod",
+            "floordivnz",
+            "imodnz",
             "ishl",
             "ishr",
             "fdiv",
@@ -78,6 +80,8 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
         "strconcat",
         "floordiv",
         "imod",
+        "floordivnz",
+        "imodnz",
         "ishl",
         "ishr",
         "fdiv",
@@ -361,6 +365,57 @@ divide:
 trap:
   call void @ps_raise_zdi(i32 @ZDI_imod@) noreturn ; ZeroDivisionError
   unreachable
+}
+"""
+        )
+    if thas(needed, "floordivnz"):
+        chunks.append(
+            """define internal i64 @ps.floordivnz(i64 %a, i64 %b) {
+entry:
+  %min = icmp eq i64 %a, -9223372036854775808
+  %neg1 = icmp eq i64 %b, -1
+  %bad = and i1 %min, %neg1
+  br i1 %bad, label %ovf, label %divide
+divide:
+  %q = sdiv i64 %a, %b
+  %r = srem i64 %a, %b
+  %rnz = icmp ne i64 %r, 0
+  %aneg = icmp slt i64 %a, 0
+  %bneg = icmp slt i64 %b, 0
+  %diff = icmp ne i1 %aneg, %bneg
+  %adjust = and i1 %rnz, %diff
+  br i1 %adjust, label %dec, label %keep
+dec:
+  %q2 = sub i64 %q, 1
+  ret i64 %q2
+keep:
+  ret i64 %q
+ovf:
+  call void @ps_raise_code(i32 @OVF@) noreturn ; OverflowError
+  unreachable
+}
+"""
+        )
+    if thas(needed, "imodnz"):
+        chunks.append(
+            """define internal i64 @ps.imodnz(i64 %a, i64 %b) {
+entry:
+  %min = icmp eq i64 %a, -9223372036854775808
+  %neg1 = icmp eq i64 %b, -1
+  %bad = and i1 %min, %neg1
+  br i1 %bad, label %zeroret, label %divide
+zeroret:
+  ret i64 0
+divide:
+  %r = srem i64 %a, %b
+  %rnz = icmp ne i64 %r, 0
+  %rneg = icmp slt i64 %r, 0
+  %bneg = icmp slt i64 %b, 0
+  %diff = icmp ne i1 %rneg, %bneg
+  %adjust = and i1 %rnz, %diff
+  %r2 = add i64 %r, %b
+  %out = select i1 %adjust, i64 %r2, i64 %r
+  ret i64 %out
 }
 """
         )

@@ -93,6 +93,8 @@ def _type_key(typ: Any, key: str) -> Any:
         return _ABSENT
     if key == "label":
         return typ.label if typ.label != "" else _ABSENT
+    if key == "phantom":
+        return typ.phantom if typ.phantom != "" else _ABSENT
     bit = _TYPE_FLAG_KEYS.get(key)
     if bit is not None:
         return True if typ.flags & bit else _ABSENT

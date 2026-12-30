@@ -4246,6 +4246,107 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         tset(self.typevars, tv, bound)
         return bound
 
+    def _newtype_call(self, node: ast.expr) -> ast.Call | None:
+        """The `NewType('X', base)` call, spelled through a `from typing
+        import NewType` local or an erased `typing.NewType` attribute."""
+        if not isinstance(node, ast.Call):
+            return None
+        func = node.func
+        if isinstance(func, ast.Name):
+            if self.type_aliases.get(func.id) == "NewType":
+                return node
+            return None
+        if isinstance(func, ast.Attribute):
+            resolved = self._resolve_module(func)
+            if resolved is not None and resolved[3] == "erased" and resolved[2] == "NewType":
+                return node
+        return None
+
+    def _declare_newtype(self, target: str, call: ast.Call, stmt: ast.AST) -> None:
+        """`UserId = NewType("UserId", int)` registers a phantom type.
+
+        The statement lowers as a no-op: the constructor is a compile-time
+        retyping with no runtime object behind it, which is the zero-cost
+        half of what CPython's identity function does. The base resolves
+        eagerly because CPython evaluates the argument at the binding line,
+        so every runtime-valid ordering is also the compile-time ordering.
+        The subset carries scalar bases and NewType chains; a compound or
+        class base keeps the honest fence because container covariance and
+        object identity through a retyping are not free.
+        """
+        if target in self.bindings or target in self.declared or target in self.constants or target in self.typevars:
+            self.fail(stmt, "PS2002", f"{target} is already bound")
+        if len(call.args) != 2 or call.keywords:
+            self.fail(call, "PS2003", "NewType needs a str name and a base type")
+        if _plain_const_kind(call.args[0]) != "str":
+            self.fail(call, "PS2003", "NewType needs a str name")
+        if not isinstance(call.args[0], ast.Constant) or call.args[0].value != target:
+            self.fail(call, "PS2002", f"NewType name does not match the binding {target}")
+        base = self._newtype_base(call.args[1], call)
+        tset(self.newtypes, target, base)
+        self.declared.add(target)
+
+    def _newtype_base(self, node: ast.expr, stmt: ast.AST) -> dict[str, Any]:
+        """The base type node of one NewType declaration."""
+        if isinstance(node, ast.Name):
+            if node.id in {"int", "str", "float", "bool", "bytes"}:
+                return {"kind": node.id}
+            if node.id in self.newtypes:
+                # A chained NewType's constructor input is the base phantom
+                # itself, so the table entry carries the base's marker and
+                # the chain walks through the registrations.
+                return self._phantom_type(node.id)
+        self.fail(stmt, "PS2002", "a NewType base is a scalar type or another NewType in the subset")
+        raise AssertionError("unreachable")
+
+    def _phantom_type(self, name: str) -> dict[str, Any]:
+        """The type node an annotation naming the phantom `name` carries."""
+        typ = copy.deepcopy(self.newtypes[name])
+        tset(typ, "phantom", name)
+        return typ
+
+    def _phantom_decay(self, typ: dict[str, Any]) -> dict[str, Any]:
+        """`typ` with every phantom marker walked off through the chain.
+
+        `AdminId = NewType("AdminId", UserId)` over `UserId` over `int`
+        decays to the plain int node: the representation the value actually
+        carries. A marker whose registration is missing (a cross-module
+        boundary the subset does not carry) decays to the node itself.
+        """
+        cur = typ
+        seen: set[str] = set()
+        while tget(cur, "phantom") and tget(cur, "phantom") not in seen:
+            seen.add(tacc(cur, "phantom"))
+            base = self.newtypes.get(tacc(cur, "phantom"))
+            if base is None:
+                break
+            cur = base
+        return copy.deepcopy(cur)
+
+    def _accepts_phantom(self, want: dict[str, Any], got: dict[str, Any]) -> bool:
+        """Whether the phantom-typed `got` substitutes for `want`.
+
+        The chain rule is the static NewType rule: a phantom value is a
+        subtype of every type its chain walks through, so an `AdminId`
+        fills a `UserId` or an `int` slot, while only an exact `UserId`
+        fills the `UserId` constructor-free positions. The reverse never
+        holds: a plain int is not a `UserId` until the constructor proves it.
+        """
+        got_mark = tget(got, "phantom")
+        if not got_mark or not isinstance(got_mark, str):
+            return False
+        want_mark = tget(want, "phantom")
+        if want_mark:
+            cur: dict[str, Any] | None = got
+            seen: set[str] = set()
+            while cur is not None and tget(cur, "phantom") and tget(cur, "phantom") not in seen:
+                if tget(cur, "phantom") == want_mark:
+                    return True
+                seen.add(tacc(cur, "phantom"))
+                cur = self.newtypes.get(tacc(cur, "phantom"))
+            return False
+        return types_equal(want, self._phantom_decay(got))
+
     def _is_generic_name(self, node: ast.expr) -> bool:
         if isinstance(node, ast.Name):
             return self.type_aliases.get(node.id) == "Generic"
