@@ -457,7 +457,7 @@ def _lower_units(
         # Closed-world dispatch reads the whole active class table, not only
         # the import rows one unit names. A sibling subclass is therefore
         # cache-relevant even when the unit never imports it directly.
-        ir_common["classes"] = _depir.digest_of(program_class_exports)
+        tset(ir_common, "classes", _depir.digest_of(program_class_exports))
 
     functions: list[dict[str, Any]] = []
     classes: list[dict[str, Any]] = []
