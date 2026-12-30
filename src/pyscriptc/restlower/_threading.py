@@ -22,7 +22,6 @@ from pyscriptc.restlower._shared import (
     _node_type_kind,
     _node_value,
     _t_leaf,
-    _type_kind,
 )
 from pyscriptc.tacc import tacc, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type
@@ -39,8 +38,8 @@ def _lock_value(lo: Any, node: ast.Call, span: dict[str, Any], recursive: bool) 
 
 
 def _threading_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
-    """`threading.Lock`, `RLock`, `get_ident`, `active_count`, `Event`,
-    `Condition`, `Semaphore` and `Thread`."""
+    """`threading.Lock`, `RLock`, `get_ident`, `Event`, `Condition`,
+    `Semaphore` and `Thread`."""
     if attr in {"Lock", "RLock"}:
         lo._reject_keywords(node)
         if node.args:
@@ -51,11 +50,6 @@ def _threading_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) ->
         if node.args:
             lo.fail(node, "PS2003", "threading.get_ident expects 0 argument(s)")
         return lo._abi_call("threading", "get_ident", [], _t_leaf("int"), "ps_thread_ident", span)
-    if attr == "active_count":
-        lo._reject_keywords(node)
-        if node.args:
-            lo.fail(node, "PS2003", "threading.active_count expects 0 argument(s)")
-        return lo._abi_call("threading", "active_count", [], _t_leaf("int"), "ps_thread_active_count", span)
     if attr == "Event":
         lo._reject_keywords(node)
         if node.args:
@@ -164,9 +158,8 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
         want = tacc(_node_type(target), "params")
         if len(want) != len(fields):
             lo.fail(args_node, "PS2003", f"threading.Thread target expects {len(want)} argument(s)")
-        for field, expect in zip(fields, want, strict=True):
-            if _node_type_kind(field) != _type_kind(expect):
-                lo.fail(args_node, "PS1003", "threading.Thread arg has the wrong type for the target")
+        for index, (field, expect) in enumerate(zip(fields, want, strict=True)):
+            lo._expect(args_node, _node_type(field), expect, f"threading.Thread argument {index + 1}")
     if name_value is None:
         name_value = "Thread"
     # The bound arguments ride in the callable's env, the same way
@@ -249,9 +242,13 @@ def _timer_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
     want = tacc(target_type, "params")
     if len(want) != len(fields):
         lo.fail(node, "PS2003", f"threading.Timer function expects {len(want)} argument(s)")
-    for field, expect in zip(fields, want, strict=True):
-        if _node_type_kind(field) != _type_kind(expect):
-            lo.fail(node, "PS1003", "threading.Timer arg has the wrong type for the function")
+    for index, (field, expect) in enumerate(zip(fields, want, strict=True)):
+        lo._expect(
+            args_node if args_node is not None else node,
+            _node_type(field),
+            expect,
+            f"threading.Timer argument {index + 1}",
+        )
     bound = tacc(target_type, "params")[: len(fields)]
     env: list[_ir.EnvItem] = [_ir.EnvItem(dict_to_node(field), dict_to_type(_node_type(field))) for field in fields]
     env.append(_ir.EnvItem(dict_to_node(target), dict_to_type(target_type)))

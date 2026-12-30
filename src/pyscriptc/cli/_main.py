@@ -272,7 +272,9 @@ def build_parser() -> argparse.ArgumentParser:
         "through the pinned wasi-sdk, no wrapper step. The WASI lane is native-only: embedded-CPython island "
         "code, subprocesses and dynamic loading are refused (env PYSC_TARGET)"
     )
-    compile_parser: argparse.ArgumentParser = sub.add_parser("compile", help="compile a source file", parents=[common])
+    compile_parser: argparse.ArgumentParser = sub.add_parser(
+        "compile", help="compile a source file", parents=[common], allow_abbrev=False
+    )
     compile_parser.add_argument("source", help="Python file or package directory to compile")
     compile_parser.add_argument(
         "--program",
@@ -350,13 +352,6 @@ def build_parser() -> argparse.ArgumentParser:
         "the only tier is cpython. Needs libpython and the packages on the host",
     )
     compile_parser.add_argument(
-        "--island",
-        action="store_true",
-        help="deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): "
-        "route every import outside the closed table and every function pyscriptc cannot "
-        "compile to embedded CPython (fallback mode)",
-    )
-    compile_parser.add_argument(
         "--force-island",
         action="store_true",
         help="route the whole program to embedded CPython: no compile-native lowering of any module. "
@@ -432,6 +427,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="import root a bundle does not carry: the host must provide it "
         "(an optional or native-backed dependency); repeatable",
     )
+    bundling.add_argument(
+        "--no-host-deps",
+        action="store_true",
+        help="do not stage dependency roots from the compiler host's site-packages: locked artifacts "
+        "still stage, and imports missing from the vendored closure fail as they would in the source environment",
+    )
     compile_parser.add_argument(
         "--island-engine",
         default=None,
@@ -460,13 +461,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="strip the staged libpython of a bundle: the dynamic symbols the interpreter "
         "exports stay, the debug and static symbols go (about 12 MB on Linux)",
     )
-    compile_parser.add_argument(
-        "--allow-host-libpython",
-        action="store_true",
-        help="deprecated spelling of `--embed-python host` (issue #2369), which is the "
-        "acceptance itself: the post-link audit warns instead of refusing (issue #1247). "
-        "The binary then runs only where that exact interpreter library exists",
-    )
     # boxed:end
     compile_parser.add_argument("--call", metavar="FUNC", help="function the generated main calls")
     compile_parser.add_argument(
@@ -491,13 +485,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--target",
         metavar="TRIPLE",
         help=target_help,
-    )
-    compile_parser.add_argument(
-        "--linker",
-        choices=("clang", "zig"),
-        default=None,
-        help="deprecated override of --driver for the final link step (issue #2369: zig cc "
-        "drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver",
     )
     compile_parser.add_argument(
         "--sanitize",
@@ -553,12 +540,6 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="write debug artifacts (ir.json, out.ll, cc.sh, summary.json) to DIR",
     )
-    compile_parser.add_argument(
-        "--timings",
-        action="store_true",
-        help="deprecated spelling of `--debug timings` (issue #2369): print per-stage "
-        "wall times (parse, check, lower, emit, cc/link) to stderr",
-    )
     # `check` is compile's analysis half as a command (#2279): same flags, no
     # artifact, no execution. The actions are the compile parser's own objects
     # (the argparse parents mechanism, one level manual so `help` does not
@@ -586,11 +567,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="TIER",
         help="route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython",
-    )
-    run_parser.add_argument(
-        "--island",
-        action="store_true",
-        help="alias of --fallback=cpython",
     )
     run_parser.add_argument(
         "--strict",
@@ -628,9 +604,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--driver", choices=("clang", "zig"), default=None, metavar="DRIVER", help="C toolchain driver (see compile)"
     )
     run_parser.add_argument("--target", metavar="TRIPLE", help="cross-compilation triple for `zig cc` (see compile)")
-    run_parser.add_argument(
-        "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
-    )
     run_parser.add_argument(
         "--sanitize",
         metavar="LIST",
@@ -717,9 +690,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--driver", choices=("clang", "zig"), default=None, metavar="DRIVER", help="C toolchain driver (see compile)"
     )
     verify_parser.add_argument("--target", metavar="TRIPLE", help="cross-compilation triple for `zig cc` (see compile)")
-    verify_parser.add_argument(
-        "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
-    )
     verify_parser.add_argument("--skip-check", action="store_true", help="skip the type-checker preflight")
     verify_parser.add_argument(
         "--checker",
@@ -789,6 +759,7 @@ def build_parser() -> argparse.ArgumentParser:
         "assess",
         help="assess any script, library or app for native gains and fallback routes",
         parents=[common],
+        allow_abbrev=False,
     )
     assess_parser.add_argument("source", help="script, package directory or app")
     assess_parser.add_argument("--json", action="store_true", help="print the assessment report as JSON")
@@ -830,9 +801,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--driver", choices=("clang", "zig"), default=None, metavar="DRIVER", help="C toolchain driver (see compile)"
     )
     assess_parser.add_argument("--target", metavar="TRIPLE", help="cross-compilation triple for `zig cc` (see compile)")
-    assess_parser.add_argument(
-        "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
-    )
     assess_parser.add_argument(
         "--exclude",
         action="append",
@@ -975,7 +943,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="the raw fence line; the entry's message-keyed triggers pick the exact recipe",
     )
     imports_parser: argparse.ArgumentParser = sub.add_parser(
-        "imports", help="classify every import of a file or package tree into a compat lane", parents=[common]
+        "imports",
+        help="classify every import of a file or package tree into a compat lane",
+        parents=[common],
+        allow_abbrev=False,
     )
     imports_parser.add_argument("source", help="Python file or package directory to classify")
     imports_parser.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -1015,7 +986,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     reduce_parser.add_argument("--json", action="store_true", help="print the removal log as JSON")
     build_parser: argparse.ArgumentParser = sub.add_parser(
-        "build", help="project mode: one binary per [project.scripts] entry point", parents=[common]
+        "build",
+        help="project mode: one binary per [project.scripts] entry point",
+        parents=[common],
+        allow_abbrev=False,
     )
     build_parser.add_argument(
         "directory",
@@ -1031,9 +1005,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--driver", choices=("clang", "zig"), default=None, metavar="DRIVER", help="C toolchain driver (see compile)"
     )
     build_parser.add_argument("--target", metavar="TRIPLE", help=target_help)
-    build_parser.add_argument(
-        "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
-    )
     build_parser.add_argument(
         "--ffi",
         action="append",
@@ -1074,11 +1045,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="TIER",
         help="route unlowered code to embedded CPython (see compile --fallback)",
-    )
-    build_parser.add_argument(
-        "--island",
-        action="store_true",
-        help="alias of --fallback=cpython (see compile --island)",
     )
     build_parser.add_argument(
         "--force-island",
@@ -1140,6 +1106,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="import root a bundle does not carry; repeatable (see compile --bundle-exclude)",
     )
     build_parser.add_argument(
+        "--no-host-deps",
+        action="store_true",
+        help="do not stage dependencies from compiler host site-packages (see compile --no-host-deps)",
+    )
+    build_parser.add_argument(
         "--island-engine",
         default=None,
         metavar="ENGINE",
@@ -1159,11 +1130,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--strip-runtime",
         action="store_true",
         help="strip the staged libpython of a bundle (see compile --strip-runtime)",
-    )
-    build_parser.add_argument(
-        "--allow-host-libpython",
-        action="store_true",
-        help="accept a binary that links the build host's libpython (see compile --allow-host-libpython)",
     )
     # boxed:end
     build_parser.add_argument(
@@ -1189,11 +1155,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--debug-dir",
         metavar="DIR",
         help="write debug artifacts (ir.json, out.ll, cc.sh, summary.json) to DIR",
-    )
-    build_parser.add_argument(
-        "--timings",
-        action="store_true",
-        help="print per-stage wall times to stderr (see compile --timings)",
     )
     build_parser.add_argument("--skip-check", action="store_true", help="skip the type-checker preflight")
     build_parser.add_argument(
@@ -1337,30 +1298,6 @@ def _deprecation_note(old: str, new: str, unit: str = "report") -> None:
         )
 
 
-def _surface_deprecations(raw: list[str]) -> None:
-    """The retired flag spellings of the options consolidation (issue #2369).
-
-    Scanned over the raw argv rather than the parsed namespace so a config
-    file that resolves the same surface never raises the note: the pointer
-    belongs to the spelling the user typed, and only while the spelling
-    still parses. `--island` is one vocabulary with `--fallback=cpython`
-    (the machine-complete tiers win), `--linker` folds into `--driver`
-    (zig cc drives both steps), `--timings` folds into `--debug timings`,
-    and `--allow-host-libpython` is what `--embed-python host` means.
-    """
-    pairs = (
-        ("--allow-host-libpython", "--embed-python host", "acceptance"),
-        ("--island", "--fallback=cpython", "routing"),
-        ("--timings", "--debug timings", "report"),
-    )
-    for token in raw:
-        for old_flag, new_flag, unit in pairs:
-            if token == old_flag:
-                _deprecation_note(old_flag, new_flag, unit)
-        if token == "--linker" or token.startswith("--linker="):
-            _deprecation_note("--linker", "--driver", "toolchain")
-
-
 def main(argv: list[str] | None = None) -> int:
     # The native driver re-exec: opt-in, fast no-op otherwise. Imported
     # lazily so the interpreter driver never pays the module cost.
@@ -1412,7 +1349,6 @@ def main(argv: list[str] | None = None) -> int:
                     raw.insert(target_idx + 1, "--report")
         # boxed:end
         args = parser.parse_args(raw)
-        _surface_deprecations(raw)
         args.run_argv = run_argv
         if run_argv and not (args.cmd in ("verify", "run", "assess", "audit") or (args.cmd == "compile" and args.run)):
             parser.error("arguments after `--` need `run`, `compile --run`, `verify`, `assess` or `audit`")
@@ -1756,7 +1692,6 @@ def _run_key(args: argparse.Namespace) -> str:
             f"args={args.args if args.call else ''}",
             f"driver={args.driver}",
             f"target={args.target}",
-            f"linker={args.linker}",
             f"sanitize={args.sanitize}",
             f"debug_info={getattr(args, 'debug_info', False)}",
             f"skip_check={args.skip_check}",
@@ -1819,15 +1754,12 @@ def _build_for_run(args: argparse.Namespace, output: Path) -> int:
         # boxed:begin
         internal_build=True,
         fallback=getattr(args, "fallback", None),
-        island=getattr(args, "island", False),
         strict=getattr(args, "strict", False),
         embed_python=getattr(args, "embed_python", None),
         island_engine=getattr(args, "island_engine", None),
-        allow_host_libpython=getattr(args, "allow_host_libpython", False),
         # boxed:end
         driver=args.driver,
         target=args.target,
-        linker=args.linker,
         sanitize=args.sanitize,
         debug_info=getattr(args, "debug_info", False),
         print_what=None,
@@ -2190,20 +2122,18 @@ def build_cmd(args: argparse.Namespace) -> int:
             # does on `compile --emit bin` (run's internal builds skip it).
             internal_build=False,
             fallback=getattr(args, "fallback", None),
-            island=getattr(args, "island", False),
             force_island=getattr(args, "force_island", False),
             strict=getattr(args, "strict", False),
             embed_python=getattr(args, "embed_python", None),
             island_engine=getattr(args, "island_engine", None),
-            allow_host_libpython=getattr(args, "allow_host_libpython", False),
             embed_stdlib=getattr(args, "embed_stdlib", None),
             embed_headers=getattr(args, "embed_headers", False),
             strip_runtime=getattr(args, "strip_runtime", False),
             bundle_exclude=getattr(args, "bundle_exclude", None),
+            no_host_deps=getattr(args, "no_host_deps", False),
             onefile=getattr(args, "onefile", False),
             driver=args.driver,
             target=args.target,
-            linker=args.linker,
             sanitize=getattr(args, "sanitize", None),
             debug_info=getattr(args, "debug_info", False),
             print_what=None,
@@ -2213,7 +2143,6 @@ def build_cmd(args: argparse.Namespace) -> int:
             specializations=False,
             debug=getattr(args, "debug", None),
             debug_dir=getattr(args, "debug_dir", None),
-            timings=getattr(args, "timings", False),
             ffi=list(getattr(args, "ffi", None) or []),
         )
         code: int = compile_cmd(compile_args)
@@ -2383,8 +2312,13 @@ def _note_module_names(span_file: str | None, source_path: Path) -> set[str]:
 
 
 def _apply_env_defaults(args: argparse.Namespace) -> None:
-    """Fill unset toolchain flags from PYSC_CC / PYSC_LINKER / PYSC_TARGET; explicit flags win."""
+    """Fill unset toolchain flags from PYSC_CC / PYSC_TARGET; explicit flags win."""
     strict_modules_given: bool = bool(str(getattr(args, "strict_modules", "") or "").strip())
+    # `--no-strict` is an explicit re-ask for the island even on targets whose
+    # default posture is strict. Keep that fact before the environment default
+    # rewrites None; strict-modules also normalizes to False without being a
+    # global no-strict request.
+    args.strict_no_explicit = getattr(args, "strict", None) is False
     if getattr(args, "strict", None) is None:
         # Issue #2231: PYSC_STRICT is the ambient spelling of --strict, the
         # PYTHONWARNINGS-shaped knob: one setting covers every compile in
@@ -2394,12 +2328,11 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
         args.strict = tget(os.environ, "PYSC_STRICT", "") not in ("", "0", "false", "no") and not strict_modules_given
     if getattr(args, "strict", False) and strict_modules_given:
         raise IRError("--strict and --strict-modules exclude each other: the first is global, the second granular")
-    for attr, var in (("driver", "PYSC_CC"), ("linker", "PYSC_LINKER")):
-        if getattr(args, attr) is None:
-            value = os.environ.get(var) or None
-            if value is not None and value not in ("clang", "zig"):
-                raise IRError(f"{var} must be clang or zig, got {value!r}")
-            setattr(args, attr, value)
+    if getattr(args, "driver", None) is None:
+        value = os.environ.get("PYSC_CC") or None
+        if value is not None and value not in ("clang", "zig"):
+            raise IRError(f"PYSC_CC must be clang or zig, got {value!r}")
+        args.driver = value
     if args.target is None:
         args.target = tget(os.environ, "PYSC_TARGET") or None
     if getattr(args, "sanitize", None) is None:
@@ -2408,12 +2341,20 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
         args.driver = _resolve_default_driver(args.target, _sanitize_list(args.sanitize))
     if not getattr(args, "debug_info", False):
         args.debug_info = tget(os.environ, "PYSC_DEBUG_INFO", "") not in ("", "0", "false", "no")
-    # Issue #2369: `--embed-python host` IS the deliberate acceptance of the
-    # host libpython link, so it implies what `--allow-host-libpython` used
-    # to spell. The implication lands here, after the config merge, so the
-    # `[tool.pyscriptc.island] embed` key resolves the same way.
-    if getattr(args, "embed_python", None) == "host" and hasattr(args, "allow_host_libpython"):
-        args.allow_host_libpython = True
+
+
+def _island_fallback_default(
+    args: argparse.Namespace, config_fallback: bool, cross_target: bool, unproven_island_host: bool
+) -> bool:
+    """Whether the compile defaults unlowered units into the island."""
+    strict_mode: bool = bool(getattr(args, "strict", False))
+    return (
+        (not strict_mode and not cross_target and not unproven_island_host)
+        or bool(getattr(args, "strict_no_explicit", False))
+        or getattr(args, "fallback", None) == "cpython"
+        or bool(getattr(args, "force_island", False))
+        or config_fallback
+    )
 
 
 def _compile_env_defaults(args: argparse.Namespace) -> None:
@@ -2428,7 +2369,6 @@ def _compile_env_defaults(args: argparse.Namespace) -> None:
     _apply_env_defaults(args)
     if args.emit == "lib" and not explicit_driver and is_mobile_target(args.target):
         args.driver = "clang"
-        args.linker = "clang"
 
 
 def _sanitize_list(value: str | None) -> list[str]:
@@ -2760,6 +2700,24 @@ def _bundle_artifact_manifest(source_path: Path, dep_roots: list[str], excluded_
     return bundlestaging.exclude_artifacts(staged, excluded_roots)
 
 
+def _select_host_dependency_roots(no_host_deps: bool, host_roots: list[str]) -> list[str]:
+    """The compiler-host scan result under `--no-host-deps` (#2527).
+
+    Locked wheel artifacts are decided before this helper and still stage;
+    only the legacy host-site-packages fallback is disabled here.
+    """
+    if not no_host_deps:
+        return host_roots
+    if host_roots:
+        print(
+            "note: --no-host-deps leaves "
+            + ", ".join(host_roots)
+            + " out of the bundle instead of reading the compiler host's site-packages",
+            file=sys.stderr,
+        )
+    return []
+
+
 def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
     try:
         dbg = resolve(args.debug, args.debug_dir, getattr(args, "timings", False))
@@ -2865,7 +2823,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # Issue #2231: the compile always compiles. A function pyscriptc
         # cannot lower natively routes to the embedded-CPython island with
         # a note in the audit stream; --strict restores the fence-hard
-        # refusal, and an explicit --fallback/--island stays valid either
+        # refusal, and an explicit --fallback stays valid either
         # way.
         strict_mode: bool = bool(getattr(args, "strict", False))
         # A cross-compile cannot honor the always-compiles promise: the
@@ -2885,12 +2843,8 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # and --no-strict re-asks for the island explicitly (issue #2231,
         # issue #2264).
         unproven_island_host: bool = sys.platform == "win32" and platform.machine().lower() in {"arm64", "aarch64"}
-        fallback: bool = (
-            (not strict_mode and not cross_target and not unproven_island_host)
-            or getattr(args, "fallback", None) == "cpython"
-            or bool(getattr(args, "island", False))
-            or bool(getattr(args, "force_island", False))
-            or config.fallback_definitions()
+        fallback: bool = _island_fallback_default(
+            args, config.fallback_definitions(), cross_target, unproven_island_host
         )
         # N2 (issue #1308): the default island routing is on, so an import
         # outside the closed table routes to the island with no flag. A
@@ -2916,12 +2870,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         from pyscriptc import package as _package
 
         staged_data: list[tuple[Path, bytes]] = []
+        staged_program_name = source_path.resolve().name
         if source_path.is_dir() and (fallback or args.program):
             # Issue #665: a program-island compile stages the program
-            # directory's non-Python files beside the binary (under the same
-            # relative paths), so a relocated run resolves sibling data files
-            # against the copy instead of the compile-time tree. Non-directory
-            # sources keep today's behavior (divergence 46).
+            # directory's files beside the binary (under the same relative
+            # paths), so a relocated run resolves sibling data files against
+            # the copy instead of the compile-time tree.
             staged_data = _collect_program_data(source_path)
             # The selfpack (issue #678 follow-up): when the program IS the
             # pyscriptc package under the island tier, its data files ride the
@@ -2935,9 +2889,17 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 staged_names = {rel.as_posix() for rel, _body in staged_data}
                 if all(name in staged_names for name in _sp_files):
                     staged_data = []
+        elif source_path.is_file() and fallback:
+            # Issue #2510: a script compile's import surface is its sibling
+            # directory, but only the import-artifact shape becomes payload.
+            # Arbitrary sibling data keeps divergence 46 exactly as before.
+            staged_data = _collect_script_payload_data(source_path)
+            staged_program_name = source_path.resolve().parent.name
         _package._STAGED_DATA_TARGET = (
-            binary.parent / "pyscriptc-data" / source_path.resolve().name if staged_data and fallback else None
+            binary.parent / "pyscriptc-data" / staged_program_name if staged_data and fallback else None
         )
+        if source_path.is_file() and staged_data and fallback:
+            _package.stage_program_data(source_path.parent, staged_data)
 
         # boxed:end
         def lower_once(with_bridge: Any) -> tuple[dict[str, Any] | None, str]:
@@ -3000,6 +2962,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                         dep_lane_report=dep_lanes,
                         resource_root=str(data_root) if data_root else "",
                         config=config,
+                        staged_data=staged_data,
                         bridged=with_bridge is not None,
                     )
                     return lowered_file[0], lowered_file[1]
@@ -3412,7 +3375,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             from pyscriptc.miremit import emit_llvm_mir, mir_opt_in
 
             if mir_opt_in():
-                emit_fn, extra = emit_llvm_mir, {}
+                emit_fn, extra = emit_llvm_mir, {"verify": dbg.wants("verify")}
                 mir_lane = True
         llvm_text = emit_fn(
             module,
@@ -3437,6 +3400,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 lowered: int = tacc(plan, "lowered")
                 records: list[dict[str, Any]] = tacc(plan, "fallbacks")
                 dbg.set_mir(lowered, records)
+                verification = tget(plan, "verification")
+                if verification is not None:
+                    dbg.mir_verifications.append(verification)
         # The wasm thread refusal fires before the link, so a program that
         # cannot run threads on the target never reaches the compiler.
         refuse_unsupported_target(llvm_text, args.target)
@@ -3584,7 +3550,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 driver=args.driver or "clang",
                 target=args.target,
                 record=dbg.commands,
-                link_driver=args.linker,
                 sanitize=sanitize,
                 timings=dbg.timings_map,
                 debug_info=debug_info,
@@ -3669,7 +3634,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 driver=args.driver or "clang",
                 target=args.target,
                 record=dbg.commands,
-                link_driver=args.linker,
                 sanitize=sanitize,
                 timings=dbg.timings_map,
                 debug_info=debug_info,
@@ -3757,7 +3721,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             driver=args.driver or "clang",
             target=args.target,
             record=dbg.commands,
-            link_driver=args.linker,
             sanitize=sanitize,
             timings=dbg.timings_map,
             debug_info=debug_info,
@@ -3792,9 +3755,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # (`requiresLibpython`); the audit reads the artifact itself so the
         # build output carries it too. Only an island link can embed
         # libpython at all, so a native-only compile never pays the otool/
-        # readelf call and prints nothing. `--allow-host-libpython` keeps the
-        # deliberate host link a way through: the same message, downgraded to
-        # a warning. `pyscriptc run` builds into the cache for this machine
+        # readelf call and prints nothing. `--embed-python host` is the
+        # deliberate host link: the same message, downgraded to a warning.
+        # `pyscriptc run` builds into the cache for this machine
         # (its binary is the host's own and never ships), so the audit gates
         # the shipping path only: `compile --emit bin`.
         if thas(llvm_text, "ps_island_") and not getattr(args, "internal_build", False):
@@ -3811,7 +3774,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     "rebuild with `--embed-python=bundle` to ship the pinned runtime next to the "
                     "binary (relocatable), or build with `--embed-python host` to accept the host link"
                 )
-                if getattr(args, "allow_host_libpython", False):
+                if getattr(args, "embed_python", None) == "host":
                     print(f"warning: {message}.", file=sys.stderr)
                 else:
                     tset(state, "stage", "audit")
@@ -3860,6 +3823,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # staging as a warned legacy fallback.
         artifact_manifest: Any | None = None
         host_roots: list[str] = []
+        no_host_deps: bool = bool(getattr(args, "no_host_deps", False))
         if resolved_embed == "bundle":
             if dep_report is not None:
                 from pyscriptc import bundlestaging
@@ -3869,7 +3833,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 )
                 provided = bundlestaging.provided_names(artifact_manifest)
                 host_roots = [root for root in dep_roots if root.lower() not in provided]
-                if host_roots:
+                if host_roots and not no_host_deps:
                     print(
                         "warning: "
                         + ", ".join(host_roots)
@@ -3880,12 +3844,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     )
             elif dep_roots:
                 host_roots = dep_roots
-                print(
-                    "warning: staging dependencies from the compiler host's site-packages "
-                    "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
-                    "locked wheels stage instead",
-                    file=sys.stderr,
-                )
+                if not no_host_deps:
+                    print(
+                        "warning: staging dependencies from the compiler host's site-packages "
+                        "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
+                        "locked wheels stage instead",
+                        file=sys.stderr,
+                    )
+        if resolved_embed == "bundle":
+            host_roots = _select_host_dependency_roots(no_host_deps, host_roots)
         if resolved_embed == "bundle":
             # Absence-tolerated imports (try/except ImportError guards,
             # TYPE_CHECKING, the availability-check idiom) cannot hard-refuse:
@@ -3910,6 +3877,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                         file=sys.stderr,
                     )
                 host_roots = required_hosts + keep
+            if no_host_deps:
+                tset(report_data, "hostDependencyStaging", "disabled")
+            elif host_roots:
+                tset(report_data, "hostDependencyStaging", "host-site-packages")
+            if tget(report_data, "hostDependencyStaging"):
+                _write_text(report_path, json.dumps(report_data, indent=2) + "\n")
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()
@@ -4137,6 +4110,78 @@ def _collect_program_data(source_path: Path) -> list[tuple[Path, bytes]]:
             files.append((relative, path.read_bytes()))
         except OSError:
             continue
+    return files
+
+
+def _collect_script_payload_data(source_path: Path) -> list[tuple[Path, bytes]]:
+    """The vendored payload beside one script, relative to the script directory.
+
+    Single-file compiles close over importable sibling modules, but an
+    island-routed extension module is not a `.py` unit: it executes through
+    the embedded interpreter's ordinary file importer, so the binary has to
+    carry the bytes. A wholesale copy of the script directory would turn
+    every unrelated generated artifact into payload, so the staging rule is
+    the import-closure shape instead: sibling Python sources, regular and
+    namespace packages, importable extension modules, wheel metadata
+    (`*.dist-info`) and their private-library directories (`*.libs`).
+    """
+
+    from pyscriptc.deps import EXTENSION_SUFFIXES
+
+    root = source_path.resolve().parent
+    files: list[tuple[Path, bytes]] = []
+    seen: set[Path] = set()
+
+    def add_file(path: Path) -> None:
+        try:
+            relative = path.relative_to(root)
+            if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
+                return
+            if relative in seen or not path.is_file():
+                return
+            files.append((relative, path.read_bytes()))
+            seen.add(relative)
+        except OSError:
+            return
+
+    def scan_tree(directory: Path) -> tuple[list[Path], bool]:
+        tree_files: list[Path] = []
+        import_tree = False
+        for path in sorted(directory.rglob("*")):
+            try:
+                relative = path.relative_to(root)
+            except ValueError:
+                continue
+            if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
+                continue
+            if not path.is_file():
+                continue
+            tree_files.append(path)
+            if path.suffix == ".py" or any(path.name.endswith(suffix) for suffix in EXTENSION_SUFFIXES):
+                import_tree = True
+        return tree_files, import_tree
+
+    try:
+        entries = sorted(root.iterdir())
+    except OSError:
+        return files
+    for path in entries:
+        if path.name.startswith(".") or path.name == "__pycache__":
+            continue
+        if path.is_file() and (
+            path.suffix == ".py" or any(path.name.endswith(suffix) for suffix in EXTENSION_SUFFIXES)
+        ):
+            add_file(path)
+        elif path.is_dir():
+            tree_files, import_tree = scan_tree(path)
+            if (
+                (path / "__init__.py").is_file()
+                or path.name.endswith(".dist-info")
+                or path.name.endswith(".libs")
+                or import_tree
+            ):
+                for tree_file in tree_files:
+                    add_file(tree_file)
     return files
 
 

@@ -243,7 +243,7 @@ def test_island_fallback_matches_cpython_for_sys_exit_string(tmp_path: Path) -> 
                 "compile",
                 str(src),
                 "--fallback=cpython",
-                "--allow-host-libpython",
+                "--embed-python=host",
                 "--emit",
                 "bin",
                 "--skip-check",

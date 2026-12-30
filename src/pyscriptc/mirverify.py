@@ -29,6 +29,7 @@ module that is about to be emitted. Failures raise `MirVerifyError`, whose
 
 from __future__ import annotations
 
+from pyscriptc.errors import SpikeError
 from pyscriptc.mir import (
     MIR_B,
     MIR_BR,
@@ -88,14 +89,11 @@ CODE_USEDEF = "MVS02"
 CODE_CONTROL = "MVS03"
 
 
-class MirVerifyError(Exception):
+class MirVerifyError(SpikeError):
     """A structural violation in the MIR. `code` is stable."""
 
-    code: str
-
     def __init__(self, code: str, message: str) -> None:
-        super().__init__(f"{code}: {message}")
-        self.code = code
+        super().__init__(code, message)
 
 
 class _Violation:

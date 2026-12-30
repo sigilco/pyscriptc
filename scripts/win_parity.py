@@ -30,6 +30,7 @@ verified.
 
 import concurrent.futures as cf
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -59,24 +60,56 @@ def zig_cc_cmd() -> list[str]:
     return [sys.executable, "-m", "ziglang", "cc"]
 
 
+_HELPER_TARGET_BUILDS: set[tuple[Path, Path, str]] = set()
+
+
+def _compile_helper_target(helper_c: Path, output: Path, target: str) -> str:
+    """Compile one helper fixture target once per battery; empty on success."""
+    key = (helper_c.resolve(), output.resolve(), target)
+    if key in _HELPER_TARGET_BUILDS:
+        return ""
+    build = subprocess.run(
+        [*zig_cc_cmd(), "-target", target, str(helper_c), "-o", str(output)],
+        capture_output=True,
+        timeout=120,
+    )
+    if build.returncode != 0:
+        return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
+    if not output.exists():
+        return "helper compile produced no exe"
+    _HELPER_TARGET_BUILDS.add(key)
+    return ""
+
+
 def compile_helper(name: str, workdir: Path, native: bool) -> str:
-    """Compile the small C child a probe needs; empty on success or no helper."""
+    """Provide the small C child a probe needs; empty on success or no helper.
+
+    The helper is fixture scaffolding, not part of the native-compile proof:
+    the ubuntu build lane cross-compiles it for both Windows architectures,
+    and the native lanes reuse those bytes. Recompiling it on windows-2022
+    paid a cold zig link plus a fresh Defender scan for no product signal
+    and intermittently exceeded the helper timeout (issue #2739).
+    """
     source = CASE_HELPERS.get(name)
     if source is None:
         return ""
     helper_c = workdir / "helper.c"
     helper_exe = workdir / "helper.exe"
     helper_c.write_text(source, encoding="utf-8")
-    build = subprocess.run(
-        [*zig_cc_cmd(), *([] if native else ["-target", "x86_64-windows-gnu"]), str(helper_c), "-o", str(helper_exe)],
-        capture_output=True,
-        timeout=120,
-    )
-    if build.returncode != 0:
-        return "helper compile failed: " + build.stderr.decode("utf-8", "replace")[:120]
-    if not helper_exe.exists():
-        return "helper compile produced no exe"
-    return ""
+    if native:
+        machine = platform.machine().lower()
+        if machine in {"arm64", "aarch64"}:
+            prebuilt = workdir / "helper-aarch64.exe"
+            if not prebuilt.exists():
+                return "missing cross-compiled aarch64 helper fixture"
+            shutil.copyfile(prebuilt, helper_exe)
+        if not helper_exe.exists():
+            return "missing cross-compiled helper fixture"
+        return ""
+    error = _compile_helper_target(helper_c, helper_exe, "x86_64-windows-gnu")
+    if error:
+        return error
+    return _compile_helper_target(helper_c, workdir / "helper-aarch64.exe", "aarch64-windows-gnu")
 
 
 def compile_probe(name: str, source: str, workdir: Path, native: bool = False) -> tuple[str, str]:
@@ -177,6 +210,27 @@ def one(case: tuple[str, str]) -> tuple[str, str, str]:
     return run_case(workdir)
 
 
+def prewarm_helpers(out: Path) -> str:
+    """Build the helper fixtures before the parallel probe compile fanout.
+
+    The helper is scaffolding, but its cold zig link used to race three other
+    zig probe compilations in the build pool and intermittently exceeded its
+    timeout without producing a product signal.
+    """
+    for name, source in CASE_HELPERS.items():
+        workdir = out / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        helper_c = workdir / "helper.c"
+        helper_c.write_text(source, encoding="utf-8")
+        error = _compile_helper_target(helper_c, workdir / "helper.exe", "x86_64-windows-gnu")
+        if error:
+            return f"{name}: {error}"
+        error = _compile_helper_target(helper_c, workdir / "helper-aarch64.exe", "aarch64-windows-gnu")
+        if error:
+            return f"{name}: {error}"
+    return ""
+
+
 def build_all(out: Path) -> int:
     def build_one(case: tuple[str, str]) -> tuple[str, str, str]:
         name, source = case
@@ -185,6 +239,10 @@ def build_all(out: Path) -> int:
             record_oracle(name, source, out / name)
         return (name, status, detail)
 
+    helper_error = prewarm_helpers(out)
+    if helper_error:
+        print(f"COMPILE-FAIL helper fixtures {helper_error}")
+        return 1
     with cf.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(build_one, BATTERY_CASES))
     oks = sum(1 for r in results if r[1] == "BUILT")
@@ -354,7 +412,13 @@ CASE_EXPECTED: dict[str, tuple[bytes, int]] = {
 }
 
 CASE_HELPERS: dict[str, str] = {
-    "subreturn": """#include <windows.h>
+    # Keep the helper header-free: including windows.h makes the small x64
+    # Windows-hosted compile crawl under Defender scanning, while the probe
+    # needs only these two kernel32 declarations.
+    "subreturn": """typedef void *HANDLE;
+typedef unsigned int UINT;
+extern int TerminateProcess(HANDLE hProcess, UINT uExitCode);
+extern HANDLE GetCurrentProcess(void);
 int main(void) { TerminateProcess(GetCurrentProcess(), 3); return 0; }
 """,
 }

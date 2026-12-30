@@ -357,7 +357,8 @@ def supported_type(typ: Dict[str, Any]) -> bool:
         key: Dict[str, Any] = tacc(typ, "key")
         value: Dict[str, Any] = tacc(typ, "value")
         kkind: str = tacc(key, "kind")
-        return kkind in ("int", "str") and supported_type(value)
+        tuple_key = kkind == "class" and tacc(key, "name").startswith("tuple_")
+        return (kkind in ("int", "str") or tuple_key) and supported_type(value)
     if kind == "iter":
         # The iterator shell rides MIR_P exactly like the sequence it
         # wraps: the cursor state is the runtime record's business, mir
@@ -395,6 +396,35 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
         name: str = tacc(elem, "name")
         return name.startswith("tuple_")
     return False
+
+
+def _tuple_key_name(typ: Dict[str, Any]) -> str:
+    """The synthetic class name when one type is a tuple-key shape."""
+    if tacc(typ, "kind") != "class":
+        return ""
+    name: str = tacc(typ, "name")
+    if name.startswith("tuple_"):
+        return name
+    return ""
+
+
+def _map_key_kind(typ: Dict[str, Any]) -> int:
+    """The runtime map key kind of a supported key type."""
+    kind: str = tacc(typ, "kind")
+    if kind == "int":
+        return 1
+    if kind == "str":
+        return 2
+    if _tuple_key_name(typ) != "":
+        return 4
+    return 0
+
+
+def _mark_tuple_key(fn: MirFunction, index: int, key_type: Dict[str, Any]) -> None:
+    """Carry the tuple-key class shape across the type-erased MIR op."""
+    name: str = _tuple_key_name(key_type)
+    if name != "":
+        fn.helpers[index] = "key " + name
 
 
 def _is_supported_list(typ: Dict[str, Any]) -> bool:
@@ -2247,6 +2277,68 @@ def _mir_written_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
     return names
 
 
+def _mir_owned_write_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
+    """Names whose every outline write is a fresh display construction.
+
+    The write-capture copy-out transfer is sound only when the outline's
+    final value carries an owned construction reference. A borrowed write
+    would make the parent adopt a reference nobody transferred, and a read
+    inside the unchecked outline could escape the object where the parent's
+    scan cannot see it. This walk is therefore deliberately narrow: plain
+    assignments of list/dict displays qualify, every other write form is
+    unknown, and any read of the name inside the fragment disqualifies it.
+    """
+    writes: Dict[str, list[Dict[str, Any]]] = {}
+    unknown: Dict[str, int] = {}
+    reads: Dict[str, int] = {}
+    stack: list[Any] = list(body)
+    while stack:
+        node: Any = stack.pop()
+        if isinstance(node, list):
+            stack.extend(node)
+            continue
+        if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
+            continue
+        kind: str | None = None
+        if thas(node, "kind"):
+            kind = tacc(node, "kind")
+        if kind == "assign":
+            target: str = tacc(node, "target")
+            value: Dict[str, Any] = tacc(node, "value")
+            writes.setdefault(target, []).append(value)
+        elif kind == "annassign" or kind == "augassign":
+            tset(unknown, tacc(node, "target"), 1)
+        elif kind == "for" or kind == "with":
+            target_name: str = ""
+            if thas(node, "target"):
+                target_name = tacc(node, "target")
+            tset(unknown, target_name, 1)
+        elif kind == "name":
+            tset(reads, tacc(node, "id"), 1)
+        elif kind is None and thas(node, "excslot"):
+            slot: str | None = None
+            if tacc(node, "excslot") is not None:
+                slot = tacc(node, "excslot")
+            if slot is not None:
+                tset(unknown, slot, 1)
+        for key, value in titems(node):
+            if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
+                continue
+            if tisnode(value) or isinstance(value, list):
+                stack.append(value)
+    owned: Dict[str, int] = {}
+    for name, values in writes.items():
+        if thas(unknown, name) or thas(reads, name) or not values:
+            continue
+        fresh = True
+        for value in values:
+            if tacc(value, "kind") not in {"list", "dict"}:
+                fresh = False
+        if fresh:
+            tset(owned, name, 1)
+    return owned
+
+
 def _mir_node_cost(node: Any) -> int:
     """Outline count one IR node contributes, recursing lists and dicts."""
     if isinstance(node, list):
@@ -2553,7 +2645,9 @@ class _FnLowerer:
             index = self.emit_expr(tacc(stmt, "index"))
             item = self.emit_expr(tacc(stmt, "value"))
             if _type_kind(tacc(tacc(stmt, "container"), "type")) == "dict":
-                self.builder.emit(MIR_MAP_PUT, -1, container, index, item)
+                op_index: int = self.builder.emit(MIR_MAP_PUT, -1, container, index, item)
+                container_type: Dict[str, Any] = tacc(tacc(stmt, "container"), "type")
+                _mark_tuple_key(self.builder.fn, op_index, tacc(container_type, "key"))
                 return
             self.builder.emit(MIR_SEQSET, -1, container, index, item)
             return
@@ -2752,7 +2846,7 @@ class _FnLowerer:
                 touched.append(name)
         return touched
 
-    def _try_pack(self, names: list[str], written: list[str] | None = None) -> int:
+    def _try_pack(self, names: list[str], written: list[str] | None = None, owned: list[str] | None = None) -> int:
         vid: int = self.builder.emit_val(MIR_TRYPACK, -1, -1, MIR_P)
         entry = "trypack " + " ".join(names)
         if written:
@@ -2760,10 +2854,17 @@ class _FnLowerer:
             # separator: the outline's stores through the env pointers
             # are bare memory writes the parent's ownership counting
             # cannot see, so a slot the body writes must stay out of the
-            # teardown discipline. A slot it only reads is a borrowed
-            # alias the counting tolerates - the read-only capture is
-            # what lets try-region containers count at all.
+            # teardown discipline unless the copy-out transfer owns it.
+            # A slot it only reads is a borrowed alias the counting
+            # tolerates - the read-only capture is what lets try-region
+            # containers count at all.
             entry += " ;w " + " ".join(written)
+        if owned:
+            # `;ow` is the subset of writes whose values are provably
+            # fresh constructions and whose objects the outline never
+            # reads. Emission copies those slots through shadow storage
+            # and adopts the final construction reference after the call.
+            entry += " ;ow " + " ".join(owned)
         self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = entry
         return vid
 
@@ -2805,7 +2906,8 @@ class _FnLowerer:
         body: list[Dict[str, Any]] = _mir_items(stmt, "body")
         env_names: list[str] = self._try_env_names(body)
         written_names: list[str] = sorted(name for name in _mir_written_names(body) if name in env_names)
-        env: int = self._try_pack(env_names, written_names)
+        owned_names: list[str] = sorted(name for name in _mir_owned_write_names(body) if name in written_names)
+        env: int = self._try_pack(env_names, written_names, owned_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -2916,7 +3018,8 @@ class _FnLowerer:
                 tset(inner, flag, tacc(stmt, flag))
         env_names: list[str] = self._try_env_names([inner])
         written_names: list[str] = sorted(name for name in _mir_written_names([inner]) if name in env_names)
-        env: int = self._try_pack(env_names, written_names)
+        owned_names: list[str] = sorted(name for name in _mir_owned_write_names([inner]) if name in written_names)
+        env: int = self._try_pack(env_names, written_names, owned_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -3114,6 +3217,9 @@ class _FnLowerer:
                     rtag = _param_tag(rkind)
                 rt_vid: int = self.builder.add_callee("rt:" + rt_symbol)
                 dst: int = self.builder.emit_call(rt_vid, rargs, rtag)
+                if rt_symbol in {"ps_map_del", "ps_map_del_owning"} and len(args) == 2:
+                    del_type: Dict[str, Any] = tacc(tacc(args[0], "type"), "key")
+                    _mark_tuple_key(self.builder.fn, len(self.builder.fn.ops) - 1, del_type)
                 if rt_symbol == "ps_dict_items":
                     # The emission needs the element tuple class's layout:
                     # the byte offsets are compile-time constants of the
@@ -3275,7 +3381,7 @@ class _FnLowerer:
         typ: Dict[str, Any] = tacc(expr, "type")
         key_t: Dict[str, Any] = tacc(typ, "key")
         val_t: Dict[str, Any] = tacc(typ, "value")
-        key_kind: int = 1 if _type_kind(key_t) == "int" else 2
+        key_kind: int = _map_key_kind(key_t)
         val_kind: int = 0
         vkind: str = _type_kind(val_t)
         if vkind == "str" or vkind == "bytes":
@@ -3286,7 +3392,8 @@ class _FnLowerer:
             val_kind = 2
         reg: int = self._map_new(key_kind, _elem_size(key_t), _elem_size(val_t), len(keys), val_kind)
         for index in range(len(keys)):
-            self.builder.emit(MIR_MAP_PUT, -1, reg, keys[index], vals[index])
+            op_index: int = self.builder.emit(MIR_MAP_PUT, -1, reg, keys[index], vals[index])
+            _mark_tuple_key(self.builder.fn, op_index, key_t)
         return reg
 
     def _map_new(self, key_kind: int, key_size: int, val_size: int, count: int, val_kind: int = 0) -> int:
@@ -3334,7 +3441,10 @@ class _FnLowerer:
         rkind: str = tacc(result_type, "kind")
         tag: int = _param_tag(rkind)
         if _type_kind(tacc(tacc(expr, "value"), "type")) == "dict":
-            return self.builder.emit_val3(MIR_MAP_GET, value, index, tag, tag)
+            dst: int = self.builder.emit_val3(MIR_MAP_GET, value, index, tag, tag)
+            value_type: Dict[str, Any] = tacc(tacc(expr, "value"), "type")
+            _mark_tuple_key(self.builder.fn, len(self.builder.fn.ops) - 1, tacc(value_type, "key"))
+            return dst
         return self.builder.emit_val3(MIR_SEQGET, value, index, tag, tag)
 
     def emit_print(self, expr: Dict[str, Any]) -> int:
@@ -3707,13 +3817,14 @@ class _FnLowerer:
             # A dict membership test: `MIR_MAP_HAS` reads (hay, needle)
             # and produces the bool flag; `not in` folds through
             # `MIR_NOTB`, the direct path's `xor i1` tail.
-            return self._emit_map_contains(hay, needle, negated)
+            hay_type: Dict[str, Any] = tacc(tacc(expr, "hay"), "type")
+            return self._emit_map_contains(hay, needle, negated, tacc(hay_type, "key"))
         if hay_kind == "list":
             return self._emit_seq_contains(expr, hay, needle, negated)
         helper: str = "str_ncontains" if negated else "str_contains"
         return self.emit_helper(helper, MIR_B, hay, needle)
 
-    def _emit_map_contains(self, hay: int, needle: int, negated: bool) -> int:
+    def _emit_map_contains(self, hay: int, needle: int, negated: bool, key_type: Dict[str, Any]) -> int:
         """A dict `in`/`not in`: `MIR_MAP_HAS` plus the `not` fold.
 
         The direct path emits `ps_map_has` then `icmp ne` for `in`, and
@@ -3721,6 +3832,7 @@ class _FnLowerer:
         produces the un-negated flag and a `MIR_NOTB` folds the
         negation, rendering the same `xor i1 flag, true` line."""
         flag: int = self.builder.emit_val(MIR_MAP_HAS, hay, needle, MIR_B)
+        _mark_tuple_key(self.builder.fn, len(self.builder.fn.ops) - 1, key_type)
         if not negated:
             return flag
         return self.builder.emit_val(MIR_NOTB, flag, -1, MIR_B)

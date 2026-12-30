@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from pyscriptc.cli._main import main
+from pyscriptc.cli._main import _select_host_dependency_roots, main
 
 PROBE = """import json
 
@@ -146,7 +146,7 @@ def test_no_warn_silences_the_island_summary(tmp_path: Path) -> None:
                 "bin",
                 "-o",
                 str(out),
-                "--allow-host-libpython",
+                "--embed-python=host",
                 *extra,
             ],
             capture_output=True,
@@ -167,6 +167,19 @@ def test_no_warn_silences_the_island_summary(tmp_path: Path) -> None:
     # the report stream is machine data, not warnings: complete either way
     report = tmp_path / "island-out.report.json"
     assert report.exists()
+
+
+def test_no_host_deps_drops_the_legacy_scan(capsys: pytest.CaptureFixture[str]) -> None:
+    """#2527: the self-contained closure never reads host site-packages."""
+    assert _select_host_dependency_roots(True, ["hypothesis", "charset_normalizer"]) == []
+    err = capsys.readouterr().err
+    assert "--no-host-deps leaves hypothesis, charset_normalizer out of the bundle" in err
+
+
+def test_host_dependency_scan_stays_the_default(capsys: pytest.CaptureFixture[str]) -> None:
+    roots = ["puredep"]
+    assert _select_host_dependency_roots(False, roots) is roots
+    assert capsys.readouterr().err == ""
 
 
 def test_warn_spec_resolution_matrix() -> None:
@@ -213,7 +226,7 @@ def test_warn_selectivity_filters_the_island_summary(tmp_path: Path) -> None:
                 "bin",
                 "-o",
                 str(out),
-                "--allow-host-libpython",
+                "--embed-python=host",
                 *extra,
             ],
             capture_output=True,
@@ -286,96 +299,24 @@ def test_options_count_ratchet() -> None:
 
 
 @pytest.mark.parametrize(
-    ("old_flag", "new_spelling"),
+    "retired",
     (
-        ("--allow-host-libpython", "--embed-python host"),
-        ("--island", "--fallback=cpython"),
-        ("--timings", "--debug timings"),
+        ["--linker", "clang"],
+        ["--linker=clang"],
+        ["--timings"],
+        ["--island"],
+        ["--island=cpython"],
+        ["--allow-host-libpython"],
     ),
 )
-def test_retired_flags_print_the_deprecation_pointer(
-    probe: Path,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-    old_flag: str,
-    new_spelling: str,
+def test_retired_option_spellings_leave_the_surface(
+    probe: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], retired: list[str]
 ) -> None:
-    monkeypatch.delenv("PYSC_NO_DEPRECATION", raising=False)
     out = tmp_path / "prog-out"
-    argv = ["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", old_flag]
-    rc = main(argv)
-    assert rc == 0
-    err = capsys.readouterr().err
-    assert f"note: `{old_flag}` is deprecated; `{new_spelling}`" in err
-    assert "the alias retires next release" in err
-
-
-def test_linker_prints_the_deprecation_pointer(
-    probe: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("PYSC_NO_DEPRECATION", raising=False)
-    out = tmp_path / "prog-out"
-    rc = main(["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", "--linker", "clang"])
-    assert rc == 0
-    err = capsys.readouterr().err
-    assert "note: `--linker` is deprecated; `--driver` carries the same toolchain" in err
-
-
-def test_no_deprecation_env_silences_the_pointers(
-    probe: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("PYSC_NO_DEPRECATION", "1")
-    out = tmp_path / "prog-out"
-    rc = main(["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", "--timings"])
-    assert rc == 0
-    assert "deprecated" not in capsys.readouterr().err
-
-
-def test_embed_python_host_implies_the_acceptance(probe: Path, tmp_path: Path) -> None:
-    """`--embed-python host` IS the acceptance: the post-link audit warns instead
-    of refusing, without --allow-host-libpython anywhere."""
-    import argparse
-
-    from pyscriptc.cli._main import _compile_env_defaults
-
-    args = argparse.Namespace(
-        embed_python="host",
-        allow_host_libpython=False,
-        strict=None,
-        strict_modules="",
-        driver=None,
-        linker=None,
-        target=None,
-        sanitize=None,
-        debug_info=False,
-        emit="bin",
-    )
-    _compile_env_defaults(args)
-    assert args.allow_host_libpython is True
-
-
-def test_embed_python_auto_does_not_imply_the_acceptance() -> None:
-    """`auto` resolving to host keeps the audit gate: only the deliberate
-    `host` spelling is the acceptance."""
-    import argparse
-
-    from pyscriptc.cli._main import _compile_env_defaults
-
-    args = argparse.Namespace(
-        embed_python="auto",
-        allow_host_libpython=False,
-        strict=None,
-        strict_modules="",
-        driver=None,
-        linker=None,
-        target=None,
-        sanitize=None,
-        debug_info=False,
-        emit="bin",
-    )
-    _compile_env_defaults(args)
-    assert args.allow_host_libpython is False
+    with pytest.raises(SystemExit) as raised:
+        main(["build", str(probe), "--emit", "llvm", "-o", str(out), "--strict", *retired])
+    assert raised.value.code == 2
+    assert "unrecognized arguments" in capsys.readouterr().err
 
 
 def test_debug_timings_topic_is_the_stages_table() -> None:
@@ -394,4 +335,12 @@ def test_bundling_group_in_help() -> None:
     groups = {group.title: group for group in compile_parser._action_groups}
     assert "bundling" in groups
     dests = {action.dest for action in groups["bundling"]._group_actions}
-    assert dests == {"embed_python", "embed_stdlib", "bundle_exclude", "embed_headers", "onefile", "strip_runtime"}
+    assert dests == {
+        "embed_python",
+        "embed_stdlib",
+        "bundle_exclude",
+        "no_host_deps",
+        "embed_headers",
+        "onefile",
+        "strip_runtime",
+    }
