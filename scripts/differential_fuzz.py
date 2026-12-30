@@ -12,10 +12,8 @@ ledger entries is noise, not signal:
 
 * ints stay small (|v| < 2^20 arithmetic depth limited) so i64 overflow
   (divergence 1) cannot fire;
-* floats print only through repr of values the shortest-spelling search
-  spells identically — whole floats are excluded from the pool (divergence
-  36), arithmetic results print rounded through repr(float) only when the
-  value is non-whole;
+* float shapes use bounded non-whole constants and nonzero divisors whose
+  results stay below the exponent-notation magnitudes of divergences 36/61;
 * mutation-aliasing shapes (divergences 50/51) are not generated: a container
   is either mutated or aliased, never both — the generator simply never
   aliases containers at all;
@@ -97,6 +95,13 @@ class Gen:
             return f"{repr(r.choice(['-', ', ', '']))}.join([{self.str_expr(0)}, {self.str_expr(0)}])"
         if choice < 0.84:
             return f"({self.str_expr(depth - 1)} * {self.small_int()})"
+        if choice < 0.9:
+            conversion = r.choice(["hex", "oct", "bin", "str", "to_bytes"])
+            if conversion == "to_bytes":
+                length = r.choice([1, 2])
+                endian = r.choice(['"big"', '"little"'])
+                return f"({r.randint(0, 255)}).to_bytes({length}, {endian}).hex()"
+            return f"{conversion}({self.int_expr(1)})"
         # slicing: the base must be str-typed, and this branch is the one
         # place nested slicing is safe because the recursion is bounded
         base = self.str_expr(depth - 1)
@@ -124,10 +129,24 @@ class Gen:
                 shift = r.randint(1, 3) if op in ("<<", ">>") else None
                 right = str(shift) if shift is not None else str(r.randint(1, 15))
                 return f"({self.int_expr(depth - 1)} {op} {right})"
-            if choice < 0.6:
+            if choice < 0.5:
                 return f"abs({self.int_expr(depth - 1)})"
-            if choice < 0.8:
+            if choice < 0.62:
                 return f"divmod({self.int_expr(depth - 1)}, {r.choice([2, 3, 5])})[0]"
+            if choice < 0.74:
+                base = r.randint(0, 5)
+                exponent = r.randint(0, 3)
+                if r.random() < 0.5:
+                    return f"pow({base}, {exponent})"
+                return f"pow({base}, {exponent}, {r.choice([5, 7, 11])})"
+            if choice < 0.84:
+                method = r.choice(["bit_length", "bit_count"])
+                positive = r.choice([1, 2, 3, 5, 7, 10, 17, 100])
+                return f"({positive}).{method}()"
+            if choice < 0.92:
+                raw = r.choice(["bytes([1, 0])", "bytes([255, 0])", "bytes([0, 1])"])
+                endian = r.choice(['"big"', '"little"'])
+                return f"int.from_bytes({raw}, {endian})"
             return f"max({self.int_expr(1)}, {self.int_expr(1)}) + min({self.int_expr(1)}, {self.int_expr(1)})"
         return self.int_expr(depth)
 
@@ -1003,6 +1022,55 @@ class Gen:
         self.emit(f'{mapping}["a"].append({extra})')
         self.emit(f'print({mapping}["a"], len({mapping}))')
 
+    def float_stmt(self) -> None:
+        """Bounded float arithmetic, conversion and container shapes.
+
+        The constants stay below the exponent-notation magnitudes of
+        divergences 36/61 and the divisors are nonzero literals, so the
+        comparison exercises arithmetic and ownership semantics rather than
+        rediscovering the ledgered spelling gaps.
+        """
+        self.counters += 1
+        first = f"fa{self.counters}"
+        second = f"fb{self.counters}"
+        smalls = [0.25, 0.5, 0.75, 1.25, 1.5, 1.75]
+        a = self.rng.choice(smalls + [-v for v in smalls])
+        b = self.rng.choice(smalls)
+        divisor = self.rng.choice([0.25, 0.5, 1.0, 1.5])
+        self.emit(f"{first}: float = {a!r}")
+        self.emit(f"{second}: float = {b!r}")
+        shape = self.rng.random()
+        if shape < 0.28:
+            self.emit(f"print({first} + {second}, {first} - {second}, {first} * {second}, {first} / {divisor!r})")
+            self.emit(f"print(-{first}, abs(-{first}), {first} // {divisor!r}, {first} % {divisor!r})")
+        elif shape < 0.55:
+            whole = self.rng.randint(1, 3)
+            self.emit(f'print(int({first}), float({whole}), str({first}) + "x")')
+            self.emit(f"print(round({first}, 1), round({first}), round({first} + 0.05, 1))")
+            self.emit(f"print({first}.is_integer(), (2.0).is_integer())")
+        elif shape < 0.78:
+            whole = self.rng.randint(1, 3)
+            base = self.rng.choice([0.5, 1.5])
+            self.emit(f"print(1 / 2, 3 / 2, {first} + {whole}, {whole} * {second})")
+            self.emit(f"print(min({first}, {second}), max({first}, {second}), pow({base!r}, 2))")
+            self.emit(f"print(divmod({first}, {divisor!r}))")
+        else:
+            third = self.rng.choice(smalls)
+            extra = self.rng.choice(smalls)
+            values = f"fl{self.counters}"
+            item = f"fx{self.counters}"
+            mapping = f"fd{self.counters}"
+            self.emit(f"{values}: list[float] = [{first}, {second}, {third!r}]")
+            self.emit(f"print(sum({values}), min({values}), max({values}), sorted({values}))")
+            self.emit(f"{values}.append({extra!r})")
+            self.emit(f"print({values}, len({values}), {values}[0])")
+            self.emit(f"for {item} in {values}:")
+            self.ind += 1
+            self.emit(f"print({item} * 2.0)")
+            self.ind -= 1
+            self.emit(f'{mapping}: dict[str, float] = {{"a": {first}, "b": {second}}}')
+            self.emit(f'print({mapping}["a"], sorted({mapping}), {mapping}.get("zz", 2.5))')
+
     def nested_exception_stmt(self) -> None:
         """Nested caught-exception control flow outside traceback divergence territory."""
         self.counters += 1
@@ -1088,6 +1156,10 @@ class Gen:
             else:
                 self.nested_container_mutation_stmt()
         self.call_helper_stmt()
+        # Appending the float shape after the existing grammar consumes no
+        # entropy earlier, so the established seed pins keep their meanings
+        # while every generated program also exercises the float surface.
+        self.float_stmt()
         body = "\n".join(self.lines)
         return (
             "# SPDX-License-Identifier: Apache-2.0\n"

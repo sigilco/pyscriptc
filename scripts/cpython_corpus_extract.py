@@ -225,13 +225,13 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
         return [stmt]
     if isinstance(stmt, (ast.If, ast.While)):
         body = rewrite_block(stmt.body)
-        orelse = rewrite_block(stmt.orelse)
+        orelse = rewrite_optional_block(stmt.orelse)
         stmt.body = body
         stmt.orelse = orelse
         return [stmt]
     if isinstance(stmt, ast.For):
         body = rewrite_block(stmt.body)
-        orelse = rewrite_block(stmt.orelse)
+        orelse = rewrite_optional_block(stmt.orelse)
         stmt.body = body
         stmt.orelse = orelse
         return [stmt]
@@ -262,8 +262,8 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
         for h in stmt.handlers:
             hb = rewrite_block(h.body)
             handlers.append(ast.ExceptHandler(type=h.type, name=h.name, body=hb))
-        orelse = rewrite_block(stmt.orelse)
-        finalbody = rewrite_block(stmt.finalbody)
+        orelse = rewrite_optional_block(stmt.orelse)
+        finalbody = rewrite_optional_block(stmt.finalbody)
         return [ast.Try(body=body, handlers=handlers, orelse=orelse, finalbody=finalbody)]
     if isinstance(stmt, ast.Assert):
         return [print_call(ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[stmt.test], keywords=[]))]
@@ -283,6 +283,18 @@ def rewrite_block(stmts: list[ast.stmt]) -> list[ast.stmt]:
     for s in stmts:
         out.extend(rewrite_stmt(s))
     return out or [ast.Pass()]
+
+
+def rewrite_optional_block(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    """An optional clause stays absent when the source did not write it.
+
+    `rewrite_block` synthesizes `pass` for required bodies, but synthesizing an
+    `else` clause under `try/finally` is invalid Python and adding optional
+    loop/try clauses changes the shape under test.
+    """
+    if not stmts:
+        return []
+    return rewrite_block(stmts)
 
 
 def _annotation(type_name: str) -> ast.expr:
@@ -460,12 +472,56 @@ def _scoped_statements(stmts: list[ast.stmt]) -> list[ast.stmt]:
     return out
 
 
+def _refine_empty_container_types(stmts: list[ast.stmt], types: dict[str, str], seeds: dict[str, str]) -> None:
+    """Refine the arbitrary empty-container picks from later homogeneous writes.
+
+    Empty `[]` and `{}` spellings carry no element evidence, so `_expr_type`
+    starts them as `list[int]` and `dict[str, str]`. A later literal write is
+    stronger evidence and does not change the value CPython executes; it only
+    gives the compile scaffolding the homogeneous type pyscriptc needs.
+    """
+    writes: dict[str, set[str]] = {}
+    for stmt in stmts:
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Subscript)
+            and isinstance(stmt.targets[0].value, ast.Name)
+        ):
+            target = stmt.targets[0]
+            name = target.value.id
+            if name not in seeds and types.get(name) == "dict[str, str]":
+                key = _expr_type(target.slice, types)
+                value = _expr_type(stmt.value, types)
+                if key is not None and value is not None:
+                    writes.setdefault(name, set()).add(f"dict[{key}, {value}]")
+        if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)):
+            continue
+        call = stmt.value
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr == "append"
+            and isinstance(call.func.value, ast.Name)
+            and len(call.args) == 1
+            and not call.keywords
+        ):
+            name = call.func.value.id
+            if name not in seeds and types.get(name) == "list[int]":
+                elem = _expr_type(call.args[0], types)
+                if elem is not None:
+                    writes.setdefault(name, set()).add(f"list[{elem}]")
+    for name, options in writes.items():
+        if len(options) == 1:
+            types[name] = next(iter(options))
+
+
 def _assignment_types(fn: ast.FunctionDef, seeds: dict[str, str]) -> dict[str, str]:
     types = dict(seeds)
     conflicts: set[str] = set()
+    scoped = _scoped_statements(fn.body)
     assignments = [
         stmt
-        for stmt in _scoped_statements(fn.body)
+        for stmt in scoped
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
     ]
     for _round in range(4):
@@ -485,6 +541,7 @@ def _assignment_types(fn: ast.FunctionDef, seeds: dict[str, str]) -> dict[str, s
                 conflicts.add(name)
         if not changed:
             break
+    _refine_empty_container_types(scoped, types, seeds)
     for name in conflicts:
         if name not in seeds:
             types.pop(name, None)
