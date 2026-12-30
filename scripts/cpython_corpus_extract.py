@@ -225,13 +225,13 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
         return [stmt]
     if isinstance(stmt, (ast.If, ast.While)):
         body = rewrite_block(stmt.body)
-        orelse = rewrite_block(stmt.orelse)
+        orelse = rewrite_optional_block(stmt.orelse)
         stmt.body = body
         stmt.orelse = orelse
         return [stmt]
     if isinstance(stmt, ast.For):
         body = rewrite_block(stmt.body)
-        orelse = rewrite_block(stmt.orelse)
+        orelse = rewrite_optional_block(stmt.orelse)
         stmt.body = body
         stmt.orelse = orelse
         return [stmt]
@@ -262,8 +262,8 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
         for h in stmt.handlers:
             hb = rewrite_block(h.body)
             handlers.append(ast.ExceptHandler(type=h.type, name=h.name, body=hb))
-        orelse = rewrite_block(stmt.orelse)
-        finalbody = rewrite_block(stmt.finalbody)
+        orelse = rewrite_optional_block(stmt.orelse)
+        finalbody = rewrite_optional_block(stmt.finalbody)
         return [ast.Try(body=body, handlers=handlers, orelse=orelse, finalbody=finalbody)]
     if isinstance(stmt, ast.Assert):
         return [print_call(ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[stmt.test], keywords=[]))]
@@ -283,6 +283,18 @@ def rewrite_block(stmts: list[ast.stmt]) -> list[ast.stmt]:
     for s in stmts:
         out.extend(rewrite_stmt(s))
     return out or [ast.Pass()]
+
+
+def rewrite_optional_block(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    """An optional clause stays absent when the source did not write it.
+
+    `rewrite_block` synthesizes `pass` for required bodies, but synthesizing an
+    `else` clause under `try/finally` is invalid Python and adding optional
+    loop/try clauses changes the shape under test.
+    """
+    if not stmts:
+        return []
+    return rewrite_block(stmts)
 
 
 def _annotation(type_name: str) -> ast.expr:

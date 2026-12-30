@@ -33,6 +33,15 @@ def test_extraction_annotates_an_empty_container_assignment(tmp_path: Path) -> N
     assert "x: list[int] = []" in src
 
 
+def test_extraction_keeps_try_finally_without_an_else_clause(tmp_path: Path) -> None:
+    src = _extract(
+        tmp_path,
+        "        try:\n            pass\n        finally:\n            pass",
+    )
+    assert "    else:" not in src
+    compile(src, "<probe>", "exec")
+
+
 def test_extraction_does_not_annotate_a_function_whose_annotations_are_observed(tmp_path: Path) -> None:
     src = _extract(
         tmp_path,
