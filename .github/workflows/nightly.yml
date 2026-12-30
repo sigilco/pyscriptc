@@ -963,8 +963,8 @@ jobs:
           enable-cache: true
           python-version: "3.14"
 
-      - name: Install clang
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang
+      - name: Install clang and libcurl
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang libcurl4-openssl-dev
 
       - run: uv python install 3.14.9
 
