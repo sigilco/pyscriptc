@@ -93,7 +93,13 @@ def __ps_pool_map_impl(
 
 def _support_nodes() -> list[ast.stmt]:
     module = ast.parse(_SUPPORT_SOURCE)
-    return list(module.body)
+    nodes = list(module.body)
+    for node in nodes:
+        # These nodes have no source span in the user file. The island seed
+        # extractor must unparse them rather than slice the user source by
+        # their synthetic line numbers (the pool counterpart of issue #2754).
+        node._pyscriptc_synthesized = True
+    return nodes
 
 
 def _call_slots(node: ast.Call) -> list[ast.expr] | None:
@@ -169,11 +175,14 @@ def rewrite_pool_maps(tree: ast.Module, names: dict[str, str], filename: str) ->
         if not (isinstance(stmt, ast.ImportFrom) and stmt.module == "__future__" and not stmt.level):
             break
         insert_at += 1
-    tree.body.insert(insert_at, ast.Import(names=[ast.alias(name="threading")]))
-    tree.body.insert(
-        insert_at + 1, ast.ImportFrom(module="collections.abc", names=[ast.alias(name="Callable")], level=0)
-    )
-    tree.body.insert(insert_at + 2, ast.ImportFrom(module="typing", names=[ast.alias(name="TypeVar")], level=0))
+    threading_import = ast.Import(names=[ast.alias(name="threading")])
+    callable_import = ast.ImportFrom(module="collections.abc", names=[ast.alias(name="Callable")], level=0)
+    typevar_import = ast.ImportFrom(module="typing", names=[ast.alias(name="TypeVar")], level=0)
+    for node in (threading_import, callable_import, typevar_import):
+        node._pyscriptc_synthesized = True
+    tree.body.insert(insert_at, threading_import)
+    tree.body.insert(insert_at + 1, callable_import)
+    tree.body.insert(insert_at + 2, typevar_import)
     tree.body.extend(_support_nodes())
     # The import statements above are constructed rather than parsed. Give
     # every synthesized node a location so entry splitting and diagnostics
