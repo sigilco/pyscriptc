@@ -348,6 +348,23 @@
       },
       "notes": "the backing-object allocation primitive: rc word at the return minus 8"
     },
+    "ps_str_chars": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "list(str) expansion: copies every code point into fresh backing owned by the pre-sized list[str] result; the input is borrowed for the scan"
+    },
     "ps_str_release": {
       "params": {
         "data": {
@@ -360,6 +377,31 @@
         "ownership": "none"
       },
       "notes": "stage 1: ps_free(data - 8); stage 2: the decrement-and-maybe-free. THE single release point."
+    },
+    "ps_str_repeat": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "count": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped, owned by caller, including the allocated zero-length repetition"
     },
     "ps_str_slice": {
       "params": {
@@ -4091,6 +4133,266 @@
         "ownership": "plain"
       },
       "notes": "scalar sum over a borrowed sequence"
+    },
+    "ps_union_new_none": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the empty union cell owns no payload reference"
+    },
+    "ps_union_new_bool": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "value": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the scalar payload is copied into the union cell"
+    },
+    "ps_union_new_int": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "value": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the scalar payload is copied into the union cell"
+    },
+    "ps_union_new_float": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "value": {
+          "type": "double",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the scalar payload is copied into the union cell"
+    },
+    "ps_union_new_str": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "len": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "char*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the union cell acquires the buffer reference it holds"
+    },
+    "ps_union_new_bytes": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "len": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "char*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the union cell acquires the buffer reference it holds"
+    },
+    "ps_union_new_ptr": {
+      "params": {
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "obj": {
+          "type": "void*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsUnion*",
+        "ownership": "owned"
+      },
+      "notes": "the union cell acquires the object reference it holds"
+    },
+    "ps_union_is": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        },
+        "tag": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "tag test only; no ownership transfer"
+    },
+    "ps_union_bool": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar projection copies the payload word"
+    },
+    "ps_union_int": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar projection copies the payload word"
+    },
+    "ps_union_float": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "double",
+        "ownership": "plain"
+      },
+      "notes": "scalar projection copies the payload word"
+    },
+    "ps_union_ptr": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "owned"
+      },
+      "notes": "object projection returns a new owned reference"
+    },
+    "ps_union_get_buf": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out receives a new owned reference to the payload backing"
+    },
+    "ps_obj_layout_is": {
+      "params": {
+        "obj": {
+          "type": "void*",
+          "ownership": "borrowed"
+        },
+        "layout": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "exact runtime layout identity test; no ownership transfer"
+    },
+    "ps_union_obj_layout_is": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        },
+        "layout": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "exact runtime layout identity test of the object payload; no ownership transfer"
+    },
+    "ps_union_scalar_is": {
+      "params": {
+        "v": {
+          "type": "PsUnion*",
+          "ownership": "borrowed"
+        },
+        "scalar": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar payload constructor-kind test used for bool values carried by an int arm; no ownership transfer"
     }
   },
   "module_economies": {

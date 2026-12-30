@@ -116,19 +116,29 @@ fn main() -> void {
   c8 = w 0
   c9 = w 9
 b0 entry():
-  v1:w = negw c0
-  v2:w = call @pick(v1)
-  v3:w = call @pick(c1)
-  v4:w = call @pick(c2)
-  v5:w = call @pick(c3)
-  v7:w = call @grade(c4)
-  v8:w = call @grade(c5)
-  v9:w = call @grade(c6)
-  v11:w = negw c7
-  v12:w = call @dead_mid(v11)
-  v13:w = call @dead_mid(c8)
-  v14:w = call @dead_mid(c9)
-  v-1:void = call @print(v2, v3, v4, v5, v7, v8, v9, v12, v13, v14)
+  v11:w = negw c0
+  v12:w = call @pick(v11)
+  v0:w = copy v12
+  v13:w = call @pick(c1)
+  v1:w = copy v13
+  v14:w = call @pick(c2)
+  v2:w = copy v14
+  v15:w = call @pick(c3)
+  v3:w = copy v15
+  v17:w = call @grade(c4)
+  v4:w = copy v17
+  v18:w = call @grade(c5)
+  v5:w = copy v18
+  v19:w = call @grade(c6)
+  v6:w = copy v19
+  v21:w = negw c7
+  v22:w = call @dead_mid(v21)
+  v7:w = copy v22
+  v23:w = call @dead_mid(c8)
+  v8:w = copy v23
+  v24:w = call @dead_mid(c9)
+  v9:w = copy v24
+  v-1:void = call @print(v12, v13, v14, v15, v17, v18, v19, v22, v23, v24)
   ret
 }
 

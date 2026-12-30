@@ -423,7 +423,7 @@ class StmtBMixin:
             # bool is a first-class scalar kind here even though _SCALAR
             # predates it: indexing a list[bool] already lowers, and the
             # iteration machinery is type-generic past this gate.
-            scalarish = _type_kind(elem) in _SCALAR | {"bool", "list", "dict", "dynval", "exc", "bytearray"}
+            scalarish = _type_kind(elem) in _SCALAR | {"bool", "list", "dict", "dynval", "exc", "bytearray", "union"}
             if not scalarish and not self._plain_class_elem(elem):
                 self.fail(stmt, "PS2002", f"for over list[{_show(elem)}] is not lowered")
         else:

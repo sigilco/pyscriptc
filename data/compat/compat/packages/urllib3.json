@@ -6,40 +6,40 @@
   "island": "unmeasured",
   "plane": {
     "definitions": 617,
-    "native": 393,
+    "native": 396,
     "island": 2,
-    "blocked": 222
+    "blocked": 219
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 519,
+  "fences": 515,
   "definitions": 617,
-  "fenced_definitions": 207,
+  "fenced_definitions": 204,
   "top_families": [
     {
       "family": "construct-other",
-      "count": 66
+      "count": 65
     },
     {
       "family": "unlowered-type-name",
-      "count": 60
+      "count": 63
     },
     {
       "family": "dynamic-annotation",
-      "count": 22
+      "count": 23
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 313
+      "count": 314
     },
     {
       "code": "PS1106",
-      "count": 60
+      "count": 63
     },
     {
       "code": "PS2001",
-      "count": 54
+      "count": 51
     }
   ],
   "pypi": "https://pypi.org/project/urllib3/"

@@ -36,6 +36,7 @@ class EmitterBase:
     slot_types: dict[str, dict[str, Any]]
     optional_shell_slots: set[str]
     fresh_optional_values: set[str]
+    _dl_borrow_summary: dict[str, set[int]] | None
     ret_ptr: str | None
     ret_llvm: str | None
     flow_ptr: str | None

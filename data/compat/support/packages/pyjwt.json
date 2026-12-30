@@ -2,7 +2,7 @@
   "name": "pyjwt",
   "version": "2.15.1",
   "status": "🟡",
-  "ratio": "41/171",
-  "blocking": "unlowered-type-name (18), name-resolution (4), construct-other (4)",
+  "ratio": "39/171",
+  "blocking": "unlowered-type-name (18), name-resolution (4), generic-alias (3)",
   "codes": "PS2002, PS1106, PS2001"
 }

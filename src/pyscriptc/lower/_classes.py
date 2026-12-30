@@ -227,6 +227,8 @@ def _self_param(class_name: str) -> dict[str, Any]:
 
 def _type_kind(typ: dict[str, Any]) -> str:
     """The kind tag of a type record, read off the typed `T` record."""
+    if isinstance(typ, dict) and "kind" in typ:
+        return typ["kind"]
     return _mk_type(typ).kind
 
 
@@ -2685,6 +2687,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         inner: dict[str, Any] | None = None
         if _type_kind(elem) in {"str", "int", "float", "bool", "bytes"}:
             inner = self._as_str(_attr_node(arg, "_val", elem, span), node)
+        elif _type_kind(elem) == "union":
+            # The empty optional has no `_val` payload at all. Keep the whole
+            # union pin/projection dispatch inside the present branch; preparing
+            # it in the outer prelude would dereference the absent payload.
+            body = self._union_str_statements(_attr_node(arg, "_val", elem, span), res, node, span)
+            self.prelude.append(_if_node(tag, body, [], span))
+            return _name_node(res, {"kind": "str"}, span)
         elif _type_kind(elem) == "class" and not tget(elem, "optional"):
             inner = self._dunder_call(
                 node, _attr_node(arg, "_val", elem, span), "__str__", [], span

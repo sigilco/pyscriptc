@@ -446,6 +446,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # str(next(it, None)): unbox the tagged optional, print
                 # "None" for the untagged arm, str(_val) otherwise.
                 return self._str_of_opt(node, args[0], span)
+            if spec is None and name == "str" and len(args) == 1 and _node_type_kind(args[0]) == "union":
+                # print/str over a mixed union dispatch on the closed tag;
+                # each arm then uses its exact static conversion.
+                return self._union_str(args[0], node, span)
             if spec is None and name == "str" and len(args) == 1 and _node_type_kind(args[0]) == "dynval":
                 # str(v) on a tagged dynamic value (issue #1226): the runtime's
                 # own str form of the cell, the same one print uses: the str
@@ -482,6 +486,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 tset(expr, "format_style", "percent")
                 return expr
             if spec is None:
+                if name == "len" and len(args) == 1 and _node_type_kind(args[0]) == "union":
+                    return self._union_len(args[0], node, span)
                 if name in {"str", "len"} and len(args) == 1 and _node_type_kind(args[0]) == "class":
                     if name == "len":
                         # len of a fixed tuple is the arity, a compile-time
@@ -1094,6 +1100,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
 
     def _str_of_opt(self, node: ast.expr, arg: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """`str(opt)`: "None" when the tag is clear, str(_val) when set."""
+        printed = self._opt_print(arg, node, span)
+        if printed is not None:
+            return printed
         out = self._temp("stropt")
         tset(self.locals, out, _t_leaf("str"))
         elem = tacc(tacc(arg, "type"), "elem")
@@ -1286,7 +1295,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         names = [tacc(param, "name") for param in params]
         pos_names = [tacc(param, "name") for param in positional]
         for index, arg_node in enumerate(node.args):
+            boundary = len(self.prelude)
             tset(slots, index, self._expr(arg_node, tacc(params[index], "type")))
+            if len(self.prelude) > boundary:
+                self._pin_prior_args(slots, list(range(index)), boundary, span_of(node, self.filename))
         order = list(range(len(node.args)))
         seen: set[str] = set()
         for kw in node.keywords:
@@ -1298,14 +1310,20 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if index < len(node.args) or kw.arg in seen:
                     self.fail(kw, "PS2003", f"{kw.arg} given more than once")
                 seen.add(kw.arg)
+                boundary = len(self.prelude)
                 tset(slots, index, self._expr(kw.value, tacc(params[index], "type")))
+                if len(self.prelude) > boundary:
+                    self._pin_prior_args(slots, order, boundary, span_of(node, self.filename))
                 order.append(index)
             elif kw.arg in names:
                 index = names.index(kw.arg)
                 if kw.arg in seen:
                     self.fail(kw, "PS2003", f"{kw.arg} given more than once")
                 seen.add(kw.arg)
+                boundary = len(self.prelude)
                 tset(slots, index, self._expr(kw.value, tacc(params[index], "type")))
+                if len(self.prelude) > boundary:
+                    self._pin_prior_args(slots, order, boundary, span_of(node, self.filename))
                 order.append(index)
             else:
                 self.fail(kw, "PS2003", f"unexpected keyword argument {kw.arg}")
@@ -1550,6 +1568,32 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             "",
             -1,
         )
+
+    def _pin_prior_args(
+        self,
+        slots: list[dict[str, Any] | None],
+        indices: list[int],
+        boundary: int,
+        span: dict[str, Any],
+    ) -> None:
+        """Materialize earlier arguments before a later argument's prelude.
+
+        Python evaluates call arguments left to right. A lowering prelude is
+        the executable part of the argument being lowered now, so every
+        earlier nontrivial argument must become a temporary before that
+        prelude; leaving it inline would evaluate its embedded calls only
+        after the later prelude has already run.
+        """
+        at = boundary
+        for index in indices:
+            value = slots[index]
+            if value is None or _node_kind(value) in {"const", "name"}:
+                continue
+            temp = self._temp("argorder")
+            tset(self.locals, temp, tacc(value, "type"))
+            self.prelude.insert(at, _assign(temp, value, span))
+            at += 1
+            tset(slots, index, _name(temp, tacc(value, "type"), span))
 
     def _pin_arg_order(self, slots: list[dict[str, Any] | None], order: list[int], span: dict[str, Any]) -> None:
         """Keyword arguments written out of parameter order still evaluate left to right.
@@ -2470,7 +2514,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             if dispatched is not None:
                 return dispatched
             return _const_bool(True, span)
-        if kind not in {"bool", "int", "float", "str", "bytes", "list", "dict"}:
+        if kind not in {"bool", "int", "float", "str", "bytes", "list", "dict", "union"}:
             self.fail(node, "PS2002", f"bool() of {kind} is not lowered")
         return self._truthy(arg, span)
 
@@ -2580,13 +2624,23 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             pinned = self._pin(source, self.prelude, span)
             elems = [_attr(pinned, tacc(field, "name"), tacc(field, "type"), span) for field in fields]
             return _ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span))
-        if _type_kind(src_t) in {"str", "bytes"}:
-            # list of a str is the list of its one-character strs, of bytes
-            # the list of its byte ints - exactly what iterating either
-            # yields, so the lowering is the comprehension the user could
-            # have written. The source pins once so its side effects run
-            # once; the comprehension target sits in the comprehension's own
-            # scope, so nothing outside observes it.
+        if _type_kind(src_t) == "str":
+            # list of a str is the list of its one-character strs. The
+            # comprehension spelling is semantically exact but pays the
+            # iteration temporaries and append growth per cell; the runtime
+            # expansion materializes the same fresh backing copies in one
+            # pre-sized sequence (issue #2158).
+            elem = _t_leaf("str")
+            typ = _t_list(elem)
+            if expect is not None and _type_kind(expect) == "list":
+                self._expect(node, typ, expect, "list")
+            return self._abi_call("builtins", "list", [source], typ, "ps_str_chars", span)
+        if _type_kind(src_t) == "bytes":
+            # list of bytes is the list of its byte ints - exactly what
+            # iterating it yields, so the lowering is the comprehension the
+            # user could have written. The source pins once so its side
+            # effects run once; the comprehension target sits in the
+            # comprehension's own scope, so nothing outside observes it.
             pinned = self._pin(source, self.prelude, span)
             comp = ast.copy_location(
                 ast.ListComp(

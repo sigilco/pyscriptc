@@ -80,6 +80,8 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # stands as its own root.
     # 59 after int.from_bytes (#2048): the vendored tree's byteorder= decode
     # calls in utils.py/algorithms.py lower, clearing one construct fence.
+    # 57 after the closed scalar/class unions: two union annotations in the
+    # vendored tree now lower instead of cascading into import fences.
     # Shrinking means a backlog lowering cleared fences here; update the pin
     # when that happens. `compile` prints at most 3 root fences and counts the rest.
     # Fence lines carry the `path:line:col: PSxxxx` shape; a bare count of
@@ -92,7 +94,7 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # The closed-literal diversion exemption (#1939): tables in importing
     # modules no longer exile into the entry, so two binding-site fences
     # leave the count - 63 -> 61.
-    assert "(and 59 more fences)" in proc.stderr
+    assert "(and 57 more fences)" in proc.stderr
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
