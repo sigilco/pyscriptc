@@ -81,7 +81,6 @@ from pyscriptc.mir import (
 )
 from pyscriptc.tacc import tset
 
-
 # The verifier's own codes. They are stable: a test that pins a violation
 # pins the code, not the prose.
 CODE_TYPE = "MVS01"
