@@ -643,6 +643,24 @@ jobs:
           enable-cache: true
           python-version: "3.14"
       - run: uv sync --frozen
+      # Warm the runtime-object cache before the xdist stampede, including
+      # the island objects the embed tests link. Without this, the first
+      # parallel wave can stretch one cold compile past the 120s test timeout
+      # on the shared macOS runner (issue #2774).
+      - name: Warm the runtime-object cache
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rtwarm-island
+          cat > /tmp/rtwarm-island/prog.py <<'PY'
+          import fractions
+
+          print(fractions.Fraction(3, 4) + fractions.Fraction(1, 6))
+          PY
+          cat > /tmp/rtwarm-island/pyscriptc.toml <<'TOML'
+          [imports]
+          fractions = "island"
+          TOML
+          uv run python -m pyscriptc compile --fallback=cpython /tmp/rtwarm-island/prog.py --skip-check --emit bin -o /tmp/rtwarm-island-bin --embed-python=host
       - run: >-
           uv run pytest -q
           tests/test_binding.py
