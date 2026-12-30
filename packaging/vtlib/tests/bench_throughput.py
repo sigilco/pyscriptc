@@ -20,7 +20,7 @@ import tempfile
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 
-PROBE = r'''import sys
+PROBE = r"""import sys
 import time
 
 from vtlib import Parser, Terminal
@@ -48,9 +48,9 @@ def run() -> None:
 
 
 run()
-'''
+"""
 
-XTERM = r'''const fs = require('fs');
+XTERM = r"""const fs = require('fs');
 const { Terminal } = require(process.argv[2]);
 const data = fs.readFileSync(process.argv[3], 'utf8');
 const term = new Terminal({ cols: 80, rows: 24, scrollback: 1000, allowProposedApi: true });
@@ -60,15 +60,13 @@ term.write(data, () => {
   console.log('rate', Buffer.byteLength(data) / elapsed / 1e6);
   term.dispose();
 });
-'''
+"""
 
 
 def write_corpora(root: str) -> dict[str, str]:
     dense_unit = "".join(f"\x1b[{31 + (i % 6)};1mX\x1b[0m\x1b[1D" for i in range(8))
     long_row = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu\n" * 1000
-    scroll_unit = "".join(
-        f"\x1b[1;31mrow {i:05d} alpha beta gamma delta epsilon\x1b[0m\r\n" for i in range(12000)
-    )
+    scroll_unit = "".join(f"\x1b[1;31mrow {i:05d} alpha beta gamma delta epsilon\x1b[0m\r\n" for i in range(12000))
     blobs = {
         "dense": dense_unit * 60000,
         "long": long_row * 80,
