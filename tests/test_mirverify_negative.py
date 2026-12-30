@@ -157,6 +157,16 @@ def test_value_op_without_dst() -> None:
     assert any("value op without a dst" in str(e) for e in errs)
 
 
+def test_raisemsg_terminator_is_not_a_value_op() -> None:
+    b = MirBuilder("f")
+    b.set_result(MIR_W)
+    b.start_block()
+    code = b.const_w(13)
+    message = b.const_s("boom")
+    b.emit_raisemsg(code, message)
+    assert verify_function(b.finish()) == []
+
+
 def test_block_has_no_terminator() -> None:
     b = _word_const_ret()
     c = b.const_w(1)
