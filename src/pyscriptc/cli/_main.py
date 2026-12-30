@@ -3259,7 +3259,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "fallback": fallback_map,
             "requiresLibpython": requires_lp,
             "islandImports": list(config.island_imports()),
-            "backendBindings": backend_provenance(manifests),
+            "backendBindings": backend_provenance(manifests, target=args.target),
         }
         if script_spec is not None:
             # A direct compile's report plus the console-script provenance
@@ -3558,7 +3558,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     shim_path,
                 ],
                 link_units=[unit for manifest in manifests for unit in manifest.link_units()],
-                link_flags=[flag for manifest in manifests for flag in manifest.link_flags()],
+                link_flags=[flag for manifest in manifests for flag in manifest.link_flags(args.target)],
                 include_dirs=[
                     directory for manifest in manifests if manifest.sources for directory in manifest.include_dir_list()
                 ],
@@ -3621,7 +3621,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             llvm_text = ll_path.read_text(encoding="utf-8")
             _write_text(ext_ll_path, llvm_text.rstrip() + "\n\n" + binding.render_binding_llvm_shim(ext_emitted))
 
-            ext_link_flags: list[str] = [flag for manifest in manifests for flag in manifest.link_flags()]
+            ext_link_flags: list[str] = [flag for manifest in manifests for flag in manifest.link_flags(args.target)]
             if sys.platform == "darwin":
                 # The Python symbols resolve from the host interpreter at
                 # import time, like every extension module on macOS.
@@ -3726,7 +3726,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             debug_info=debug_info,
             compile_units=[unit for manifest in manifests for unit in manifest.compile_units()],
             link_units=[unit for manifest in manifests for unit in manifest.link_units()],
-            link_flags=[flag for manifest in manifests for flag in manifest.link_flags()],
+            link_flags=[flag for manifest in manifests for flag in manifest.link_flags(args.target)],
             include_dirs=[
                 directory for manifest in manifests if manifest.sources for directory in manifest.include_dir_list()
             ],
