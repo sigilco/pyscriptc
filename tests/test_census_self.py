@@ -476,10 +476,12 @@ def test_self_census_ballpark() -> None:
     # and runtime ABI waves the same union tree measures 148,095. The
     # closed-world class/protocol dispatch lane adds virtual dispatch entries,
     # structural Protocol conformance, contract signatures and abstract
-    # enforcement; the integrated tree measures 148,663, so the ceiling moves
-    # to 149k. The NewType/nonzero refinement proofs add the typed-node
-    # refinement rows and proof-carrying comparisons; the integrated tree
-    # measures 149,037, so the ceiling moves to 150k.
+    # enforcement; the integrated tree measures 148,663. The NewType/nonzero
+    # refinement proofs add the typed-node refinement rows and proof-carrying
+    # comparisons; the integrated tree measures 149,037. The loop boundary,
+    # deterministic clock and reverse bridge add the async scheduler machinery;
+    # over that refinement tree the integrated lane measures 149,435, so the
+    # ceiling stays 150k.
     assert 11_000 <= census["lines"] <= 150_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add

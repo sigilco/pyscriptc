@@ -2,7 +2,7 @@
   "name": "filelock",
   "version": "4.1.1",
   "status": "🟡",
-  "ratio": "228/641",
-  "blocking": "field-lookup (61), construct-other (59), unlowered-type-name (39)",
-  "codes": "PS2002, PS2001, PS1106"
+  "ratio": "226/641",
+  "blocking": "construct-other (63), field-lookup (61), unlowered-type-name (36)",
+  "codes": "PS2002, PS2001, PS1001"
 }

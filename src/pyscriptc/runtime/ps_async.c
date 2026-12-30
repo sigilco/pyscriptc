@@ -440,6 +440,9 @@ static void *ps_to_thread_body(void *arg) {
 /* `asyncio.to_thread(fn, ...)`: the record the call owns. The callable
    pair rides along: the worker runs it and stores the result. */
 void *ps_to_thread_new(int64_t size) {
+    if (ps_loop_test_clock()) {
+        ps_raise_cstr(PS_RUNTIME, "the deterministic asyncio test clock does not model thread completion");
+    }
     if (size < 0) {
         ps_raise_code(PS_VALUE);
     }

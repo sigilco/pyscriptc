@@ -566,6 +566,37 @@ t.cancel()''']
 no = [["main_thread", 'y: int = threading.main_thread()', "PS2001"], ["Thread target is a callable", 'y: int = threading.Thread(target=n)', "PS1003"], ["threading.current_thread is outside the subset", 'y = threading.current_thread()', "PS2001"], ["threading.main_thread is outside the subset", 'y = threading.main_thread()', "PS2001"]]
 
 [[stdlib]]
+names = ["concurrent.futures"]
+imports = ["asyncio", "threading"]
+ok = ['''def callback(value: int) -> None:
+    pass
+
+async def compute(value: int) -> int:
+    return value + 1
+
+def worker(loop: asyncio.AbstractEventLoop) -> None:
+    closed: bool = loop.is_closed()
+    loop.call_soon_threadsafe(callback, 1)
+    fut: concurrent.futures.Future[int] = asyncio.run_coroutine_threadsafe(compute(1), loop)
+    y: int = fut.result()
+    exc = fut.exception()
+    done: bool = fut.done()
+    cancelled: bool = fut.cancelled()
+
+@@
+pass
+''']
+no = [["ThreadPoolExecutor and ProcessPoolExecutor", 'ex: concurrent.futures.ThreadPoolExecutor = concurrent.futures.ThreadPoolExecutor()', "PS1106"], ["container results crossing the bridge", '''async def compute() -> list[int]:
+    return [1]
+
+def worker(loop: asyncio.AbstractEventLoop) -> None:
+    fut: concurrent.futures.Future[list[int]] = asyncio.run_coroutine_threadsafe(compute(), loop)
+
+@@
+pass
+''', "PS2002"]]
+
+[[stdlib]]
 names = ["queue"]
 ok = [
   '''q: queue.Queue[int] = queue.Queue()

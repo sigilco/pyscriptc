@@ -1,0 +1,10 @@
+{
+  "label": "`concurrent.futures`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "ThreadPoolExecutor and ProcessPoolExecutor, container results crossing the bridge",
+  "codes": [
+    "PS1106",
+    "PS2002"
+  ]
+}

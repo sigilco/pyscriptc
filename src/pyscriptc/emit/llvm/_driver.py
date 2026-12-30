@@ -117,6 +117,13 @@ _THREAD_SYMBOLS = (
     "ps_cond_init",
     "ps_sem_new",
     "ps_event_new",
+    "ps_loop_call_threadsafe",
+    "ps_loop_submit_coroutine",
+    "ps_cfuture_result",
+    "ps_cfuture_result_wait",
+    "ps_cfuture_exception_wait",
+    "ps_cfuture_exception_wait_all",
+    "ps_cfuture_exception_value",
 )
 
 
