@@ -100,9 +100,12 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # The hash constructor rows add one generated handler: 157 modules.
     # emit/_direct_borrow.py joins the kernel with the direct-lane ownership
     # proof: it is the lightweight scan the LLVM emitter uses, deliberately
-    # independent of the host-only MIR adapter.
+    # independent of the host-only MIR adapter. lower/_poolmap.py (#2751)
+    # joins it as compile-time rewrite machinery, reviewed as one further
+    # module; the interpreted veneer half is payload data, not an import of
+    # the browser compiler kernel.
     assert (
-        len(payload["modules"]) <= 158
+        len(payload["modules"]) <= 159
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -157,8 +160,9 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # re.escape row adds one generated handler: 179 entries. The hash
     # constructor rows add one generated handler: 180 entries. The direct-lane
     # borrow proof adds one lightweight emitter module without the MIR adapter:
-    # 181 entries.
-    assert metadata["entries"] < 182
+    # 181 entries. lower/_poolmap.py is compiler machinery and _runtime_pool.py
+    # is the interpreted half of the same veneer (#2751): 183 entries.
+    assert metadata["entries"] < 184
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")
