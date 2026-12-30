@@ -106,7 +106,7 @@ def _call_slots(node: ast.Call) -> list[ast.expr] | None:
     """
     names = ["fn", "xs", "workers"]
     slots: list[ast.expr | None] = [None, None, None]
-    if len(node.args) > 3:
+    if len(node.args) > 3 or any(isinstance(arg, ast.Starred) for arg in node.args):
         return None
     for index, arg in enumerate(node.args):
         slots[index] = arg

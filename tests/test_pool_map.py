@@ -57,7 +57,7 @@ def test_pool_map_starargs_spelling_fences_instead_of_breaking_the_island(tmp_pa
         "def inc(x: int) -> int:\n"
         "    return x + 1\n"
         "args: tuple[object, list[int], int] = (inc, [1, 2], 2)\n"
-        "print(pool_map(*args))\n",
+        "print(pool_map(inc, *args[1:], workers=2))\n",
         encoding="utf-8",
     )
     module, _ = lower_file(str(source))
