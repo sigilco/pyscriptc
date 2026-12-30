@@ -335,8 +335,8 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D39",
-        "int(text, base) covers bases 2 to 36; base 0 and out-of-range constants stop the compile",
-        "d39_int_base0.py",
+        "int(text, base) covers base 0 and bases 2 to 36; the bytes invalid-literal message carries the str repr",
+        "d39_int_base_message.py",
         docs=f"{DOC}#39",
     ),
     _row(
