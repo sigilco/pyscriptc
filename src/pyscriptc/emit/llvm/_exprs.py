@@ -315,11 +315,8 @@ class ExprsMixin(EmitterBase):
             # evaluation owned end here. Immortal constants no-op inside the
             # release, and each operand carries its own reference, so a
             # `s + s` pair balances the two reads it came from.
-            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
             for operand in (left, right):
-                optr = self.tmp()
-                self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
-                self.line(f"call void @ps_rt_str_release(ptr {optr})")
+                self._release_str_value(operand)
             return out
         if _type_kind_of(node.left) == "class":
             return self._emit_class_binary(expr, left, right)

@@ -30,6 +30,7 @@ def test_str_index_releases_the_source_evaluation(tmp_path: Path) -> None:
         "strindex",
         """def main() -> None:
     s: str = "abc"
+    s = s + ""
     print(s[1])
 
 main()
@@ -48,6 +49,7 @@ def test_direct_lane_str_index_releases_the_source_evaluation(tmp_path: Path) ->
         "strindex_direct",
         """def main() -> None:
     s: str = "abc"
+    s = s + ""
     print(s[1])
 
 main()
@@ -67,6 +69,7 @@ def test_bytes_index_releases_the_source_evaluation(tmp_path: Path) -> None:
         "bytesindex",
         """def main() -> None:
     b: bytes = b"abc"
+    b = b + b""
     print(b[1])
 
 main()

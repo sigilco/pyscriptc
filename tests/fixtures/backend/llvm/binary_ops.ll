@@ -263,17 +263,13 @@ entry:
   %t35 = insertvalue %ps.str %t34, i64 1, 2
   %t36 = insertvalue %ps.str %t35, i32 1, 3
   %t37 = call %ps.str @ps.strconcat(%ps.str %t32, %ps.str %t36)
-  %t38 = extractvalue %ps.str %t32, 1
-  call void @ps_rt_str_release(ptr %t38)
-  %t39 = extractvalue %ps.str %t36, 1
-  call void @ps_rt_str_release(ptr %t39)
-  %t40 = extractvalue %ps.str %t37, 0
-  %t41 = extractvalue %ps.str %t37, 1
-  %t42 = getelementptr %ps.buf, ptr %t13, i32 0, i32 0
-  %t43 = getelementptr %ps.buf, ptr %t13, i32 0, i32 1
-  %t44 = load ptr, ptr %t43
-  store i64 %t40, ptr %t42
-  store ptr %t41, ptr %t43
-  call void @ps_rt_str_release(ptr %t44)
+  %t38 = extractvalue %ps.str %t37, 0
+  %t39 = extractvalue %ps.str %t37, 1
+  %t40 = getelementptr %ps.buf, ptr %t13, i32 0, i32 0
+  %t41 = getelementptr %ps.buf, ptr %t13, i32 0, i32 1
+  %t42 = load ptr, ptr %t41
+  store i64 %t38, ptr %t40
+  store ptr %t39, ptr %t41
+  call void @ps_rt_str_release(ptr %t42)
   ret void
 }

@@ -43,6 +43,24 @@
       "scriptc": "strings"
     },
     {
+      "name": "str-const-len",
+      "entry": "workloads/str_const_len.py",
+      "call": "bench",
+      "args": [200000],
+      "category": "cpu",
+      "group": "language",
+      "module": "str"
+    },
+    {
+      "name": "str-const-eq",
+      "entry": "workloads/str_const_eq.py",
+      "call": "bench",
+      "args": [200000],
+      "category": "cpu",
+      "group": "language",
+      "module": "str"
+    },
+    {
       "name": "math-loop",
       "entry": "workloads/math_loop.py",
       "call": "bench",

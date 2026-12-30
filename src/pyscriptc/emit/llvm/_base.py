@@ -36,6 +36,8 @@ class EmitterBase:
     slot_types: dict[str, dict[str, Any]]
     optional_shell_slots: set[str]
     fresh_optional_values: set[str]
+    immortal_str_values: set[str]
+    constant_str_slots: dict[str, tuple[int, int] | None]
     _dl_borrow_summary: dict[str, set[int]] | None
     ret_ptr: str | None
     ret_llvm: str | None
@@ -243,7 +245,14 @@ class EmitterBase:
     def _stash_cell(self, typ: dict[str, Any], value: str) -> str:
         raise NotImplementedError
 
-    def _widen_cell(self, typ: dict[str, Any], slot: str, proven: dict[str, Any] | None = None) -> str:
+    def _widen_cell(
+        self,
+        typ: dict[str, Any],
+        slot: str,
+        proven: dict[str, Any] | None = None,
+        immortal: bool = False,
+        known: tuple[int, int] | None = None,
+    ) -> str:
         raise NotImplementedError
 
     def _alloca(self, llvm_type: str) -> str:
