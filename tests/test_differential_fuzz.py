@@ -12,75 +12,82 @@ def _program(seed: int) -> str:
     return program
 
 
-def test_seed_50_carries_tuple_and_set_shapes() -> None:
-    program = _program(50)
-    assert ": tuple[int, int, int]" in program
-    assert ": set[str]" in program
+def _assert_seed_contains(seed: int, *needles: str) -> None:
+    program = _program(seed)
+    for needle in needles:
+        assert needle in program
 
 
-def test_seed_19_carries_for_loop_control() -> None:
-    program = _program(19)
-    assert "for lx" in program
-    assert "continue" in program
-    assert "break" in program
-    assert ": tuple[int, int, int]" in program
+def test_seed_68_carries_tuple_set_and_generator_expression_shapes() -> None:
+    _assert_seed_contains(68, ": tuple[int, int, int]", ": set[str]", "sum(x * x for x in")
 
 
-def test_seed_23_carries_iteration_adapters() -> None:
-    program = _program(23)
-    assert " in enumerate(" in program
-    assert ", 1):" in program
-    assert "dc5: dict[str, int] = {x: len(x)" in program
-    assert ": tuple[int, int, int]" in program
+def test_seed_0_carries_for_loop_control() -> None:
+    _assert_seed_contains(0, "for lx", "continue", "break")
 
 
-def test_seed_28_carries_zip_iteration() -> None:
-    program = _program(28)
-    assert " in zip(" in program
-    assert "strict=True" in program
+def test_seed_23_carries_enumerate_iteration() -> None:
+    _assert_seed_contains(23, " in enumerate(", ", 1):")
 
 
-def test_seed_37_carries_reversed_iteration() -> None:
-    program = _program(37)
-    assert " in reversed(" in program
+def test_seed_40_carries_zip_iteration() -> None:
+    _assert_seed_contains(40, " in zip(", "strict=True")
 
 
-def test_seed_16_carries_mapping_items_and_set_comprehension() -> None:
-    program = _program(16)
-    assert ".items():" in program
-    assert "{x % 3 for x in" in program
+def test_seed_15_carries_reversed_iteration() -> None:
+    _assert_seed_contains(15, " in reversed(")
 
 
-def test_seed_11_carries_slicing_and_builtin_tail() -> None:
-    program = _program(11)
-    assert "[::-1]" in program
-    assert "key=len" in program
-    assert "reverse=True" in program
-    assert "sum(x * x for x in" in program
+def test_seed_16_carries_mapping_items_set_comprehension_and_loop_else() -> None:
+    _assert_seed_contains(16, ".items():", "{x % 3 for x in", 'print("done")', 'print("no-break")')
 
 
-def test_seed_3_carries_list_comprehensions() -> None:
-    program = _program(3)
-    assert "lc3: list[int] = [x * 3 for x in" in program
-    assert "[x + 1 for x in lc3 if x > 3]" in program
+def test_seed_8_carries_negative_and_stepped_slicing() -> None:
+    _assert_seed_contains(8, "[::-1]", "[:-1]")
 
 
-def test_seed_126_carries_method_tail_and_slice_assignment() -> None:
-    program = _program(126)
-    assert ".isalnum()" in program
-    assert "sa3[1:3] =" in program
+def test_seed_46_carries_list_comprehension_filters() -> None:
+    _assert_seed_contains(46, "[x + 1 for x in", " if x > ")
 
 
-def test_seed_178_carries_nested_comprehension_and_bytes_methods() -> None:
-    program = _program(178)
-    assert "[y for x in nc1 for y in x]" in program
-    assert '.replace(b"a", b"z")' in program
-    assert '.rfind(b"b")' in program
-    assert '.rsplit(b"b", 1)' in program
+def test_seed_183_carries_keyed_minmax_and_reverse_sorting() -> None:
+    _assert_seed_contains(183, "key=len", "reverse=True")
 
 
-def test_seed_86_carries_splitlines_and_empty_partition() -> None:
-    program = _program(86)
-    assert '"a\\nb\\n".partition(",")' in program
-    assert '"a\\nb\\n".rpartition(",")' in program
-    assert '"a\\nb\\n".splitlines()' in program
+def test_seed_5_carries_slice_assignment() -> None:
+    _assert_seed_contains(5, "[1:3] =")
+
+
+def test_seed_88_carries_str_classification_methods() -> None:
+    _assert_seed_contains(88, ".isalpha()", ".isdigit()", ".isalnum()", ".isspace()")
+
+
+def test_seed_93_carries_bytes_reverse_scan_methods() -> None:
+    _assert_seed_contains(93, '.replace(b"a", b"z")', '.rfind(b"b")', '.rsplit(b"b", 1)')
+
+
+def test_seed_178_carries_nested_comprehension() -> None:
+    _assert_seed_contains(178, "[y for x in nc1 for y in x]")
+
+
+def test_seed_272_carries_splitlines_and_empty_partition() -> None:
+    _assert_seed_contains(272, '"a\\nb\\n".partition(",")', '"a\\nb\\n".rpartition(",")', '"a\\nb\\n".splitlines()')
+
+
+def test_seed_33_carries_chained_comparison_conditional_and_unpacking() -> None:
+    _assert_seed_contains(
+        33,
+        "cf5 < 3 < 4",
+        "cf5 < 3 != 4",
+        "10 if cf5 < 3 else 20",
+        "ua4, ub4 = 3, 4",
+        "ue4 = uf4 = 7",
+    )
+
+
+def test_seed_61_carries_combined_exception_cleanup() -> None:
+    _assert_seed_contains(61, "except ValueError as e:", 'print("else")', 'print("fin")')
+
+
+def test_seed_13_carries_subscript_augmented_assignment_and_truthiness() -> None:
+    _assert_seed_contains(13, "[0] +=", 'print("yes")', 'print("no")')

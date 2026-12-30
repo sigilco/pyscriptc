@@ -664,6 +664,102 @@ class Gen:
             self.emit(f"{outer}: list[list[int]] = [[{', '.join(first)}], [{', '.join(second)}]]")
             self.emit(f"print([y for x in {outer} for y in x])")
 
+    def control_surface_stmt(self) -> None:
+        """Control-flow and assignment forms widened after probe verification.
+
+        Chained comparisons, conditional expressions, tuple unpacking, multiple
+        assignment, loop `else`, subscript augmented assignment, truthiness and
+        `try`/`except`/`else`/`finally` exercise control-flow graph edges
+        without entering traceback-rendering divergence territory.
+        """
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.2:
+            var = f"cf{self.counters}"
+            first = self.rng.randint(0, 3)
+            second = first + 1
+            third = second + 1
+            self.emit(f"{var}: int = {first}")
+            self.emit(f"print({var} < {second} < {third}, {var} < {second} != {third}, {third} > {second} > {var})")
+            self.emit(f'print(10 if {var} < {second} else 20, "yes" if {var} == {second} else "no")')
+        elif shape < 0.4:
+            base = self.rng.randint(0, 8)
+            self.emit(f"ua{self.counters}, ub{self.counters} = {base}, {base + 1}")
+            self.emit(f"uc{self.counters}, ud{self.counters} = ({base + 2}, {base + 3})")
+            self.emit(f"ue{self.counters}: int = 0")
+            self.emit(f"uf{self.counters}: int = 0")
+            self.emit(f"ue{self.counters} = uf{self.counters} = {base + 4}")
+            values = ", ".join(f"{name}{self.counters}" for name in ("ua", "ub", "uc", "ud", "ue", "uf"))
+            self.emit(f"print({values})")
+        elif shape < 0.6:
+            bad = self.rng.random() < 0.5
+            text = "x" if bad else str(self.rng.randint(2, 9))
+            self.emit("try:")
+            self.ind += 1
+            self.emit(f'print(int("{text}"))')
+            self.ind -= 1
+            self.emit("except ValueError as e:")
+            self.ind += 1
+            self.emit('print("bad", type(e).__name__)')
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("else")')
+            self.ind -= 1
+            self.emit("finally:")
+            self.ind += 1
+            self.emit('print("fin")')
+            self.ind -= 1
+        elif shape < 0.8:
+            var = f"le{self.counters}"
+            item = f"li{self.counters}"
+            self.emit(f"{var}: list[int] = [0, 1]")
+            self.emit(f"for {item} in {var}:")
+            self.ind += 1
+            self.emit(f"print({item})")
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("done")')
+            self.ind -= 1
+            self.emit(f"for {item} in [0, 1, 2]:")
+            self.ind += 1
+            self.emit(f"if {item} == 1:")
+            self.ind += 1
+            self.emit("break")
+            self.ind -= 1
+            self.emit(f"print({item})")
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("no-break")')
+            self.ind -= 1
+        else:
+            var = f"sa{self.counters}"
+            vals = [str(self.rng.randint(0, 4)) for _ in range(2)]
+            bump = self.rng.randint(3, 7)
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}[0] += {bump}")
+            self.emit(f"print({var})")
+            self.emit(f"if {var}:")
+            self.ind += 1
+            self.emit('print("yes")')
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("no")')
+            self.ind -= 1
+            empty = f"se{self.counters}"
+            self.emit(f"{empty}: list[int] = []")
+            self.emit(f"if {empty}:")
+            self.ind += 1
+            self.emit('print("yes")')
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("no")')
+            self.ind -= 1
+
     def method_tail_stmt(self) -> None:
         """The extended bytes/str/list/builtin method surface, byte-exact in probes."""
         self.counters += 1
@@ -762,44 +858,46 @@ class Gen:
         n = self.rng.randint(4, 8)
         for _ in range(n):
             pick = self.rng.random()
-            if pick < 0.30:
+            if pick < 0.28:
                 self.print_stmt()
-            elif pick < 0.40:
+            elif pick < 0.38:
                 self.if_stmt()
-            elif pick < 0.49:
+            elif pick < 0.47:
                 self.for_range_stmt()
-            elif pick < 0.55:
+            elif pick < 0.53:
                 self.list_stmt()
-            elif pick < 0.59:
+            elif pick < 0.57:
                 self.while_stmt()
-            elif pick < 0.62:
+            elif pick < 0.60:
                 self.str_iter_stmt()
-            elif pick < 0.65:
+            elif pick < 0.63:
                 self.nested_list_stmt()
-            elif pick < 0.68:
+            elif pick < 0.66:
                 self.exception_stmt()
-            elif pick < 0.71:
+            elif pick < 0.69:
                 self.mutation_stmt()
-            elif pick < 0.74:
+            elif pick < 0.72:
                 self.format_stmt()
-            elif pick < 0.77:
+            elif pick < 0.75:
                 self.methods_stmt()
-            elif pick < 0.80:
+            elif pick < 0.78:
                 self.loop_control_stmt()
-            elif pick < 0.83:
+            elif pick < 0.81:
                 self.tuple_stmt()
-            elif pick < 0.86:
+            elif pick < 0.84:
                 self.set_stmt()
-            elif pick < 0.89:
+            elif pick < 0.87:
                 self.dict_stmt()
-            elif pick < 0.92:
+            elif pick < 0.90:
                 self.iteration_adapter_stmt()
-            elif pick < 0.95:
+            elif pick < 0.93:
                 self.slicing_stmt()
-            elif pick < 0.98:
+            elif pick < 0.96:
                 self.comprehension_stmt()
-            else:
+            elif pick < 0.98:
                 self.method_tail_stmt()
+            else:
+                self.control_surface_stmt()
         self.call_helper_stmt()
         body = "\n".join(self.lines)
         return (
