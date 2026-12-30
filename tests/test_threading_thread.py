@@ -465,6 +465,39 @@ def test_uncaught_thread_exception_keeps_the_process_alive(tmp_path: Path) -> No
     assert "ValueError: boom in thread" in got.stderr, got.stderr
 
 
+def test_thread_and_timer_args_check_container_element_types(tmp_path: Path) -> None:
+    """The thread boundary carries the target's full static type, not only
+    the outer container kind: a list[str] is not a list[int] merely because
+    both are lists."""
+    header = "import threading\n\ndef work(xs: list[int]) -> None:\n    pass\n"
+    cases = [
+        (
+            "thread_container_arg.py",
+            "threading.Thread(target=work, args=(ys,))",
+            "threading.Thread argument 1 is list[str], annotation says list[int]",
+        ),
+        (
+            "timer_container_arg.py",
+            "threading.Timer(0.1, work, args=(ys,))",
+            "threading.Timer argument 1 is list[str], annotation says list[int]",
+        ),
+    ]
+    for name, expr, text in cases:
+        source = f'{header}\ndef probe() -> int:\n    ys: list[str] = ["x"]\n    {expr}\n    return 1\n'
+        path = write_case(tmp_path, name, source)
+        got = run_cli(
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "llvm",
+            "-o",
+            str(tmp_path / f"{name}.ll"),
+        )
+        assert got.returncode == 3, f"{name}\n{got.stderr}"
+        assert text in got.stderr, f"{name}\n{got.stderr}"
+
+
 def test_unsupported_surface_stays_fenced(tmp_path: Path) -> None:
     """Phase 2 has no local, no kwargs, no group: the fences keep it honest."""
     cases = [
