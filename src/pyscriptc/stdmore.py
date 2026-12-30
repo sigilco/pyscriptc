@@ -1868,7 +1868,7 @@ CALL_FENCES: dict[tuple[str, str], str] = {
 }
 
 OPERATORS = frozenset(
-    {"add", "sub", "mul", "floordiv", "truediv", "mod", "neg", "eq", "ne", "lt", "le", "gt", "ge", "concat"}
+    {"add", "sub", "mul", "floordiv", "truediv", "mod", "neg", "eq", "ne", "lt", "le", "gt", "ge", "concat", "truth"}
 )
 
 CTYPES = frozenset({"c_char", "c_int", "c_long", "c_int64", "c_size_t", "c_void_p"})

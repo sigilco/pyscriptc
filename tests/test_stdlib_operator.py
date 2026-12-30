@@ -55,6 +55,24 @@ def test_operator_truediv_and_mod(tmp_path: Path) -> None:
     )
 
 
+def test_operator_truth(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "truth.py",
+        [
+            "print(operator.truth(0), operator.truth(1), operator.truth(-2))",
+            "print(operator.truth(0.0), operator.truth(0.5))",
+            "print(operator.truth(''), operator.truth('x'))",
+            "empty: list[int] = []",
+            "full: list[int] = [0]",
+            "print(operator.truth(empty), operator.truth(full))",
+            "empty_d: dict[str, int] = {}",
+            "full_d: dict[str, int] = {'a': 1}",
+            "print(operator.truth(empty_d), operator.truth(full_d))",
+        ],
+    )
+
+
 def test_operator_getters_stay_fenced(tmp_path: Path) -> None:
     for name, call in (("itemgetter", "operator.itemgetter(0)"), ("attrgetter", "operator.attrgetter('x')")):
         path = write_case(

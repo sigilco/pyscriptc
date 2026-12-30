@@ -44,6 +44,12 @@ def _join(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 
 
 def _operator(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
+    if attr == "truth":
+        if len(node.args) != 1:
+            lo.fail(node, "PS2003", "operator.truth expects 1 argument(s)")
+        fake = ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[node.args[0]], keywords=[])
+        ast.copy_location(fake, node)
+        return lo._bool_call(fake, span)
     if attr == "neg":
         if len(node.args) != 1:
             lo.fail(node, "PS2003", "operator.neg expects 1 argument(s)")
