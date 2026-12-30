@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyscriptc import _irnode as _ir
+from pyscriptc.emit._immortal import constant_str_binding_facts
 from pyscriptc.emit._ir import (
     _const_bool,
     _const_text,
@@ -306,6 +307,11 @@ class FuncsMixin(EmitterBase):
                 return set()
         return optional_names
 
+    def _constant_str_binding_facts(
+        self, fn: dict[str, Any], boxed: set[str]
+    ) -> dict[str, tuple[int, int] | None]:
+        return constant_str_binding_facts(fn, boxed)
+
     def emit_function(self, fn: dict[str, Any]) -> None:
         return_type: dict[str, Any] = _return_type(fn)
         ret_kind: str = self._type_kind(return_type)
@@ -340,6 +346,7 @@ class FuncsMixin(EmitterBase):
         self.slot_order = []
         self.slot_types = {}
         boxed: set[str] = set(_name_list(fn, "boxed"))
+        self.constant_str_slots = self._constant_str_binding_facts(fn, boxed)
         for local in _items(fn, "locals"):
             local_name: str = _opt_str(local, "name")
             local_type: dict[str, Any] = _type_of(local)
@@ -838,6 +845,8 @@ class FuncsMixin(EmitterBase):
                     release = True
                 if type_kind == "bytes":
                     release = True
+                if name in self.constant_str_slots:
+                    release = False
             if not release:
                 continue
             self._emit_scope_release(ptr, release_object)

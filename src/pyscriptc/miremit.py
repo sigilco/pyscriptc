@@ -36,6 +36,7 @@ from typing import Any, Dict
 
 from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._direct_borrow import _direct_lane_borrow_summary
+from pyscriptc.emit._immortal import constant_str_binding_facts
 from pyscriptc.emit._ir import (
     _class_fields,
     _counted_class_fields,
@@ -586,6 +587,8 @@ class MirEmitter(TupleKeyMixin):
     reg: Dict[int, str]
     slot_vid: Dict[str, int]
     slot_vid_set: set[int]
+    immortal_str_values: set[str]
+    constant_str_slots: dict[str, tuple[int, int] | None]
     # Each name slot's MIR tag, from the IR local's declared kind — the
     # same `_param_tag` mapping the lowerer's store/load_slot uses. A slot
     # the body never writes (a try-arm binding that stays unread, or a
@@ -649,6 +652,8 @@ class MirEmitter(TupleKeyMixin):
         self.reg = {}
         self.slot_vid = {}
         self.slot_vid_set = set()
+        self.immortal_str_values = set()
+        self.constant_str_slots = {}
         self.slot_tag = {}
         self.slot_type = {}
         self.slot_name = {}
@@ -821,6 +826,8 @@ class MirEmitter(TupleKeyMixin):
         self.reg = {}
         self._index_fn(fn)
         ir_fn = self._ir_fn(fn.name)
+        self.immortal_str_values = set()
+        self.constant_str_slots = constant_str_binding_facts(ir_fn, set(_name_list(ir_fn, "boxed")))
         # The slot value ids follow the lowerer's allocation: one per
         # parameter, then one per local. Recomputing here keeps the emitter
         # independent of the lowerer's internals.
@@ -1846,6 +1853,8 @@ class MirEmitter(TupleKeyMixin):
                 continue
             if self._slot_tag(vid) != MIR_S:
                 continue
+            if self.slot_name.get(vid, "") in self.constant_str_slots:
+                continue
             if not declared:
                 self._abi_decl("ps_rt_str_release", "void", ["ptr"])
                 declared = True
@@ -1953,11 +1962,8 @@ class MirEmitter(TupleKeyMixin):
                     right = self.operand(fn, a2)
                     reg = self.tmp_reg()
                     self.line(f"{reg} = call {llvm} @ps.{helper}({llvm} {left}, {llvm} {right})")
-                    self._abi_decl("ps_rt_str_release", "void", ["ptr"])
                     for operand in (left, right):
-                        optr = self.tmp_reg()
-                        self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
-                        self.line(f"call void @ps_rt_str_release(ptr {optr})")
+                        self._release_str_value(operand)
                     tset(self.reg, dst, reg)
                     return
                 needed: set[str] = self.needed
@@ -2572,12 +2578,16 @@ class MirEmitter(TupleKeyMixin):
         self.line(f"call void @ps_obj_release(ptr {value})")
 
     def _retain_str_value(self, value: str) -> None:
+        if value in self.immortal_str_values:
+            return
         ptr = self.tmp_reg()
         self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
         self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
         self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
 
     def _release_str_value(self, value: str) -> None:
+        if value in self.immortal_str_values:
+            return
         ptr = self.tmp_reg()
         self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
         self._abi_decl("ps_rt_str_release", "void", ["ptr"])
@@ -4347,6 +4357,7 @@ class MirEmitter(TupleKeyMixin):
         )
         self.line(f"{second} = insertvalue %ps.str {first}, i64 {count}, 2")
         self.line(f"{third} = insertvalue %ps.str {second}, i32 {ascii_flag}, 3")
+        self.immortal_str_values.add(third)
         return third
 
     def _store_str_slot(self, fn: MirFunction, dst: int, a1: int) -> None:
@@ -4373,8 +4384,9 @@ class MirEmitter(TupleKeyMixin):
         self.line(f"{old_ptr} = load ptr, ptr {data_ptr}")
         self.line(f"store i64 {length}, ptr {len_ptr}")
         self.line(f"store ptr {ptr_val}, ptr {data_ptr}")
-        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
-        self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
+        if self.slot_name.get(dst, "") not in self.constant_str_slots:
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
 
     def _mir_alloca(self, llvm_type: str) -> str:
         """An alloca in the direct path's shape: inline in the entry
@@ -4465,17 +4477,20 @@ class MirEmitter(TupleKeyMixin):
 
     def _widen_str_slot(self, a1: int) -> str:
         """Read a str name slot: widen the `%ps.buf` cell to `%ps.str`."""
-        return self._widen_str_cell(self.reg[a1])
+        name = self.slot_name.get(a1, "")
+        return self._widen_str_cell(
+            self.reg[a1], immortal=name in self.constant_str_slots, known=self.constant_str_slots.get(name)
+        )
 
-    def _widen_str_cell(self, slot: str) -> str:
+    def _widen_str_cell(self, slot: str, immortal: bool = False, known: tuple[int, int] | None = None) -> str:
         """Widen one `%ps.buf` cell to a `%ps.str` value.
 
         Mirrors the direct path's `_widen_cell` for `str`: load the
-        length and data pointer out of the cell, rebuild the aggregate
-        with a zero count and flag, stage it through a `%ps.str` alloca,
-        and let `ps_str_counts` refill the count and flags from the
-        bytes. The staging alloca hoists out of non-entry blocks exactly
-        like the direct path's.
+        length and data pointer out of the cell, rebuild the aggregate,
+        and either insert the compile-time count and ASCII flag directly or
+        stage it through a `%ps.str` alloca for `ps_str_counts` to refill
+        them. The staging alloca hoists out of non-entry blocks exactly like
+        the direct path's.
         """
         length = self.tmp_reg()
         ptr = self.tmp_reg()
@@ -4489,24 +4504,29 @@ class MirEmitter(TupleKeyMixin):
         reg = self.tmp_reg()
         self.line(f"{first} = insertvalue %ps.str poison, i64 {length}, 0")
         self.line(f"{second} = insertvalue %ps.str {first}, ptr {ptr}, 1")
-        self.line(f"{third} = insertvalue %ps.str {second}, i64 0, 2")
-        self.line(f"{reg} = insertvalue %ps.str {third}, i32 0, 3")
-        slot_ptr = self._mir_alloca("%ps.str")
-        count_ptr = self.tmp_reg()
-        flags_ptr = self.tmp_reg()
-        self.line(f"store %ps.str {reg}, ptr {slot_ptr}")
-        self.line(f"{count_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 2")
-        self.line(f"{flags_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 3")
-        self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
-        final = self.tmp_reg()
-        self.line(f"{final} = load %ps.str, ptr {slot_ptr}")
+        count, ascii_flag = known if known is not None else (0, 0)
+        self.line(f"{third} = insertvalue %ps.str {second}, i64 {count}, 2")
+        self.line(f"{reg} = insertvalue %ps.str {third}, i32 {ascii_flag}, 3")
+        if known is None:
+            slot_ptr = self._mir_alloca("%ps.str")
+            count_ptr = self.tmp_reg()
+            flags_ptr = self.tmp_reg()
+            self.line(f"store %ps.str {reg}, ptr {slot_ptr}")
+            self.line(f"{count_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 2")
+            self.line(f"{flags_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 3")
+            self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
+            reg = self.tmp_reg()
+            self.line(f"{reg} = load %ps.str, ptr {slot_ptr}")
         # The read owns a reference (stage 2 of #2337): every consumption
         # release and scope-exit decref counts on the uniformity.
-        final_ptr = self.tmp_reg()
-        self.line(f"{final_ptr} = extractvalue %ps.str {final}, 1")
-        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
-        self.line(f"call void @ps_rt_str_retain(ptr {final_ptr})")
-        return final
+        if not immortal:
+            final_ptr = self.tmp_reg()
+            self.line(f"{final_ptr} = extractvalue %ps.str {reg}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {final_ptr})")
+        else:
+            self.immortal_str_values.add(reg)
+        return reg
 
     def _emit_str_cmp(self, fn: MirFunction, dst: int, a1: int, a2: int, helper: str) -> None:
         """A str `==`/`!=`: the direct path's `ps_str_cmp` sequence.
@@ -4538,11 +4558,8 @@ class MirEmitter(TupleKeyMixin):
         # so the references the evaluation owned end when the result
         # exists. Without the pair a mapget-or-read feeding the compare
         # leaks one str reference per evaluation.
-        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
         for operand in (left, right):
-            optr = self.tmp_reg()
-            self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
-            self.line(f"call void @ps_rt_str_release(ptr {optr})")
+            self._release_str_value(operand)
         tset(self.reg, dst, reg)
 
     def _emit_str_contains(self, fn: MirFunction, dst: int, a1: int, a2: int, negated: bool) -> None:

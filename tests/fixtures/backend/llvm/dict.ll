@@ -12,7 +12,6 @@ declare i32 @ps_map_has(ptr, ptr)
 declare ptr @ps_tuple_key_new(i64, ptr)
 declare ptr @ps_tuple_key_data(ptr)
 declare void @ps_rt_str_retain(ptr)
-declare void @ps_rt_str_release(ptr)
 
 define void @dict_expr() {
 entry:
@@ -35,8 +34,6 @@ entry:
   %t14 = alloca i64
   store i64 1, ptr %t14
   call void @ps_map_put_owning(ptr %t7, ptr %t9, ptr %t14)
-  %t15 = extractvalue %ps.str %t6, 1
-  call void @ps_rt_str_release(ptr %t15)
   store ptr %t7, ptr %t1
   ret void
 }

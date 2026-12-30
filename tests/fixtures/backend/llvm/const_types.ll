@@ -4,8 +4,6 @@
 @ps.str.0 = private unnamed_addr constant [11 x i8] c"\FF\FF\FF\FF\01\00\00\80hi\00", align 8
 @ps.str.1 = private unnamed_addr constant [11 x i8] c"\FF\FF\FF\FF\08\00\00\80ab\00", align 8
 
-declare void @ps_rt_str_release(ptr)
-
 define void @const_types() {
 entry:
   %t1 = alloca i64
@@ -36,7 +34,6 @@ entry:
   %t19 = load ptr, ptr %t18
   store i64 %t15, ptr %t17
   store ptr %t16, ptr %t18
-  call void @ps_rt_str_release(ptr %t19)
   %t20 = insertvalue %ps.str poison, i64 2, 0
   %t21 = insertvalue %ps.str %t20, ptr getelementptr inbounds ([11 x i8], ptr @ps.str.1, i64 0, i64 8), 1
   %t22 = insertvalue %ps.str %t21, i64 2, 2
@@ -48,6 +45,5 @@ entry:
   %t28 = load ptr, ptr %t27
   store i64 %t24, ptr %t26
   store ptr %t25, ptr %t27
-  call void @ps_rt_str_release(ptr %t28)
   ret void
 }

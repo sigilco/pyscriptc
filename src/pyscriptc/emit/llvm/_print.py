@@ -68,6 +68,7 @@ class PrintMixin(EmitterBase):
         )
         self.line(f"{second} = insertvalue %ps.str {first}, i64 {count}, 2")
         self.line(f"{third} = insertvalue %ps.str {second}, i32 {ascii_flag}, 3")
+        self.immortal_str_values.add(third)
         return third
 
     def materialize_arg(self, typ: dict[str, Any], value: Any) -> str:

@@ -96,6 +96,8 @@ class CoreMixin(EmitterBase):
         self.slot_types: dict[str, dict[str, Any]] = {}
         self.optional_shell_slots: set[str] = set()
         self.fresh_optional_values: set[str] = set()
+        self.immortal_str_values: set[str] = set()
+        self.constant_str_slots: dict[str, tuple[int, int] | None] = {}
         self._dl_borrow_summary: dict[str, set[int]] | None = None
         self.ret_ptr: str | None = None
         self.ret_llvm: str | None = None
@@ -319,10 +321,18 @@ class CoreMixin(EmitterBase):
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         return self._stash_cell(typ, value)
 
-    def _widen_cell(self, typ: dict[str, Any], slot: str, proven: dict[str, Any] | None = None) -> str:
+    def _widen_cell(
+        self,
+        typ: dict[str, Any],
+        slot: str,
+        proven: dict[str, Any] | None = None,
+        immortal: bool = False,
+        known: tuple[int, int] | None = None,
+    ) -> str:
         """Load a value out of a runtime-visible cell: a str widens from the
-        16-byte %ps.buf prefix, and `ps_str_counts` refills the count and
-        flag from the bytes (the cell stores only the prefix). None has no
+        16-byte %ps.buf prefix. `ps_str_counts` refills the count and
+        flag from the bytes unless the cell is proven to hold one compile-time
+        constant, whose decoded count and ASCII flag are already exact. None has no
         runtime value: the field slot is a placeholder byte and the read
         folds to the singleton."""
 
@@ -373,17 +383,19 @@ class CoreMixin(EmitterBase):
         # owns the reference it carries, so the backing increfs here. The
         # consumption that ends the read's lifetime decrefs again; immortal
         # constants no-op inside the runtime pair.
-        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
-        self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+        if not immortal:
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         first = self.tmp()
         second = self.tmp()
         third = self.tmp()
         self.line(f"{first} = insertvalue %ps.str poison, i64 {length}, 0")
         self.line(f"{second} = insertvalue %ps.str {first}, ptr {ptr}, 1")
-        self.line(f"{third} = insertvalue %ps.str {second}, i64 0, 2")
+        count, ascii_flag = known if known is not None else (0, 0)
+        self.line(f"{third} = insertvalue %ps.str {second}, i64 {count}, 2")
         reg = self.tmp()
-        self.line(f"{reg} = insertvalue %ps.str {third}, i32 0, 3")
-        if typ_kind == "str":
+        self.line(f"{reg} = insertvalue %ps.str {third}, i32 {ascii_flag}, 3")
+        if typ_kind == "str" and known is None:
             # Bytes keep the zero count (their count is their byte length);
             # str recomputes so len() and the case family read true values.
             slot_ptr = self._alloca("%ps.str")
@@ -395,6 +407,8 @@ class CoreMixin(EmitterBase):
             self._abi_decl("ps_str_counts", "void", ["i64", "ptr", "ptr", "ptr"])
             self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr2}, ptr {flags_ptr2})")
             reg = self._load("%ps.str", slot_ptr)
+        if immortal:
+            self.immortal_str_values.add(reg)
         return reg
 
     def _alloca(self, llvm_type: str) -> str:
@@ -509,6 +523,8 @@ class CoreMixin(EmitterBase):
 
     def _retain_str_value(self, value: str) -> None:
         """Acquire one owned reference of a str/bytes aggregate value."""
+        if value in self.immortal_str_values:
+            return
         ptr = self.tmp()
         self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
         self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
@@ -516,6 +532,8 @@ class CoreMixin(EmitterBase):
 
     def _release_str_value(self, value: str) -> None:
         """End one owned reference of a str/bytes aggregate value."""
+        if value in self.immortal_str_values:
+            return
         ptr = self.tmp()
         self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
         self._abi_decl("ps_rt_str_release", "void", ["ptr"])
@@ -564,8 +582,9 @@ class CoreMixin(EmitterBase):
             self.line(f"{old_ptr} = load ptr, ptr {data_ptr}")
             self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"store ptr {ptr_val}, ptr {data_ptr}")
-            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
-            self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
+            if name not in self.constant_str_slots:
+                self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+                self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
             return
         self.line(f"store {_llvm_type(typ)} {value}, ptr {ptr}")
 
@@ -576,7 +595,9 @@ class CoreMixin(EmitterBase):
             # The local is the singleton: a read has nothing to load.
             return "null"
         if load_kind in {"str", "bytes"}:
-            return self._widen_cell(typ, ptr)
+            return self._widen_cell(
+                typ, ptr, immortal=name in self.constant_str_slots, known=self.constant_str_slots.get(name)
+            )
         reg = self.tmp()
         self.line(f"{reg} = load {_llvm_type(typ)}, ptr {ptr}")
         return reg
@@ -630,6 +651,8 @@ class CoreMixin(EmitterBase):
         self.outline_depth = 0
         self.optional_shell_slots = set()
         self.fresh_optional_values = set()
+        self.immortal_str_values = set()
+        self.constant_str_slots = {}
         self.in_entry = True
         self.hoisted_allocas = []
         self.hoist_at = None
