@@ -108,6 +108,7 @@ pub const PS_LAYOUT_TUPLE: u32 = 7;
 pub const PS_LAYOUT_ITER: u32 = 10;
 pub const PS_LAYOUT_BYTEARRAY: u32 = 11;
 pub const PS_LAYOUT_TUPLE_KEY: u32 = 12;
+pub const PS_LAYOUT_UNION: u32 = 13;
 pub const PS_LAYOUT_USER_BASE: u32 = 16;
 
 pub const RC_COUNT_MASK: u64 = 0xFFFFFFFF;

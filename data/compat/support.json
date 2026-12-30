@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-29",
-  "commit": "5bbb944987293a98c3d5b10e6f60428e325c1269",
+  "commit": "868ff42b878000a94f8e1c51c99c24405ce1c668",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -893,7 +893,7 @@
       "label": "`typing`, `typing_extensions`",
       "status": "🟡",
       "count": 2,
-      "missing": "bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read",
+      "missing": "bare Callable, optional union with an unsupported tuple arm, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read",
       "codes": [
         "PS1003",
         "PS1102",
@@ -978,7 +978,7 @@
       "version": "3.5.2",
       "status": "🟡",
       "ratio": "48/148",
-      "blocking": "construct-other (32), name-resolution (19), type-mismatch (14)",
+      "blocking": "construct-other (32), name-resolution (19), type-mismatch (13)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
@@ -993,15 +993,15 @@
       "name": "python-dotenv",
       "version": "1.2.4",
       "status": "🔴",
-      "ratio": "43/75",
-      "blocking": "construct-other (24), unlowered-type-name (8), unlowered-call (4)",
+      "ratio": "42/75",
+      "blocking": "construct-other (23), unlowered-type-name (8), unlowered-call (4)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
       "name": "filelock",
       "version": "4.1.1",
       "status": "🟡",
-      "ratio": "231/641",
+      "ratio": "230/641",
       "blocking": "construct-other (70), field-lookup (56), unlowered-type-name (39)",
       "codes": "PS2002, PS2001, PS1106"
     },
@@ -1010,7 +1010,7 @@
       "version": "0.16.0",
       "status": "🔴",
       "ratio": "75/133",
-      "blocking": "reflection (17), generic-alias (14), unlowered-type-name (12)",
+      "blocking": "reflection (17), unlowered-type-name (15), generic-alias (14)",
       "codes": "PS2002, PS1106, PS1203"
     },
     {
@@ -1018,7 +1018,7 @@
       "version": "3.20",
       "status": "🔴",
       "ratio": "32/56",
-      "blocking": "unlowered-call (24), type-mismatch (13), construct-other (6)",
+      "blocking": "unlowered-call (28), type-mismatch (9), construct-other (6)",
       "codes": "PS2002, PS1003, PS2001"
     },
     {
@@ -1041,8 +1041,8 @@
       "name": "pyjwt",
       "version": "2.15.1",
       "status": "🟡",
-      "ratio": "41/171",
-      "blocking": "unlowered-type-name (18), name-resolution (4), construct-other (4)",
+      "ratio": "39/171",
+      "blocking": "unlowered-type-name (18), name-resolution (4), generic-alias (3)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1057,25 +1057,25 @@
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "246/558",
-      "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (53)",
-      "codes": "PS2002, PS1106, PS2001"
+      "ratio": "247/558",
+      "blocking": "unlowered-type-name (84), generic-alias (55), construct-other (54)",
+      "codes": "PS2002, PS2001, PS1106"
     },
     {
       "name": "pathspec",
       "version": "1.1.1",
       "status": "🔴",
       "ratio": "73/132",
-      "blocking": "construct-other (17), unlowered-type-name (17), field-lookup (8)",
+      "blocking": "unlowered-type-name (18), construct-other (17), field-lookup (8)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
       "name": "platformdirs",
       "version": "4.13.0",
       "status": "🟡",
-      "ratio": "131/388",
-      "blocking": "construct-other (42), optional-types (34), type-mismatch (17)",
-      "codes": "PS2002, PS1102, PS2001"
+      "ratio": "179/388",
+      "blocking": "construct-other (57), field-lookup (42), unlowered-type-name (29)",
+      "codes": "PS2002, PS2001, PS1106"
     },
     {
       "name": "pytz",
@@ -1090,7 +1090,7 @@
       "version": "2.34.2",
       "status": "🟡",
       "ratio": "104/319",
-      "blocking": "unlowered-type-name (44), construct-other (26), unlowered-call (12)",
+      "blocking": "unlowered-type-name (45), construct-other (25), local-inference (12)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1121,8 +1121,8 @@
       "name": "urllib3",
       "version": "2.8.0",
       "status": "🟡",
-      "ratio": "207/617",
-      "blocking": "construct-other (66), unlowered-type-name (60), dynamic-annotation (22)",
+      "ratio": "204/617",
+      "blocking": "construct-other (65), unlowered-type-name (63), dynamic-annotation (23)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {

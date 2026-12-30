@@ -62,7 +62,7 @@ def _child_view(node: Any) -> tuple[str, str | None]:
     if isinstance(node, dict):
         return _dict_child_view(node)
     t: Any = node.type
-    tk: str | None = t.kind if t is not None else None
+    tk: str | None = (t.get("kind") if isinstance(t, dict) else t.kind) if t is not None else None
     k: Any = node.kind
     return (k if isinstance(k, str) else ""), tk
 
@@ -92,7 +92,7 @@ def _is_exit_status(node: dict[str, Any] | None) -> bool:
     t: Any = n.type
     if t is None:
         return False
-    return t.kind in {"int", "bool"}
+    return (t.get("kind") if isinstance(t, dict) else t.kind) in {"int", "bool"}
 
 
 class StmtsMixin(EmitterBase):
