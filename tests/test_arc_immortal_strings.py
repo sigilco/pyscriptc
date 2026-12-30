@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 from tests.test_gates import ENV, ROOT, compile_run, write_case
+
+from pyscriptc.emit._immortal import constant_str_binding_facts
 
 CONSTANT_LOOP = "\n".join(
     [
@@ -113,6 +116,59 @@ def test_closure_rebindable_string_keeps_counted_reads(tmp_path: Path) -> None:
     assert "call void @ps_rt_str_retain" in body
     assert "call void @ps_rt_str_release" in body
     assert "call void @ps_str_counts" in body
+
+
+def test_rebound_parameter_string_keeps_counted_reads(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def bench(word: str, flag: bool) -> int:",
+            "    if flag:",
+            '        word = "abc"',
+            "    return len(word)",
+            "",
+        ]
+    )
+    for mir in ("1", "0"):
+        llvm = _compile_llvm(tmp_path, source, mir=mir)
+        body = _function_body(llvm, "bench")
+        assert "call void @ps_rt_str_retain" in body
+        assert "call void @ps_rt_str_release" in body
+        assert "call void @ps_str_counts" in body
+
+
+def test_constant_string_index_elides_immortal_source_overhead(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def bench() -> int:",
+            '    word: str = "abc"',
+            "    return len(word[1])",
+            "",
+        ]
+    )
+    for mir in ("1", "0"):
+        llvm = _compile_llvm(tmp_path, source, mir=mir)
+        body = _function_body(llvm, "bench")
+        match = re.search(r"call void @ps_str_get\([^\n]*ptr (%t\d+),", body)
+        assert match is not None
+        source_ptr = match.group(1)
+        assert "call void @ps_rt_str_retain" not in body
+        assert f"call void @ps_rt_str_release(ptr {source_ptr})" not in body
+
+
+def test_exception_handler_binding_counts_as_a_write() -> None:
+    fn = {
+        "params": [],
+        "locals": [{"name": "word", "type": {"kind": "str"}}],
+        "body": [
+            {
+                "kind": "assign",
+                "target": "word",
+                "value": {"kind": "const", "value": "abc", "type": {"kind": "str"}},
+            },
+            {"kind": "try", "body": [], "handlers": [{"bind": "word", "body": []}]},
+        ],
+    }
+    assert constant_str_binding_facts(fn, set()) == {}
 
 
 def test_constant_string_loop_preserves_output(tmp_path: Path) -> None:

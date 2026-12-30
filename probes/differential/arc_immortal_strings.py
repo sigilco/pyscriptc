@@ -86,3 +86,18 @@ def owning_shapes(n: int) -> int:
 
 
 print(owning_shapes(3))
+
+
+def parameter_rebind(word: str, flag: bool, n: int) -> int:
+    if flag:
+        word = "abc"
+    total: int = 0
+    i: int = 0
+    while i < n:
+        total = total + len(word)
+        i = i + 1
+    return total
+
+
+print(parameter_rebind("xy", False, 3))
+print(parameter_rebind("xy", True, 2))
