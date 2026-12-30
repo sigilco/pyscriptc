@@ -619,10 +619,17 @@ class MirEmitter(TupleKeyMixin):
     _ret_reg: str | None
     _flow_reg: str | None
 
-    def __init__(self, module: Dict[str, Any], dwarf: DwarfEmitter | None, wasm: bool = False) -> None:
+    def __init__(
+        self,
+        module: Dict[str, Any],
+        dwarf: DwarfEmitter | None,
+        wasm: bool = False,
+        verify: bool = False,
+    ) -> None:
         self.module = module
         self.dwarf = dwarf
         self.wasm = 1 if wasm else 0
+        self.verify = verify
         self.library = 0
         self.binding = 0
         functions: list[Dict[str, Any]] = tacc(module, "functions")
@@ -669,7 +676,7 @@ class MirEmitter(TupleKeyMixin):
         # The B11 adapter owns the per-function MIR-or-direct decision and
         # records each fallback; `plan["mir"]` is the same `MirModule`
         # `lower_module` produced, so the splice below is unchanged.
-        plan = plan_module(self.module)
+        plan = plan_module(self.module, verify=self.verify)
         mir_module: MirModule = tacc(plan, "mir")
         by_name = {fn.name: fn for fn in mir_module.functions}
         # The strangler seam: in-slice functions emit from the MIR, the
@@ -4759,6 +4766,7 @@ def emit_llvm_mir(
     library: bool = False,
     binding: bool = False,
     wasm: bool = False,
+    verify: bool = False,
 ) -> str:
     """The MIR lane's `emit_llvm`. Same contract, same bytes, opt-in only."""
     assert_same_cpython(module)
@@ -4784,7 +4792,7 @@ def emit_llvm_mir(
     # boxed:end
     source_file: str = tacc(module, "sourceFile")
     dwarf = DwarfEmitter(source_file) if debug_info else None
-    emitter: MirEmitter = MirEmitter(module, dwarf, wasm=wasm)
+    emitter: MirEmitter = MirEmitter(module, dwarf, wasm=wasm, verify=verify)
     call_args: list[Any] = []
     if args is not None:
         call_args = args
