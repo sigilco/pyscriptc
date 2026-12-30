@@ -58,12 +58,12 @@ saw, what it decided, and how long each stage took.
 - `cc` — every clang/zig command line `link_binary` runs (the `.ll`/`.c -> .o`
   compiles, then the link line).
 - `paths` — where `ir`, `ll`, and `bin` were written.
-- `verify` — the verdicts of the two verifiers (see below). Part of bare
+- `verify` — the verifier verdicts (see below). Part of bare
   `--debug`; `--debug=stages` alone skips it.
 
 ## Verification
 
-Two read-only checks run when the `verify` topic is on (bare `--debug`,
+Read-only checks run when the `verify` topic is on (bare `--debug`,
 `--debug=all`, or any `--debug-dir`):
 
 - IR structural check (`irverify.py`): after `validate`, the verifier walks the
@@ -75,6 +75,11 @@ Two read-only checks run when the `verify` topic is on (bare `--debug`,
   function with a path that reaches the end). A violation fails the compile
   with its own `PS01xx` code (`pyscriptc explain PS0101` and friends describe
   each); the compile would have produced a wrong binary or a cc error instead.
+- MIR structural check (`mirverify.py`): on the opt-in MIR lane, the adapter
+  verifies every lowered `MirFunction` before the emitter consumes it. A
+  violation fails the compile with the stable `MVS` diagnostic rather than
+  letting malformed MIR reach the splice. A clean gate records the checked
+  function count in the debug output.
 - LLVM module verification (`llvverify.py`): after the `.ll` is written,
   `opt -verify` runs over it when LLVM's `opt` is on PATH, and the C driver's
   own module verifier runs otherwise (`clang -c` / `zig cc -c` verify the
@@ -88,7 +93,7 @@ Two read-only checks run when the `verify` topic is on (bare `--debug`,
 | `ir.json` | The lowered module, identical to the `<out>.ir.json` next to the output. |
 | `out.ll` | The emitted LLVM text (present for `--emit llvm` and `--emit bin`). |
 | `cc.sh` | The exact cc invocations, one per line (only when linking ran). |
-| `summary.json` | Stage timings (`timings` maps every stage and sub-step to ms; `stageStats` adds per-stage `rssKb`, `nodes` and `functions` for the compile stages), fence dicts, cc commands, output paths, verification verdicts (`verify.ir` list, `verify.llvm` object), final status (`ok` / `fences` / `error`), and the `infer` dict (`skipped`, `reason`, `pins`, `callSites`, `ms`; the engine runs only when the plain compile's fences ask for it, issue #1305). |
+| `summary.json` | Stage timings (`timings` maps every stage and sub-step to ms; `stageStats` adds per-stage `rssKb`, `nodes` and `functions` for the compile stages), fence dicts, cc commands, output paths, verification verdicts (`verify.ir` list, `verify.mir` list, `verify.llvm` object), final status (`ok` / `fences` / `error`), and the `infer` dict (`skipped`, `reason`, `pins`, `callSites`, `ms`; the engine runs only when the plain compile's fences ask for it, issue #1305). |
 
 Artifacts are written in a `finally`, so a fenced or failed compile still
 leaves `ir.json` and `summary.json` for inspection.
