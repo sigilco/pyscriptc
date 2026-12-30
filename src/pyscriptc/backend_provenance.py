@@ -58,7 +58,7 @@ def is_curated_backend_manifest(manifest: FfiManifest) -> bool:
     return True
 
 
-def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
+def backend_provenance(manifests: list[FfiManifest], target: str | None = None) -> list[dict[str, Any]]:
     """The deterministic backend audit rows carried by a compile report."""
     rows: list[dict[str, Any]] = []
     backend_manifests = [manifest for manifest in manifests if manifest.backend is not None]
@@ -67,6 +67,7 @@ def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
         if backend is None:
             continue
         trust = "curated" if is_curated_backend_manifest(manifest) else "pinned-manifest-sha256"
+        libs, lib_dirs, frameworks, framework_dirs, msvc_libs = manifest.selected_link_inputs(target)
         rows.append(
             {
                 "name": backend.name,
@@ -77,17 +78,17 @@ def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
                 "manifest": manifest.path.name,
                 "manifestSha256": _sha256(manifest.path),
                 "inputs": _source_inputs(manifest),
-                "libs": list(manifest.libs),
-                "libDirs": list(manifest.lib_dirs),
+                "libs": libs,
+                "libDirs": lib_dirs,
                 "includeDirs": list(manifest.include_dirs),
-                "frameworks": list(manifest.frameworks),
-                "frameworkDirs": list(manifest.framework_dirs),
-                "msvcLibs": list(manifest.msvc_libs),
+                "frameworks": frameworks,
+                "frameworkDirs": framework_dirs,
+                "msvcLibs": msvc_libs,
                 "trust": trust,
                 "dynamicDependencies": [
-                    *[{"name": lib, "source": "libs"} for lib in manifest.libs],
-                    *[{"name": framework, "source": "frameworks"} for framework in manifest.frameworks],
-                    *[{"name": f"{lib}.lib", "source": "msvc_libs"} for lib in manifest.msvc_libs],
+                    *[{"name": lib, "source": "libs"} for lib in libs],
+                    *[{"name": framework, "source": "frameworks"} for framework in frameworks],
+                    *[{"name": f"{lib}.lib", "source": "msvc_libs"} for lib in msvc_libs],
                 ],
             }
         )

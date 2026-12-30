@@ -560,13 +560,14 @@ class FfiManifest:
             selected.append(row)
         return selected
 
-    def link_flags(self, target: str | None = None) -> list[str]:
-        """The `-L` and `-l` arguments this manifest adds, in that order.
+    def selected_link_inputs(
+        self, target: str | None = None
+    ) -> tuple[list[str], list[str], list[str], list[str], list[str]]:
+        """The effective link vectors for `target`, after target-row selection.
 
-        A manifest that vendors its C contributes nothing here, so the link
-        line of a manifest-free build stays exactly the shape it had before
-        the FFI gate. `target` is the compile triple; omitting it means the
-        host target, matching the compile driver's own default.
+        The tuple order is libs, library search directories, frameworks,
+        framework search directories and MSVC libraries. Omitting `target`
+        means the host target, matching the compile driver's own default.
         """
         libs: list[str] = list(self.libs)
         lib_dirs: list[str] = list(self.lib_dirs)
@@ -580,6 +581,16 @@ class FfiManifest:
             frameworks.extend(row.frameworks)
             framework_dirs.extend(row.framework_dirs)
             msvc_libs.extend(row.msvc_libs)
+        return libs, lib_dirs, frameworks, framework_dirs, msvc_libs
+
+    def link_flags(self, target: str | None = None) -> list[str]:
+        """The `-L` and `-l` arguments this manifest adds, in that order.
+
+        A manifest that vendors its C contributes nothing here, so the link
+        line of a manifest-free build stays exactly the shape it had before
+        the FFI gate.
+        """
+        libs, lib_dirs, frameworks, framework_dirs, msvc_libs = self.selected_link_inputs(target)
         flags: list[str] = []
         for directory in lib_dirs:
             flags.append(f"-L{directory}")

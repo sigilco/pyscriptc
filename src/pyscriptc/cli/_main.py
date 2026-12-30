@@ -3259,7 +3259,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "fallback": fallback_map,
             "requiresLibpython": requires_lp,
             "islandImports": list(config.island_imports()),
-            "backendBindings": backend_provenance(manifests),
+            "backendBindings": backend_provenance(manifests, target=args.target),
         }
         if script_spec is not None:
             # A direct compile's report plus the console-script provenance
