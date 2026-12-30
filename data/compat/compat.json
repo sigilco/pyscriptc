@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-30",
-  "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+  "commit": "fe5244dd5ce2d7230c4a98c8f3d0834a0e330d95",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-30",
-    "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+    "commit": "fe5244dd5ce2d7230c4a98c8f3d0834a0e330d95",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -471,7 +471,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "arguments on the intrinsics, other tui members"
+        "arguments on zero-argument intrinsics, the retired key reader, other tui members"
       ],
       "fences": [
         "PS2001",
@@ -3074,7 +3074,7 @@
     },
     {
       "date": "2026-12-30",
-      "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+      "commit": "fe5244dd5ce2d7230c4a98c8f3d0834a0e330d95",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,
