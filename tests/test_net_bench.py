@@ -126,6 +126,7 @@ def test_nightly_wires_the_network_receipt_as_a_failure_lane() -> None:
     assert "net-receipt:" in workflow
     assert "uv run python -m benchmarks.net.run" in workflow
     assert "uv run python -m benchmarks.net.check nightly/net/net.json" in workflow
+    assert "libcurl4-openssl-dev" in workflow
     assert "nightly-net-${{ github.run_id }}" in workflow
     report = workflow.split("report-failure:")[-1]
     assert "net-receipt" in report.split("if:")[0]
