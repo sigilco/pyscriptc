@@ -254,12 +254,12 @@
   "landing_packaging_heading": "PyInstaller without the unpacking tax",
   "landing_packaging_link": "Method and data",
   "landing_packaging_warm_name": "Warm start",
-  "landing_packaging_warm_desc": "pyscriptc starts in 58.7-212.9 ms against PyInstaller's 187.3-354.0 ms across hello-cli, sqlite-utils and yt-dlp.",
+  "landing_packaging_warm_desc": "pyscriptc starts in 62.7-226.4 ms against PyInstaller's 197.6-436.1 ms across hello-cli, sqlite-utils and yt-dlp.",
   "landing_packaging_tmp_name": "Temp-dir writes",
   "landing_packaging_tmp_desc": "pyscriptc creates zero files under /tmp per launch. PyInstaller creates 37-84.",
   "landing_packaging_tradeoff_name": "The honest trade-offs",
-  "landing_packaging_tradeoff_desc": "PyInstaller is smaller and lower on RSS in every cell, and faster on two of the three first cold launches. The full table ships those losses as-is.",
-  "landing_packaging_note": "Measured 2026-12-28 on one Linux x86_64 machine, same hour, no warmup tricks.",
+  "landing_packaging_tradeoff_desc": "PyInstaller is smaller and lower on RSS in every cell. First-run cold cells are single-run measurements; the full table ships them exactly as measured.",
+  "landing_packaging_note": "Measured 2026-12-30 on one Linux x86_64 machine, same hour, no warmup tricks.",
   "landing_cta_note": "The artifact lands at app.onefile.",
   "landing_compat_teaser_corpus_link": "Open the validation corpus"
 }
