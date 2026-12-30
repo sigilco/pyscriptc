@@ -210,14 +210,11 @@ class AnnotationMixin:
             ret = bridged
         else:
             ret = self._annotation(fn.returns)
-            # Issue #1243's covariant carve-out, signature side: a body
-            # whose every return constructs the same nominal subclass of
-            # the annotated class proves the concrete return type, so the
-            # call sites dispatch statically on the subclass. The
-            # annotation is the accepted contract and rides on the type.
-            covariant = self._covariant_return_type(fn, ret)
-            if covariant is not None:
-                ret = covariant
+            # A nominal subclass return keeps the annotated base type.
+            # Closed-world virtual dispatch reads the runtime layout at the
+            # use site, so widening the signature no longer loses the
+            # override and a factory may answer different subclasses over
+            # the same annotation.
             # The generator-frame return (G3b, issue #442): a def whose
             # every `return` hands back one generator frame under an
             # iterator-shaped annotation keeps the frame as the signature's

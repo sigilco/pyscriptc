@@ -1113,11 +1113,43 @@ def greet(v: Named) -> int:
     return 1
 @@
 y: int = greet(User("q"))''',
+  '''from typing import Protocol
+class Greeter(Protocol):
+    def greet(self) -> str: ...
+class Loose:
+    def greet(self) -> str:
+        return "loose"
+def run(v: Greeter) -> str:
+    return v.greet()
+@@
+y: str = run(Loose())''',
   '''from __future__ import annotations
 def g(xs: list[int]) -> int:
     return xs[0]
 @@
 y: int = g([1])''',
+  '''class Base:
+    def who(self) -> str:
+        return "base"
+class Sub(Base):
+    extra: int
+    def __init__(self, extra: int) -> None:
+        self.extra = extra
+def make() -> Base:
+    return Sub(1)
+@@
+y: int = 0''',
+  '''class Base:
+    def who(self) -> str:
+        return "base"
+class Sub(Base):
+    def who(self) -> str:
+        return "sub"
+def take(b: Base) -> str:
+    return b.who()
+@@
+sub = Sub()
+y: str = take(sub)''',
   '''y: int = 0
 if n is not None:
     y = n + 1''',
@@ -1171,28 +1203,6 @@ class B:
         return self
 @@
 y: int = 0''', "PS1103"],
-  ["a nominal subclass that adds a field", '''class Base:
-    def who(self) -> str:
-        return "base"
-class Sub(Base):
-    extra: int
-    def __init__(self, extra: int) -> None:
-        self.extra = extra
-def make() -> Base:
-    return Sub(1)
-@@
-y: int = 0''', "PS1003"],
-  ["a subclass value in a base-annotated parameter", '''class Base:
-    def who(self) -> str:
-        return "base"
-class Sub(Base):
-    def who(self) -> str:
-        return "sub"
-def take(b: Base) -> str:
-    return b.who()
-@@
-s = Sub()
-y: str = take(s)''', "PS1003"],
   ["PEP 695 type alias", '''type Ids = list[int]
 @@
 y: list[int] = []''', "PS2002"],

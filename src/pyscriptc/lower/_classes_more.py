@@ -625,7 +625,56 @@ class ClassesMoreMixin:
             return True
         if not tget(self.classes.get(want_name, {}), "protocol"):
             return False
-        return self._is_subclass_name(got_name, want_name)
+        if self._is_subclass_name(got_name, want_name):
+            return True
+        return self._structurally_satisfies_protocol(want_name, got_name)
+
+    def _structurally_satisfies_protocol(self, protocol_name: str, class_name: str) -> bool:
+        """Whether `class_name` has every instance member of `protocol_name`.
+
+        Python Protocol acceptance is structural; explicit inheritance is only
+        one proof. The check is deliberately monomorphic and conservative:
+        every required method must exist with the same closed call shape, and
+        instance properties must stay properties. Protocol data attributes are
+        outside the current declaration metadata and keep their documented
+        fence rather than being guessed from assignments.
+        """
+        lookup: dict[str, dict[str, Any]] = {}
+        for export_name, export_info in getattr(self, "program_class_exports", {}).items():
+            if isinstance(export_name, str) and isinstance(export_info, dict):
+                lookup[export_name] = export_info
+        lookup.update(self.classes)
+        protocol = lookup.get(protocol_name)
+        implementation = lookup.get(class_name)
+        if protocol is None or implementation is None or tget(implementation, "synthetic"):
+            return False
+        requirements: dict[str, tuple[tuple[list[dict[str, Any]], dict[str, Any]], str]] = {}
+        for ancestor in tget(protocol, "mro", [protocol_name]):
+            ainfo = lookup.get(ancestor)
+            if ainfo is None:
+                continue
+            if tget(ainfo, "fields"):
+                # Protocol data attributes have no fixed offset in a
+                # structural implementor. Explicit primary-chain subclasses
+                # still use the inherited prefix; structural acceptance would
+                # need a witness/offset table the raw object pointer does not
+                # carry, so it stays out rather than reading the wrong field.
+                return False
+            combined = {}
+            combined.update(tget(ainfo, "methods", {}))
+            combined.update(tget(ainfo, "contract_methods", {}))
+            for method, sig in combined.items():
+                if method == "__init__" or method in requirements:
+                    continue
+                requirements[method] = (sig, tget(ainfo, "method_kind", {}).get(method, "method"))
+        for method, (want_sig, want_kind) in requirements.items():
+            got_sig = tget(implementation, "methods", {}).get(method)
+            got_kind = tget(implementation, "method_kind", {}).get(method, "method")
+            if got_sig is None or got_kind != want_kind:
+                return False
+            if not self._same_method_shape(want_sig[0], got_sig[0], want_sig[1], got_sig[1]):
+                return False
+        return True
 
     def _callable_frame_return(self, frame_t: dict[str, Any], ret: dict[str, Any]) -> dict[str, Any]:
         """The return type a frame-returning callable's copy keeps.
@@ -1160,16 +1209,38 @@ class ClassesMoreMixin:
                 return True
         return types_equal(got, want)
 
+    def _accepts_nominal(self, want: dict[str, Any], got: dict[str, Any]) -> bool:
+        """Whether a nominal subclass value can occupy a base-typed slot.
+
+        The primary-base layout is a literal prefix of the child's record,
+        so reading the base view is representation-safe even when the child
+        adds fields. Method bodies no longer make the carve-out unsound:
+        closed-world virtual dispatch tests the exact layout before it
+        selects an override. Secondary bases stay out here because their
+        fields are not a prefix of the child's record; Protocol acceptance
+        keeps its own empty-layout rule in `_accepts_protocol`.
+        """
+        if _type_kind(want) != "class" or _type_kind(got) != "class":
+            return False
+        want_name = tget(want, "name")
+        got_name = tget(got, "name")
+        if not isinstance(want_name, str) or not isinstance(got_name, str) or want_name == got_name:
+            return False
+        want_info = self.classes.get(want_name)
+        got_info = self.classes.get(got_name)
+        if want_info is None or got_info is None:
+            return False
+        if tget(want_info, "protocol") or tget(want_info, "synthetic") or tget(got_info, "synthetic"):
+            return False
+        return thas(tget(got_info, "chain", {got_name}), want_name)
+
     def _nominal_subclass_field(self, want: dict[str, Any], got: dict[str, Any]) -> str | None:
         """The added field a nominal subclass carries over its base, or None.
 
-        Issue #1243's narrow carve-out: a slot annotated with a class
-        accepts a value whose class is a nominal subclass of it (declared
-        in the same compile) when the subclass adds no instance fields.
-        The empty answer means the layouts agree (`got`'s field list is a
-        prefix extension of `want`'s, so shared-base methods GEP
-        correctly); a non-empty answer is the first added field, which
-        the fence message names.
+        The diagnostic helper for a subclass relation the primary-chain
+        substitution rule did not accept (usually a secondary-base view in
+        multiple inheritance). The added field name explains why the
+        base-shaped record cannot stand in for the wider object layout.
         """
 
         if _type_kind(want) != "class" or _type_kind(got) != "class":
@@ -1194,98 +1265,6 @@ class ClassesMoreMixin:
             prior = want_fields.get(tacc(field, "name"))
             if prior is None or not types_equal(prior, tacc(field, "type")):
                 return tacc(field, "name")
-        return None
-
-    def _covariant_slot_type(self, want: dict[str, Any], got: dict[str, Any]) -> dict[str, Any] | None:
-        """The concrete type a covariant binding keeps, or None.
-
-        The carve-out's binding rule (issue #1243): the annotated slot is
-        accepted, but the slot's own type stays the value's concrete
-        class, because dispatch is static (`cls.{owner}.{method}`) and a
-        `Base`-typed slot would call `Base`'s method on a `Sub` value.
-        Keeping `Sub` gives CPython's answer for every read the slot
-        allows: the overridden method resolves to the subclass body and
-        the inherited fields read through the same layout prefix. The
-        value still must satisfy the no-added-field rule; anything else
-        keeps its fence.
-        """
-
-        if self._nominal_subclass_field(want, got) is not None:
-            return None
-        if _type_kind(want) != "class" or _type_kind(got) != "class":
-            return None
-        want_name = tget(want, "name")
-        got_name = tget(got, "name")
-        if not isinstance(want_name, str) or not isinstance(got_name, str) or want_name == got_name:
-            return None
-        if not self._is_subclass_name(got_name, want_name):
-            return None
-        # The annotation is the accepted contract: the base class names
-        # the slot, the concrete class names the dispatch.
-        return dict(got)
-
-    def _covariant_return_names(self, fn: ast.FunctionDef | ast.AsyncFunctionDef, want_name: str) -> list[str]:
-        """The distinct subclass names a def's returns construct, or [].
-
-        Every returned expression must be a direct construction of a
-        nominal subclass of `want_name`; any other return shape (a bare
-        construction of the base itself, a call whose class is unknown,
-        a branch over two subclasses) returns [] and the caller keeps
-        the annotation: the carve-out never guesses a concrete class.
-        """
-
-        found: list[str] = []
-        for node in ast.walk(fn):
-            if not isinstance(node, ast.Return) or node.value is None:
-                continue
-            name = self._constructed_class_name(node.value)
-            if name is None or name == want_name or not self._is_subclass_name(name, want_name):
-                return []
-            if name not in found:
-                found.append(name)
-        return found
-
-    def _covariant_return_type(
-        self, fn: ast.FunctionDef | ast.AsyncFunctionDef, want: dict[str, Any]
-    ) -> dict[str, Any] | None:
-        """The concrete return type a def proves over its annotation.
-
-        Issue #1243's carve-out, signature side: a def annotated to return
-        a class may return an instance of a nominal subclass (declared in
-        the same compile). Dispatch is static, so the call site must see
-        the concrete class to call the subclass's method; the annotation
-        stays the accepted contract and rides along on the type as
-        `declared`. One subclass proves it; two or more prove nothing and
-        the caller fences (the static call would answer the base's body).
-        """
-
-        if _type_kind(want) != "class":
-            return None
-        want_name = tget(want, "name")
-        if not isinstance(want_name, str) or want_name not in self.classes:
-            return None
-        found = self._covariant_return_names(fn, want_name)
-        if len(found) != 1:
-            return None
-        concrete = {"kind": "class", "name": found[0]}
-        if self._nominal_subclass_field(want, concrete) is not None:
-            # The subclass adds a field: the carve-out refuses it, so the
-            # signature keeps the annotation and the return site fences.
-            return None
-        return dict(concrete)
-
-    def _constructed_class_name(self, node: ast.expr) -> str | None:
-        """The class a direct construction expression builds, or None.
-
-        `Sub()` names `Sub`; `Sub` (a name) names the class only when this
-        def constructed it, which the caller proves by binding; anything
-        else is not a construction.
-        """
-
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            name = node.func.id
-            if name in self.classes:
-                return name
         return None
 
     def _is_subclass_name(self, got: str, want: str) -> bool:

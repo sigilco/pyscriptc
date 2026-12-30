@@ -263,18 +263,12 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     # synthetic-method path with no `elem` to check against.
                     self.locals[stmt.target.id] = typ
                 raise
-            covariant = self._covariant_slot_type(typ, tacc(value, "type"))
-            if covariant is not None:
-                # Issue #1243: the annotation names a base class and the
-                # value is a nominal subclass of it (no added field). The
-                # slot is accepted and keeps the concrete class, because
-                # dispatch is static: a `Base`-typed slot would call
-                # `Base`'s method on a `Sub` value and answer the wrong
-                # thing. The check stays above the strict _expect on
-                # purpose.
-                typ = covariant
-            else:
-                self._expect(stmt, tacc(value, "type"), typ, stmt.target.id)
+            # A nominal subclass may occupy the base slot directly now:
+            # the primary-base fields are a layout prefix and method or
+            # dunder reads dispatch on the exact runtime layout. Keeping
+            # the annotation is what makes later reassignment to another
+            # branch of the hierarchy type-correct.
+            self._expect(stmt, tacc(value, "type"), typ, stmt.target.id)
             if _type_kind(typ) == "any" or (
                 _type_kind(typ) in {"dict", "list"}
                 and _any_contains(typ)
