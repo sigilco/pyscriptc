@@ -156,6 +156,12 @@ def zdi_variants() -> dict[str, int]:
 
 
 def type_key(typ: dict[str, Any]) -> str:
+    key = _type_key_shaped(typ)
+    mark = tget(typ, "phantom")
+    return f"{key}#{mark}" if mark else key
+
+
+def _type_key_shaped(typ: dict[str, Any]) -> str:
     kind = _kind(typ)
     if kind == "list":
         if not thas(typ, "elem"):
@@ -315,7 +321,7 @@ def validate_expr(expr: Any, where: str) -> None:
             raise IRError(f"{where}: unsupported unary op")
         validate_expr(tget(expr, "operand"), f"{where}.operand")
     elif kind == "binary":
-        if tget(expr, "op") not in {"+", "-", "*", "//", "/", "%", "&", "|", "^", "<<", ">>", "**"}:
+        if tget(expr, "op") not in {"+", "-", "*", "//", "//nz", "/", "%", "%nz", "&", "|", "^", "<<", ">>", "**"}:
             raise IRError(f"{where}: unsupported binary op")
         validate_expr(tget(expr, "left"), f"{where}.left")
         validate_expr(tget(expr, "right"), f"{where}.right")

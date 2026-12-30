@@ -307,6 +307,8 @@ def _type_dict(typ: T) -> dict[str, Any]:
         # #448): the emitter reads the custom fields off the record's
         # payload with that class's layout.
         tset(out, "name", typ.name)
+    if typ.phantom != "":
+        tset(out, "phantom", typ.phantom)
     return out
 
 
@@ -721,7 +723,11 @@ def dict_to_type(d: Any) -> Any:
         return t_exc(tget(d, "name", ""))
     if kind == "iter":
         return T(kind="iter", elem=dict_to_type(tget(d, "elem")), key=None, value=None, params=None, ret=None)
-    return t_leaf(kind)
+    leaf = t_leaf(kind)
+    phantom = tget(d, "phantom", "")
+    if phantom != "":
+        leaf.phantom = str(phantom)
+    return leaf
 
 
 def dict_to_span(d: Any) -> Any:

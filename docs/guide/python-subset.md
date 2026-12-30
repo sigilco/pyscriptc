@@ -114,7 +114,7 @@ The branch body is skipped by the compiler and the checker still checks it.
 - Read schema-like data into annotated locals: `d: dict[str, int] = json.loads(s)`, then pull typed fields out of `d`.
 
 `typing` and `typing_extensions` are annotation-only modules.
-Importing them is free, but a typing name used as a value (`cast(...)`, `get_type_hints(...)`, `NewType(...)`) stops the build with `PS2002`.
+Importing them is free, but a typing name used as a value (`cast(...)`, `get_type_hints(...)`) stops the build with `PS2002`.
 There is no `typing` module object in the binary.
 
 ## Annotations and idioms
@@ -145,7 +145,8 @@ There is no `typing` module object in the binary.
 
 | a base-annotated slot, parameter or return holding a nominal primary-chain subclass (`b: Base = Sub()`, `def make() -> Base: return Sub()`, `def take(b: Base)`) | compiles as the base type; instance methods, properties and instance dunders dispatch on the exact runtime layout closed-world, so added fields, reassignment across the hierarchy and factories over several subclasses work. A secondary base in multiple inheritance is not representation-compatible and stays `PS1003`; incompatible override signatures fence `PS2001` (divergence 70) |
 | `class C(NamedTuple)` | compiles as a tuple record: the body's `name: T` fields are the positional fields, `name: T = v` gives a default, and construction, field reads, subscripts and unpack work. `_fields`, `_asdict` and `_replace` are unsupported (the class is not a value, and the methods are not lowered); a method or a class constant in the body is unsupported (`PS1204`) |
-| `NamedTuple` as a value, `TypedDict`, `NewType`, `Literal[...]`, `Self` | unsupported; use a `@dataclass`, a plain `dict[K, V]`, an alias, a plain `str`, or the class name |
+| `NamedTuple` as a value, `TypedDict`, `Literal[...]`, `Self` | unsupported; use a `@dataclass`, a plain `dict[K, V]`, an alias, a plain `str`, or the class name |
+| `UserId = NewType("UserId", int)` and the `UserId(...)` constructor | compiles as a zero-cost phantom type: the name is a distinct type in every annotation, the representation is the base type's unchanged, and the constructor retypes its one argument at compile time with no runtime cost, the same rule CPython's identity constructor implements. The base is a scalar (`int`, `str`, `float`, `bool`, `bytes`) or another NewType declared above it in the same module, the call string must match the binding name, and a chained constructor takes the parent phantom, not the plain base. A phantom value fills a base-typed slot, a plain base value never fills a phantom slot, one phantom fills another only when its chain walks through that parent phantom, and `list`/`dict`/optional slots carry the proof. `isinstance` against the phantom name stays unsupported because the proof is compile-time metadata with no runtime type object, and a cross-module NewType import falls to the island plane like any module-level alias |
 | `Any` as an annotation or container element (`x: Any`, `dict[K, Any]`, `list[Any]`) | compiles as the tagged dynamic value in the builtin and the `typing` spelling: writes box into the closed sum (`None`, `bool`, `int`, `float`, `str`, `list`, `dict`), dynamic uses dispatch on the tag, and a concrete typed read inserts a runtime tag test. A wrong payload raises `TypeError`; use `isinstance(x, T)` when the operation depends on the arm. `Any \| None` and `Optional[Any]` erase to the same sum because `None` is already an arm. A value outside the closed sum fences (`PS2002`) |
 | `object` as an annotation (`x: object`, `dict[str, object]`, `list[object]`) | compiles as the same tagged dynamic value as `Any`: the sum of the lowered shapes (`None`, `bool`, `int`, `float`, `str`, `list`, `dict`), so a heterogeneous payload has a type. `object \| None` and `Optional[object]` erase to the same sum, and `isinstance(x, T)` narrows a dynamic value into `T` inside the branch (the row below) |
 | `async def` and `await` | compiles; `await asyncio.gather(...)` answers `list[T]` in argument order (the coroutines must share one result type, `PS2002`), so the result annotation is a list |
@@ -224,7 +225,7 @@ The stdlib subsets that touch the outside world keep to a closed surface; each n
 ## What stays unsupported
 
 - Runtime reflection: `inspect.signature`, `getattr` dispatch, annotation reads.
-- Typing names used as values: `cast`, `NewType`, `get_type_hints`, `Annotated` outside an annotation.
+- Typing names used as values: `cast`, `get_type_hints`, `Annotated` outside an annotation, a NewType name read as a bare value.
 - Dynamic object model features: `issubclass`, `type(v)`, `vars`, `__import__`.
 - Anything not covered above stops the build with a named `PSxxxx` code, never a guess.
 The full divergence list is in [Divergences from CPython](../reference/divergences.md).
