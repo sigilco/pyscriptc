@@ -23,6 +23,8 @@ ZIG_DEF = re.compile(r"pub fn (ps_\w+)\s*\((.*?)\)\s*callconv", re.S)
 ROOT = Path(__file__).resolve().parents[1]
 ABI = ROOT / "src" / "pyscriptc" / "runtime" / "runtime-abi.json"
 MIRLOWER = ROOT / "src" / "pyscriptc" / "mirlower.py"
+EMIT = ROOT / "src" / "pyscriptc" / "emit"
+LOWER = ROOT / "src" / "pyscriptc" / "lower"
 
 PARAM_OWNERSHIP = {"borrowed", "consumed", "plain"}
 RETURN_OWNERSHIP = {"owned", "borrowed", "plain", "none", "immortal"}
@@ -60,6 +62,35 @@ def _mirlower_runtime_symbols() -> set[str]:
     if "ps_seq_sort_" in symbols:
         symbols.remove("ps_seq_sort_")
         symbols.update({"ps_seq_sort_i64", "ps_seq_sort_f64", "ps_seq_sort_buf"})
+    return symbols
+
+
+def _direct_runtime_symbols() -> set[str]:
+    """The runtime symbols the direct LLVM emitter declares.
+
+    `_abi_decl` is always a method call in the emitter mixins, so the AST
+    walk keys on the attribute name rather than importing the compiler.
+    """
+    symbols: set[str] = set()
+
+    def add_constant(node: ast.AST, index: int) -> None:
+        if not isinstance(node, ast.Call) or len(node.args) <= index:
+            return
+        value = node.args[index]
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            if RUNTIME_SYMBOL.fullmatch(value.value):
+                symbols.add(value.value)
+
+    for path in sorted(EMIT.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_abi_decl":
+                add_constant(node, 0)
+    for path in sorted(LOWER.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_abi_call":
+                add_constant(node, 4)
     return symbols
 
 
@@ -130,6 +161,209 @@ def test_mir_runtime_rows_match_implementation_arity() -> None:
     symbols = _mirlower_runtime_symbols()
     missing_definitions = sorted(symbols - set(arities))
     assert not missing_definitions, "MIR runtime symbols with no runtime definition: " + ", ".join(missing_definitions)
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_object_layout_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {"ps_seq_push", "ps_copy_deep", "ps_layout_register"}
+    direct = _direct_runtime_symbols()
+    missing_from_emitter = sorted(symbols - direct)
+    assert not missing_from_emitter, "object-layout symbols absent from direct emitter: " + ", ".join(
+        missing_from_emitter
+    )
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct object-layout symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_island_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {name for name in _direct_runtime_symbols() if name.startswith("ps_island_")}
+    assert len(symbols) >= 19, f"the island audit should see the trampoline family, found {len(symbols)}"
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct island symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_numeric_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_f64_str",
+        "ps_float_from_str",
+        "ps_float_hex",
+        "ps_float_is_integer",
+        "ps_float_ratio",
+        "ps_i64_lex",
+        "ps_i64_str",
+        "ps_int_is_integer",
+        "ps_int_ratio",
+        "ps_int_to_bytes",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "numeric symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct numeric symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_string_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_repr_quoted",
+        "ps_str_cmp",
+        "ps_str_counts",
+        "ps_str_expandtabs",
+        "ps_str_get",
+        "ps_str_isascii",
+        "ps_str_isidentifier",
+        "ps_str_join",
+        "ps_str_replace",
+        "ps_str_replace_count",
+        "ps_str_split_m",
+        "ps_str_strip_chars",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "string symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct string symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_bytes_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_ba_clear",
+        "ps_ba_copy_of",
+        "ps_ba_eq",
+        "ps_ba_eq_bytes",
+        "ps_ba_extend_buf",
+        "ps_ba_get",
+        "ps_ba_hex",
+        "ps_buf_hex",
+        "ps_buf_strip",
+        "ps_buf_strip_chars",
+        "ps_bytes_encode",
+        "ps_bytes_eq_ba",
+        "ps_bytes_of_ba",
+        "ps_int_frombytes",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "bytes symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct bytes symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_regex_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_match_end",
+        "ps_match_group",
+        "ps_match_group_hit",
+        "ps_match_start",
+        "ps_re_findall_groups",
+        "ps_re_search_hit",
+        "ps_re_subn",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "regex symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct regex symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_datetime_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_date_iso",
+        "ps_delta_add",
+        "ps_delta_neg",
+        "ps_dt_replace",
+        "ps_dt_replace_strip",
+        "ps_dt_replace_tz",
+        "ps_dt_str",
+        "ps_td_str",
+        "ps_tod_iso",
+        "ps_tz_str",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "datetime symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct datetime symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
+    mismatches = [
+        f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
+        for name in sorted(symbols)
+        if arities[name] != len(rows[name]["params"])
+    ]
+    assert not mismatches, "\n".join(mismatches)
+
+
+def test_direct_process_runtime_symbols_have_ownership_rows() -> None:
+    symbols = {
+        "ps_argv_get",
+        "ps_argv_init",
+        "ps_env_has",
+        "ps_os_env_setdefault",
+        "ps_os_environ_copy",
+        "ps_os_getenv",
+        "ps_os_getenv_or",
+        "ps_os_setenv",
+    }
+    direct = _direct_runtime_symbols()
+    missing_from_compiler = sorted(symbols - direct)
+    assert not missing_from_compiler, "process symbols absent from compiler audit: " + ", ".join(missing_from_compiler)
+    rows = _table()
+    missing = sorted(symbols - set(rows))
+    assert not missing, "direct process symbols missing runtime-abi ownership rows: " + ", ".join(missing)
+    arities = _runtime_arities()
     mismatches = [
         f"{name}: implementation takes {arities[name]} parameters, the ownership row has {len(rows[name]['params'])}"
         for name in sorted(symbols)
