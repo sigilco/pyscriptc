@@ -17,12 +17,13 @@ tree is materialized under `<cache>/selfpack/<digest>/` at run time so
 every `Path(__file__)`-relative lookup in the compiled compiler resolves
 against the copy.
 
-Only the leaf data files embed. `_pyright_stubs/` and `_typeshed/` are
-read through `Path(__file__).with_name(...)` exactly like the runtime C
-sources are read through `runtime_dir()`, so they ride the same
-extraction. The compiler never resolves its own Python modules from disk
-at run time (the island finder serves the embedded text), so nothing
-else needs a home.
+Only the leaf data files embed, plus the small compat veneer modules the
+island facade reads as text while compiling user programs. `_pyright_stubs/`
+and `_typeshed/` are read through `Path(__file__).with_name(...)` exactly
+like the runtime C sources are read through `runtime_dir()`, so they ride
+the same extraction. Other Python modules need no home: the compiler never
+resolves them from disk at run time (the island finder serves the embedded
+text).
 """
 
 from __future__ import annotations
@@ -35,10 +36,19 @@ import zipfile
 from pathlib import Path
 
 # The package-relative data roots a relocated compiler binary still needs.
-# Nothing here is Python: the island finder serves the module text, and a
-# `.pyc` cache would be a second copy of code the binary already carries.
+# Only the veneer modules named in DATA_FILES are Python; no `.pyc` cache or
+# other module copy travels because the island finder serves the module text.
 DATA_ROOTS = ("runtime", "vendor", "_typeshed", "_pyright_stubs", "pbs_licenses")
-DATA_FILES = ("target.json", "native_packages.json")
+DATA_FILES = (
+    "target.json",
+    "native_packages.json",
+    # Compile-time compat veneers: the island facade reads these Python
+    # modules as text even though the compiler executes compiled copies.
+    "__init__.py",
+    "_annotations.py",
+    "_runtime_model.py",
+    "_runtime_db.py",
+)
 
 EXTRACT_ENV = "PYSC_SELFPACK_DIR"
 

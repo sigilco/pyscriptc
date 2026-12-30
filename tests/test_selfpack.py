@@ -72,6 +72,10 @@ def test_selfpack_payload_covers_the_package_data(tmp_path: Path) -> None:
     # that matter most: without them the binary cannot compile anything.
     assert "runtime/ps_rt.c" in names
     assert "runtime/ps_rt.h" in names
+    # The island compat facade reads these modules as source text while the
+    # self-compiled compiler executes their compiled copies (issue #2754).
+    for name in ("__init__.py", "_annotations.py", "_runtime_model.py", "_runtime_db.py"):
+        assert name in names, f"{name} is not in the selfpack payload"
 
     encoded = build_payload(payload)
     raw = __import__("base64").b64decode(encoded)
