@@ -88,3 +88,22 @@ def test_virtual_clock_refuses_external_thread_completion(tmp_path: Path) -> Non
     done = subprocess.run([str(binary)], capture_output=True, text=True, env=env)
     assert done.returncode != 0
     assert "deterministic asyncio test clock" in done.stderr
+
+
+def test_virtual_clock_orders_reverse_bridge_rows(tmp_path: Path) -> None:
+    probe = ROOT / "probes" / "differential" / "asyncio_reverse_bridge_deterministic.py"
+    binary = _compile(tmp_path, "reverse_bridge_clock", probe.read_text(encoding="utf-8"))
+    env = {**os.environ, "PYSC_ASYNC_VIRTUAL_CLOCK": "1"}
+    expected = "callback first\ntask second\nfuture second\ncallback third\nroot done\n0\n"
+    started = time.monotonic()
+    first = subprocess.run([str(binary)], capture_output=True, text=True, env=env, timeout=3)
+    elapsed = time.monotonic() - started
+    assert first.returncode == 0, first.stderr
+    assert first.stdout == expected
+    assert first.stderr == ""
+    assert elapsed < 0.35
+    for _ in range(5):
+        ran = subprocess.run([str(binary)], capture_output=True, text=True, env=env, timeout=3)
+        assert ran.returncode == 0, ran.stderr
+        assert ran.stdout == expected
+        assert ran.stderr == ""

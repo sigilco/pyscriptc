@@ -382,12 +382,16 @@ enum {
 
 typedef struct PsBridgeRow {
     struct PsBridgeRow *next;
+    uint64_t seq;
     int32_t kind;
     void *first;
     void *second;
 } PsBridgeRow;
 
 static pthread_mutex_t ps_bridge_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ps_bridge_done = PTHREAD_COND_INITIALIZER;
+static uint64_t ps_bridge_next_seq = 0;
+static uint64_t ps_bridge_done_seq = 0;
 static PsBridgeRow *ps_bridge_head = NULL;
 static PsBridgeRow *ps_bridge_tail = NULL;
 static int64_t ps_bridge_pending = 0;
@@ -462,7 +466,10 @@ static int32_t ps_bridge_push(void *loop, int32_t kind, void *first, void *secon
     pthread_mutex_lock(&ps_bridge_lock);
     int32_t ok = loop != NULL && loop == ps_loop_current && ((PsLoopId *)loop)->generation == ps_loop_generation
         && ps_loop_current->open;
+    uint64_t seq = 0;
     if (ok) {
+        row->seq = ++ps_bridge_next_seq;
+        seq = row->seq;
         if (ps_bridge_tail == NULL) {
             ps_bridge_head = ps_bridge_tail = row;
         } else {
@@ -477,6 +484,17 @@ static int32_t ps_bridge_push(void *loop, int32_t kind, void *first, void *secon
         return 0;
     }
     ps_poller_wake();
+    /* Deterministic test mode makes worker input visibility part of the
+       scripted schedule: a producer returns only after the loop thread has
+       executed its row. Production keeps the asynchronous CPython shape. */
+    if (ps_loop_test_clock()) {
+        pthread_mutex_lock(&ps_bridge_lock);
+        int32_t loop_thread = pthread_equal(pthread_self(), ps_loop_owner);
+        while (!loop_thread && ps_bridge_done_seq < seq) {
+            pthread_cond_wait(&ps_bridge_done, &ps_bridge_lock);
+        }
+        pthread_mutex_unlock(&ps_bridge_lock);
+    }
     return 1;
 }
 
@@ -699,6 +717,15 @@ static int32_t ps_bridge_callback_shim(void *pair) {
     return 0;
 }
 
+static void ps_bridge_row_done(PsBridgeRow *row) {
+    pthread_mutex_lock(&ps_bridge_lock);
+    if (row->seq > ps_bridge_done_seq) {
+        ps_bridge_done_seq = row->seq;
+    }
+    pthread_cond_broadcast(&ps_bridge_done);
+    pthread_mutex_unlock(&ps_bridge_lock);
+}
+
 /* Pop and execute every injected row on the loop thread. Callbacks report
    their exception and the loop keeps running, matching the event-loop
    exception-handler shape; coroutine rows become tasks here, never on the
@@ -751,6 +778,7 @@ static void ps_bridge_drain(void) {
                 ps_task_cancel(task);
             }
         }
+        ps_bridge_row_done(row);
         free(row);
     }
 }
@@ -778,6 +806,10 @@ void ps_loop_reset(void) {
     pthread_mutex_unlock(&ps_bridge_lock);
     while (stale != NULL) {
         PsBridgeRow *next = stale->next;
+        /* A reset can only meet rows from a run boundary that already
+           rejected new submissions, but completing them here keeps the
+           deterministic producer wait total even on that defensive path. */
+        ps_bridge_row_done(stale);
         free(stale);
         stale = next;
     }
@@ -1744,13 +1776,16 @@ static void ps_loop_drive(int32_t blocking) {
         double now = ps_now();
         if (ps_virtual_clock_on() && earliest >= 0.0) {
             /* Timer-only deterministic mode: the loop is idle, so time may
-               jump straight to the next deadline. Tasks that became ready
-               during the drain already ran above; refusing fd, subprocess
-               and to_thread waits keeps every remaining event inside the
-               virtual scheduler. */
-            if (earliest > ps_virtual_now) {
+               jump straight to the next deadline once both the ready queue
+               and the reverse-bridge input queue are empty. Tasks that
+               became ready during the drain already ran above; refusing fd,
+               subprocess and to_thread waits keeps every remaining event
+               inside the virtual scheduler. */
+            pthread_mutex_lock(&ps_bridge_lock);
+            if (ps_bridge_pending == 0 && earliest > ps_virtual_now) {
                 ps_virtual_now = earliest;
             }
+            pthread_mutex_unlock(&ps_bridge_lock);
             timeout_ms = 0;
         } else if (earliest >= 0.0 && earliest > now) {
             double wait = earliest - now;

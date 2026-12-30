@@ -52,6 +52,8 @@ The clock starts at zero and jumps straight to the next timer only when no ready
 Task ordering, cancellation delivery and timer tie-breaking stay deterministic, while a test no longer waits out the real delay.
 This is not a semantic compatibility mode: it is a test harness for reproducing interleavings. `asyncio.timeout_at` reads its deadline on the virtual timeline, and event sources whose completion is external to the loop (`asyncio.to_thread`, subprocesses and file-descriptor waits) raise `RuntimeError` in this mode rather than mixing real and virtual time.
 
+Reverse-bridge rows join the same deterministic schedule. In this mode a worker's `call_soon_threadsafe` or `run_coroutine_threadsafe` submission returns after the loop thread has processed the injected row, so one scripted worker can order callback input against virtual timer advancement; coroutine completion remains visible through the returned future. Virtual time advances only when both the ready queue and the injected queue are empty.
+
 The switch is process-wide, so use it for one test binary invocation rather than as a library-wide default.
 
 ## Step 3: shrink the reproducer with pyscriptc reduce
