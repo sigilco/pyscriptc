@@ -669,7 +669,13 @@ static PsEventRec *ps_event_of(void *box) {
 }
 
 int32_t ps_event_is_set(void *box) {
-    return ps_event_of(box)->flag ? 1 : 0;
+    PsEventRec *rec = ps_event_of(box);
+    if (pthread_mutex_lock(&rec->mutex) != 0) {
+        ps_raise_cstr(PS_RUNTIME, "cannot lock the event");
+    }
+    int32_t set = rec->flag ? 1 : 0;
+    pthread_mutex_unlock(&rec->mutex);
+    return set;
 }
 
 void ps_event_set(void *box) {
