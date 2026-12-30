@@ -22,12 +22,12 @@ def test_seed_34_carries_tuple_iteration_and_set_comprehension() -> None:
     _assert_seed_contains(34, ": tuple[int, int, int]", "{x % 3 for x in")
 
 
-def test_seed_121_carries_str_classification_methods() -> None:
-    _assert_seed_contains(121, ".isalpha()", ".isdigit()", ".isalnum()", ".isspace()")
+def test_seed_134_carries_str_classification_methods() -> None:
+    _assert_seed_contains(134, ".isalpha()", ".isdigit()", ".isalnum()", ".isspace()")
 
 
-def test_seed_10_carries_set_and_object_shapes() -> None:
-    _assert_seed_contains(10, ": set[str]", "= FuzzCounter(", ".bump(")
+def test_seed_253_carries_set_and_object_shapes() -> None:
+    _assert_seed_contains(253, ": set[str]", "= FuzzCounter(", ".bump(")
 
 
 def test_seed_4_carries_generator_expression_and_stepped_slicing() -> None:
@@ -74,24 +74,24 @@ def test_seed_27_carries_bytes_reverse_scan_methods() -> None:
     _assert_seed_contains(27, '.replace(b"a", b"z")', '.rfind(b"b")', '.rsplit(b"b", 1)')
 
 
-def test_seed_10_carries_nested_comprehension() -> None:
-    _assert_seed_contains(10, "[y for x in nc5 for y in x]")
+def test_seed_117_carries_nested_comprehension() -> None:
+    _assert_seed_contains(117, "[y for x in nc5 for y in x]")
 
 
-def test_seed_17_carries_empty_partition_shapes() -> None:
-    _assert_seed_contains(17, '"a\\nb\\n".partition(",")', '"a\\nb\\n".rpartition(",")')
+def test_seed_21_carries_empty_partition_shapes() -> None:
+    _assert_seed_contains(21, '"a\\nb\\n".partition(",")', '"a\\nb\\n".rpartition(",")')
 
 
-def test_seed_118_carries_chained_comparison_and_conditional_expression() -> None:
-    _assert_seed_contains(118, "cf2 < 1 < 2", "cf2 < 1 != 2", "10 if cf2 < 1 else 20")
+def test_seed_286_carries_chained_comparison_and_conditional_expression() -> None:
+    _assert_seed_contains(286, "cf1 < 2 < 3", "cf1 < 2 != 3", "10 if cf1 < 2 else 20")
 
 
 def test_seed_41_carries_unpacking_and_multiple_assignment() -> None:
     _assert_seed_contains(41, "ua4, ub4 = 4, 5", "ue4 = uf4 = 8")
 
 
-def test_seed_63_carries_subscript_augmentation_and_truthiness() -> None:
-    _assert_seed_contains(63, "sa3[0] += 4", 'print("yes")', 'print("no")')
+def test_seed_266_carries_subscript_augmentation_and_truthiness() -> None:
+    _assert_seed_contains(266, "sa3[0] += 3", 'print("yes")', 'print("no")')
 
 
 def test_seed_92_carries_object_data_and_while_else() -> None:
@@ -128,3 +128,35 @@ def test_seed_2_carries_module_class_dispatch_helpers() -> None:
 
 def test_seed_19_carries_nested_caught_exception_shapes() -> None:
     _assert_seed_contains(19, 'print("outer", type(e).__name__)', 'print("inner-else")')
+
+
+def test_seed_16_carries_hex_conversion() -> None:
+    _assert_seed_contains(16, "hex((10 + 100))")
+
+
+def test_seed_118_carries_oct_conversion() -> None:
+    _assert_seed_contains(118, "oct(0)")
+
+
+def test_seed_9_carries_bin_conversion() -> None:
+    _assert_seed_contains(9, "bin((0 - 3))")
+
+
+def test_seed_99_carries_str_conversion_and_bit_count() -> None:
+    _assert_seed_contains(99, "str((5 * 7))", ".bit_count()")
+
+
+def test_seed_95_carries_modular_pow() -> None:
+    _assert_seed_contains(95, "pow(2, 2, 7)")
+
+
+def test_seed_10_carries_bit_length() -> None:
+    _assert_seed_contains(10, "(100).bit_length()")
+
+
+def test_seed_63_carries_to_bytes_hex_conversion() -> None:
+    _assert_seed_contains(63, '(65).to_bytes(1, "big").hex()')
+
+
+def test_seed_17_carries_int_from_bytes() -> None:
+    _assert_seed_contains(17, 'int.from_bytes(bytes([1, 0]), "little")')

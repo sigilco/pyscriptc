@@ -97,6 +97,13 @@ class Gen:
             return f"{repr(r.choice(['-', ', ', '']))}.join([{self.str_expr(0)}, {self.str_expr(0)}])"
         if choice < 0.84:
             return f"({self.str_expr(depth - 1)} * {self.small_int()})"
+        if choice < 0.9:
+            conversion = r.choice(["hex", "oct", "bin", "str", "to_bytes"])
+            if conversion == "to_bytes":
+                length = r.choice([1, 2])
+                endian = r.choice(['"big"', '"little"'])
+                return f"({r.randint(0, 255)}).to_bytes({length}, {endian}).hex()"
+            return f"{conversion}({self.int_expr(1)})"
         # slicing: the base must be str-typed, and this branch is the one
         # place nested slicing is safe because the recursion is bounded
         base = self.str_expr(depth - 1)
@@ -124,10 +131,24 @@ class Gen:
                 shift = r.randint(1, 3) if op in ("<<", ">>") else None
                 right = str(shift) if shift is not None else str(r.randint(1, 15))
                 return f"({self.int_expr(depth - 1)} {op} {right})"
-            if choice < 0.6:
+            if choice < 0.5:
                 return f"abs({self.int_expr(depth - 1)})"
-            if choice < 0.8:
+            if choice < 0.62:
                 return f"divmod({self.int_expr(depth - 1)}, {r.choice([2, 3, 5])})[0]"
+            if choice < 0.74:
+                base = r.randint(0, 5)
+                exponent = r.randint(0, 3)
+                if r.random() < 0.5:
+                    return f"pow({base}, {exponent})"
+                return f"pow({base}, {exponent}, {r.choice([5, 7, 11])})"
+            if choice < 0.84:
+                method = r.choice(["bit_length", "bit_count"])
+                positive = r.choice([1, 2, 3, 5, 7, 10, 17, 100])
+                return f"({positive}).{method}()"
+            if choice < 0.92:
+                raw = r.choice(["bytes([1, 0])", "bytes([255, 0])", "bytes([0, 1])"])
+                endian = r.choice(['"big"', '"little"'])
+                return f"int.from_bytes({raw}, {endian})"
             return f"max({self.int_expr(1)}, {self.int_expr(1)}) + min({self.int_expr(1)}, {self.int_expr(1)})"
         return self.int_expr(depth)
 
