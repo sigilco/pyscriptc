@@ -785,6 +785,150 @@ def is_island_diagnostic(
     return top_level_island
 
 
+# The embedded interpreter has no installed package tree of its own, while an
+# islanded module executes its original imports. Carry the small pure-Python
+# compat surface in every island seed behind a lazy meta-path finder: the first
+# `import pyscriptc` still happens where the user source spells it, but it now
+# resolves to the same veneer modules plain CPython uses instead of failing
+# before the program starts (issue #2754).
+_COMPAT_SURFACE_FILES: tuple[tuple[str, str, bool], ...] = (
+    ("pyscriptc", "__init__.py", True),
+    ("pyscriptc._annotations", "_annotations.py", False),
+    ("pyscriptc._runtime_model", "_runtime_model.py", False),
+    ("pyscriptc._runtime_db", "_runtime_db.py", False),
+    ("pyscriptc._runtime_pool", "_runtime_pool.py", False),
+    ("pyscriptc._release", "_release.py", False),
+)
+
+_COMPAT_PRELUDE = """\
+# pyscriptc embedded compat surface: lazy, exact-version veneer modules.
+def _ps_install_pyscriptc_compat():
+    import importlib.abc as _abc, importlib.util as _iu, sys as _sys
+
+    if hasattr(_sys, "_pyscriptc_compat_finder"):
+        return
+    entries = %(modules)r
+
+    class _PsCompatLoader(_abc.Loader):
+        def create_module(self, spec):
+            return None
+
+        def exec_module(self, module):
+            import base64 as _base64, zlib as _zlib
+
+            encoded, _is_package = entries[module.__name__]
+            source = _zlib.decompress(_base64.b64decode(encoded)).decode("utf-8")
+            filename = "<pyscriptc-compat " + module.__name__ + ">"
+            exec(compile(source, filename, "exec"), module.__dict__)
+
+    class _PsCompatFinder(_abc.MetaPathFinder):
+        def find_spec(self, name, path=None, target=None):
+            found = entries.get(name)
+            if found is None:
+                return None
+            _source, is_package = found
+            loader = _PsCompatLoader()
+            spec = _iu.spec_from_loader(name, loader, origin="<pyscriptc-compat>", is_package=is_package)
+            if is_package:
+                spec.submodule_search_locations = []
+            return spec
+
+    finder = _PsCompatFinder()
+    _sys._pyscriptc_compat_finder = finder
+    _sys.meta_path.insert(0, finder)
+
+
+_ps_install_pyscriptc_compat()
+del _ps_install_pyscriptc_compat
+"""
+
+
+_COMPAT_SURFACE_NAMES = frozenset(
+    name
+    for name, filename, _is_package in _COMPAT_SURFACE_FILES
+    if filename == "_release.py" or (Path(__file__).resolve().parent / filename).is_file()
+)
+
+
+def _release_stamp_source() -> bytes:
+    """The release stamp the package metadata implies for this compiler."""
+
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as metadata_version
+
+    try:
+        version = metadata_version("pyscriptc")
+    except PackageNotFoundError:
+        version = "0+unknown"
+    return f'VERSION = "{version}"\n'.encode()
+
+
+def is_compat_surface_module(name: str) -> bool:
+    """True when the embedded facade carries this `pyscriptc` module."""
+
+    return name in _COMPAT_SURFACE_NAMES
+
+
+def _compat_surface_modules() -> dict[str, tuple[str, bool]]:
+    """The compat modules present in this compiler package, compressed."""
+
+    import base64
+    import zlib
+
+    root = Path(__file__).resolve().parent
+    modules: dict[str, tuple[str, bool]] = {}
+    for name, filename, is_package in _COMPAT_SURFACE_FILES:
+        path = root / filename
+        if path.is_file():
+            raw = path.read_bytes()
+        elif filename == "_release.py":
+            raw = _release_stamp_source()
+        else:
+            continue
+        encoded = base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
+        modules[name] = (encoded, is_package)
+    return modules
+
+
+def island_compat_prelude() -> str:
+    """Python source installing the lazy embedded compat finder once."""
+
+    return _COMPAT_PRELUDE % {"modules": _compat_surface_modules()}
+
+
+def inject_island_compat(source: str) -> str:
+    """Install the compat finder inside one island seed source.
+
+    The prelude must follow the module docstring and every `__future__`
+    import: those imports are only legal before other statements, and the
+    embedded interpreter compiles the seed as one module body.
+    """
+
+    prelude = island_compat_prelude()
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return prelude + "\n" + source
+    insert_line = 0
+    index = 0
+    if (
+        tree.body
+        and isinstance(tree.body[0], ast.Expr)
+        and isinstance(tree.body[0].value, ast.Constant)
+        and isinstance(tree.body[0].value.value, str)
+    ):
+        insert_line = tree.body[0].end_lineno or 0
+        index = 1
+    while index < len(tree.body):
+        stmt = tree.body[index]
+        if not (isinstance(stmt, ast.ImportFrom) and stmt.module == "__future__" and not stmt.level):
+            break
+        insert_line = stmt.end_lineno or insert_line
+        index += 1
+    lines = source.splitlines(keepends=True)
+    return "".join(lines[:insert_line]) + prelude + "\n" + "".join(lines[insert_line:])
+
+
 # The program-wide island (Refs #641): when the fallback tier is on and any
 # unit of a multi-module program needs the island, the whole program runs
 # island-side. The seed is a bootstrap that registers every unit's source
@@ -819,6 +963,8 @@ _PS_PROG_NAME = %(prog_name)s
 _PS_BASE = %(base)s
 _PS_SELFPACK = %(selfpack)s
 _PS_SELFPACK_DIR = %(selfpack_dir)s
+
+%(compat)s
 
 
 def _ps_staged():
@@ -1268,6 +1414,8 @@ _PSG_BASE = %(base)s
 _PSG_DATA_DIR = %(data_dir)s
 _PSG_PROG_NAME = %(prog_name)s
 
+%(compat)s
+
 
 def _psg_staged():
     if _PSG_DATA_DIR is None:
@@ -1373,6 +1521,7 @@ def island_group_bootstrap(
         "base": repr(rebase[0] if rebase is not None else ""),
         "data_dir": repr(rebase[1] if rebase is not None else None),
         "prog_name": repr(rebase[2] if rebase is not None else None),
+        "compat": island_compat_prelude(),
     }
 
 
@@ -1479,6 +1628,7 @@ def program_island_source(
         "selfpack_dir": repr(selfpack_dir),
         "main_name": repr(entry),
         "entry_attr": repr(entry_attr),
+        "compat": island_compat_prelude(),
     }
     # The code cache covers the entry only: every other unit already ships
     # as a marshalled code slice in the body blob, so a second marshalled

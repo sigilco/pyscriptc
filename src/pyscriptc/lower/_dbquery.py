@@ -155,7 +155,23 @@ def rewrite_db_queries(tree: ast.Module, names: dict[str, str]) -> tuple[ast.Mod
     )
     added_json = False
     if not has_json:
-        tree.body.insert(0, ast.Import(names=[ast.alias(name="json")]))
+        json_import = ast.Import(names=[ast.alias(name="json")])
+        if tree.body:
+            json_import = ast.fix_missing_locations(ast.copy_location(json_import, tree.body[0]))
+        insert_at = 0
+        if (
+            tree.body
+            and isinstance(tree.body[0], ast.Expr)
+            and isinstance(tree.body[0].value, ast.Constant)
+            and isinstance(tree.body[0].value.value, str)
+        ):
+            insert_at = 1
+        while insert_at < len(tree.body):
+            stmt = tree.body[insert_at]
+            if not (isinstance(stmt, ast.ImportFrom) and stmt.module == "__future__" and not stmt.level):
+                break
+            insert_at += 1
+        tree.body.insert(insert_at, json_import)
         added_json = True
 
     # parse binds as the intrinsic inside the synthesized helpers

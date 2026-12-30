@@ -463,3 +463,92 @@ def test_seed_carries_no_module_source_in_the_binary(tmp_path: Path) -> None:
     assert comp.returncode == 0, comp.stderr
     blob = binary.read_bytes()
     assert b"keyword.kwlist" not in blob
+
+
+def test_program_seed_resolves_the_compat_surface(tmp_path: Path) -> None:
+    """Issue #2754: a whole-program island can import and use the veneers."""
+
+    prog = tmp_path / "prog"
+    _write(
+        prog,
+        {
+            "__main__.py": (
+                "from __future__ import annotations\n"
+                "import sqlite3\n"
+                "from dataclasses import dataclass\n"
+                "from typing import Annotated\n"
+                "from pyscriptc import Field, db_query, dump, parse\n"
+                "from pyscriptc._annotations import island\n"
+                "@island\n"
+                "def marked(x: int) -> int:\n"
+                "    return x + 1\n"
+                "@dataclass\n"
+                "class Item:\n"
+                "    x: Annotated[int, Field(alias='X')]\n"
+                'item = parse(Item, \'{"X": 2, "extra": true}\')\n'
+                "print('parse', item.x, dump(item))\n"
+                "conn = sqlite3.connect(':memory:')\n"
+                "conn.execute('create table item (X integer)')\n"
+                "conn.execute('insert into item values (3)')\n"
+                "print('db', db_query(Item, conn, 'select X from item')[0].x)\n"
+                "print('marked', marked(1))\n"
+            ),
+        },
+    )
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(prog),
+        "--force-island",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    want = subprocess.run(
+        [sys.executable, str(prog / "__main__.py")], capture_output=True, text=True, timeout=120, cwd=prog
+    )
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert (got.stdout, got.stderr) == (want.stdout, want.stderr)
+
+
+def test_stage2_seed_rebinds_erased_compat_imports(tmp_path: Path) -> None:
+    """Issue #2754: a per-definition island seed keeps the compile-time veneer binding."""
+
+    source = tmp_path / "main.py"
+    source.write_text(
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "from pyscriptc import parse\n"
+        "from pyscriptc._annotations import island\n"
+        "@dataclass\n"
+        "class Item:\n"
+        "    x: int\n"
+        "@island\n"
+        "def read() -> int:\n"
+        "    item = parse(Item, '{\"x\": 4}')\n"
+        "    return item.x\n"
+        "print('stage2', read())\n",
+        encoding="utf-8",
+    )
+    binary = tmp_path / "bin"
+    comp = _cli(
+        "compile",
+        str(source),
+        "--fallback=cpython",
+        "--embed-python=host",
+        "--emit",
+        "bin",
+        "-o",
+        str(binary),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    want = subprocess.run([sys.executable, str(source)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    assert got.returncode == want.returncode == 0, (got.stderr, want.stderr)
+    assert (got.stdout, got.stderr) == (want.stdout, want.stderr)
