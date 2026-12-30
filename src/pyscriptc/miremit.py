@@ -2727,7 +2727,7 @@ class MirEmitter(TupleKeyMixin):
             vid = fn.dsts[d]
             if vid < 0 or vid in self.slot_vid_set:
                 continue
-            is_cons = fn.ops[d] == MIR_NEWSEQ
+            is_cons = fn.ops[d] in (MIR_NEWSEQ, MIR_INITCALL)
             if fn.ops[d] == MIR_GETATTR:
                 # The object-field read owns exactly one reference (the
                 # emission's retain) and the result is a temporary - the
@@ -4065,14 +4065,14 @@ class MirEmitter(TupleKeyMixin):
         """The ps_rc_new word of one class: count 1 and the layout id the
         declaration order assigns from PS_LAYOUT_USER_BASE (16) - the same
         numbering the direct lane's `_class_rc_word` uses, since both walk
-        the same module class table. Nothing reads the word back yet."""
+        the same module class table."""
         if not hasattr(self, "_mir_layout_ids"):
             ids: Dict[str, int] = {}
             next_id = 16
             for cls in _items(self.module, "classes"):
                 cls_name = _opt_str(cls, "name")
                 if cls_name and cls_name not in ids:
-                    ids[cls_name] = next_id if next_id < 64 else 0
+                    ids[cls_name] = next_id if next_id < (1 << 30) else 0
                     next_id += 1
             self._mir_layout_ids = ids
         layout = self._mir_layout_ids.get(name, 0)

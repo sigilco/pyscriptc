@@ -28,6 +28,7 @@ from pyscriptc.ffitypes import type_ir
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
     _TRUTHY,
+    _any_accepts,
     _any_contains,
     _assign,
     _attr,
@@ -292,7 +293,12 @@ class ExprMixin(ExprCompareMixin):
             # `T | None` takes a bare T or None by boxing it: heap value with a
             # `_tag` flag and a `_val` field, allocated zeroed (tag false).
             elem = tacc(expect, "elem")
-            if tacc(tacc(value, "type"), "kind") == "none" or types_equal(tacc(value, "type"), elem):
+            if tacc(tacc(value, "type"), "kind") == "none" or (
+                types_equal(tacc(value, "type"), elem)
+                or self._accepts_protocol(elem, tacc(value, "type"))
+                or self._accepts_nominal(elem, tacc(value, "type"))
+                or (_type_kind(elem) == "int" and _type_kind(tacc(value, "type")) == "bool")
+            ):
                 return self._opt_box(
                     None if tacc(tacc(value, "type"), "kind") == "none" else value, expect, span_of(node, self.filename)
                 )
@@ -509,7 +515,7 @@ class ExprMixin(ExprCompareMixin):
             if types_equal(value_type, arm):
                 return index
         for index, arm in enumerate(arms):
-            if self._isinstance_holds(value_type, arm):
+            if self._isinstance_holds(value_type, arm) or self._accepts_protocol(arm, value_type):
                 return index
         return None
 
@@ -760,7 +766,11 @@ class ExprMixin(ExprCompareMixin):
         existing = self.locals.get(name)
         if existing is None:
             tset(self.locals, name, typ)
-        elif not types_equal(existing, typ):
+        elif (
+            not types_equal(existing, typ)
+            and not self._accepts_protocol(existing, typ)
+            and not self._accepts_nominal(existing, typ)
+        ):
             self.fail(node, "PS1003", f"{name} is {_show(existing)}, and the walrus value is {_show(typ)}")
         self.prelude.append(_assign(name, value, span))
         return _name_node(name, self.locals[name], span)
@@ -1019,6 +1029,10 @@ class ExprMixin(ExprCompareMixin):
                 )
         else:
             left = self._expr(node.left)
+            if tacc(tacc(left, "type"), "kind") == "class" and not tget(
+                self.classes.get(tget(tacc(left, "type"), "name", ""), {}), "synthetic"
+            ):
+                left = self._pin_strict(left, self.prelude, span)
             right = self._expr(node.right)
         left_kind = tacc(tacc(left, "type"), "kind")
         right_kind = tacc(tacc(right, "type"), "kind")
@@ -1244,9 +1258,21 @@ class ExprMixin(ExprCompareMixin):
             elem_expect = expect
         elems = [self._expr(elt, elem_expect) for elt in node.elts]
         elem = tacc(elems[0], "type")
-        for item in elems[1:]:
-            if not types_equal(tacc(item, "type"), elem):
-                self.fail(node, "PS1003", "list elements have one type")
+        if elem_expect is not None and _type_kind(elem_expect) == "class":
+            elem = elem_expect
+            for item in elems:
+                item_type = tacc(item, "type")
+                if (
+                    not types_equal(item_type, elem)
+                    and not _any_accepts(elem, item_type)
+                    and not self._accepts_protocol(elem, item_type)
+                    and not self._accepts_nominal(elem, item_type)
+                ):
+                    self.fail(node, "PS1003", "list elements have one type")
+        else:
+            for item in elems[1:]:
+                if not types_equal(tacc(item, "type"), elem):
+                    self.fail(node, "PS1003", "list elements have one type")
         typ = {"kind": "list", "elem": elem}
         if expect and tacc(expect, "kind") == "list":
             if _any_contains(expect) and not _any_contains(typ):
@@ -1417,8 +1443,21 @@ class ExprMixin(ExprCompareMixin):
             # dynamic value sum (issue #1226). Everywhere else the bool
             # dict-value slot stays fenced.
             self.fail(node, "PS2002", "dict values of bool are not lowered")
+        if val_expect is not None and _type_kind(val_expect) == "class":
+            val_t = val_expect
+            for pair in pairs:
+                value_type = tacc(tacc(pair, "value"), "type")
+                if (
+                    not types_equal(value_type, val_t)
+                    and not _any_accepts(val_t, value_type)
+                    and not self._accepts_protocol(val_t, value_type)
+                    and not self._accepts_nominal(val_t, value_type)
+                ):
+                    self.fail(node, "PS1003", "dict entries have one key type and one value type")
         for pair in pairs[1:]:
-            if not types_equal(tacc(tacc(pair, "key"), "type"), key_t) or not types_equal(
+            if not types_equal(tacc(tacc(pair, "key"), "type"), key_t):
+                self.fail(node, "PS1003", "dict entries have one key type and one value type")
+            if not (val_expect is not None and _type_kind(val_expect) == "class") and not types_equal(
                 tacc(tacc(pair, "value"), "type"), val_t
             ):
                 self.fail(node, "PS1003", "dict entries have one key type and one value type")
