@@ -171,7 +171,7 @@ jobs:
       - name: Refuse if the tag already exists
         if: ${{ inputs.stage == 'prepare' }}
         env:
-          TAG: v${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
         run: |
           set -euo pipefail
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
@@ -213,6 +213,7 @@ jobs:
         if: ${{ inputs.stage == 'prepare' && !inputs.dry_run }}
         env:
           VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
           CLASS: ${{ steps.plan.outputs.class }}
           BAR_PASSED: ${{ steps.plan.outputs.bar_passed }}
           BASE_SHA: ${{ steps.plan.outputs.base_sha }}
@@ -244,9 +245,17 @@ jobs:
 
           changelog = Path("CHANGELOG.md")
           text = changelog.read_text()
+          import importlib.util
           import os
+          import sys
+
+          spec = importlib.util.spec_from_file_location("release_bar", ".github/scripts/release_bar.py")
+          release_bar = importlib.util.module_from_spec(spec)
+          sys.modules[spec.name] = release_bar
+          spec.loader.exec_module(release_bar)
 
           version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
           repo = os.environ["GITHUB_REPOSITORY"]
           prev = None
           for line in text.splitlines():
@@ -255,7 +264,7 @@ jobs:
                   if candidate != version:
                       prev = candidate
                       break
-          link = f"[{version}]: https://github.com/{repo}/compare/v{prev}...v{version}" if prev else f"[{version}]: https://github.com/{repo}/releases/tag/v{version}"
+          link = f"[{version}]: https://github.com/{repo}/compare/{release_bar.tag_version(prev)}...{tag}" if prev else f"[{version}]: https://github.com/{repo}/releases/tag/{tag}"
           if f"[{version}]:" not in text:
               text = text.rstrip() + f"\n\n{link}\n"
               changelog.write_text(text)
@@ -268,7 +277,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pyproject.toml CHANGELOG.md uv.lock data/compat
-          msg="chore(release): v$VERSION"
+          msg="chore(release): $TAG"
           if [ "$BAR_PASSED" != "true" ]; then msg="$msg"$'\n\n'"Bar bypassed: $BYPASS_REASON"; fi
           git commit -m "$msg"
           git push origin "$branch"
@@ -283,7 +292,7 @@ jobs:
             echo
             echo "After merge, run cut-release with stage=tag."
           } > /tmp/pr-body.md
-          args=(--base master --head "$branch" --title "chore(release): v$VERSION" --body-file /tmp/pr-body.md)
+          args=(--base master --head "$branch" --title "chore(release): $TAG" --body-file /tmp/pr-body.md)
           ms="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq ".[] | select(.title == \"v$VERSION\" or (.title | startswith(\"v$VERSION \"))) | .title" | head -1)"
           if [ -n "$ms" ]; then args+=(--milestone "$ms"); fi
           url="$(gh pr create "${args[@]}")"
