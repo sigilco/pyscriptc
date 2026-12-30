@@ -3,6 +3,6 @@
   "version": "3.5.2",
   "status": "🟡",
   "ratio": "48/148",
-  "blocking": "construct-other (32), name-resolution (19), type-mismatch (14)",
+  "blocking": "construct-other (32), name-resolution (19), type-mismatch (13)",
   "codes": "PS2002, PS2001, PS1003"
 }

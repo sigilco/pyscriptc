@@ -11,35 +11,35 @@
     "blocked": 109
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 308,
+  "fences": 306,
   "definitions": 319,
   "fenced_definitions": 104,
   "top_families": [
     {
       "family": "unlowered-type-name",
-      "count": 44
+      "count": 45
     },
     {
       "family": "construct-other",
-      "count": 26
+      "count": 25
     },
     {
-      "family": "unlowered-call",
+      "family": "local-inference",
       "count": 12
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 184
+      "count": 185
     },
     {
       "code": "PS1106",
-      "count": 44
+      "count": 45
     },
     {
       "code": "PS2001",
-      "count": 32
+      "count": 30
     }
   ],
   "pypi": "https://pypi.org/project/requests/"
