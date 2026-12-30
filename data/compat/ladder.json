@@ -31,8 +31,8 @@
     "lanes": [
       {
         "lane": "native",
-        "imports": 382,
-        "share": 0.7958
+        "imports": 383,
+        "share": 0.7979
       },
       {
         "lane": "pack",
@@ -46,8 +46,8 @@
       },
       {
         "lane": "island",
-        "imports": 94,
-        "share": 0.1958
+        "imports": 93,
+        "share": 0.1938
       },
       {
         "lane": "absent",
@@ -57,7 +57,7 @@
     ]
   },
   "r0": {
-    "date": "2026-12-25",
+    "date": "2026-12-30",
     "rung": "R0",
     "label": "Vendored real script",
     "corpus": "benchmarks/real_scripts/scripts",
@@ -183,6 +183,12 @@
       },
       {
         "date": "2026-12-25",
+        "passed": 7,
+        "total": 39,
+        "rate": 0.1795
+      },
+      {
+        "date": "2026-12-30",
         "passed": 7,
         "total": 39,
         "rate": 0.1795
