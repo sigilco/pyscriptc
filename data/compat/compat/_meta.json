@@ -44,8 +44,8 @@
     "lanes": [
       {
         "lane": "native",
-        "imports": 382,
-        "share": 0.7958
+        "imports": 383,
+        "share": 0.7979
       },
       {
         "lane": "pack",
@@ -59,8 +59,8 @@
       },
       {
         "lane": "island",
-        "imports": 94,
-        "share": 0.1958
+        "imports": 93,
+        "share": 0.1938
       },
       {
         "lane": "absent",
@@ -78,7 +78,7 @@
       "passed": 7,
       "rate": 0.1795,
       "fences": 222,
-      "date": "2026-12-25",
+      "date": "2026-12-30",
       "blockers": [
         {
           "family": "param-inference",
@@ -199,9 +199,15 @@
           "passed": 7,
           "total": 39,
           "rate": 0.1795
+        },
+        {
+          "date": "2026-12-30",
+          "passed": 7,
+          "total": 39,
+          "rate": 0.1795
         }
       ]
     }
   },
-  "weighted_pass": 1985.5
+  "weighted_pass": 1987.5
 }

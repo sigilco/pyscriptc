@@ -3,8 +3,9 @@
   "label": "builtins",
   "probes": 403,
   "outcomes": {
+    "build-error": 1,
     "excluded": 2,
-    "fence": 183,
+    "fence": 182,
     "pass": 218
   },
   "weighted_pass": 215.3,
@@ -14,6 +15,6 @@
     "PS2002": 26,
     "PS2003": 15,
     "PS1103": 9,
-    "PS1003": 7
+    "PS1003": 6
   }
 }

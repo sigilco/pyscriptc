@@ -1,8 +1,8 @@
 {
-  "compiler_hash": "435df862d8a2877f60c010cc6e19bee970c37cd48fc07449071b685513fbae89",
+  "compiler_hash": "c05bbe7c86376799afcd6c292c7c897895184ae93da59e8a6c0a7b37ae2870cb",
   "oracle": "2/cpython-3.14.9",
-  "wall_s": 514.552,
-  "compile_s": 1679.538,
+  "wall_s": 748.034,
+  "compile_s": 2444.917,
   "cache_hits": 0,
   "weights": {
     "builtins.ArithmeticError": 1.0,
@@ -15102,10 +15102,10 @@
       "id": "builtins.bytearray.pop",
       "area": "builtins",
       "category": "method",
-      "outcome": "fence",
+      "outcome": "build-error",
       "reachable": true,
-      "code": "PS1003",
-      "evidence": "^",
+      "code": "",
+      "evidence": "FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/.cache/pyscriptc/shim/zig'",
       "epic": ""
     },
     {
@@ -20732,20 +20732,20 @@
       "id": "lang.MatchClass.function",
       "area": "language",
       "category": "language",
-      "outcome": "fence",
+      "outcome": "pass",
       "reachable": true,
-      "code": "PS2002",
-      "evidence": "338:14: a class pattern is not lowered",
+      "code": "",
+      "evidence": "",
       "epic": ""
     },
     {
       "id": "lang.MatchClass.method",
       "area": "language",
       "category": "language",
-      "outcome": "fence",
+      "outcome": "pass",
       "reachable": true,
-      "code": "PS2002",
-      "evidence": "^",
+      "code": "",
+      "evidence": "",
       "epic": ""
     },
     {
@@ -28834,8 +28834,8 @@
       "category": "class",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "5:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "5:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -28844,8 +28844,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28854,8 +28854,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28864,8 +28864,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28874,8 +28874,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28884,8 +28884,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28894,8 +28894,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28904,8 +28904,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28914,8 +28914,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28924,8 +28924,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28934,8 +28934,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "9:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "9:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -28944,8 +28944,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "14:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "14:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -28954,8 +28954,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "19:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "19:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -28964,8 +28964,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "24:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "24:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -28974,8 +28974,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "29:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "29:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -28984,8 +28984,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -28994,8 +28994,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "34:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "34:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29004,8 +29004,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29014,8 +29014,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "39:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "39:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29024,8 +29024,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "44:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "44:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29034,8 +29034,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29044,8 +29044,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29054,8 +29054,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29064,8 +29064,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29074,8 +29074,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "49:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "49:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29084,8 +29084,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "54:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "54:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29094,8 +29094,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29104,8 +29104,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29114,8 +29114,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29124,8 +29124,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29134,8 +29134,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29144,8 +29144,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29154,8 +29154,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29164,8 +29164,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29174,8 +29174,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "59:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "59:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29184,8 +29184,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29194,8 +29194,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29204,8 +29204,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29214,8 +29214,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29224,8 +29224,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "64:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "64:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29234,8 +29234,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "69:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "69:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29244,8 +29244,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "74:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "74:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29254,8 +29254,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "79:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "79:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29264,8 +29264,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "84:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "84:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29274,8 +29274,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "89:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "89:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29284,8 +29284,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "94:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "94:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29294,8 +29294,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "99:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "99:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29304,8 +29304,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "104:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "104:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29314,8 +29314,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "109:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "109:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29324,8 +29324,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "114:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "114:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29334,8 +29334,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "119:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "119:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29344,8 +29344,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -29354,8 +29354,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "124:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "124:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29364,8 +29364,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "129:8: the annotation asyncio.events.AbstractEventLoop names a type that is not lowered",
+      "code": "PS2001",
+      "evidence": "129:43: asyncio.AbstractEventLoop is not in the lowered subset of asyncio",
       "epic": ""
     },
     {
@@ -29374,8 +29374,8 @@
       "category": "method",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS1106",
-      "evidence": "(and 1 more fence that follows from it)",
+      "code": "PS2001",
+      "evidence": "^",
       "epic": ""
     },
     {
@@ -33814,7 +33814,7 @@
       "category": "function",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS2001",
+      "code": "PS2003",
       "evidence": "^",
       "epic": ""
     },
@@ -33944,7 +33944,7 @@
       "category": "function",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS2001",
+      "code": "PS2002",
       "evidence": "^",
       "epic": ""
     },
@@ -98605,7 +98605,7 @@
       "outcome": "excluded",
       "reachable": true,
       "code": "",
-      "evidence": "oracle raised         4 function calls in 0.012 seconds\n\n   Ordered by: standard name\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.000    0.000    0.000    0.000 :0(exec)\n        1    0.011    0.011    0.011    0.011 :0(setprofile)\n        1    0.000    0.0",
+      "evidence": "oracle raised         4 function calls in 0.022 seconds\n\n   Ordered by: standard name\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.000    0.000    0.000    0.000 :0(exec)\n        1    0.022    0.022    0.022    0.022 :0(setprofile)\n        1    0.000    0.0",
       "epic": ""
     },
     {
@@ -151145,7 +151145,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 176 more fences)",
+      "evidence": "(and 174 more fences)",
       "epic": ""
     },
     {
@@ -151365,7 +151365,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 532 more fences)",
+      "evidence": "(and 529 more fences)",
       "epic": ""
     },
     {
@@ -151515,7 +151515,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 98 more fences)",
+      "evidence": "(and 99 more fences)",
       "epic": ""
     },
     {
@@ -151555,7 +151555,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 690 more fences)",
+      "evidence": "(and 676 more fences)",
       "epic": ""
     },
     {
@@ -151734,8 +151734,8 @@
       "category": "program",
       "outcome": "fence",
       "reachable": true,
-      "code": "PS2002",
-      "evidence": "(and 5 more fences)",
+      "code": "PS1104",
+      "evidence": "(and 6 more fences)",
       "epic": ""
     },
     {
@@ -151795,7 +151795,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 179 more fences)",
+      "evidence": "(and 187 more fences)",
       "epic": ""
     },
     {
@@ -151915,7 +151915,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 81 more fences)",
+      "evidence": "(and 79 more fences)",
       "epic": ""
     },
     {
@@ -151935,17 +151935,17 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 76 more fences)",
+      "evidence": "(and 75 more fences)",
       "epic": ""
     },
     {
       "id": "top100.pyparsing",
       "area": "top100",
       "category": "program",
-      "outcome": "fence",
+      "outcome": "timeout",
       "reachable": true,
-      "code": "PS2002",
-      "evidence": "(and 414 more fences)",
+      "code": "",
+      "evidence": "compile timed out",
       "epic": ""
     },
     {
@@ -151975,7 +151975,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 92 more fences)",
+      "evidence": "(and 88 more fences)",
       "epic": ""
     },
     {
@@ -152025,7 +152025,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 299 more fences)",
+      "evidence": "(and 297 more fences)",
       "epic": ""
     },
     {
@@ -152165,7 +152165,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 181 more fences)",
+      "evidence": "(and 179 more fences)",
       "epic": ""
     },
     {
@@ -152205,7 +152205,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 241 more fences)",
+      "evidence": "(and 238 more fences)",
       "epic": ""
     },
     {
@@ -152215,7 +152215,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 215 more fences)",
+      "evidence": "(and 216 more fences)",
       "epic": ""
     },
     {
@@ -152265,7 +152265,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 513 more fences)",
+      "evidence": "(and 505 more fences)",
       "epic": ""
     },
     {
@@ -152325,7 +152325,7 @@
       "outcome": "wrong-output",
       "reachable": true,
       "code": "",
-      "evidence": "native '71dca69a16438d7adbaa5c99676dc230' CPython '078fcf041fa037e9fd19a7e8c1e20dbf'",
+      "evidence": "native '0371ec22f4399e31851b4911b5dd8f73' CPython '31c3077d88685194dfedae82e4d78fb2'",
       "epic": ""
     },
     {
@@ -152335,7 +152335,7 @@
       "outcome": "fence",
       "reachable": true,
       "code": "PS2002",
-      "evidence": "(and 373 more fences)",
+      "evidence": "(and 368 more fences)",
       "epic": ""
     },
     {
@@ -152370,67 +152370,68 @@
     }
   ],
   "counts": {
-    "pass": 2644,
-    "fence": 9661,
+    "pass": 2646,
+    "fence": 9657,
+    "build-error": 7,
     "excluded": 1448,
     "crash": 57,
     "wrong-output": 35,
-    "build-error": 6
+    "timeout": 1
   },
   "versions": {
     "3.10": {
       "probes": 12570,
       "counts": {
-        "pass": 2502,
-        "fence": 8754,
+        "pass": 2504,
+        "fence": 8751,
+        "build-error": 2,
         "excluded": 1266,
         "crash": 18,
-        "wrong-output": 29,
-        "build-error": 1
+        "wrong-output": 29
       }
     },
     "3.11": {
       "probes": 13179,
       "counts": {
-        "pass": 2526,
-        "fence": 9225,
+        "pass": 2528,
+        "fence": 9222,
+        "build-error": 2,
         "excluded": 1376,
         "crash": 18,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     },
     "3.12": {
       "probes": 13641,
       "counts": {
-        "pass": 2582,
-        "fence": 9603,
+        "pass": 2584,
+        "fence": 9600,
+        "build-error": 2,
         "excluded": 1404,
         "crash": 18,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     },
     "3.13": {
       "probes": 13468,
       "counts": {
-        "pass": 2574,
-        "fence": 9528,
+        "pass": 2576,
+        "fence": 9525,
+        "build-error": 2,
         "excluded": 1314,
         "crash": 18,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     },
     "3.14": {
       "probes": 13381,
       "counts": {
-        "pass": 2563,
-        "fence": 9522,
+        "pass": 2565,
+        "fence": 9519,
+        "build-error": 2,
         "excluded": 1246,
         "crash": 16,
-        "wrong-output": 33,
-        "build-error": 1
+        "wrong-output": 33
       }
     }
   }
