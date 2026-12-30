@@ -618,7 +618,6 @@ class BoxedResolveMixin:
                 if segment and segment not in seen:
                     segments.append(segment)
                     seen.add(segment)
-        compat_bound: set[str] = set()
         for original in original_tree.body:
             compat = False
             if isinstance(original, ast.Import):
@@ -626,27 +625,10 @@ class BoxedResolveMixin:
             elif isinstance(original, ast.ImportFrom) and not original.level:
                 compat = _boxed.is_compat_surface_module(original.module or "")
             if compat:
-                if isinstance(original, ast.ImportFrom):
-                    compat_bound.update(alias.asname or alias.name for alias in original.names)
                 segment = ast.get_source_segment(self.source, original) or ""
                 if segment and segment not in seen:
                     segments.append(segment)
                     seen.add(segment)
-        # The db/pool desugars can bind a compat intrinsic inside a synthesized
-        # helper even when the user never imported that intrinsic (`parse` is
-        # the db example). Re-seed a public binding for exactly those missing
-        # local names; the facade resolves it lazily.
-        from pyscriptc.lower._parse import COMPAT_MEMBERS
-
-        for local, intrinsic in getattr(self, "parse_names", {}).items():
-            if intrinsic not in COMPAT_MEMBERS or local in compat_bound:
-                continue
-            spelling = f"from pyscriptc import {intrinsic}"
-            if local != intrinsic:
-                spelling += f" as {local}"
-            if spelling not in seen:
-                segments.append(spelling)
-                seen.add(spelling)
 
         def _seed_source_segment(stmt: ast.AST) -> str:
             if getattr(stmt, "_pyscriptc_synthesized", False):
