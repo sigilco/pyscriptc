@@ -368,6 +368,112 @@ class StmtAMixin:
         finally:
             self.opt_unwrap = saved
 
+    def _nonzero_local(self, name: str) -> bool:
+        """Whether `name` is a local int eligible for the phantom nonzero proof.
+
+        Closure cells are outside the proof discipline: a nested function can
+        rebind its captured outer int between the guard and the division,
+        including through `nonlocal`. The spike stays conservative and drops
+        every proof in a function whose body contains any nested callable.
+        """
+        typ = self.locals.get(name)
+        if typ is None or _type_kind(typ) != "int" or name in self.fn_globals or name in self.fn_nonlocals:
+            return False
+        scan = getattr(self, "_nonzero_closure_scan", None)
+        if scan is None or scan[0] is not self.fn_body:
+            has_nested_callable = any(
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+                for stmt in self.fn_body
+                for node in ast.walk(stmt)
+            )
+            scan = (self.fn_body, has_nested_callable)
+            self._nonzero_closure_scan = scan
+        return not scan[1]
+
+    def _zero_literal(self, node: ast.expr) -> bool:
+        """Whether `node` is exactly a numeric zero literal, excluding bool."""
+        return isinstance(node, ast.Constant) and type(node.value) in {int, float} and node.value == 0
+
+    def _nonzero_names(self, test: ast.expr) -> tuple[set[str], set[str]]:
+        """The int locals a test proves nonzero when true and when false.
+
+        A walrus inside the test invalidates the proof conservatively: the
+        comparison may have read the old value before the test rebinds the
+        name, so the branch cannot reuse the fact.
+        """
+        yes, no = self._nonzero_names_unfiltered(test)
+        yes = {name for name in yes if not self._key_rebinds(name, test)}
+        no = {name for name in no if not self._key_rebinds(name, test)}
+        return yes, no
+
+    def _nonzero_names_unfiltered(self, test: ast.expr) -> tuple[set[str], set[str]]:
+        """The proof lattice before walrus invalidation.
+
+        This is the refinement spike's proof source: the fact stays in the
+        compiler, never in the int representation. `x != 0` proves x on its
+        true arm, `x == 0` proves it on the false arm, a bare int truth test
+        proves it on the true arm, `not` swaps the arms, `and` carries every
+        operand's true proof, and `or` keeps only the proof every operand
+        shares. Zero-valued arms are not tracked because they buy no
+        division fact.
+        """
+        empty: set[str] = set()
+        if isinstance(test, ast.BoolOp):
+            if isinstance(test.op, ast.And):
+                trues: set[str] = set()
+                for value in test.values:
+                    part_true, _ = self._nonzero_names_unfiltered(value)
+                    trues.update(part_true)
+                return trues, empty
+            if isinstance(test.op, ast.Or):
+                true_parts: list[set[str]] = []
+                for value in test.values:
+                    part_true, _ = self._nonzero_names_unfiltered(value)
+                    true_parts.append(part_true)
+                if not true_parts:
+                    return empty, empty
+                shared = set(true_parts[0])
+                for part in true_parts[1:]:
+                    shared.intersection_update(part)
+                return shared, empty
+            return empty, empty
+        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+            yes, no = self._nonzero_names_unfiltered(test.operand)
+            return no, yes
+        if isinstance(test, ast.Name) and self._nonzero_local(test.id):
+            return {test.id}, empty
+        if isinstance(test, ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
+            name: str | None = None
+            if isinstance(test.left, ast.Name) and self._zero_literal(test.comparators[0]):
+                name = test.left.id
+            elif self._zero_literal(test.left) and isinstance(test.comparators[0], ast.Name):
+                name = test.comparators[0].id
+            if name is not None and self._nonzero_local(name):
+                if isinstance(test.ops[0], ast.NotEq):
+                    return {name}, empty
+                if isinstance(test.ops[0], ast.Eq):
+                    return empty, {name}
+        return empty, empty
+
+    def _narrowed_nonzero(self, names: set[str], scope: list[ast.stmt] | ast.expr, body: Any) -> Any:
+        """Run `body()` with the phantom nonzero proofs `names` carries."""
+        if isinstance(scope, list):
+            # A statement-list scope does not refuse the proof over a later
+            # rebinding: the `_body` loop invalidates the fact statement by
+            # statement, so a use before the rebinding still lowers under
+            # the proof and a use after it does not.
+            usable = {name for name in names if self._nonzero_local(name)}
+        else:
+            # An expression scope has no per-statement flow, so it keeps
+            # the blanket rebinding refusal.
+            usable = {name for name in names if self._nonzero_local(name) and not self._key_rebinds(name, [scope])}
+        saved = set(self.nonzero_ints)
+        self.nonzero_ints.update(usable)
+        try:
+            return body()
+        finally:
+            self.nonzero_ints = saved
+
     def _stmt_rebinds(self, stmt: ast.stmt, name: str) -> bool:
         """Whether one statement rebinds `name` (issue #1280).
 

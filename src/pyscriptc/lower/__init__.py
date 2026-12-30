@@ -671,6 +671,10 @@ class Lowerer(
         # #1677): inside the taken branch a read of x projects the payload
         # out of the tagged cell typed as the arm. name -> arm type.
         self.union_narrow: dict[str, dict[str, Any]] = {}
+        # Zero-cost int refinements proved by guards in the current flow:
+        # a name in this set carries the phantom nonzero fact and no runtime
+        # representation changes.
+        self.nonzero_ints: set[str] = set()
         # Proven element types of Any-container reads (issue #781), keyed by
         # the read node's (line, col): the emitter loads the proven LLVM
         # shape out of the unresolved cell.
@@ -688,6 +692,12 @@ class Lowerer(
         # The aliases being resolved right now (issue #413): a cycle in the
         # alias chain fences instead of recursing forever.
         self.type_alias_stack: set[str] = set()
+        # `UserId = NewType("UserId", int)` binds a phantom type: the name is
+        # a distinct type in every annotation, its representation is the
+        # base type's unchanged, and the constructor call is the zero-cost
+        # retyping of its one argument. The value is the base type node,
+        # itself phantom-marked when the chain spells NewType over NewType.
+        self.newtypes: dict[str, dict[str, Any]] = {}
         # User exception classes take codes after the builtin table (1–8).
         self.exc_n = USER_EXC_BASE
         # TypeVar erasure (tier-2): name -> bound type or None when unbound.
@@ -1020,6 +1030,7 @@ class Lowerer(
                     tset(self.constants, name, {"kind": "const", "value": None, "type": _type_rt({"kind": "none"})})
                 self.frozen_names = set()
                 self.opt_unwrap = {}
+                self.nonzero_ints = set()
                 self.boxed_names = set()
                 self.fn_body = list(fn.body)
                 self.tv_subst = mapping
@@ -1120,6 +1131,7 @@ class Lowerer(
             self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
             self.frozen_names = set()
             self.opt_unwrap = {}
+            self.nonzero_ints = set()
             self.boxed_names = set()
             self.fn_body = list(fn.body)
             saved_bindings = dict(self.bindings)
@@ -1552,6 +1564,7 @@ class Lowerer(
         saved_unwrap = dict(self.opt_unwrap)
         saved_dyn = dict(self.dyn_narrow)
         saved_union = dict(self.union_narrow)
+        saved_nonzero = set(self.nonzero_ints)
         try:
             for index, stmt in enumerate(statements):
                 if _is_docstring(stmt):
@@ -1574,6 +1587,9 @@ class Lowerer(
                 for name in list(self.union_narrow):
                     if self._stmt_rebinds(stmt, name):
                         self.union_narrow.pop(name)
+                for name in list(self.nonzero_ints):
+                    if self._stmt_rebinds(stmt, name):
+                        self.nonzero_ints.discard(name)
                 # `if x is None: <arm always exits>` (or any test that proves
                 # x set when the other arm is the only one left) narrows x to
                 # its tagged value for the rest of this body, unless a later
@@ -1605,6 +1621,11 @@ class Lowerer(
                     for name, arm in uni_proven.items():
                         if not self._key_rebinds(name, rest):
                             tset(self.union_narrow, name, arm)
+                    nz_true, nz_false = self._nonzero_names(stmt.test)
+                    nz_proven = nz_false if then_exits and not else_exits else nz_true if else_exits else set()
+                    for name in nz_proven:
+                        if self._nonzero_local(name) and not self._key_rebinds(name, rest):
+                            self.nonzero_ints.add(name)
                     # `if x is None: x = <str>` (the arm assigns a concrete
                     # value, the test proves the None arm was the only way
                     # x stayed unset) narrows x to the assigned type for the
@@ -1636,6 +1657,10 @@ class Lowerer(
                     for name, arm in uni_true.items():
                         if not self._key_rebinds(name, rest):
                             tset(self.union_narrow, name, arm)
+                    nz_true, _ = self._nonzero_names(stmt.test)
+                    for name in nz_true:
+                        if self._nonzero_local(name) and not self._key_rebinds(name, rest):
+                            self.nonzero_ints.add(name)
                 skips = (self.break_flag is not None and _stmt_breaks_this_loop(stmt)) or (
                     self.continue_flag is not None and _stmt_continues_this_loop(stmt)
                 )
@@ -1649,6 +1674,7 @@ class Lowerer(
             self.opt_unwrap = saved_unwrap
             self.dyn_narrow = saved_dyn
             self.union_narrow = saved_union
+            self.nonzero_ints = saved_nonzero
 
     def _bool_cond(self, node: ast.expr) -> dict[str, Any]:
         if isinstance(node, ast.BoolOp):
@@ -1681,6 +1707,7 @@ class Lowerer(
             or _any_accepts(want, got)
             or self._accepts_protocol(want, got)
             or self._accepts_nominal(want, got)
+            or self._accepts_phantom(want, got)
         ):
             return
         added = self._nominal_subclass_field(want, got)
@@ -1699,6 +1726,7 @@ class Lowerer(
             or _any_accepts(want, got)
             or self._accepts_protocol(want, got)
             or self._accepts_nominal(want, got)
+            or self._accepts_phantom(want, got)
         ):
             return
         added = self._nominal_subclass_field(want, got)

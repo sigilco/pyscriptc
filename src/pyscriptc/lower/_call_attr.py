@@ -2536,6 +2536,7 @@ class CallAttrMixin:
                 and not _any_accepts(elem, tacc(value, "type"))
                 and not self._accepts_protocol(elem, tacc(value, "type"))
                 and not self._accepts_nominal(elem, tacc(value, "type"))
+                and not self._accepts_phantom(elem, tacc(value, "type"))
             ):
                 self.fail(node, "PS1003", "list.append takes an element of that list")
             push = _ir.call(

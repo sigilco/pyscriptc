@@ -1980,6 +1980,10 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 if tv_call is not None:
                     self._declare_typevar(target, tv_call, stmt)
                     return
+                newtype_call = self._newtype_call(stmt.value)
+                if newtype_call is not None:
+                    self._declare_newtype(target, newtype_call, stmt)
+                    return
                 if isinstance(stmt.value, ast.Name) and (const := self._module_const_container(stmt.value)) is not None:
                     # `ys = xs` freezes a copy of the constant's literal at
                     # bind time: CPython would alias the one container, and a

@@ -56,6 +56,8 @@ _INT_HELPER = {
     "*": "imul",
     "//": "floordiv",
     "%": "imod",
+    "//nz": "floordivnz",
+    "%nz": "imodnz",
     "<<": "ishl",
     ">>": "ishr",
 }

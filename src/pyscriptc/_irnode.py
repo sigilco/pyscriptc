@@ -104,6 +104,11 @@ class T:
     name: str = ""
     label: str = ""
     flags: int = 0
+    # The NewType phantom marker: the compile-time proof name a value of
+    # the representation type carries. Empty on every plain type; the
+    # runtime representation never changes, so the word is compile-time
+    # metadata exactly like the static NewType rule it implements.
+    phantom: str = ""
 
 
 @dataclass
