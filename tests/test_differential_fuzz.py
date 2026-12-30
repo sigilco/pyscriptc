@@ -160,3 +160,19 @@ def test_seed_63_carries_to_bytes_hex_conversion() -> None:
 
 def test_seed_17_carries_int_from_bytes() -> None:
     _assert_seed_contains(17, 'int.from_bytes(bytes([1, 0]), "little")')
+
+
+def test_seed_5_carries_float_arithmetic() -> None:
+    _assert_seed_contains(5, "fa5: float = -1.25", "fa5 + fb5", "fa5 // 1.0", "fa5 % 1.0")
+
+
+def test_seed_0_carries_float_conversion_and_rounding() -> None:
+    _assert_seed_contains(0, "int(fa7)", "round(fa7, 1)", "fa7.is_integer()")
+
+
+def test_seed_3_carries_mixed_float_arithmetic() -> None:
+    _assert_seed_contains(3, "fa6 + 3", "pow(1.5, 2)", "divmod(fa6, 0.5)")
+
+
+def test_seed_8_carries_float_containers() -> None:
+    _assert_seed_contains(8, "fl4: list[float]", "sorted(fl4)", "fd4: dict[str, float]", 'fd4.get("zz", 2.5)')

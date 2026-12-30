@@ -12,10 +12,8 @@ ledger entries is noise, not signal:
 
 * ints stay small (|v| < 2^20 arithmetic depth limited) so i64 overflow
   (divergence 1) cannot fire;
-* floats print only through repr of values the shortest-spelling search
-  spells identically — whole floats are excluded from the pool (divergence
-  36), arithmetic results print rounded through repr(float) only when the
-  value is non-whole;
+* float shapes use bounded non-whole constants and nonzero divisors whose
+  results stay below the exponent-notation magnitudes of divergences 36/61;
 * mutation-aliasing shapes (divergences 50/51) are not generated: a container
   is either mutated or aliased, never both — the generator simply never
   aliases containers at all;
@@ -1024,6 +1022,55 @@ class Gen:
         self.emit(f'{mapping}["a"].append({extra})')
         self.emit(f'print({mapping}["a"], len({mapping}))')
 
+    def float_stmt(self) -> None:
+        """Bounded float arithmetic, conversion and container shapes.
+
+        The constants stay below the exponent-notation magnitudes of
+        divergences 36/61 and the divisors are nonzero literals, so the
+        comparison exercises arithmetic and ownership semantics rather than
+        rediscovering the ledgered spelling gaps.
+        """
+        self.counters += 1
+        first = f"fa{self.counters}"
+        second = f"fb{self.counters}"
+        smalls = [0.25, 0.5, 0.75, 1.25, 1.5, 1.75]
+        a = self.rng.choice(smalls + [-v for v in smalls])
+        b = self.rng.choice(smalls)
+        divisor = self.rng.choice([0.25, 0.5, 1.0, 1.5])
+        self.emit(f"{first}: float = {a!r}")
+        self.emit(f"{second}: float = {b!r}")
+        shape = self.rng.random()
+        if shape < 0.28:
+            self.emit(f"print({first} + {second}, {first} - {second}, {first} * {second}, {first} / {divisor!r})")
+            self.emit(f"print(-{first}, abs(-{first}), {first} // {divisor!r}, {first} % {divisor!r})")
+        elif shape < 0.55:
+            whole = self.rng.randint(1, 3)
+            self.emit(f'print(int({first}), float({whole}), str({first}) + "x")')
+            self.emit(f"print(round({first}, 1), round({first}), round({first} + 0.05, 1))")
+            self.emit(f"print({first}.is_integer(), (2.0).is_integer())")
+        elif shape < 0.78:
+            whole = self.rng.randint(1, 3)
+            base = self.rng.choice([0.5, 1.5])
+            self.emit(f"print(1 / 2, 3 / 2, {first} + {whole}, {whole} * {second})")
+            self.emit(f"print(min({first}, {second}), max({first}, {second}), pow({base!r}, 2))")
+            self.emit(f"print(divmod({first}, {divisor!r}))")
+        else:
+            third = self.rng.choice(smalls)
+            extra = self.rng.choice(smalls)
+            values = f"fl{self.counters}"
+            item = f"fx{self.counters}"
+            mapping = f"fd{self.counters}"
+            self.emit(f"{values}: list[float] = [{first}, {second}, {third!r}]")
+            self.emit(f"print(sum({values}), min({values}), max({values}), sorted({values}))")
+            self.emit(f"{values}.append({extra!r})")
+            self.emit(f"print({values}, len({values}), {values}[0])")
+            self.emit(f"for {item} in {values}:")
+            self.ind += 1
+            self.emit(f"print({item} * 2.0)")
+            self.ind -= 1
+            self.emit(f'{mapping}: dict[str, float] = {{"a": {first}, "b": {second}}}')
+            self.emit(f'print({mapping}["a"], sorted({mapping}), {mapping}.get("zz", 2.5))')
+
     def nested_exception_stmt(self) -> None:
         """Nested caught-exception control flow outside traceback divergence territory."""
         self.counters += 1
@@ -1109,6 +1156,10 @@ class Gen:
             else:
                 self.nested_container_mutation_stmt()
         self.call_helper_stmt()
+        # Appending the float shape after the existing grammar consumes no
+        # entropy earlier, so the established seed pins keep their meanings
+        # while every generated program also exercises the float surface.
+        self.float_stmt()
         body = "\n".join(self.lines)
         return (
             "# SPDX-License-Identifier: Apache-2.0\n"
