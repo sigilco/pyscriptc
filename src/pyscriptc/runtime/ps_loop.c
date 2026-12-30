@@ -572,9 +572,11 @@ int64_t ps_cfuture_cancel(void *future_box) {
 static int32_t ps_cfuture_wait(void *future_box, double timeout, int32_t timed) {
     PsCFuture *future = (PsCFuture *)future_box;
     struct timespec deadline;
-    if (timed && timeout != timeout) {
-        /* CPython's lock wait treats a NaN timeout like an already-expired
-           one; do not feed NaN into the timespec conversion. */
+    if (timed && (timeout != timeout || timeout < 0.0)) {
+        /* NaN and negative timeouts are already expired in CPython. The
+           clamp matters for negative fractions: C truncation otherwise
+           leaves a negative nanoseconds field and pthread_cond_timedwait
+           returns EINVAL forever. */
         timeout = 0.0;
     }
     if (timed) {

@@ -78,6 +78,10 @@ def worker(loop: asyncio.AbstractEventLoop) -> None:
     except concurrent.futures.TimeoutError:
         print("negative timeout")
     try:
+        ftime.result(-0.1)
+    except concurrent.futures.TimeoutError:
+        print("fractional negative timeout")
+    try:
         ftime.result(0.01)
     except concurrent.futures.TimeoutError:
         print("timeout")
