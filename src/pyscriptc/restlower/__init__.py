@@ -19,10 +19,12 @@ from pyscriptc.restlower._argparse import _parser
 from pyscriptc.restlower._asyncio import (
     _asyncio_create_task,
     _asyncio_gather,
+    _asyncio_get_running_loop,
     _asyncio_run,
     _asyncio_sleep,
     _asyncio_timeout,
     _asyncio_wait_for,
+    _run_coroutine_threadsafe,
 )
 from pyscriptc.restlower._asyncio_proc import (
     _create_subprocess_exec,
@@ -279,6 +281,8 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("tempfile", "mkstemp"): lambda lo, node, span, expect, attr: _mkstemp(lo, node, span),
     ("functools", "partial"): lambda lo, node, span, expect, attr: lo._partial_callable(node, span),
     ("asyncio", "run"): _asyncio_run,
+    ("asyncio", "get_running_loop"): _asyncio_get_running_loop,
+    ("asyncio", "run_coroutine_threadsafe"): _run_coroutine_threadsafe,
     ("asyncio", "sleep"): _asyncio_sleep,
     ("asyncio", "gather"): _asyncio_gather,
     ("asyncio", "create_task"): _asyncio_create_task,

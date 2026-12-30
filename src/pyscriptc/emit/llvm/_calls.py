@@ -339,6 +339,20 @@ class CallsMixin(EmitterBase):
                 return self._emit_deque_load(expr, values)
             if symbol == "ps_task_result":
                 return self._emit_task_result(expr, values)
+            if symbol in {"ps_cfuture_result", "ps_cfuture_result_wait"}:
+                elem = typ
+                mem = "i8" if self._type_kind(elem) == "none" else _memory_type(elem)
+                size = 0 if self._type_kind(elem) == "none" else _elem_size(elem)
+                out = self._alloca(mem)
+                if symbol == "ps_cfuture_result":
+                    self._abi_decl(symbol, "void", ["ptr", "double", "i64", "ptr"])
+                    self._call_void(symbol, [f"ptr {values[0]}", f"double {values[1]}", f"i64 {size}", f"ptr {out}"])
+                else:
+                    self._abi_decl(symbol, "void", ["ptr", "i64", "ptr"])
+                    self._call_void(symbol, [f"ptr {values[0]}", f"i64 {size}", f"ptr {out}"])
+                if self._type_kind(elem) == "none":
+                    return "0"
+                return self._widen_cell(elem, out)
             if symbol == "ps_queue_put":
                 # The item travels as a pointer to a stashed slot, the shape
                 # `deque.append` uses: the queue stores element-sized slots.
@@ -638,6 +652,8 @@ class CallsMixin(EmitterBase):
                         f"i64 {style}",
                     ],
                 )
+            if symbol == "ps_loop_call_threadsafe":
+                return self._emit_loop_call_threadsafe(expr, values)
             if symbol == "ps_thread_new":
                 return self._emit_thread_new(expr)
             if symbol == "ps_timer_new":

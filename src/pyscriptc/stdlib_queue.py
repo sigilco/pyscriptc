@@ -57,6 +57,7 @@ QUEUE: tuple[str, ...] = (
     "logging",
     "asyncio",
     "asyncio.subprocess",
+    "concurrent.futures",
     "subprocess",
     "socket",
     "ssl",

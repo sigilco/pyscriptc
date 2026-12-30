@@ -328,3 +328,27 @@ def test_release_notes_tag_parsing():
     assert m and m.group(2) == "beta"
     assert rn.PRE_TAG.match("v0.6.0-rc.2").group(2) == "rc"
     assert rn.PRE_TAG.match("v0.5.1") is None
+
+
+def test_perf_smoke_result_reads_the_runner_status(tmp_path):
+    result = tmp_path / "perf.json"
+    result.write_text('{"status":"manual","detail":"reference absent"}', encoding="utf-8")
+    check = rb.perf_smoke_result(result)
+    assert check.name == "perf smoke"
+    assert check.status == "manual"
+    assert check.detail == "reference absent"
+
+
+def test_perf_smoke_result_missing_file_fails_loudly(tmp_path):
+    check = rb.perf_smoke_result(tmp_path / "absent.json")
+    assert check.status == "fail"
+    assert "missing" in check.detail
+
+
+def test_evaluate_includes_the_perf_smoke_check():
+    stats = rb.Stats(commits=commits(12, "fix(cli): x", SRC), merged_prs=0, hours_since_tag=20, rehearsed=True)
+    perf = rb.Check("perf smoke", "fail", "dict-64k regressed")
+    checks = rb.evaluate("patch", "0.4.1", stats, TH, perf_smoke=perf)
+    assert "perf smoke" in failing(checks)
+    assert checks[-2].name == "perf smoke"
+    assert checks[-1].name == "rehearsal"

@@ -16,6 +16,7 @@ C_NAMES = {
     "TimeoutError": "PS_TIMEOUT",
     "Empty": "PS_QUEUE_EMPTY",
     "Full": "PS_QUEUE_FULL",
+    "ConcurrentCancelledError": "PS_CONCURRENT_CANCELLED",
 }
 
 
@@ -41,7 +42,7 @@ def test_reserved_codes_mirror_header() -> None:
 
 def test_reserved_codes_are_disjoint_and_out_of_user_range() -> None:
     codes = list(RESERVED_EXCEPTIONS.values())
-    assert len(set(codes)) == 6
+    assert len(set(codes)) == 7
     assert min(codes) >= RESERVED_EXC_BASE > USER_EXC_BASE
     assert max(codes) < 2**31 - 1
     assert not set(codes) & set(EXCEPTIONS.values())
@@ -52,4 +53,5 @@ def test_runtime_names_reserved_codes() -> None:
     # split; the zig switch-arm syntax differs from the C switch it ports.
     text = (RUNTIME / "ps_exc.zig").read_text()
     for name, cname in C_NAMES.items():
-        assert f'{cname} => return "{name}"' in text
+        display = "CancelledError" if name == "ConcurrentCancelledError" else name
+        assert f'{cname} => return "{display}"' in text

@@ -22,7 +22,7 @@ The lowered surface of the `threading` module:
 
 `queue.Queue`, `LifoQueue` and `SimpleQueue` lower with `put`/`get`/`task_done`/`join`/`empty`/`full`/`qsize` and are the preferred handoff mechanism. `threading.local`, `threading.Timer`, `threading.current_thread` and `main_thread` are not in the subset.
 
-`asyncio.to_thread` is also lowered, with its own receipt probes, so CPU-bound work can leave the event loop thread in async programs.
+`asyncio.to_thread` is also lowered, with its own receipt probes, so CPU-bound work can leave the event loop thread in async programs. The reverse direction is lowered too: a worker can call back into the loop through the reverse bridge below.
 
 ## The five patterns that cover almost everything
 
@@ -67,6 +67,24 @@ def worker(q: queue.Queue, out: queue.Queue) -> None:
 
 Allocation never reclaims, so memory grows monotonically with total work performed, on every thread. For bounded work (a parallel build step, a fan-out computation) this is irrelevant. For a threaded server processing unbounded requests it is the central capacity fact: measure before committing, and prefer process-level restartability or the async lane for genuinely long-running services. The reasoning behind this tradeoff is in the memory model page's allocation section.
 
+## The reverse asyncio bridge
+
+Inside a running coroutine, `asyncio.get_running_loop()` answers the opaque loop handle. Pass that handle to a worker as a `threading.Thread` argument; the worker can then use the two cross-thread entry points:
+
+| construct | notes |
+| --- | --- |
+| `loop.call_soon_threadsafe(callback, *args)` | `callback` must return `None` and every parameter must be bound by positional `args`; arguments narrow to scalar, `str` and `bytes` values; the callback runs on the loop thread; the handle object CPython returns is not represented, so the call evaluates as a statement |
+| `asyncio.run_coroutine_threadsafe(coro, loop)` | only the loop thread creates and drives the task; the worker receives a `concurrent.futures.Future[T]` |
+| `loop.is_closed()` | safe to call while holding a stale handle; a handle never becomes valid again after its run ends |
+
+The future surface is `done()`, `result(timeout=None)`, `exception(timeout=None)`, `cancel()` and `cancelled()`. A coroutine result crossing the bridge is narrowed to `None`, `int`, `float`, `bool`, `str` and `bytes`; container and class-instance results fence at compile time until the ownership proof types land. `result()` re-raises the coroutine's exception in the waiting worker, timeout uses `concurrent.futures.TimeoutError`, and cancellation uses the distinct `concurrent.futures.CancelledError` class. An exception raised inside a reverse callback is reported as an event-loop callback exception and the loop keeps running; pyscriptc does not yet format CPython's full callback traceback or expose `loop.call_exception_handler`.
+
+The loop still has to be running when the worker submits. Like CPython, a submission after the run closes raises `RuntimeError`, so a program that starts a worker immediately before its root task returns needs another synchronization point that keeps the run alive until the worker has handed work back.
+
+The bridge is a synchronizing handoff, not a license to share mutable objects. Scalar callback arguments are copied into the bound closure; `str` and `bytes` are immutable values the runtime retains across the handoff. Mutable containers and class instances fence at compile time as explicit callback arguments. Captured state inside a callable or coroutine still follows the memory-model publication rules. Coroutine objects cross by ownership handoff: the worker creates the object, the loop thread becomes the only thread that drives it.
+
+On the WASI targets the reverse bridge is native-only, like extra threads generally: a compile that reaches it is refused before linking. This is also the explicit turn-taking boundary for browser-style wasm hosts. An internal pyscriptc task is scheduler-local; if it waits for progress that requires the host to run another task or re-enter the module, a synchronous WASI command cannot make that progress. Host-mediated wasm concurrency needs a host yield/bridge design rather than this pthread-backed surface.
+
 ## Relationship to the asyncio lane
 
-Threads and asyncio solve different problems in compiled programs. asyncio (single-threaded, one loop) is the right lane for IO-concurrent work: many sockets, many timers, one thread, no synchronization questions at all. Threads are the lane for CPU-parallel work and for calling blocking libraries. The two compose through `asyncio.to_thread`, which is the sanctioned way to push blocking work off the loop thread; the reverse direction, talking to the loop from a worker thread, is confined to the runtime's own wakeup path and is not user surface today.
+Threads and asyncio solve different problems in compiled programs. asyncio (single-threaded, one loop) is the right lane for IO-concurrent work: many sockets, many timers, one thread, no synchronization questions at all. Threads are the lane for CPU-parallel work and for calling blocking libraries. The two compose in both directions: `asyncio.to_thread` pushes blocking work off the loop thread, and the reverse bridge injects loop callbacks or coroutines back from a worker.

@@ -182,6 +182,7 @@ RESERVED_EXCEPTIONS: dict[str, int] = {
     "TimeoutError": 0x7FFFFFF3,
     "Empty": 0x7FFFFFF4,
     "Full": 0x7FFFFFF5,
+    "ConcurrentCancelledError": 0x7FFFFFF6,
 }
 
 # params are type kinds. return is a type kind, or "self" for the receiver's type.

@@ -29,6 +29,8 @@ live setjmp outside the frame's own try).
 
 #include "ps_rt.h"
 
+#include <errno.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -178,6 +180,10 @@ struct PsTask {
     void **waiters;
     int64_t waiter_len;
     int64_t waiter_cap;
+    /* A reverse-bridge future linked to this task. Only the loop thread
+       writes the task side; completion publishes through the future's own
+       mutex so the waiting worker never reads this record. */
+    void *future;
     /* The task groups this task belongs to (ps_tg_add links them). The
        failure of a member cancels every sibling at completion — CPython's
        abort scheduling — rather than when the join discovers it. */
@@ -279,6 +285,42 @@ static void *ps_current_task;
    calling frame after the loop drains, CPython's propagation across the
    run boundary. */
 static void *ps_root_frame;
+/* Set once the root task has completed and the run has cancelled the rest.
+   `asyncio.run` is not done when the event rows happen to be empty: it is
+   done when the root has completed and shutdown cancellation has drained. */
+static int32_t ps_run_shutdown;
+/* The task-table length when run shutdown started. Tasks created by cleanup
+   after that point may run while the shutdown drain is active, but CPython
+   does not add them to the cancellation gather: they are dropped if still
+   pending when the original cleanup tasks finish. */
+static int64_t ps_run_shutdown_len;
+/* The root completion is not the cancellation itself: CPython first runs
+   the ready tasks that were already queued when that completion was
+   observed, then the run shutdown begins. `barrier` is the tail of that
+   queue segment; tasks appended behind it are outside the pre-shutdown
+   drain. */
+static int32_t ps_run_shutdown_waiting;
+static PsTask *ps_run_shutdown_barrier;
+
+/* The deterministic test clock (PYSC_ASYNC_VIRTUAL_CLOCK=1). The mode is
+   deliberately explicit: production runs keep CLOCK_MONOTONIC, while an
+   opt-in test run starts at virtual time zero and jumps to the next timer
+   only when no ready task remains. External event sources are refused in
+   this mode because their completion has no deterministic virtual time. */
+static double ps_virtual_now;
+static int32_t ps_virtual_active = -1;
+
+static int32_t ps_virtual_clock_on(void) {
+    if (ps_virtual_active < 0) {
+        const char *v = getenv("PYSC_ASYNC_VIRTUAL_CLOCK");
+        ps_virtual_active = (v != NULL && v[0] != '\0' && !(v[0] == '0' && v[1] == '\0')) ? 1 : 0;
+    }
+    return ps_virtual_active;
+}
+
+int32_t ps_loop_test_clock(void) {
+    return ps_virtual_clock_on();
+}
 
 /* The task that is running right now. The cooperative primitives in
 ps_async.c park the running task, so they need to name it. */
@@ -295,7 +337,426 @@ typedef struct {
 static PsGather ps_gathers[256];
 static int64_t ps_gather_len = 0;
 
+/* --- the reverse thread bridge -------------------------------------------
+
+`asyncio.get_running_loop()` exposes the one implicit loop as an opaque
+record. The record is per run: an object captured in one `asyncio.run` is
+closed forever when that run ends, even when a later run starts. Worker
+threads never write the loop's ready queue. They append rows to this
+mutex-protected FIFO and write the poller's self-pipe; the loop thread is
+the only consumer, so the push is the synchronizing edge the memory model
+requires. */
+
+typedef void (*ps_bridge_call_fn)(void *env);
+
+typedef struct PsLoopId {
+    uint64_t generation;
+    int32_t open;
+} PsLoopId;
+
+typedef struct PsCFuture {
+    pthread_mutex_t lock;
+    pthread_cond_t done;
+    int32_t state;
+    int32_t cancel_requested;
+    int64_t result_size;
+    int32_t result_retain;
+    void *result;
+    void *exc;
+    void *task;
+    void *loop;
+} PsCFuture;
+
+enum {
+    PS_CFUTURE_PENDING = 0,
+    PS_CFUTURE_RESULT = 1,
+    PS_CFUTURE_CANCELLED = 2,
+    PS_CFUTURE_EXCEPTION = 3
+};
+
+enum {
+    PS_BRIDGE_CALLBACK = 1,
+    PS_BRIDGE_CORO = 2,
+    PS_BRIDGE_CANCEL = 3
+};
+
+typedef struct PsBridgeRow {
+    struct PsBridgeRow *next;
+    int32_t kind;
+    void *first;
+    void *second;
+} PsBridgeRow;
+
+static pthread_mutex_t ps_bridge_lock = PTHREAD_MUTEX_INITIALIZER;
+static PsBridgeRow *ps_bridge_head = NULL;
+static PsBridgeRow *ps_bridge_tail = NULL;
+static int64_t ps_bridge_pending = 0;
+static PsLoopId *ps_loop_current = NULL;
+static pthread_t ps_loop_owner;
+static uint64_t ps_loop_generation = 0;
+static int32_t ps_loop_bridge_enabled = 0;
+
+#if !defined(__wasi__) && !defined(__wasm__) && !defined(_WIN32)
+#define PS_LOOP_HAS_POLLER 1
+#else
+#define PS_LOOP_HAS_POLLER 0
+#endif
+
+static void ps_loop_open(void) {
+    PsLoopId *handle = calloc(1, sizeof(PsLoopId));
+    if (handle == NULL) {
+        abort();
+    }
+    handle->open = 1;
+    pthread_mutex_lock(&ps_bridge_lock);
+    ps_loop_generation++;
+    handle->generation = ps_loop_generation;
+    ps_loop_current = handle;
+    ps_loop_owner = pthread_self();
+    pthread_mutex_unlock(&ps_bridge_lock);
+    /* Create the wakeup pipe before any user callback can expose this
+       handle to a worker. The one-time pipe creation then has a clean
+       thread-order edge instead of racing the first reverse push. */
+    (void)ps_poller_pipe_fd();
+}
+
+static void ps_loop_close(void) {
+    pthread_mutex_lock(&ps_bridge_lock);
+    if (ps_loop_current != NULL) {
+        ps_loop_current->open = 0;
+    }
+    ps_loop_current = NULL;
+    pthread_mutex_unlock(&ps_bridge_lock);
+    ps_loop_bridge_enabled = 0;
+}
+
+/* `asyncio.get_running_loop()`: the loop object is only valid on the thread
+   that runs it. A worker asking for the running loop gets CPython's
+   RuntimeError rather than the loop another thread owns. */
+void *ps_loop_handle(void) {
+    pthread_mutex_lock(&ps_bridge_lock);
+    PsLoopId *handle = ps_loop_current;
+    pthread_t owner = ps_loop_owner;
+    pthread_mutex_unlock(&ps_bridge_lock);
+    if (handle == NULL || !pthread_equal(pthread_self(), owner)) {
+        ps_raise_cstr(PS_RUNTIME, "no running event loop");
+    }
+    /* Exposing the handle is what makes a reverse handoff possible, so from
+       here the loop waits on the self-pipe instead of assuming that no
+       external wakeup can exist. */
+    ps_loop_bridge_enabled = 1;
+    return handle;
+}
+
+/* Append one row. 1 when the row is accepted; 0 when the handle names a
+   closed loop. The validation and append are one lock hold: a close can
+   race the call, but it cannot split the two. */
+static int32_t ps_bridge_push(void *loop, int32_t kind, void *first, void *second) {
+    PsBridgeRow *row = calloc(1, sizeof(PsBridgeRow));
+    if (row == NULL) {
+        abort();
+    }
+    row->kind = kind;
+    row->first = first;
+    row->second = second;
+    pthread_mutex_lock(&ps_bridge_lock);
+    int32_t ok = loop != NULL && loop == ps_loop_current && ((PsLoopId *)loop)->generation == ps_loop_generation
+        && ps_loop_current->open;
+    if (ok) {
+        if (ps_bridge_tail == NULL) {
+            ps_bridge_head = ps_bridge_tail = row;
+        } else {
+            ps_bridge_tail->next = row;
+            ps_bridge_tail = row;
+        }
+        ps_bridge_pending++;
+    }
+    pthread_mutex_unlock(&ps_bridge_lock);
+    if (!ok) {
+        free(row);
+        return 0;
+    }
+    ps_poller_wake();
+    return 1;
+}
+
+int64_t ps_loop_is_closed(void *loop) {
+    pthread_mutex_lock(&ps_bridge_lock);
+    int64_t closed = loop == NULL || loop != ps_loop_current || ((PsLoopId *)loop)->generation != ps_loop_generation
+        || !((PsLoopId *)loop)->open;
+    pthread_mutex_unlock(&ps_bridge_lock);
+    return closed;
+}
+
+void ps_loop_call_threadsafe(void *loop, void *pair) {
+    if (!ps_bridge_push(loop, PS_BRIDGE_CALLBACK, pair, NULL)) {
+        ps_raise_cstr(PS_RUNTIME, "Event loop is closed");
+    }
+}
+
+void *ps_cfuture_new(int64_t size, int64_t retain) {
+    PsCFuture *future = calloc(1, sizeof(PsCFuture));
+    if (future == NULL) {
+        abort();
+    }
+    if (pthread_mutex_init(&future->lock, NULL) != 0 || pthread_cond_init(&future->done, NULL) != 0) {
+        abort();
+    }
+    future->state = PS_CFUTURE_PENDING;
+    future->result_size = size;
+    future->result_retain = retain != 0;
+    future->result = calloc(1, size > 0 ? (size_t)size : 1);
+    if (future->result == NULL) {
+        abort();
+    }
+    return future;
+}
+
+void ps_loop_submit_coroutine(void *loop, void *frame, void *future_box) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    pthread_mutex_lock(&future->lock);
+    future->loop = loop;
+    pthread_mutex_unlock(&future->lock);
+    /* The frame crosses from the producer thread to the loop thread. Keep
+       one owned reference in the row; the runtime does not yet have a
+       release point for completed bridge rows, so this is deliberately a
+       retained handoff rather than a borrowed pointer. */
+    ps_obj_retain(frame);
+    if (!ps_bridge_push(loop, PS_BRIDGE_CORO, frame, future)) {
+        ps_raise_cstr(PS_RUNTIME, "Event loop is closed");
+    }
+}
+
+int64_t ps_cfuture_done(void *future_box) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    pthread_mutex_lock(&future->lock);
+    int64_t done = future->state != PS_CFUTURE_PENDING;
+    pthread_mutex_unlock(&future->lock);
+    return done;
+}
+
+int64_t ps_cfuture_cancelled(void *future_box) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    pthread_mutex_lock(&future->lock);
+    int64_t cancelled = future->state == PS_CFUTURE_CANCELLED;
+    pthread_mutex_unlock(&future->lock);
+    return cancelled;
+}
+
+int64_t ps_cfuture_cancel(void *future_box) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    pthread_mutex_lock(&future->lock);
+    if (future->state != PS_CFUTURE_PENDING || future->cancel_requested) {
+        pthread_mutex_unlock(&future->lock);
+        return 0;
+    }
+    /* The concurrent future itself is cancelled immediately: CPython wakes
+       its waiters now rather than after the coroutine's cancellation
+       cleanup. The loop row below is only propagation into the asyncio task;
+       its failure at a closed loop does not undo the future's own outcome. */
+    future->cancel_requested = 1;
+    future->state = PS_CFUTURE_CANCELLED;
+    void *loop = future->loop;
+    pthread_cond_broadcast(&future->done);
+    pthread_mutex_unlock(&future->lock);
+    if (loop == NULL) {
+        return 1;
+    }
+    (void)ps_bridge_push(loop, PS_BRIDGE_CANCEL, NULL, future);
+    return 1;
+}
+
+/* Block the calling thread until the future completes. Cancellation is an
+   outcome every reader reports the same way; the task exception is not
+   raised here because `Future.exception()` reads it as a value. */
+static int32_t ps_cfuture_wait(void *future_box, double timeout, int32_t timed) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    struct timespec deadline;
+    if (timed && (timeout != timeout || timeout < 0.0)) {
+        /* NaN and negative timeouts are already expired in CPython. The
+           clamp matters for negative fractions: C truncation otherwise
+           leaves a negative nanoseconds field and pthread_cond_timedwait
+           returns EINVAL forever. */
+        timeout = 0.0;
+    }
+    if (timed) {
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += (time_t)timeout;
+        deadline.tv_nsec += (long)((timeout - (double)(time_t)timeout) * 1000000000.0);
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec += 1;
+            deadline.tv_nsec -= 1000000000L;
+        }
+    }
+    pthread_mutex_lock(&future->lock);
+    while (future->state == PS_CFUTURE_PENDING) {
+        int status = 0;
+        if (timed) {
+            status = pthread_cond_timedwait(&future->done, &future->lock, &deadline);
+        } else {
+            status = pthread_cond_wait(&future->done, &future->lock);
+        }
+        if (timed && status == ETIMEDOUT && future->state == PS_CFUTURE_PENDING) {
+            pthread_mutex_unlock(&future->lock);
+            ps_raise_code(PS_TIMEOUTERROR);
+        }
+    }
+    int32_t state = future->state;
+    pthread_mutex_unlock(&future->lock);
+    if (state == PS_CFUTURE_CANCELLED) {
+        /* concurrent.futures.CancelledError is distinct from the asyncio
+           cancellation class: the reserved code keeps the two handlers
+           apart while printing the same class name. */
+        ps_raise_code(PS_CONCURRENT_CANCELLED);
+    }
+    return state;
+}
+
+/* Copy a completed result into the caller's slot. The copy is made under
+   the future's lock; the worker never reads the loop task or the coroutine
+   frame directly. */
+static void ps_cfuture_result_impl(void *future_box, double timeout, int32_t timed, int64_t size, void *out) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    int32_t state = ps_cfuture_wait(future_box, timeout, timed);
+    pthread_mutex_lock(&future->lock);
+    void *exc = future->exc;
+    if (state == PS_CFUTURE_RESULT && out != NULL && size > 0) {
+        int64_t copy = size < future->result_size ? size : future->result_size;
+        memcpy(out, future->result, (size_t)copy);
+    }
+    pthread_mutex_unlock(&future->lock);
+    if (state == PS_CFUTURE_EXCEPTION && exc != NULL) {
+        ps_raise_exc((PsExc *)exc);
+    }
+}
+
+void ps_cfuture_result(void *future_box, double timeout, int64_t size, void *out) {
+    ps_cfuture_result_impl(future_box, timeout, 1, size, out);
+}
+
+void ps_cfuture_result_wait(void *future_box, int64_t size, void *out) {
+    ps_cfuture_result_impl(future_box, 0.0, 0, size, out);
+}
+
+/* `Future.exception`: wait exactly like `result`, but answer whether the
+   completed task carries an exception instead of raising that exception. */
+int64_t ps_cfuture_exception_wait(void *future_box, double timeout) {
+    return ps_cfuture_wait(future_box, timeout, 1) == PS_CFUTURE_EXCEPTION ? 1 : 0;
+}
+
+int64_t ps_cfuture_exception_wait_all(void *future_box) {
+    return ps_cfuture_wait(future_box, 0.0, 0) == PS_CFUTURE_EXCEPTION ? 1 : 0;
+}
+
+void *ps_cfuture_exception_value(void *future_box) {
+    PsCFuture *future = (PsCFuture *)future_box;
+    pthread_mutex_lock(&future->lock);
+    void *exc = future->state == PS_CFUTURE_EXCEPTION ? future->exc : NULL;
+    pthread_mutex_unlock(&future->lock);
+    return exc;
+}
+
+/* Publish task completion into a bridge future. This runs only on the loop
+   thread, from the same completion edge that wakes asyncio waiters. */
+static void ps_cfuture_finish(PsTask *task) {
+    if (task->future == NULL) {
+        return;
+    }
+    PsCFuture *future = (PsCFuture *)task->future;
+    pthread_mutex_lock(&future->lock);
+    if (future->state == PS_CFUTURE_PENDING) {
+        if (task->cancelled == 2) {
+            future->state = PS_CFUTURE_CANCELLED;
+        } else if (task->exc != NULL) {
+            future->state = PS_CFUTURE_EXCEPTION;
+            if (task->exc != NULL) {
+                ((PsExc *)task->exc)->flags |= PS_EXC_FLAG_SHARED;
+            }
+            future->exc = task->exc;
+        } else {
+            if (future->result_size > 0) {
+                memcpy(future->result, (char *)task->frame + 24, (size_t)future->result_size);
+                if (future->result_retain) {
+                    char *data = *(char **)((char *)future->result + 8);
+                    ps_rt_str_retain(data);
+                }
+            }
+            future->state = PS_CFUTURE_RESULT;
+        }
+        pthread_cond_broadcast(&future->done);
+    }
+    /* A future cancelled through its own concurrent surface is already
+       complete here; the task still finishes independently. Either way the
+       future must not keep a pointer into the task record after completion. */
+    future->task = NULL;
+    pthread_mutex_unlock(&future->lock);
+}
+
+static int32_t ps_bridge_callback_shim(void *pair) {
+    void **slots = (void **)pair;
+    ps_bridge_call_fn impl = (ps_bridge_call_fn)slots[0];
+    impl(slots[1]);
+    return 0;
+}
+
+/* Pop and execute every injected row on the loop thread. Callbacks report
+   their exception and the loop keeps running, matching the event-loop
+   exception-handler shape; coroutine rows become tasks here, never on the
+   producer thread. */
+static void ps_bridge_drain(void) {
+    for (;;) {
+        pthread_mutex_lock(&ps_bridge_lock);
+        PsBridgeRow *row = ps_bridge_head;
+        if (row != NULL) {
+            ps_bridge_head = row->next;
+            if (ps_bridge_head == NULL) {
+                ps_bridge_tail = NULL;
+            }
+            ps_bridge_pending--;
+        }
+        pthread_mutex_unlock(&ps_bridge_lock);
+        if (row == NULL) {
+            return;
+        }
+        if (row->kind == PS_BRIDGE_CALLBACK) {
+            PsExc *caught = NULL;
+            int32_t status = 0;
+            if (ps_exc_catch(ps_bridge_callback_shim, row->first, &status, &caught) != 0) {
+                ps_report_current("Exception in loop callback:");
+                ps_exc_release_current();
+            }
+        } else if (row->kind == PS_BRIDGE_CORO) {
+            PsCFuture *future = (PsCFuture *)row->second;
+            PsTask *task = (PsTask *)ps_task_new(row->first);
+            task->future = future;
+            pthread_mutex_lock(&future->lock);
+            future->task = task;
+            pthread_mutex_unlock(&future->lock);
+            if (ps_run_shutdown) {
+                /* A row can win the race against the shutdown snapshot by
+                   one lock release. It still belongs to this run's external
+                   future surface, so cancel it rather than dropping it when
+                   the original cancellation gather finishes. */
+                ps_task_cancel(task);
+            }
+        } else if (row->kind == PS_BRIDGE_CANCEL) {
+            PsCFuture *future = (PsCFuture *)row->second;
+            pthread_mutex_lock(&future->lock);
+            /* The concurrent future has already flipped to CANCELLED. This
+               row exists only to propagate the request into the asyncio task
+               while that task is still alive. */
+            PsTask *task = future->cancel_requested ? (PsTask *)future->task : NULL;
+            pthread_mutex_unlock(&future->lock);
+            if (task != NULL) {
+                ps_task_cancel(task);
+            }
+        }
+        free(row);
+    }
+}
+
 void ps_loop_reset(void) {
+    ps_virtual_now = 0.0;
     ps_ready_head = ps_ready_tail = NULL;
     ps_timer_len = 0;
     ps_timer_seq = 0;
@@ -306,8 +767,30 @@ void ps_loop_reset(void) {
     ps_cancel_len = 0;
     ps_gather_len = 0;
     ps_fd_wait_len = 0;
+    ps_run_shutdown = 0;
+    ps_run_shutdown_len = -1;
+    ps_run_shutdown_waiting = 0;
+    ps_run_shutdown_barrier = NULL;
+    pthread_mutex_lock(&ps_bridge_lock);
+    PsBridgeRow *stale = ps_bridge_head;
+    ps_bridge_head = ps_bridge_tail = NULL;
+    ps_bridge_pending = 0;
+    pthread_mutex_unlock(&ps_bridge_lock);
+    while (stale != NULL) {
+        PsBridgeRow *next = stale->next;
+        free(stale);
+        stale = next;
+    }
+    ps_loop_bridge_enabled = 0;
     ps_poller_reset();
     for (int64_t i = 0; i < ps_task_len; i++) {
+        if (ps_tasks[i]->future != NULL && !ps_tasks[i]->done) {
+            /* An unfinished concurrent future can outlive the run. Keeping
+               its task shell avoids any dangling task pointer in a late
+               cancellation row; completed tasks are safe to reclaim because
+               completion clears the future's task pointer. */
+            continue;
+        }
         free(ps_tasks[i]->waiters);
         free(ps_tasks[i]->result);
         free(ps_tasks[i]->groups);
@@ -341,6 +824,9 @@ static void ps_ready_push(PsTask *task) {
    descriptor becomes readable (or the drive times out, whichever comes
    first). The rows are the loop's own; the poller only sees the fds. */
 static void ps_loop_wait_fd_events(int fd, int32_t events) {
+    if (ps_virtual_clock_on()) {
+        ps_raise_cstr(PS_RUNTIME, "the deterministic asyncio test clock does not model file-descriptor waits");
+    }
     PsTask *task = ps_current_task;
     if (task == NULL) {
         return;
@@ -436,7 +922,7 @@ void ps_loop_wake_task(void *task) {
         return;
     }
     PsTask *t = (PsTask *)task;
-    if (t->queued) {
+    if (t->queued || t->done) {
         return;
     }
     ps_ready_push(t);
@@ -616,6 +1102,7 @@ static int64_t ps_task_step(PsTask *task) {
             ps_ready_task(task->waiters[i]);
         }
         task->waiter_len = 0;
+        ps_cfuture_finish(task);
         return 1;
     }
     task->ran = 1;
@@ -695,6 +1182,7 @@ static int64_t ps_task_step(PsTask *task) {
                 ps_fail_store(task->frame, caught);
             }
         }
+        ps_cfuture_finish(task);
     }
     return status;
 }
@@ -867,6 +1355,9 @@ void ps_await_raise(void *child) {
 
 
 static double ps_now(void) {
+    if (ps_virtual_clock_on()) {
+        return ps_virtual_now;
+    }
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
@@ -1085,11 +1576,93 @@ static void ps_ready_task(void *frame) {
     ps_ready_push(task);
 }
 
+static int32_t ps_loop_run_finished(void) {
+    if (ps_root_frame == NULL || !ps_run_shutdown) {
+        return 0;
+    }
+    for (int64_t i = 0; i < ps_run_shutdown_len; i++) {
+        if (!ps_tasks[i]->done) {
+            return 0;
+        }
+    }
+    /* Reverse-bridge tasks are not cleanup-created loop internals: even a
+       coroutine row that lands after the shutdown snapshot has an external
+       future waiting on it, so the run does not finish while it is live. */
+    for (int64_t i = 0; i < ps_task_len; i++) {
+        if (ps_tasks[i]->future != NULL && !ps_tasks[i]->done) {
+            return 0;
+        }
+    }
+    /* `asyncio.run` shutdown also waits for the executor-like external work
+       the runtime has already started. Cancelling the awaiting task does not
+       kill a `to_thread` worker or a child process. */
+    if (ps_threads_pending() || ps_aproc_pending()) {
+        return 0;
+    }
+    /* Closing and the final empty-row test are one lock hold. Without this,
+       a producer can append a row after the test but before `ps_loop_close`
+       and leave its external future pending forever. Rows accepted earlier
+       have already been drained; rows after this point are rejected as a
+       closed-loop submission, which is the defined end of the run boundary. */
+    pthread_mutex_lock(&ps_bridge_lock);
+    int32_t finished = ps_bridge_pending == 0;
+    if (finished && ps_loop_current != NULL) {
+        ps_loop_current->open = 0;
+    }
+    pthread_mutex_unlock(&ps_bridge_lock);
+    return finished;
+}
+
+/* Arm the shutdown boundary when the root completes. The barrier is the
+   queue tail at that instant, matching the ordering of CPython's stop
+   callback: tasks queued up to it run first, while tasks appended behind it
+   meet the cancellation gather instead. */
+static void ps_loop_run_shutdown_arm(void) {
+    if (ps_root_frame == NULL || ps_run_shutdown || ps_run_shutdown_waiting) {
+        return;
+    }
+    PsTask *root = ps_task_for_frame(ps_root_frame);
+    if (root == NULL || !root->done) {
+        return;
+    }
+    ps_run_shutdown_waiting = 1;
+    ps_run_shutdown_barrier = ps_ready_tail;
+}
+
+/* Start the run shutdown after the barrier task has stepped. */
+static void ps_loop_run_shutdown_start(void) {
+    if (ps_root_frame == NULL || ps_run_shutdown) {
+        return;
+    }
+    PsTask *root = ps_task_for_frame(ps_root_frame);
+    if (root == NULL || !root->done) {
+        return;
+    }
+    ps_run_shutdown_waiting = 0;
+    ps_run_shutdown_barrier = NULL;
+    ps_run_shutdown = 1;
+    ps_run_shutdown_len = ps_task_len;
+    for (int64_t i = 0; i < ps_task_len; i++) {
+        PsTask *task = ps_tasks[i];
+        if (task != root && !task->done) {
+            ps_task_cancel(task);
+        }
+    }
+}
+
 /* Drain the ready queue once: every task runs until it suspends (sleep) or
-finishes. Then sleep until the earliest timer and repeat until everything is
-done. `blocking` picks run-to-completion (1) or a single drain (0). */
+finishes. Then wait for the next timer or external event and repeat. In a
+blocking run the end condition is the root task's completion plus the
+shutdown cancellation drain, not merely an empty event-source table.
+`blocking` picks run-to-completion (1) or a single drain (0). */
 static void ps_loop_drive(int32_t blocking) {
     for (;;) {
+        if (blocking) {
+            ps_loop_run_shutdown_arm();
+            if (ps_run_shutdown_waiting && ps_run_shutdown_barrier == NULL) {
+                ps_loop_run_shutdown_start();
+            }
+        }
         /* Expired wait_for deadlines fire before the queue drains: a
            deadline in the past cancels its task and re-queues the awaiter,
            so an awaiter parked on a past deadline never reads a result
@@ -1102,6 +1675,12 @@ static void ps_loop_drive(int32_t blocking) {
         /* The async subprocess records reap here: a child that exited wakes
            the task parked on its wait(), the same wake-before-drain order. */
         ps_aproc_pump();
+        /* Reverse-bridge rows are loop work too: only this thread pops the
+           synchronized FIFO, creates coroutine tasks and runs callbacks. Do
+           not start shutdown here: rows behind the root-completion barrier
+           meet the cancellation gather, and a row racing the snapshot is
+           cancelled by the next bridge drain. */
+        ps_bridge_drain();
         /* Readiness first: rows the last poll marked fire before the queue
            drains, so a socket with data is read before any timer. */
         for (int64_t i = 0; i < ps_fd_wait_len; i++) {
@@ -1123,9 +1702,21 @@ static void ps_loop_drive(int32_t blocking) {
             ps_current_task = task;
             ps_task_step(task);
             ps_current_task = saved;
+            if (blocking) {
+                ps_loop_run_shutdown_arm();
+                if (ps_run_shutdown_waiting
+                    && (ps_run_shutdown_barrier == NULL || task == ps_run_shutdown_barrier)) {
+                    ps_loop_run_shutdown_start();
+                }
+            }
         }
-        if (ps_timer_len == 0 && !ps_deadlines_pending() && !ps_threads_pending() && !ps_fd_waits_pending()
-            && !ps_aproc_pending()) {
+        /* The root can complete inside the drain above. Start shutdown before
+           choosing the next wait: without this edge the loop would sleep on a
+           cancelled task's timer instead of cancelling it first. */
+        if (blocking && ps_run_shutdown_waiting && ps_run_shutdown_barrier == NULL) {
+            ps_loop_run_shutdown_start();
+        }
+        if (ps_loop_run_finished()) {
             return;
         }
         if (!blocking) {
@@ -1151,7 +1742,17 @@ static void ps_loop_drive(int32_t blocking) {
            spin, so an idle loop costs one syscall, not a core. */
         int timeout_ms = -1;
         double now = ps_now();
-        if (earliest >= 0.0 && earliest > now) {
+        if (ps_virtual_clock_on() && earliest >= 0.0) {
+            /* Timer-only deterministic mode: the loop is idle, so time may
+               jump straight to the next deadline. Tasks that became ready
+               during the drain already ran above; refusing fd, subprocess
+               and to_thread waits keeps every remaining event inside the
+               virtual scheduler. */
+            if (earliest > ps_virtual_now) {
+                ps_virtual_now = earliest;
+            }
+            timeout_ms = 0;
+        } else if (earliest >= 0.0 && earliest > now) {
             double wait = earliest - now;
             timeout_ms = (int)(wait * 1000.0);
             if (timeout_ms < 0) {
@@ -1220,20 +1821,35 @@ static void ps_loop_drive(int32_t blocking) {
                 nanosleep(&pause, NULL);
             }
         } else if (timeout_ms != 0) {
-            /* Timers only: sleep the gap, as before. The poller is not
-               involved because there is no fd to wait for. A live worker
-               or child caps the gap at the pump's 1ms cadence (issue
-               #400): sleeping the whole timer gap would delay the record
-               completion, and a wait_for deadline would fire while the
-               task was already done. */
-            double wait = earliest - now;
-            if ((ps_threads_pending() || ps_aproc_pending()) && wait > 0.001) {
-                wait = 0.001;
+            if (ps_loop_bridge_enabled && PS_LOOP_HAS_POLLER) {
+                /* Once user code can hold the loop object, a worker can
+                   inject the next event at any time. Wait on the self-pipe
+                   even with no fd rows; the pipe read end is registered by
+                   the poller itself. */
+                (void)ps_poller_wait(NULL, 0, timeout_ms);
+            } else if (timeout_ms < 0) {
+                /* No event row is pending, but the root task is not done:
+                   that is a live deadlock, not a completed run. On targets
+                   without a poller the 1ms cadence keeps the boundary honest
+                   without a spin. */
+                struct timespec pause = {0, 1000000};
+                nanosleep(&pause, NULL);
+            } else {
+                /* Timers only: sleep the gap, as before. The poller is not
+                   involved because there is no fd to wait for. A live worker
+                   or child caps the gap at the pump's 1ms cadence (issue
+                   #400): sleeping the whole timer gap would delay the record
+                   completion, and a wait_for deadline would fire while the
+                   task was already done. */
+                double wait = earliest - now;
+                if ((ps_threads_pending() || ps_aproc_pending()) && wait > 0.001) {
+                    wait = 0.001;
+                }
+                struct timespec req;
+                req.tv_sec = (time_t)wait;
+                req.tv_nsec = (long)((wait - (double)req.tv_sec) * 1e9);
+                nanosleep(&req, NULL);
             }
-            struct timespec req;
-            req.tv_sec = (time_t)wait;
-            req.tv_nsec = (long)((wait - (double)req.tv_sec) * 1e9);
-            nanosleep(&req, NULL);
         }
         ps_fire_due();
         ps_fire_deadlines();
@@ -1251,10 +1867,12 @@ void ps_loop_sleep(void *frame, double delay) {
 to completion. */
 void ps_loop_run_root(void *frame) {
     ps_loop_reset();
+    ps_loop_open();
     ps_root_frame = frame;
     ps_ready_task(frame);
     ps_loop_drive(1);
     ps_root_frame = NULL;
+    ps_loop_close();
 }
 
 /* --- the task lifetime ------------------------------------------------- */

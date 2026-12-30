@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.concurrent-futures",
+  "kind": "stdlib",
+  "label": "`concurrent.futures`",
+  "names": [
+    "concurrent.futures"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "ThreadPoolExecutor and ProcessPoolExecutor, container results crossing the bridge"
+  ],
+  "fences": [
+    "PS1106",
+    "PS2002"
+  ],
+  "note": ""
+}

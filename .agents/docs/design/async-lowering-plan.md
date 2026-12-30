@@ -130,10 +130,10 @@ D1 gives the loop a task that survives:
 - `ps_loop.c`: a `PsTask` becomes a long-lived record (frame, resume cell, state, result slot, waiters, cancel flag, deadline). The ready queue holds task pointers, and `ps_task_step` re-queues the same task instead of freeing it. The task owns its result, so a task handle can be read after the task is done.
 - The task handle the user sees is a runtime pointer, like `threading.Lock` is: the value of `asyncio.create_task(coro)` is an opaque record the runtime owns. The compiler sees it as a `class` type named `Task`, so `await task` and `task.result()` lower like the other runtime-backed classes.
 - `asyncio.create_task(coro)` allocates the frame, wraps it in a task and schedules the task. The task starts on the next loop iteration, not immediately, so `create_task` never runs the coroutine inline (CPython's semantics).
-- The loop drives the task to completion even when the caller does not await it. `asyncio.run` waits for every outstanding task before it returns, which is CPython's behaviour and the reason a bare `create_task` is not a fire-and-forget leak.
+- The loop drives the task while the root is alive even when the caller does not await it. When the root completes, `asyncio.run` cancels every outstanding task and waits for that cancellation cleanup before it returns, which is CPython's behaviour and the reason a bare `create_task` is not a fire-and-forget leak.
 - `asyncio.gather` keeps its current shape (drive the loop, collect in argument order) but now goes through the task lifetime, so a gather inside a gather nests correctly.
 
-Receipt: a program that creates a task and awaits it later matches CPython stdout; a program that creates a task and never awaits it still runs the task to completion before `asyncio.run` returns.
+Receipt: a program that creates a task and awaits it later matches CPython stdout; a program that creates a task and never awaits it matches CPython's shutdown cancellation before `asyncio.run` returns.
 
 **D2: timeouts and cancellation (issue #179, PR 4b). LANDED 2026-10-23.**
 

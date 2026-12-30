@@ -255,7 +255,15 @@ def _chk(name: str, ok: bool, detail: str) -> Check:
     return Check(name, "pass" if ok else "fail", detail)
 
 
-def evaluate(cls: str, version: str, stats: Stats, th: Thresholds, *, bump: str = "patch") -> list[Check]:
+def evaluate(
+    cls: str,
+    version: str,
+    stats: Stats,
+    th: Thresholds,
+    *,
+    bump: str = "patch",
+    perf_smoke: Check | None = None,
+) -> list[Check]:
     """Bar checks for a release class. Status is pass, fail or manual (not automatable)."""
     out: list[Check] = []
     n_commits = len(stats.commits)
@@ -371,6 +379,8 @@ def evaluate(cls: str, version: str, stats: Stats, th: Thresholds, *, bump: str 
     else:
         raise ValueError(f"unknown release class {cls!r}")
 
+    if perf_smoke is not None:
+        out.append(perf_smoke)
     out.append(
         _chk(
             "rehearsal",
@@ -502,6 +512,22 @@ def tag_for_version(version: str) -> str:
     return tag_version(version)
 
 
+def perf_smoke_result(path: Path) -> Check:
+    """Read the perf-smoke runner's result as one release-bar check."""
+
+    if not path.exists():
+        return Check("perf smoke", "fail", f"perf smoke result missing at {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return Check("perf smoke", "fail", f"perf smoke result is unreadable: {exc}")
+    status = data.get("status") if isinstance(data, dict) else None
+    detail = str(data.get("detail", "")).strip() if isinstance(data, dict) else ""
+    if status not in {"pass", "fail", "manual"}:
+        return Check("perf smoke", "fail", "perf smoke result has no pass, fail or manual status")
+    return Check("perf smoke", status, detail or "no detail recorded")
+
+
 def cmd_plan(a: argparse.Namespace) -> int:
     th = Thresholds.from_env()
     import tomllib
@@ -544,7 +570,8 @@ def cmd_plan(a: argparse.Namespace) -> int:
     head = _run("git", "rev-parse", "HEAD").strip()
     stats.rehearsed = has_rehearsal(gh_runs(a.repo), head)
 
-    checks = evaluate(cls, new, stats, th, bump=a.bump)
+    perf_smoke = perf_smoke_result(Path(a.perf_smoke_result)) if a.perf_smoke_result else None
+    checks = evaluate(cls, new, stats, th, bump=a.bump, perf_smoke=perf_smoke)
     ok = passed(checks)
     report = render_report(checks, new, cls, a.bypass_reason)
     print(f"version {cur} -> {new} ({cls}); tag {tag}; base commit {head}")
@@ -641,6 +668,7 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--bypass-reason", default="")
     pl.add_argument("--repo", required=True)
     pl.add_argument("--out-dir", default="/tmp/cut-release")
+    pl.add_argument("--perf-smoke-result", help="JSON result written by release_perf_smoke.py")
     pl.set_defaults(fn=cmd_plan)
     cr = sub.add_parser("check-rehearsal")
     cr.add_argument("--sha", required=True, help="the tagged (release) commit")

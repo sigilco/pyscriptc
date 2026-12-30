@@ -110,10 +110,12 @@ const PS_CANCELLED: i32 = 0x7FFFFFF2;
 const PS_TIMEOUT: i32 = 0x7FFFFFF3;
 const PS_QUEUE_EMPTY: i32 = 0x7FFFFFF4;
 const PS_QUEUE_FULL: i32 = 0x7FFFFFF5;
+const PS_CONCURRENT_CANCELLED: i32 = 0x7FFFFFF6;
 const PS_RAISED: i32 = -1;
 const PS_EXC_FLAG_PREQUOTED: i32 = 1;
 const PS_EXC_FLAG_EXIT_STATUS: i32 = 2;
 const PS_EXC_FLAG_EXIT_MSG: i32 = 4;
+const PS_EXC_FLAG_SHARED: i32 = 8;
 // The OSError subclass codes the errno mapping returns.
 const PS_FILENOTFOUNDERROR: i32 = 33;
 const PS_FILEEXISTSERROR: i32 = 32;
@@ -301,6 +303,7 @@ fn psExcName(code: i32) [*:0]const u8 {
         PS_TIMEOUT => return "TimeoutError",
         PS_QUEUE_EMPTY => return "Empty",
         PS_QUEUE_FULL => return "Full",
+        PS_CONCURRENT_CANCELLED => return "CancelledError",
         else => {},
     }
     if (code >= PS_USER_BASE) {
@@ -441,6 +444,9 @@ fn ps_exc_release_current() callconv(.c) void {
         return;
     }
     ps.ps_current = null;
+    if ((e.?.flags & PS_EXC_FLAG_SHARED) != 0) {
+        return;
+    }
     ps.free(e.?.message.data);
     ps.free(e);
 }

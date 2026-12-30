@@ -6,6 +6,8 @@ One self contained executable per target, built with [Nuitka](https://nuitka.net
 
 Nothing here touches `src/`. Nuitka is an optional dependency group (`packaging` in `pyproject.toml`), so `uv sync` for development does not install it.
 
+The PyPI package is a pure-Python `py3-none-any` wheel rather than per-platform `win_amd64` or `win_arm64` wheels. On Windows x86_64, CI installs the wheel, compiles a fixture through the ziglang wheel, and runs the emitted binary; that specific wheel-install chain is not yet verified on Windows arm64.
+
 ## Release pipeline
 
 GitHub Actions workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) builds every supported target on its native runner (Nuitka does not cross-compile). Triggers are version tags `v*` and manual `workflow_dispatch`.
