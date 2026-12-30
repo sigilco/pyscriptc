@@ -472,8 +472,10 @@ def test_self_census_ballpark() -> None:
     # ceiling moves to 145k. The positional pure-row migration train (#2232)
     # measures 146,661 over that master, and the closed scalar/mixed union
     # representation plus its MIR ownership lane adds the union machinery on
-    # top; the integrated tree measures 147,884, so the ceiling moves to 148k.
-    assert 11_000 <= census["lines"] <= 148_000
+    # top; the integrated tree measures 147,884. Over the merged try-write capture
+    # and runtime ABI waves the same union tree measures 148,095, so the
+    # ceiling moves to 149k.
+    assert 11_000 <= census["lines"] <= 149_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
