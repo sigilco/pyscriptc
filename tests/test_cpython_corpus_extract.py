@@ -33,6 +33,22 @@ def test_extraction_annotates_an_empty_container_assignment(tmp_path: Path) -> N
     assert "x: list[int] = []" in src
 
 
+def test_extraction_refines_an_empty_dict_from_subscript_writes(tmp_path: Path) -> None:
+    src = _extract(
+        tmp_path,
+        "        d = {}\n        d[1] = 1\n        print(repr(d))",
+    )
+    assert "d: dict[int, int] = {}" in src
+
+
+def test_extraction_refines_an_empty_list_from_append_writes(tmp_path: Path) -> None:
+    src = _extract(
+        tmp_path,
+        "        x = []\n        x.append('a')\n        print(repr(x))",
+    )
+    assert "x: list[str] = []" in src
+
+
 def test_extraction_keeps_try_finally_without_an_else_clause(tmp_path: Path) -> None:
     src = _extract(
         tmp_path,
