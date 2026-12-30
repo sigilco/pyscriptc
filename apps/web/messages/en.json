@@ -254,7 +254,7 @@
   "landing_packaging_heading": "PyInstaller without the unpacking tax",
   "landing_packaging_link": "Method and data",
   "landing_packaging_warm_name": "Warm start",
-  "landing_packaging_warm_desc": "pyscriptc starts in 65.7-223.5 ms against PyInstaller's 208.9-433.8 ms across hello-cli, sqlite-utils and yt-dlp.",
+  "landing_packaging_warm_desc": "pyscriptc starts in 67.6-226.5 ms against PyInstaller's 251.1-468.9 ms across hello-cli, sqlite-utils and yt-dlp.",
   "landing_packaging_tmp_name": "Temp-dir writes",
   "landing_packaging_tmp_desc": "pyscriptc creates zero files under /tmp per launch. PyInstaller creates 37-84.",
   "landing_packaging_tradeoff_name": "The honest trade-offs",
