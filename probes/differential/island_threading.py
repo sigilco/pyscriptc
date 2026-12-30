@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Issue #2264: a host-linked island binary must initialize the exact embedded
 # interpreter and run threaded island work byte-identically to CPython. The
 # deterministic sort keeps the scheduling order out of the oracle.

@@ -130,14 +130,15 @@ def test_no_strict_reasks_the_island_on_strict_posture_hosts() -> None:
     no_strict = args_for(False)
     _apply_env_defaults(no_strict)
     assert no_strict.strict_no_explicit is True
-    assert _island_fallback_default(no_strict, False, cross_target=False, unproven_island_host=True) is True
-    assert _island_fallback_default(no_strict, False, cross_target=True, unproven_island_host=False) is True
+    assert _island_fallback_default(no_strict, False, cross_target=False) is True
+    assert _island_fallback_default(no_strict, False, cross_target=True) is True
 
     granular = args_for(None, strict_modules="prog")
     _apply_env_defaults(granular)
     assert granular.strict is False
     assert granular.strict_no_explicit is False
-    assert _island_fallback_default(granular, False, cross_target=False, unproven_island_host=True) is False
+    assert _island_fallback_default(granular, False, cross_target=False) is True
+    assert _island_fallback_default(granular, False, cross_target=True) is False
 
 
 def test_strict_modules_promotes_only_the_named_module(tmp_path: Path) -> None:
