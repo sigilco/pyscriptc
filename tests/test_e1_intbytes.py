@@ -243,6 +243,7 @@ def test_int_base_unicode_decimal_digits_match_cpython(tmp_path: Path) -> None:
         "print(int('0x١', 0))",
         "print(int('0b١', 0))",
         "print(int(b'123', 10))",
+        "print(int(b'\\t123\\r\\n', 10))",
     ]
     path = write_case(tmp_path, "unicodebase.py", "\n".join(lines) + "\n")
     got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "unicodebase"))
@@ -269,6 +270,28 @@ def test_int_base_unicode_decimal_digits_match_cpython(tmp_path: Path) -> None:
         )
         assert got.returncode != 0, body
         assert "ValueError" in got.stderr, body
+    error_lines = [
+        "for value in (b'\\xd9\\xa1', b'\\xc2\\xa0123', b'1x'):",
+        "    try:",
+        "        int(value, 10)",
+        "        print('miss')",
+        "    except ValueError as e:",
+        "        print(str(e))",
+    ]
+    path = write_case(tmp_path, "unicodebasebytesmsg.py", "\n".join(error_lines) + "\n")
+    got = run_cli(
+        "compile",
+        str(path),
+        "--run",
+        "--emit",
+        "bin",
+        "--call",
+        "main",
+        "-o",
+        str(tmp_path / "unicodebasebytesmsg"),
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(path)
 
 
 def test_int_other_overloads_keep_fencing() -> None:

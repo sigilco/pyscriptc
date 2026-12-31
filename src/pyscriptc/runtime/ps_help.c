@@ -434,6 +434,7 @@ int64_t ps_int_from_bytes(int64_t n, const char *s) {
    the repr'd literal, like CPython 3.14. */
 static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int str_kind) {
     const int64_t error_base = base;
+    const int bytes_kind = !str_kind;
     const int infer = base == 0;
     if (infer) {
         base = 10;
@@ -441,15 +442,22 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
     if (base < 2 || base > 36) {
         ps_raise_cstr(PS_VALUE, "int() base must be >= 2 and <= 36");
     }
-    /* CPython strips the surrounding whitespace with the Unicode space set
-       (the same rule the base-10 form uses), not just ASCII: the strip walk
-       decodes code points off the UTF-8 bytes, and a run that does not
+    /* Str strips the same Unicode space set the base-10 form uses; bytes
+       strips CPython's six ASCII whitespace bytes. A str run that does not
        decode cleanly stays literal. */
     int64_t i = 0;
     for (;;) {
-        uint32_t cp;
-        int width = ps_int_next_cp(n, s, i, &cp);
-        if (width == 0 || !ps_int_is_space(cp)) {
+        int width = 0;
+        if (str_kind) {
+            uint32_t cp;
+            width = ps_int_next_cp(n, s, i, &cp);
+            if (width != 0 && !ps_int_is_space(cp)) {
+                width = 0;
+            }
+        } else if (i < n && ps_int_is_ws_byte((unsigned char)s[i])) {
+            width = 1;
+        }
+        if (width == 0) {
             break;
         }
         i += width;
@@ -490,7 +498,7 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
             plain_leading_zero = 0;
             if (n - i >= 3 && s[i + 2] == '_') {
                 if (i + 3 >= n) {
-                    ps_int_bad_literal_msg(n, s, error_base, 0);
+                    ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
                 }
                 i += 3;
             } else {
@@ -499,23 +507,30 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
         }
     }
     uint64_t mag = 0;
-    /* The trailing strip walks the same Unicode set. */
+    /* The trailing strip walks the same kind-specific whitespace set. */
     int64_t end = n;
     for (;;) {
-        uint32_t cp;
         int64_t last = end - 1;
         if (last < i) {
             break;
         }
-        int64_t start = last;
-        while (start > i && ((unsigned char)s[start] & 0xC0) == 0x80) {
-            start--;
+        if (str_kind) {
+            uint32_t cp;
+            int64_t start = last;
+            while (start > i && ((unsigned char)s[start] & 0xC0) == 0x80) {
+                start--;
+            }
+            ps_int_next_cp(n, s, start, &cp);
+            if (!ps_int_is_space(cp)) {
+                break;
+            }
+            end = start;
+        } else {
+            if (!ps_int_is_ws_byte((unsigned char)s[last])) {
+                break;
+            }
+            end = last;
         }
-        ps_int_next_cp(n, s, start, &cp);
-        if (!ps_int_is_space(cp)) {
-            break;
-        }
-        end = start;
     }
     /* Underscores: one separator sits between digits of this base, never at
        an end and never doubled: '1_0' parses, '1_', '_1', '1__0' and '1_x'
@@ -530,7 +545,7 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
         if (c == '_') {
             int64_t j = i + 1;
             if (digits == 0 || j >= end || s[j] == '_') {
-                ps_int_bad_literal_msg(n, s, error_base, 0);
+                ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
             }
             unsigned char nx = (unsigned char)s[j];
             int nxd;
@@ -543,17 +558,17 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
             } else if (str_kind && nx >= 0x80) {
                 uint32_t ncp;
                 if (ps_int_next_cp(n, s, j, &ncp) == 0) {
-                    ps_int_bad_literal_msg(n, s, base, 0);
+                    ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
                 }
                 nxd = ps_unicode_decimal_cp(ncp);
                 if (nxd < 0) {
-                    ps_int_bad_literal_msg(n, s, base, 0);
+                    ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
                 }
             } else {
-                ps_int_bad_literal_msg(n, s, error_base, 0);
+                ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
             }
             if (nxd >= base) {
-                ps_int_bad_literal_msg(n, s, error_base, 0);
+                ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
             }
             i++;
             continue;
@@ -575,10 +590,10 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
                 d = ps_unicode_decimal_cp(cp);
             }
         } else {
-            ps_int_bad_literal_msg(n, s, error_base, 0);
+            ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
         }
         if (d < 0 || d >= base || (plain_leading_zero && d != 0)) {
-            ps_int_bad_literal_msg(n, s, error_base, 0);
+            ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
         }
         if (mag > (UINT64_MAX - (uint64_t)d) / (uint64_t)base) {
             ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");
@@ -587,7 +602,7 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
         i += width;
     }
     if (digits == 0) {
-        ps_int_bad_literal_msg(n, s, error_base, 0);
+        ps_int_bad_literal_msg(n, s, error_base, bytes_kind);
     }
     if (!neg && mag > (uint64_t)INT64_MAX) {
         ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");
@@ -596,7 +611,7 @@ static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int
 }
 
 /* Explicit-base bytes input stays byte-oriented: high bytes are literal
-   bytes, never UTF-8 decimal digits. */
+   bytes, never UTF-8 whitespace or decimal digits. */
 int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
     return ps_int_from_base_kind(n, s, base, 0);
 }
