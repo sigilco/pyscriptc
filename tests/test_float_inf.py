@@ -121,12 +121,52 @@ def probe() -> str:
     assert got.stdout.strip() == "12.3|-125.0|111"
 
 
+def test_float_memoryview_matches_cpython(tmp_path: Path) -> None:
+    source = """
+def source() -> bytes:
+    print("source")
+    return b"  +1_2.5e2\\t"
+
+
+def probe() -> str:
+    first: float = float(memoryview(b"12.3"))
+    made: float = float(memoryview(source()))
+    raw = bytearray(b"-1.25e2")
+    mutable: float = float(memoryview(raw))
+    raw[0] = 43
+    underscored: float = float(memoryview(bytearray(b"1_2.3_4")))
+    hit: int = 0
+    try:
+        float(memoryview(b"junk"))
+    except ValueError:
+        hit = 1
+    empty_hit: int = 0
+    try:
+        float(memoryview(bytearray()))
+    except ValueError:
+        empty_hit = 1
+    parts: str = repr(first) + "|" + repr(made) + "|" + repr(mutable)
+    parts = parts + "|" + raw.decode() + "|" + repr(underscored)
+    return parts + "|" + str(hit) + str(empty_hit)
+"""
+    path = write_case(tmp_path, "float_memoryview.py", source)
+    got = compile_run(tmp_path, path, "probe", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    assert got.stdout.strip() == "source\n12.3|1250.0|-125.0|+1.25e2|12.34|11"
+
+
 def test_float_inf_stays_fenced(tmp_path: Path) -> None:
     cases = [
         (
             "list.py",
             "def probe() -> float:\n    return float([1])\n",
             "float is not lowered for these arguments",
+        ),
+        (
+            "str_memoryview.py",
+            "def probe() -> float:\n    return float(memoryview('1.5'))\n",
+            "memoryview float conversions are lowered for bytes or bytearray sources",
         ),
     ]
     for name, source, text in cases:
