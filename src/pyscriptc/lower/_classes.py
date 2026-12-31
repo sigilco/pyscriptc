@@ -3794,6 +3794,35 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         nested = frozenset({*seen, class_name})
         return all(self._reprable_field(tacc(field, "type"), nested) for field in tget(info, "own_fields", []))
 
+    def _tuple_repr_value(
+        self, read: dict[str, Any], typ: dict[str, Any], node: ast.AST, span: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """The repr text of a synthetic fixed tuple, fields in order.
+
+        The record is not a sequence cell, so the sequence repr helper cannot
+        read it directly. Spell the small concatenation instead; each field
+        then uses the same scalar/container/nested-model repr lowering as a
+        dataclass field.
+        """
+        info = self.classes.get(tacc(typ, "name"), {})
+        if not tget(info, "tuple") or tget(info, "namedtuple"):
+            return None
+        fields = tacc(info, "fields")
+        parts: list[dict[str, Any]] = [_const_str_node("(", span)]
+        for index, field in enumerate(fields):
+            if index:
+                parts.append(_const_str_node(", ", span))
+            field_type = tacc(field, "type")
+            read_field = _ir.attr(str(tacc(field, "name")), _mk_type(field_type), dict_to_node(read), _mk_span(span))
+            rendered = self._field_repr(read_field, field_type, node, span)
+            if rendered is None:
+                return None
+            parts.append(rendered)
+        if len(fields) == 1:
+            parts.append(_const_str_node(",", span))
+        parts.append(_const_str_node(")", span))
+        return _concat_str(parts, span)
+
     def _field_repr(
         self, read: dict[str, Any], typ: dict[str, Any], node: ast.AST, span: dict[str, Any], field_name: str = ""
     ) -> dict[str, Any] | None:
@@ -3816,7 +3845,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return expr
         if kind == "list":
             elem = tget(typ, "elem")
-            if elem is not None and _type_kind(elem) == "class" and not tget(typ, "set"):
+            if elem is not None and _type_kind(elem) == "class" and not tget(typ, "set") and field_name:
                 # A list of models reprs as the elementwise repr join
                 # (issue #1895): `[` + the elements' own reprs joined on
                 # ", " + `]`, which is exactly CPython's list repr. The
@@ -3853,6 +3882,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             tset(expr, "symbol", "ps_map_repr")
             return expr
         if kind == "class":
+            tuple_rendered = self._tuple_repr_value(read, typ, node, span)
+            if tuple_rendered is not None:
+                return tuple_rendered
             if not self._nested_repr_callable(tacc(typ, "name")):
                 return None
             return _function_call(f"cls.{tacc(typ, 'name')}.__repr__", [read], _leaf_type("str"), span)

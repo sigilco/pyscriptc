@@ -8,7 +8,7 @@ from typing import Any
 from pyscriptc._rows_math import ROW_BINDABLE as MATH_ROW_BINDABLE
 from pyscriptc.lower._core import _assign, _compare, _const_bool, _name
 from pyscriptc.reflection import getattr_note, type_read_note, type_synthesis_note
-from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
+from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable, type_spec
 from pyscriptc.restlower._folds import _STATIC_MISSING, _static_builtin_fold, _static_scalar
 from pyscriptc.restlower._shared import (
     _binary,
@@ -26,7 +26,6 @@ from pyscriptc.restlower._shared import (
     _t_leaf,
     _type_kind,
     _type_name,
-    _type_value,
 )
 from pyscriptc.stdlib_queue import MATH_CONSTANTS, SPECIAL_FUNCTIONS, module_status, wave_function
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
@@ -452,8 +451,9 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if kind == "list":
         if tget(_node_type(arg), "set"):
             lo.fail(node, "PS2002", "repr of a set is not lowered")
-        elem_kind = _type_kind(tacc(_node_type(arg), "elem"))
-        if elem_kind in {"class", "list"} and elementwise_reprable(tacc(_node_type(arg), "elem"), lo.classes):
+        elem = tacc(_node_type(arg), "elem")
+        elem_kind = _type_kind(elem)
+        if elem_kind in {"class", "list"} and elementwise_reprable(elem, lo.classes):
             # A list of models reprs as the elementwise repr join
             # (issue #1895): `[` + the elements' own reprs joined on
             # ", " + `]`, which is exactly CPython's list repr. A nested
@@ -464,19 +464,25 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # evaluated once, in place - and `repr` of each element
             # dispatches to the model's own dunder.
             return lo._expr(elementwise_repr_ast(node.args[0]))
-        if elem_kind not in {"int", "float", "str", "bytes"}:
-            lo.fail(node, "PS2002", "repr needs scalar list elements")
-        fmt = _const_text("%r", "str", span)
-        expr = lo._abi_call("builtins", "format", [fmt, arg], _t_leaf("str"), "ps_str_format", span)
-        tset(expr, "format_style", "percent")
-        return expr
+        elem_spec = type_spec(elem, lo.classes)
+        if elem_spec is None:
+            lo.fail(node, "PS2002", "repr needs printable list elements")
+        spec_arg = _const_text(elem_spec, "str", span)
+        is_set = _const_int(2 if _flag(_node_type(arg), "vartuple") else 0, span)
+        return lo._abi_call("builtins", "seq_repr", [arg, spec_arg, is_set], _t_leaf("str"), "ps_seq_repr", span)
     if kind == "dict":
-        value_kinds = {"int", "float", "str", "bytes"}
         dtype = _node_type(arg)
-        if _type_kind(tacc(dtype, "key")) not in {"int", "str"} or _type_kind(_type_value(dtype)) not in value_kinds:
-            lo.fail(node, "PS2002", "repr needs scalar dict keys and values")
-        style = "map"
+        spec = type_spec(dtype, lo.classes)
+        if spec is None:
+            lo.fail(node, "PS2002", "repr needs printable dict keys and values")
+        spec_arg = _const_text(spec, "str", span)
+        return lo._abi_call("builtins", "map_repr", [arg, spec_arg], _t_leaf("str"), "ps_map_repr", span)
     elif kind == "class":
+        tuple_info = lo.classes.get(_type_name(_node_type(arg)), {})
+        tuple_arg = _pin(lo, arg, span, "trepr") if tget(tuple_info, "tuple") else arg
+        tuple_rendered = lo._tuple_repr_value(tuple_arg, _node_type(arg), node, span)
+        if tuple_rendered is not None:
+            return tuple_rendered
         called = lo._dunder_call(node, arg, "__repr__", [], span)
         if called is not None:
             return called
