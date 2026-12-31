@@ -296,7 +296,31 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     return _ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span))
             if name not in {"int", "bytes", "bytearray"}:
                 self._reject_keywords(node)
-            args = [self._expr(arg) for arg in node.args]
+            arg_nodes = list(node.args)
+            memoryview_float_input = False
+            if name == "float" and len(arg_nodes) == 1 and not node.keywords:
+                candidate = arg_nodes[0]
+                if (
+                    isinstance(candidate, ast.Call)
+                    and isinstance(candidate.func, ast.Name)
+                    and candidate.func.id == "memoryview"
+                ):
+                    # `float(memoryview(data))` reads the contiguous input
+                    # exactly once. When the view object is never exposed,
+                    # erasing the constructor reuses the byte-input float
+                    # parser with no user-visible effect for the bytes-like
+                    # sources this lane accepts.
+                    if len(candidate.args) != 1 or candidate.keywords:
+                        self.fail(
+                            node,
+                            "PS2002",
+                            "memoryview float conversions are lowered for one bytes or bytearray source",
+                        )
+                    arg_nodes[0] = candidate.args[0]
+                    memoryview_float_input = True
+            args = [self._expr(arg) for arg in arg_nodes]
+            if memoryview_float_input and _node_type_kind(args[0]) not in {"bytes", "bytearray"}:
+                self.fail(node, "PS2002", "memoryview float conversions are lowered for bytes or bytearray sources")
             if name in {"int", "float"} and len(args) >= 1:
                 args[0] = self._opt_arg_or_type_error(name, args[0], span)
             if name == "int" and node.args and (len(node.args) == 2 or node.keywords):
