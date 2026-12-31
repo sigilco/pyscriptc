@@ -2344,104 +2344,44 @@ pub fn ps_repr_bytes(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void 
     out.data = q;
 }
 
-// strict float(str): [ws] sign (digits [.digits] | inf | nan) [e sign
-// digits] [ws]; underscores and trailing junk raise ValueError.
-pub fn ps_float_from_str(n: i64, p: ?[*]const u8) callconv(.c) f64 {
+// strict float(text): [ws] sign (digits [.digits] | inf | nan) [e sign
+// digits] [ws], with one underscore between digits; trailing junk raises
+// ValueError. The str wrapper keeps the historical broad byte-whitespace
+// set; the bytes wrapper uses CPython's ASCII-only byte whitespace.
+inline fn ps_float_ws(c: u8, comptime ascii: bool) bool {
+    return if (ascii) ps_isspace_ascii(c) else ps_ws(c);
+}
+
+fn ps_float_parse(n: i64, p: ?[*]const u8, comptime ascii: bool) f64 {
     var i: i64 = 0;
     var e: i64 = n;
-    var sign: i64 = 1;
-    var any = false;
-    var anyfrac = false;
-    var anyexp = false;
-    var val: f64 = 0.0;
-    var frac: f64 = 0.0;
-    var scale: f64 = 0.1;
-    var exp: i64 = 0;
-    var expsign: i64 = 1;
-    while (i < e and ps_ws(p.?[@intCast(i)])) {
+    while (i < e and ps_float_ws(p.?[@intCast(i)], ascii)) {
         i += 1;
     }
-    while (e > i and ps_ws(p.?[@intCast(e - 1)])) {
+    while (e > i and ps_float_ws(p.?[@intCast(e - 1)], ascii)) {
         e -= 1;
     }
-    if (i < e and (p.?[@intCast(i)] == '+' or p.?[@intCast(i)] == '-')) {
-        if (p.?[@intCast(i)] == '-') {
-            sign = -1;
-        }
-        i += 1;
+    var digits: i64 = i;
+    if (digits < e and (p.?[@intCast(digits)] == '+' or p.?[@intCast(digits)] == '-')) {
+        digits += 1;
     }
-    if (i + 3 <= e and (p.?[@intCast(i)] == 'i' or p.?[@intCast(i)] == 'I')) {
-        if ((p.?[@intCast(i + 1)] == 'n' or p.?[@intCast(i + 1)] == 'N') and (p.?[@intCast(i + 2)] == 'f' or p.?[@intCast(i + 2)] == 'F')) {
-            i += 3;
-            if (i + 5 <= e and (p.?[@intCast(i)] == 'i' or p.?[@intCast(i)] == 'I')) {
-                i += 5;
-            }
-            if (i != e) {
-                ps.ps_raise_code(ps.PS_VALUE);
-            }
-            return if (sign > 0) std.math.inf(f64) else -std.math.inf(f64);
-        }
-    }
-    if (i + 3 <= e and (p.?[@intCast(i)] == 'n' or p.?[@intCast(i)] == 'N') and (p.?[@intCast(i + 1)] == 'a' or p.?[@intCast(i + 1)] == 'A') and
-        (p.?[@intCast(i + 2)] == 'n' or p.?[@intCast(i + 2)] == 'N'))
+    if (digits + 1 < e and p.?[@intCast(digits)] == '0' and
+        (p.?[@intCast(digits + 1)] == 'x' or p.?[@intCast(digits + 1)] == 'X'))
     {
-        i += 3;
-        if (i != e) {
-            ps.ps_raise_code(ps.PS_VALUE);
-        }
-        return std.math.nan(f64);
-    }
-    while (i < e and ps_isdig(p.?[@intCast(i)])) {
-        val = val * 10.0 + @as(f64, @floatFromInt(p.?[@intCast(i)] - '0'));
-        i += 1;
-        any = true;
-    }
-    if (i < e and p.?[@intCast(i)] == '.') {
-        i += 1;
-        while (i < e and ps_isdig(p.?[@intCast(i)])) {
-            frac += scale * @as(f64, @floatFromInt(p.?[@intCast(i)] - '0'));
-            scale /= 10.0;
-            i += 1;
-            anyfrac = true;
-        }
-    }
-    if (!any and !anyfrac) {
         ps.ps_raise_code(ps.PS_VALUE);
     }
-    val += frac;
-    if (i < e and (p.?[@intCast(i)] == 'e' or p.?[@intCast(i)] == 'E')) {
-        i += 1;
-        if (i < e and (p.?[@intCast(i)] == '+' or p.?[@intCast(i)] == '-')) {
-            if (p.?[@intCast(i)] == '-') {
-                expsign = -1;
-            }
-            i += 1;
-        }
-        while (i < e and ps_isdig(p.?[@intCast(i)])) {
-            exp = exp * 10 + (p.?[@intCast(i)] - '0');
-            i += 1;
-            anyexp = true;
-        }
-        if (!anyexp) {
-            ps.ps_raise_code(ps.PS_VALUE);
-        }
-    }
-    if (i != e) {
+    const text = p.?[@intCast(i)..@intCast(e)];
+    return std.fmt.parseFloat(f64, text) catch {
         ps.ps_raise_code(ps.PS_VALUE);
-    }
-    if (exp != 0) {
-        var mult: f64 = 1.0;
-        var k: i64 = 0;
-        while (k < exp and k < 400) : (k += 1) {
-            mult *= 10.0;
-        }
-        if (expsign < 0) {
-            val /= mult;
-        } else {
-            val *= mult;
-        }
-    }
-    return if (sign > 0) val else -val;
+    };
+}
+
+pub fn ps_float_from_str(n: i64, p: ?[*]const u8) callconv(.c) f64 {
+    return ps_float_parse(n, p, false);
+}
+
+pub fn ps_float_from_buf(n: i64, p: ?[*]const u8) callconv(.c) f64 {
+    return ps_float_parse(n, p, true);
 }
 
 // by-kind list.insert/pop wrappers (generic _c_pieces arg marshaling)
@@ -2666,6 +2606,7 @@ comptime {
     @export(&ps_buf_justify, .{ .name = "ps_buf_justify", .visibility = .hidden });
     @export(&ps_repr_bytes, .{ .name = "ps_repr_bytes", .visibility = .hidden });
     @export(&ps_float_from_str, .{ .name = "ps_float_from_str", .visibility = .hidden });
+    @export(&ps_float_from_buf, .{ .name = "ps_float_from_buf", .visibility = .hidden });
     @export(&ps_seq_insert_i64, .{ .name = "ps_seq_insert_i64", .visibility = .hidden });
     @export(&ps_seq_insert_f64, .{ .name = "ps_seq_insert_f64", .visibility = .hidden });
     @export(&ps_seq_insert_buf, .{ .name = "ps_seq_insert_buf", .visibility = .hidden });

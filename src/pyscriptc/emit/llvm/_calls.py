@@ -247,12 +247,17 @@ class CallsMixin(EmitterBase):
             reg = self.tmp()
             self.line(f"{reg} = sitofp i64 {wide} to double")
             return reg
-        if name == "float" and arg_kind == "str":
-            self._abi_decl("ps_float_from_str", "double", ["i64", "ptr"])
+        if name == "float" and arg_kind in {"bytes", "str"}:
+            if arg_kind == "bytes":
+                fsym = "ps_float_from_buf"
+                self._abi_decl("ps_float_from_buf", "double", ["i64", "ptr"])
+            else:
+                fsym = "ps_float_from_str"
+                self._abi_decl("ps_float_from_str", "double", ["i64", "ptr"])
             parts2: tuple[str, str] = self._buf_parts(values[0])
             length: str = parts2[0]
             ptr: str = parts2[1]
-            reg = self._call_ret("double", "ps_float_from_str", [f"i64 {length}", f"ptr {ptr}"])
+            reg = self._call_ret("double", fsym, [f"i64 {length}", f"ptr {ptr}"])
             self._release_str_value(values[0])
             return reg
         if name == "str":
