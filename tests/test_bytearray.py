@@ -381,6 +381,37 @@ def test_iadd_extends_in_place_concat_copies(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_iadd.py", IADD) == _oracle(IADD)
 
 
+IDENTITY = "\n".join(
+    [
+        "def main() -> None:",
+        "    ba = bytearray([97, 98])",
+        "    alias = ba",
+        "    copy = bytearray(ba)",
+        "    other = bytearray([97, 98])",
+        "    different = bytearray([97, 99])",
+        "    print(ba is alias)",
+        "    print(alias is ba)",
+        "    print(ba is copy)",
+        "    print(copy is ba)",
+        "    print(ba is other)",
+        "    print(other is ba)",
+        "    print(ba is different)",
+        "    print(ba is not alias)",
+        "    print(ba is not copy)",
+        "    print(copy is not other)",
+        "    alias[0] = 120",
+        "    print(ba[0])",
+        "    print(copy[0])",
+        "    print(ba is alias)",
+        "",
+    ]
+)
+
+
+def test_identity_compares_the_object_not_the_content(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_identity.py", IDENTITY) == _oracle(IDENTITY)
+
+
 MUTATE2 = "\n".join(
     [
         "def main() -> None:",

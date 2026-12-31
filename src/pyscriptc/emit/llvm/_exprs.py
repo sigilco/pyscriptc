@@ -491,7 +491,7 @@ class ExprsMixin(EmitterBase):
             self.line(f"{right_ptr} = extractvalue %ps.str {right}, 1")
             self.line(f"{reg} = icmp {pred} ptr {left_ptr}, {right_ptr}")
             return reg
-        if kind in {"list", "dict", "class", "exc"}:
+        if kind in {"list", "dict", "class", "exc", "bytearray"}:
             self.line(f"{reg} = icmp {pred} ptr {left}, {right}")
             return reg
         raise IRError(f"cannot compare {kind} identity")

@@ -254,6 +254,8 @@ _W_CMPOPS = {
     ">=": MIR_CGEW,
     "==": MIR_CEQW,
     "!=": MIR_CNEW,
+    "is": MIR_CEQW,
+    "is not": MIR_CNEW,
 }
 _D_CMPOPS = {
     "<": MIR_CLTD,
@@ -1767,6 +1769,10 @@ def _supported_compare(expr: Dict[str, Any]) -> bool:
         # the six ordering/equality predicates all ride the same call.
         if op not in ("==", "!=", "<", "<=", ">", ">="):
             return False
+        return supported_expr(left) and supported_expr(right)
+    if lkind == "bytearray" and op in ("is", "is not"):
+        # A bytearray is one stable heap shell; identity is the pointer
+        # compare, never the equal byte content.
         return supported_expr(left) and supported_expr(right)
     if lkind == "class" and op in ("==", "!="):
         # A user class without __eq__ compares by identity. The standard

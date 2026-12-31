@@ -419,8 +419,8 @@ class ExprCompareMixin:
     def _identity(self, node: ast.Compare, span: dict[str, Any], negated: bool) -> dict[str, Any]:
         """`x is y` / `x is not y` where neither operand is the `None` literal.
 
-        Heap objects (list, dict, set, class instances, exceptions) compare by
-        pointer; str/bytes by backing-buffer pointer. int/float/bool carry no
+        Heap objects (list, dict, set, bytearray, class instances, exceptions)
+        compare by pointer; str/bytes by backing-buffer pointer. int/float/bool carry no
         runtime address, so `is` lowers to value equality — matching CPython
         for singletons (True/False), constant-dedup'd literals, and the
         small-int cache, but answering True where CPython built two distinct
@@ -437,7 +437,7 @@ class ExprCompareMixin:
             return _compare("!=" if negated else "==", left, right, span)
         if lk == "none":
             return _const_bool(not negated, span)
-        if lk in {"str", "bytes", "list", "dict", "class", "exc"}:
+        if lk in {"str", "bytes", "list", "dict", "class", "exc", "bytearray"}:
             return _compare("is not" if negated else "is", left, right, span)
         self.fail(node, "PS2004", "is is not lowered")
         raise AssertionError("unreachable")
