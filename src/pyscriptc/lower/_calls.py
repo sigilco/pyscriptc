@@ -82,6 +82,25 @@ def _type_kind(typ: dict[str, Any]) -> str:
     return kind
 
 
+def _int_base_error_type(typ: dict[str, Any]) -> str | None:
+    """The CPython type name for a statically non-index `int` base object.
+
+    bool is deliberately absent: CPython treats it as an integer subclass,
+    while this subset keeps bool and int distinct. Union, dynamic and class
+    instances also stay outside this row; a class can carry protocol behavior
+    the static kind alone does not prove absent.
+    """
+
+    kind = _type_kind(typ)
+    if kind == "none":
+        return "NoneType"
+    if kind == "list":
+        return "set" if tget(typ, "set") else "list"
+    if kind in {"float", "str", "bytes", "bytearray", "dict"}:
+        return kind
+    return None
+
+
 def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
     """The kind tag of a type record, or None when the record carries none."""
 
@@ -296,7 +315,17 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     return _ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span))
             if name not in {"int", "bytes", "bytearray"}:
                 self._reject_keywords(node)
-            args = [self._expr(arg) for arg in node.args]
+            pin_explicit_int_base = name == "int" and bool(node.args) and (len(node.args) == 2 or bool(node.keywords))
+            args = []
+            for arg_node in node.args:
+                arg = self._expr(arg_node)
+                if pin_explicit_int_base and _node_kind(arg) != "const":
+                    # Explicit-base calls can lower to a static TypeError that
+                    # does not consume the helper arguments. Pin as each
+                    # argument lowers so evaluation order and rebinding stay
+                    # CPython's even when the conversion itself is dead.
+                    arg = self._pin_strict(arg, self.prelude, span)
+                args.append(arg)
             if name in {"int", "float"} and len(args) >= 1:
                 args[0] = self._opt_arg_or_type_error(name, args[0], span)
             if name == "int" and node.args and (len(node.args) == 2 or node.keywords):
@@ -318,9 +347,19 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     if isinstance(base_node, ast.Constant) and isinstance(base_node.value, int):
                         if base_node.value != 0 and (base_node.value < 2 or base_node.value > 36):
                             self.fail(node, "PS2003", "int lowers base 0 or 2 to 36 only")
-                    args.append(self._expr(base_node, _t_leaf("int")))
-                elif _node_type_kind(args[1]) != "int":
-                    self.fail(node, "PS2003", "int base is int")
+                    base_arg = self._expr(base_node)
+                    if _node_kind(base_arg) != "const":
+                        base_arg = self._pin_strict(base_arg, self.prelude, span)
+                    args.append(base_arg)
+                base_kind = _node_type_kind(args[1])
+                if base_kind != "int":
+                    type_name = _int_base_error_type(tacc(args[1], "type"))
+                    if type_name is None:
+                        self.fail(node, "PS2003", "int base is int")
+                    message = _const_str(f"'{type_name}' object cannot be interpreted as an integer", span)
+                    raised = _ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message))
+                    self.prelude.append(raised)
+                    return _const_int(0, span)
                 symbol = "ps_int_from_base_str" if kind == "str" else "ps_int_from_base"
                 return self._abi_call("builtins", "int", args, _t_leaf("int"), symbol, span)
             if name == "bytes":
