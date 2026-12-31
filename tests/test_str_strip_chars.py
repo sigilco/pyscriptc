@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 from tests.test_gates import compile_run, oracle, write_case
 
+from pyscriptc.lower import lower_source
+
 needs_zig = pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 
 
@@ -39,3 +41,38 @@ def main() -> int:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_str_replace_count_keyword_is_strict_native(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "replace_count_keyword.py",
+        """
+def count() -> int:
+    print("count")
+    return 1
+
+
+def main() -> int:
+    print(repr("aa".replace("a", "b", count=0)))
+    print(repr("aa".replace("a", "b", count=2)))
+    print(repr("aaaa".replace("aa", "b", count=count())))
+    print(repr("héllo héllo".replace("héllo", "hi", count=1)))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
+def test_str_replace_positional_only_keywords_still_fence() -> None:
+    mod = lower_source(
+        """
+def probe() -> str:
+    return "aa".replace(old="a", new="b")
+"""
+    )
+    assert mod["fences"][0]["code"] == "PS2003"
+    assert "str.replace accepts only count=" in mod["fences"][0]["message"]
