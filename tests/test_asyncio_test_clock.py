@@ -107,3 +107,22 @@ def test_virtual_clock_orders_reverse_bridge_rows(tmp_path: Path) -> None:
         assert ran.returncode == 0, ran.stderr
         assert ran.stdout == expected
         assert ran.stderr == ""
+
+
+def test_virtual_clock_waits_for_awake_reverse_bridge_producer(tmp_path: Path) -> None:
+    probe = ROOT / "probes" / "differential" / "asyncio_reverse_bridge_virtual.py"
+    binary = _compile(tmp_path, "reverse_bridge_virtual", probe.read_text(encoding="utf-8"))
+    env = {**os.environ, "PYSC_ASYNC_VIRTUAL_CLOCK": "1"}
+    expected = "callback 1\ncoroutine start\ncoroutine done\nresult 6\ncallback 2\ntimer\n0\n"
+    started = time.monotonic()
+    first = subprocess.run([str(binary)], capture_output=True, text=True, env=env, timeout=3)
+    elapsed = time.monotonic() - started
+    assert first.returncode == 0, first.stderr
+    assert first.stdout == expected
+    assert first.stderr == ""
+    assert elapsed < 0.25
+    for _ in range(3):
+        ran = subprocess.run([str(binary)], capture_output=True, text=True, env=env, timeout=3)
+        assert ran.returncode == 0, ran.stderr
+        assert ran.stdout == expected
+        assert ran.stderr == ""
