@@ -535,15 +535,21 @@ def _round(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         tset(slots, pos, keyword.value)
     if slots[0] is None:
         lo.fail(node, "PS2003", "round expects a number argument")
-
     values: list[dict[str, Any] | None] = [None, None]
+    raw_digits: dict[str, Any] | None = None
     for index, arg in enumerate(node.args):
         # Pin each argument as it is spelled: a consumed None ndigits still
         # runs after the number expression, exactly as CPython evaluates it.
-        tset(values, index, _pin(lo, lo._expr(arg), span, f"rnd{index}"))
+        raw = lo._expr(arg)
+        if index == 1:
+            raw_digits = raw
+        tset(values, index, _pin(lo, raw, span, f"rnd{index}"))
     for keyword in node.keywords:
         pos = names.index(str(keyword.arg))
-        tset(values, pos, _pin(lo, lo._expr(keyword.value), span, f"rnd{pos}"))
+        raw = lo._expr(keyword.value)
+        if pos == 1:
+            raw_digits = raw
+        tset(values, pos, _pin(lo, raw, span, f"rnd{pos}"))
 
     arg = values[0]
     digits = values[1]
@@ -562,7 +568,7 @@ def _round(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS1003", "round argument is float")
     if _node_type_kind(digits) != "int":
         lo.fail(node, "PS1003", "round ndigits is int or None")
-    folded = _static_builtin_fold("round", digits, span)
+    folded = _static_builtin_fold("round", raw_digits, span) if raw_digits is not None else None
     if folded is not None:
         nd = _node_value(folded)
         if isinstance(nd, str) and nd.lstrip("-").isdigit():
