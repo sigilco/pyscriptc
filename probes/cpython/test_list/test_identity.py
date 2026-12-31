@@ -7,7 +7,7 @@ annotations are compile scaffolding inferred by extraction.
 
 
 def probe_main() -> None:
-    print(bool([] is not []))
+    print(bool([] is not []))  # noqa: F632
 
 
 probe_main()
