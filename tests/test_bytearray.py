@@ -106,6 +106,44 @@ def test_content_round_trip(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_content.py", source) == _oracle(source)
 
 
+def test_chained_memoryview_copy_byte_exact(tmp_path: Path) -> None:
+    # The chained immutable-read form never exposes the memoryview object;
+    # the bytearray constructor copies exactly the underlying bytes. The
+    # source expression still evaluates once before the copy.
+    source = "\n".join(
+        [
+            "def source() -> bytes:",
+            "    print('source')",
+            "    return b'abc'",
+            "",
+            "def main() -> None:",
+            "    print(bytearray(memoryview(b'abc')).decode())",
+            "    print(bytearray(memoryview(source())).decode())",
+            "    print(len(bytearray(memoryview(b''))))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_memoryview_copy.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
+def test_chained_memoryview_mutable_copy_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    source = bytearray(b'abc')",
+            "    print(bytearray(memoryview(source)).decode())",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_memoryview_mutable.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+    assert "memoryview bytearray copies are lowered for immutable bytes sources" in got.stderr
+
+
 MUTATE = "\n".join(
     [
         "def main() -> None:",
