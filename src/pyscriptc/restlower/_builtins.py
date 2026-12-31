@@ -518,18 +518,50 @@ def _chr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 
 
 def _round(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
-    if len(node.args) not in {1, 2}:
+    names = ["number", "ndigits"]
+    slots: list[ast.expr | None] = [None, None]
+    if len(node.args) > 2:
         lo.fail(node, "PS2003", "round expects 1 or 2 argument(s)")
-    arg = lo._expr(node.args[0])
-    if len(node.args) == 1 and _node_type_kind(arg) == "int":
-        return arg
+    for index, arg in enumerate(node.args):
+        tset(slots, index, arg)
+    for keyword in node.keywords:
+        if keyword.arg is None:
+            lo.fail(node, "PS2002", "round **kwargs are not lowered")
+        if keyword.arg not in names:
+            lo.fail(node, "PS2003", f"round has no keyword '{keyword.arg}'")
+        pos = names.index(str(keyword.arg))
+        if slots[pos] is not None:
+            lo.fail(node, "PS2003", f"round got multiple values for argument '{keyword.arg}'")
+        tset(slots, pos, keyword.value)
+    if slots[0] is None:
+        lo.fail(node, "PS2003", "round expects a number argument")
+
+    values: list[dict[str, Any] | None] = [None, None]
+    for index, arg in enumerate(node.args):
+        # Pin each argument as it is spelled: a consumed None ndigits still
+        # runs after the number expression, exactly as CPython evaluates it.
+        tset(values, index, _pin(lo, lo._expr(arg), span, f"rnd{index}"))
+    for keyword in node.keywords:
+        pos = names.index(str(keyword.arg))
+        tset(values, pos, _pin(lo, lo._expr(keyword.value), span, f"rnd{pos}"))
+
+    arg = values[0]
+    digits = values[1]
+    if arg is None:
+        raise AssertionError("round number slot checked above")
+    omitted = digits is None or _node_type_kind(digits) == "none"
+    if omitted:
+        if _node_type_kind(arg) == "int":
+            return arg
+        if _node_type_kind(arg) != "float":
+            lo.fail(node, "PS1003", "round argument is float")
+        return lo._abi_call("builtins", "round", [arg], _t_leaf("int"), "ps_round_i64", span)
+    if digits is None:
+        raise AssertionError("round ndigits slot is present")
     if _node_type_kind(arg) != "float":
         lo.fail(node, "PS1003", "round argument is float")
-    if len(node.args) == 1:
-        return lo._abi_call("builtins", "round", [arg], _t_leaf("int"), "ps_round_i64", span)
-    digits = lo._expr(node.args[1])
     if _node_type_kind(digits) != "int":
-        lo.fail(node, "PS1003", "round ndigits is int")
+        lo.fail(node, "PS1003", "round ndigits is int or None")
     folded = _static_builtin_fold("round", digits, span)
     if folded is not None:
         nd = _node_value(folded)

@@ -585,7 +585,7 @@ def rest_call(
 BuiltinHandler = Callable[[Any, ast.Call, dict[str, Any], str], "dict[str, Any] | None"]
 
 # Builtins whose keyword arguments are rejected before the handler runs.
-_NO_KEYWORDS = frozenset({"isinstance", "getattr", "hasattr", "abs", "ord", "chr", "round"})
+_NO_KEYWORDS = frozenset({"isinstance", "getattr", "hasattr", "abs", "ord", "chr"})
 
 _BUILTINS: dict[str, BuiltinHandler] = {
     "open": lambda lo, node, span, name: _open(lo, node, span),
