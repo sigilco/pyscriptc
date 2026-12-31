@@ -59,9 +59,7 @@ def test_memoryview_join_mutable_source_fences() -> None:
 def test_memoryview_join_non_list_and_stored_list_fence() -> None:
     non_list = lower_source("def probe() -> bytes:\n    return b'.'.join(memoryview(b'ab'))\n")
     stored_list = lower_source(
-        "def probe() -> bytes:\n"
-        "    xs: list[bytes] = [memoryview(b'ab')]\n"
-        "    return b'.'.join(xs)\n"
+        "def probe() -> bytes:\n    xs: list[bytes] = [memoryview(b'ab')]\n    return b'.'.join(xs)\n"
     )
     assert non_list["fences"]
     assert stored_list["fences"]
