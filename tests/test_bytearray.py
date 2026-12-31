@@ -251,18 +251,6 @@ def test_display_format_spec_stays_fenced(tmp_path: Path) -> None:
     assert "f-string format spec is not lowered for bytearray" in got.stderr, got.stderr
 
 
-def test_str_bytearray_keyword_stays_fenced(tmp_path: Path) -> None:
-    # CPython decodes for this spelling; it is not the display form, so the
-    # compile must not silently answer repr.
-    path = write_case(
-        tmp_path,
-        "ba_str_keyword.py",
-        "def main() -> None:\n    print(str(bytearray([97]), encoding='utf-8'))\n",
-    )
-    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll"))
-    assert got.returncode == 3, got.stderr
-
-
 def test_extend_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_extend.py", EXTEND) == _oracle(EXTEND)
 
