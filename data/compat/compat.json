@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-30",
-  "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+  "commit": "3adfea00aeb1f0fbf35469f7e53a978b4a46d0b9",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,12 +18,12 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-30",
-    "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+    "commit": "3adfea00aeb1f0fbf35469f7e53a978b4a46d0b9",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
     "builtins_full": 10,
-    "builtins_partial": 8,
+    "builtins_partial": 9,
     "builtins_none": 1,
     "stdlib_full": 1,
     "stdlib_partial": 74,
@@ -339,13 +339,12 @@
     {
       "id": "builtin.bytes",
       "kind": "builtin",
-      "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+      "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
       "names": [
         "bytes",
         "bytearray",
         "memoryview",
         "complex",
-        "format",
         "tuple",
         "type",
         "object",
@@ -364,7 +363,7 @@
         "__import__"
       ],
       "status": "none",
-      "count": 21,
+      "count": 20,
       "unsupported": [
         "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
       ],
@@ -373,6 +372,23 @@
         "PS2002"
       ],
       "note": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
+    },
+    {
+      "id": "builtin.format",
+      "kind": "builtin",
+      "label": "`format`",
+      "names": [
+        "format"
+      ],
+      "status": "partial",
+      "count": 1,
+      "unsupported": [
+        "dynamic format specs, format specs containing braces"
+      ],
+      "fences": [
+        "PS2002"
+      ],
+      "note": ""
     }
   ],
   "stdlib": [
@@ -3074,7 +3090,7 @@
     },
     {
       "date": "2026-12-30",
-      "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+      "commit": "3adfea00aeb1f0fbf35469f7e53a978b4a46d0b9",
       "weighted_pass": 1985.5,
       "packages_full": 3,
       "packages_partial": 10,

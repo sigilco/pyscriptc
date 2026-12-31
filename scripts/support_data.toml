@@ -149,14 +149,13 @@ no = [
 ]
 
 [[builtin]]
-names = ["bytes", "bytearray", "memoryview", "complex", "format", "tuple", "type", "object", "super", "vars", "dir", "globals", "locals", "exec", "issubclass", "ascii", "setattr", "delattr", "slice", "hash", "__import__"]
+names = ["bytes", "bytearray", "memoryview", "complex", "tuple", "type", "object", "super", "vars", "dir", "globals", "locals", "exec", "issubclass", "ascii", "setattr", "delattr", "slice", "hash", "__import__"]
 red = true
 note = "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
 imports = []
 probes = [
   ['y: bytes = bytearray(3)', "PS1003"],  # the constructor compiles (issue #2477); the bytes annotation mismatch is the remaining fence
   ['y: int = memoryview(b)', "PS2002"],
-  ['y: str = format(n, "x")', "PS2002"],
   ['y: int = tuple(xs)', "PS2002"],
   ['y: int = type(n)', "PS2002"],
   ['y: int = vars(p)', "PS2002"],
@@ -171,6 +170,20 @@ probes = [
   ['y: int = slice(1, 2)', "PS2002"],
   ['y: int = hash(s)', "PS2002"],
   ['y: int = __import__("math")', "PS2002"],
+]
+
+[[builtin]]
+names = ["format"]
+ok = [
+  'y: str = format(x, ".4")',
+  'y: str = format(n, "05d")',
+  'y: str = format(s, ">6")',
+  'y: str = format(t, "")',
+  'y: str = format(b, "")',
+]
+no = [
+  ["dynamic format specs", 'y: str = format(n, s)', "PS2002"],
+  ["format specs containing braces", 'y: str = format(n, "{")', "PS2002"],
 ]
 
 # ----------------------------------------------------------------- stdlib

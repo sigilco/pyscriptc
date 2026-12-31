@@ -34,6 +34,18 @@ def probe() -> str:
     return a + "/" + b + "/" + c
 """
 
+
+_BUILTIN_FORMAT = """
+def probe() -> str:
+    x: float = 123.34
+    a: str = format(x, "00") + "|" + format(x, "00e") + "|" + format(x, "00.10f")
+    b: str = format(1234.56, ".4") + "|" + format(99.99, ".3") + "|" + format(999.99, ".4")
+    c: str = format(0.0000123456, ".3") + "|" + format(1.23456789, "") + "|" + format(99.99, "#.3")
+    d: str = format(42, "05d") + "|" + format(255, "#x") + "|" + format("hi", ">6")
+    e: str = format(True, "d") + "|" + format(True, "") + "|" + format(b"x", "")
+    return a + "/" + b + "/" + c + "/" + d + "/" + e
+"""
+
 _DOT = """
 def probe() -> str:
     a: str = "{}-{}|{a} {}".format(1, "a", 2, a=7)
@@ -71,6 +83,26 @@ def test_str_format_matches_cpython(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "probe")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_builtin_format_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "builtin_format.py", _BUILTIN_FORMAT)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
+def test_builtin_format_dynamic_spec_stays_fenced() -> None:
+    from pyscriptc.lower import lower_source
+
+    dynamic = lower_source("def probe(x: float, spec: str) -> str:\n    return format(x, spec)\n")["fences"]
+    assert dynamic and dynamic[0]["code"] == "PS2002"
+    assert "call to format is not lowered" in dynamic[0]["message"]
+
+    braced = lower_source("def probe(x: float) -> str:\n    return format(x, '{')\n")["fences"]
+    assert braced and braced[0]["code"] == "PS2002"
+    assert "call to format is not lowered" in braced[0]["message"]
 
 
 def test_percent_of_unformattable_stays_fenced(tmp_path: Path) -> None:

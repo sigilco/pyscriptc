@@ -1,0 +1,17 @@
+{
+  "id": "builtin.format",
+  "kind": "builtin",
+  "label": "`format`",
+  "names": [
+    "format"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "dynamic format specs, format specs containing braces"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": ""
+}

@@ -430,6 +430,40 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
         conv = 'g';
         fixup = 0;
     }
+    int64_t prec = s->prec;
+    int strip_default_sci = 0;
+    if (s->type == 0 && prec >= 0 && isfinite(v)) {
+        /* CPython's missing float presentation type is repr-like, not
+           exactly `%g`: with an explicit precision it switches positive
+           exponents to scientific one digit earlier, and precision zero
+           behaves as one significant digit. Round once through `%e` to
+           learn the exponent after decimal carry, then choose the final
+           spelling. */
+        int64_t significant = prec == 0 ? 1 : prec;
+        int64_t eprec = significant - 1;
+        char efmt[32];
+        snprintf(efmt, sizeof efmt, "%%.%de", (int)eprec);
+        int eneed = snprintf(NULL, 0, efmt, v);
+        if (eneed >= 0) {
+            char *ebuf = malloc((size_t)eneed + 1);
+            if (ebuf == NULL) {
+                abort();
+            }
+            snprintf(ebuf, (size_t)eneed + 1, efmt, v);
+            char *epos = strchr(ebuf, 'e');
+            if (epos != NULL) {
+                long exponent = strtol(epos + 1, NULL, 10);
+                if (exponent >= significant - 1 || exponent < -4) {
+                    conv = 'e';
+                    prec = eprec;
+                    strip_default_sci = !s->alt;
+                } else {
+                    prec = significant;
+                }
+            }
+            free(ebuf);
+        }
+    }
     char fmt[32];
     char *w = fmt;
     *w++ = '%';
@@ -439,8 +473,8 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
     if (s->alt) {
         *w++ = '#';
     }
-    if (s->prec >= 0) {
-        w += sprintf(w, ".%lld", (long long)s->prec);
+    if (prec >= 0) {
+        w += sprintf(w, ".%lld", (long long)prec);
     }
     *w++ = conv;
     *w = '\0';
@@ -453,6 +487,27 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
         abort();
     }
     snprintf(buf, (size_t)need + 1, fmt, v);
+    if (strip_default_sci) {
+        /* The forced scientific spelling still follows general-format
+           trailing-zero rules: `1.00e+02` is `1e+02` unless `#` asks for
+           the zeros. */
+        char *epos = strchr(buf, 'e');
+        if (epos != NULL) {
+            char *end = epos;
+            char *dot = strchr(buf, '.');
+            if (dot != NULL && dot < epos) {
+                while (end > dot + 1 && end[-1] == '0') {
+                    end--;
+                }
+                if (end == dot + 1) {
+                    end = dot;
+                }
+            }
+            if (end < epos) {
+                memmove(end, epos, strlen(epos) + 1);
+            }
+        }
+    }
     if (fixup && !strchr(buf, '.') && !strchr(buf, 'e') && !strchr(buf, 'E') && !strchr(buf, 'n') &&
         !strchr(buf, 'i')) {
         buf[need++] = '.';
