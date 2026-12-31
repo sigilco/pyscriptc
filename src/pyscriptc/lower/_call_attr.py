@@ -537,8 +537,16 @@ class CallAttrMixin:
                 return self._abi_call(
                     "builtins", f"bytearray.{attr}", [receiver], {"kind": "bytearray"}, f"ps_ba_{attr}", span
                 )
+            receiver = self._pin_strict(receiver, self.prelude, span)
             chars = self._expr(node.args[0])
             ck = tacc(tacc(chars, "type"), "kind")
+            if ck == "none":
+                # CPython reads an exact None chars argument as the omitted
+                # whitespace form; the argument expression has still run.
+                self.prelude.append(_ir.expr_stmt(dict_to_node(chars), _mk_span(span)))
+                return self._abi_call(
+                    "builtins", f"bytearray.{attr}", [receiver], {"kind": "bytearray"}, f"ps_ba_{attr}", span
+                )
             if ck != "bytes":
                 self.fail(node, "PS1003", f"a bytearray.{attr} chars argument is a bytes")
             return self._abi_call(
@@ -946,7 +954,20 @@ class CallAttrMixin:
                     -1,
                 )
             self._reject_keywords(node)
+            strip_none_candidate = (
+                kind in {"str", "bytes"} and attr in {"strip", "lstrip", "rstrip"} and len(node.args) == 1
+            )
+            if strip_none_candidate:
+                # A None chars argument is consumed before the whitespace
+                # call, so the receiver must be pinned before that argument's
+                # effects are spelled.
+                receiver = self._pin_strict(receiver, self.prelude, span)
             args = [self._expr(arg) for arg in node.args]
+            if strip_none_candidate and len(args) == 1 and tacc(tacc(args[0], "type"), "kind") == "none":
+                # CPython reads an exact None chars argument as the omitted
+                # whitespace form; the argument expression has still run.
+                self.prelude.append(_ir.expr_stmt(dict_to_node(args[0]), _mk_span(span)))
+                args = []
             if attr in {"encode", "decode"} and args:
                 enc = args[0]
                 value = str(tget(enc, "value", "")).lower().replace("-", "").replace("_", "")
