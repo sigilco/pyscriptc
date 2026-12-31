@@ -48,6 +48,22 @@ _DIFFERENTIAL_CASES: dict[str, str] = {
         "        counts[w] = counts.get(w, 0) + 1\n"
         "    return counts['a'] * 10 + counts['b']\n"
     ),
+    "empty dict rebound": (
+        "def probe() -> int:\n"
+        "    d = {}\n"
+        "    first = len(d)\n"
+        "    d = {'a': 1, 'b': 2}\n"
+        "    return first * 10 + len(d)\n"
+    ),
+    "empty list rebound": (
+        "def probe() -> int:\n    xs = []\n    first = len(xs)\n    xs = [4, 5, 6]\n    return first * 10 + xs[1]\n"
+    ),
+    "empty set rebound": (
+        "def probe() -> int:\n    s = set()\n    first = len(s)\n    s = {4, 5}\n    return first * 10 + len(s)\n"
+    ),
+    "bare list annotation rebound": (
+        "def probe() -> int:\n    xs: list = []\n    first = len(xs)\n    xs = [4, 5]\n    return first * 10 + xs[1]\n"
+    ),
     "display iterable append": (
         "def probe() -> int:\n"
         "    xs = []\n"
@@ -295,6 +311,48 @@ def test_generator_return_stays_fenced(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "probe")
     assert got.returncode == 3
     assert "g needs a return annotation" in got.stderr
+
+
+def test_empty_rebinding_mismatch_stays_fenced(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "mixed_rebind.py",
+        "\n".join(
+            [
+                "def probe() -> int:",
+                "    d = {}",
+                "    d = {'a': 1}",
+                "    d = {'a': 'x'}",
+                "    return len(d)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 3
+    assert "d needs an annotation before use" in got.stderr
+
+
+def test_nested_empty_rebinding_does_not_vote(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "nested_rebind.py",
+        "\n".join(
+            [
+                "def probe() -> int:",
+                "    xs = []",
+                "    def inner() -> int:",
+                "        xs = []",
+                "        xs = [1]",
+                "        return len(xs)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 3
+    assert "xs needs an annotation before use" in got.stderr
 
 
 def test_empty_display_without_use_stays_fenced(tmp_path: Path) -> None:
