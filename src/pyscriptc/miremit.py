@@ -3071,6 +3071,12 @@ class MirEmitter(TupleKeyMixin):
                 self.line(f"{reg} = sitofp i64 {wide} to double")
                 tset(self.reg, dst, reg)
                 return
+            if vtag == MIR_P:
+                self._abi_decl("ps_float_from_ba", "double", ["ptr"])
+                reg = self.tmp_reg()
+                self.line(f"{reg} = call double @ps_float_from_ba(ptr {value})")
+                tset(self.reg, dst, reg)
+                return
             if vtag == MIR_S:
                 self._abi_decl("ps_float_from_str", "double", ["i64", "ptr"])
                 length, ptr = self._buf_parts(value)

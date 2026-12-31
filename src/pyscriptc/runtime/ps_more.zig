@@ -2384,6 +2384,15 @@ pub fn ps_float_from_buf(n: i64, p: ?[*]const u8) callconv(.c) f64 {
     return ps_float_parse(n, p, true);
 }
 
+pub fn ps_float_from_ba(s: *ps.PsSeq) callconv(.c) f64 {
+    // An empty bytearray has no backing allocation; the empty input is a
+    // ValueError before the parser can borrow the null data pointer.
+    if (s.len == 0) {
+        ps.ps_raise_code(ps.PS_VALUE);
+    }
+    return ps_float_parse(s.len, @ptrCast(s.data), true);
+}
+
 // by-kind list.insert/pop wrappers (generic _c_pieces arg marshaling)
 pub fn ps_seq_insert_i64(s: *ps.PsSeq, i: i64, v: i64) callconv(.c) void {
     ps_seq_insert(s, i, &v);
@@ -2607,6 +2616,7 @@ comptime {
     @export(&ps_repr_bytes, .{ .name = "ps_repr_bytes", .visibility = .hidden });
     @export(&ps_float_from_str, .{ .name = "ps_float_from_str", .visibility = .hidden });
     @export(&ps_float_from_buf, .{ .name = "ps_float_from_buf", .visibility = .hidden });
+    @export(&ps_float_from_ba, .{ .name = "ps_float_from_ba", .visibility = .hidden });
     @export(&ps_seq_insert_i64, .{ .name = "ps_seq_insert_i64", .visibility = .hidden });
     @export(&ps_seq_insert_f64, .{ .name = "ps_seq_insert_f64", .visibility = .hidden });
     @export(&ps_seq_insert_buf, .{ .name = "ps_seq_insert_buf", .visibility = .hidden });
