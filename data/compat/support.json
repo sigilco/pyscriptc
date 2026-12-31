@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-30",
-  "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+  "generated": "2026-12-31",
+  "commit": "c808b98d86defeef1e88b5a77e618fe7b12522b4",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -385,7 +385,7 @@
       "label": "`operator`",
       "status": "🟡",
       "count": 1,
-      "missing": "itemgetter, attrgetter, methodcaller, and_, not_, getitem",
+      "missing": "itemgetter, attrgetter, methodcaller, and_, getitem",
       "codes": [
         "PS2001"
       ]

@@ -483,8 +483,8 @@ no = [["count, cycle (infinite)", 'y: list[int] = list(itertools.count())', "PS2
 
 [[stdlib]]
 names = ["operator"]
-ok = ['y: int = operator.add(n, n)', 'y: bool = operator.eq(n, n)', 'y: int = operator.mod(n, n)']
-no = [["itemgetter, attrgetter, methodcaller", 'y: int = operator.itemgetter(0)(xs)', "PS2001"], ["and_, not_, getitem", 'y: int = operator.and_(n, n)', "PS2001"]]
+ok = ['y: int = operator.add(n, n)', 'y: bool = operator.eq(n, n)', 'y: int = operator.mod(n, n)', 'y: bool = operator.not_(n)', 'y: bool = operator.is_(n, n)', 'y: bool = operator.is_not(n, n)', 'y: bool = operator.contains(xs, n)']
+no = [["itemgetter, attrgetter, methodcaller", 'y: int = operator.itemgetter(0)(xs)', "PS2001"], ["and_, getitem", 'y: int = operator.and_(n, n)', "PS2001"]]
 
 [[stdlib]]
 names = ["contextlib"]

@@ -9,9 +9,12 @@ from pyscriptc.restlower._shared import (
     _BIN,
     _CMP,
     _binary,
+    _node_id,
     _node_type,
     _node_type_kind,
+    _pin,
     _t_leaf,
+    _t_list,
     _type_kind,
 )
 from pyscriptc.tacc import tacc
@@ -50,12 +53,40 @@ def _operator(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[
         fake = ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[node.args[0]], keywords=[])
         ast.copy_location(fake, node)
         return lo._bool_call(fake, span)
-    if attr == "neg":
+    if attr in {"neg", "not_"}:
         if len(node.args) != 1:
-            lo.fail(node, "PS2003", "operator.neg expects 1 argument(s)")
-        fake = ast.UnaryOp(op=ast.USub(), operand=node.args[0])
+            lo.fail(node, "PS2003", f"operator.{attr} expects 1 argument(s)")
+        fake = ast.UnaryOp(op=ast.USub() if attr == "neg" else ast.Not(), operand=node.args[0])
         ast.copy_location(fake, node)
         return lo._unary(fake, span)
+    if attr in {"is_", "is_not"}:
+        if len(node.args) != 2:
+            lo.fail(node, "PS2003", f"operator.{attr} expects 2 argument(s)")
+        fake = ast.Compare(
+            left=node.args[0], ops=[ast.Is() if attr == "is_" else ast.IsNot()], comparators=[node.args[1]]
+        )
+        ast.copy_location(fake, node)
+        return lo._compare(fake, span)
+    if attr == "contains":
+        if len(node.args) != 2:
+            lo.fail(node, "PS2003", "operator.contains expects 2 argument(s)")
+        seq_node = node.args[0]
+        seq_expect = None
+        if isinstance(seq_node, ast.List) and not seq_node.elts:
+            needle_hint = lo._infer_type_of(node.args[1])
+            if needle_hint is None:
+                lo.fail(node, "PS1001", "operator.contains with an empty list needs a typed item")
+            seq_expect = _t_list(needle_hint)
+        # Evaluate the function arguments left-to-right before spelling the
+        # membership test: `item in seq` otherwise reverses side effects.
+        seq = _pin(lo, lo._expr(seq_node, seq_expect), span, "ocs")
+        needle = _pin(lo, lo._expr(node.args[1]), span, "ocn")
+        left = ast.Name(id=_node_id(needle), ctx=ast.Load())
+        right = ast.Name(id=_node_id(seq), ctx=ast.Load())
+        fake = ast.Compare(left=left, ops=[ast.In()], comparators=[right])
+        ast.copy_location(fake, node)
+        ast.fix_missing_locations(fake)
+        return lo._compare(fake, span)
     if attr in _CMP:
         if len(node.args) != 2:
             lo.fail(node, "PS2003", f"operator.{attr} expects 2 argument(s)")
