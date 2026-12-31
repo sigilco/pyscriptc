@@ -1678,6 +1678,7 @@ _BUILTIN_CALL_ARGS = frozenset(
         "float:int",
         "float:str",
         "float:bool",
+        "float:bytearray",
     }
 )
 

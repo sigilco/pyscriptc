@@ -247,6 +247,9 @@ class CallsMixin(EmitterBase):
             reg = self.tmp()
             self.line(f"{reg} = sitofp i64 {wide} to double")
             return reg
+        if name == "float" and arg_kind == "bytearray":
+            self._abi_decl("ps_float_from_ba", "double", ["ptr"])
+            return self._call_ret("double", "ps_float_from_ba", [f"ptr {values[0]}"])
         if name == "float" and arg_kind in {"bytes", "str"}:
             if arg_kind == "bytes":
                 fsym = "ps_float_from_buf"

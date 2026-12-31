@@ -89,6 +89,38 @@ def probe() -> str:
     assert got.stdout.strip() == "12.3|-125.0|12.34|12.34|11"
 
 
+def test_float_bytearray_matches_cpython(tmp_path: Path) -> None:
+    source = """
+def probe() -> str:
+    raw = bytearray(b"12.3")
+    first: float = float(raw)
+    raw[0] = 55
+    spaced: float = float(bytearray(b"\\t-1.25e2\\n"))
+    hit: int = 0
+    try:
+        float(bytearray(b"junk"))
+    except ValueError:
+        hit = 1
+    space_hit: int = 0
+    try:
+        float(bytearray(b"\\x1c1\\x1c"))
+    except ValueError:
+        space_hit = 1
+    empty_hit: int = 0
+    try:
+        float(bytearray())
+    except ValueError:
+        empty_hit = 1
+    parts: str = repr(first) + "|" + repr(spaced)
+    return parts + "|" + str(hit) + str(space_hit) + str(empty_hit)
+"""
+    path = write_case(tmp_path, "float_bytearray.py", source)
+    got = compile_run(tmp_path, path, "probe", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    assert got.stdout.strip() == "12.3|-125.0|111"
+
+
 def test_float_inf_stays_fenced(tmp_path: Path) -> None:
     cases = [
         (
