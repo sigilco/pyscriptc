@@ -41,6 +41,7 @@ from pyscriptc.lower._core import (
     _const_none,
     _const_str,
     _const_str_join,
+    _empty_display_text,
     _name,
     _node_text,
     _op_text,
@@ -969,6 +970,8 @@ class ExprMixin(ExprCompareMixin):
         raise AssertionError("unreachable")
 
     def _unary(self, node: ast.UnaryOp, span: dict[str, Any]) -> dict[str, Any]:
+        if isinstance(node.op, ast.Not) and _empty_display_text(node.operand) is not None:
+            return _const_bool(True, span)
         operand = self._expr(node.operand)
         kind = tacc(tacc(operand, "type"), "kind")
         if not isinstance(node.op, ast.Not) and tget(tacc(operand, "type"), "island"):

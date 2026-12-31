@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.lower._core import _empty_display_text
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable, type_spec
 from pyscriptc.restlower._shared import (
@@ -171,7 +172,8 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     ordered = len(expanded) + len(pending) > 1
     args = []
     for raw in expanded:
-        value = lo._expr(raw)
+        empty_text = _empty_display_text(raw)
+        value = _const_text(empty_text, "str", span) if empty_text is not None else lo._expr(raw)
         if ordered and tacc(value, "kind") not in {"const", "name"}:
             # Several print values evaluate left to right. Pin each complex
             # value before lowering the next one so a later argument's

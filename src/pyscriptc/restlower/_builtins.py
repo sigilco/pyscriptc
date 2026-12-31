@@ -6,7 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc._rows_math import ROW_BINDABLE as MATH_ROW_BINDABLE
-from pyscriptc.lower._core import _assign, _compare, _const_bool, _name
+from pyscriptc.lower._core import _assign, _compare, _const_bool, _empty_display_text, _name
 from pyscriptc.reflection import getattr_note, type_read_note, type_synthesis_note
 from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
 from pyscriptc.restlower._folds import _STATIC_MISSING, _static_builtin_fold, _static_scalar
@@ -439,6 +439,9 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     lo._reject_keywords(node)
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "repr expects 1 argument(s)")
+    empty_text = _empty_display_text(node.args[0])
+    if empty_text is not None:
+        return _const_text(empty_text, "str", span)
     arg = lo._expr(node.args[0])
     folded = _static_builtin_fold("repr", arg, span, fence=lo)
     if folded is not None:

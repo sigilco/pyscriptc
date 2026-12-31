@@ -53,6 +53,7 @@ from pyscriptc.lower._core import (
     _const_bool,
     _const_int,
     _const_str,
+    _empty_display_text,
     _has_typevar,
     _item,
     _len_call,
@@ -296,6 +297,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     return _ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span))
             if name not in {"int", "bytes", "bytearray"}:
                 self._reject_keywords(node)
+            if name in {"len", "str"} and len(node.args) == 1:
+                empty_text = _empty_display_text(node.args[0])
+                if empty_text is not None:
+                    return _const_int(0, span) if name == "len" else _const_str(empty_text, span)
             args = [self._expr(arg) for arg in node.args]
             if name in {"int", "float"} and len(args) >= 1:
                 args[0] = self._opt_arg_or_type_error(name, args[0], span)
@@ -2524,6 +2529,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         self._reject_keywords(node)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "bool expects 1 argument(s)")
+        if _empty_display_text(node.args[0]) is not None:
+            return _const_bool(False, span)
         # The argument is consumed for its truthiness, so the join inside a
         # mixed `bool(x or 0)` is the degradation the consumer asked for
         # (#1706).

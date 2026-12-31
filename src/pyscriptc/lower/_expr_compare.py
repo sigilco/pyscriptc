@@ -32,6 +32,7 @@ from pyscriptc.lower._core import (
     _compare,
     _const_bool,
     _const_int,
+    _empty_display_text,
     _len_call,
     _name,
     _op_text,
@@ -427,6 +428,10 @@ class ExprCompareMixin:
         objects. Different runtime kinds can never be the same object, so the
         compare folds to a constant.
         """
+        if _empty_display_text(node.left) is not None and _empty_display_text(node.comparators[0]) is not None:
+            # Two displays in one expression evaluate to two fresh objects;
+            # neither carries element effects, so the identity answer folds.
+            return _const_bool(negated, span)
         left = self._expr(node.left)
         right = self._expr(node.comparators[0])
         lk = tacc(tacc(left, "type"), "kind")
