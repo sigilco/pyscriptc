@@ -598,6 +598,8 @@ void ps_ba_extend_buf(PsSeq *dst, int64_t len, const void *data);
 void ps_bytes_of_ba(PsSeq *seq, PsBuf *out);
 int64_t ps_ba_pop(PsSeq *s, int64_t i);
 void ps_ba_clear(PsSeq *s);
+PsSeq *ps_ba_repeat(PsSeq *s, int64_t n);
+void ps_ba_irepeat(PsSeq *s, int64_t n);
 int32_t ps_ba_eq_bytes(PsSeq *a, int64_t bn, char *bp);
 int32_t ps_bytes_eq_ba(int64_t bn, char *bp, PsSeq *a);
 int32_t ps_ba_eq(PsSeq *a, PsSeq *b);

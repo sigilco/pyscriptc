@@ -2828,6 +2828,40 @@
       },
       "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytearray is borrowed"
     },
+    "ps_ba_repeat": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "copies the borrowed bytearray into a fresh repeated bytearray owned by the caller; byte cells are scalar"
+    },
+    "ps_ba_irepeat": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "repeats the borrowed bytearray payload in place; byte cells are scalar and the runtime retains no caller reference"
+    },
     "ps_buf_hex": {
       "params": {
         "n": {

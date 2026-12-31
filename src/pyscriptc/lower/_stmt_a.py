@@ -1350,6 +1350,15 @@ class StmtAMixin:
             sym = "ps_seq_extend" if vkind == "bytearray" else "ps_ba_extend_buf"
             call = self._abi_call("builtins", "bytearray.iadd", [recv, value], {"kind": "none"}, sym, span)
             return [_expr_wrap(call, span)]
+        if tacc(self.locals.get(target), "kind") == "bytearray" and isinstance(stmt.op, ast.Mult):
+            # `ba *= n` repeats in place (issue #2832): aliases observe the
+            # mutation, so the rebind desugar would hide the receiver write.
+            value = self._expr(stmt.value)
+            if tacc(tacc(value, "type"), "kind") != "int":
+                self.fail(stmt, "PS1003", "bytearray *= takes an int")
+            recv = _name(target, self.locals[target], span)
+            call = self._abi_call("builtins", "bytearray.imul", [recv, value], {"kind": "none"}, "ps_ba_irepeat", span)
+            return [_expr_wrap(call, span)]
         iassigned = self._user_dunder_aug(stmt, target, span)
         if iassigned is not None:
             return iassigned

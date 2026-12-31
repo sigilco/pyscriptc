@@ -1168,18 +1168,17 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         sum_arg: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(sum_arg, "type")) and supported_expr(sum_arg)
     if cmodule == "builtins" and mname == "repeat":
-        if symbol != "ps_seq_repeat" or len(args) != 2:
-            return False
-        if not _is_supported_list(tacc(expr, "type")):
+        if len(args) != 2 or symbol not in ("ps_seq_repeat", "ps_ba_repeat"):
             return False
         seq_arg: Dict[str, Any] = args[0]
         count_arg: Dict[str, Any] = args[1]
-        return (
-            _is_supported_list(tacc(seq_arg, "type"))
-            and _type_kind(tacc(count_arg, "type")) == "int"
-            and supported_expr(seq_arg)
-            and supported_expr(count_arg)
-        )
+        seq_type = tacc(seq_arg, "type")
+        if symbol == "ps_seq_repeat":
+            if not _is_supported_list(tacc(expr, "type")) or not _is_supported_list(seq_type):
+                return False
+        elif _type_kind(tacc(expr, "type")) != "bytearray" or _type_kind(seq_type) != "bytearray":
+            return False
+        return _type_kind(tacc(count_arg, "type")) == "int" and supported_expr(seq_arg) and supported_expr(count_arg)
     if cmodule == "builtins" and mname == "concat":
         # `xs + ys` (issue #2488): the same fresh-list producer shape as
         # repeat - the runtime hands the caller one owned reference, and
@@ -1305,6 +1304,19 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_a)
             and supported_expr(idx_a)
             and supported_expr(val_a)
+        )
+    if cmodule == "builtins" and mname == "bytearray.imul":
+        # `ba *= n` mutates the receiver. Both positions borrow: the count
+        # is scalar and the runtime writes only the caller's packed payload.
+        if symbol != "ps_ba_irepeat" or len(args) != 2:
+            return False
+        recv_a: Dict[str, Any] = args[0]
+        count_a: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(recv_a, "type")) == "bytearray"
+            and _type_kind(tacc(count_a, "type")) == "int"
+            and supported_expr(recv_a)
+            and supported_expr(count_a)
         )
     if cmodule == "builtins" and mname == "iter":
         # The iterator shell construction: ps_iter_new retains the source
@@ -1628,6 +1640,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "bytearray.append":
         return symbol
     if cmodule == "builtins" and mname == "bytearray.setitem":
+        return symbol
+    if cmodule == "builtins" and mname == "bytearray.imul":
         return symbol
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol

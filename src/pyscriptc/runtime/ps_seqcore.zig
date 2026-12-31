@@ -304,6 +304,74 @@ pub fn ps_ba_clear(s: *ps.PsSeq) callconv(.c) void {
     ps_seq_index_invalidate(s);
 }
 
+pub fn ps_ba_repeat(s: *ps.PsSeq, n: i64) callconv(.c) ?*ps.PsSeq {
+    // `ba * n` is a fresh bytearray. The packed byte cells copy in
+    // exponential chunks like the generic sequence repeat; the result keeps
+    // the bytearray layout id rather than the generic list shell's.
+    if (n <= 0 or s.len == 0) {
+        const empty = ps_seq_new_k(1, 0, 0).?;
+        empty.rc = ps.rcNew(ps.PS_LAYOUT_BYTEARRAY);
+        return empty;
+    }
+    if (s.len > @divTrunc(std.math.maxInt(i64), n)) {
+        ps.ps_raise_code(ps.PS_OVERFLOW);
+    }
+    const total: i64 = s.len * n;
+    const out = ps_seq_new_k(1, total, 0).?;
+    out.rc = ps.rcNew(ps.PS_LAYOUT_BYTEARRAY);
+    _ = ps.memcpy(out.data, s.data, @intCast(s.len));
+    var copied: i64 = s.len;
+    while (copied < total) {
+        const chunk: i64 = if (copied < total - copied) copied else total - copied;
+        const dstbase: [*]u8 = @ptrCast(out.data.?);
+        _ = ps.memcpy(
+            dstbase + @as(usize, @intCast(copied)),
+            out.data,
+            @as(usize, @intCast(chunk)),
+        );
+        copied += chunk;
+    }
+    return out;
+}
+
+pub fn ps_ba_irepeat(s: *ps.PsSeq, n: i64) callconv(.c) void {
+    // `ba *= n` repeats the receiver in place: aliases observe the same
+    // header while only its packed byte payload grows or empties.
+    if (n <= 0) {
+        s.len = 0;
+        ps_seq_index_invalidate(s);
+        return;
+    }
+    if (n == 1 or s.len == 0) {
+        return;
+    }
+    if (s.len > @divTrunc(std.math.maxInt(i64), n)) {
+        ps.ps_raise_code(ps.PS_OVERFLOW);
+    }
+    const total: i64 = s.len * n;
+    if (total > s.cap) {
+        const data = ps.realloc(s.data, @intCast(total));
+        if (data == null) {
+            ps.abort();
+        }
+        s.data = data;
+        s.cap = total;
+    }
+    const base: [*]u8 = @ptrCast(s.data.?);
+    var copied: i64 = s.len;
+    while (copied < total) {
+        const chunk: i64 = if (copied < total - copied) copied else total - copied;
+        _ = ps.memcpy(
+            base + @as(usize, @intCast(copied)),
+            base,
+            @as(usize, @intCast(chunk)),
+        );
+        copied += chunk;
+    }
+    s.len = total;
+    ps_seq_index_invalidate(s);
+}
+
 pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     if (s.len == s.cap) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
@@ -1161,6 +1229,8 @@ comptime {
     @export(&ps_ba_extend_buf, .{ .name = "ps_ba_extend_buf", .visibility = .hidden });
     @export(&ps_ba_pop, .{ .name = "ps_ba_pop", .visibility = .hidden });
     @export(&ps_ba_clear, .{ .name = "ps_ba_clear", .visibility = .hidden });
+    @export(&ps_ba_repeat, .{ .name = "ps_ba_repeat", .visibility = .hidden });
+    @export(&ps_ba_irepeat, .{ .name = "ps_ba_irepeat", .visibility = .hidden });
     @export(&ps_ba_eq_bytes, .{ .name = "ps_ba_eq_bytes", .visibility = .hidden });
     @export(&ps_ba_decode, .{ .name = "ps_ba_decode", .visibility = .hidden });
     @export(&ps_ba_concat_bytes, .{ .name = "ps_ba_concat_bytes", .visibility = .hidden });

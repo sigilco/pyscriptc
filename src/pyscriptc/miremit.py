@@ -198,6 +198,8 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_iter_idx": (0,),
     "rt:ps_iter_set_idx": (0,),
     "rt:ps_seq_repeat": (0,),
+    "rt:ps_ba_repeat": (0,),
+    "rt:ps_ba_irepeat": (0,),
     # Concat borrows both operands the way repeat borrows its receiver:
     # the runtime copies the cells into the fresh result and never keeps
     # either source sequence past the call.

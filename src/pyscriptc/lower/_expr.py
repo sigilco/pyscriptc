@@ -1163,10 +1163,14 @@ class ExprMixin(ExprCompareMixin):
             if left_kind == "int" and right_kind == "list" and not tget(tacc(right, "type"), "set"):
                 return self._abi_call("builtins", "repeat", [right, left], tacc(right, "type"), "ps_seq_repeat", span)
             for seq, count, seq_kind in ((left, right, left_kind), (right, left, right_kind)):
-                if seq_kind in {"str", "bytes"} and tacc(tacc(count, "type"), "kind") == "int":
+                if tacc(tacc(count, "type"), "kind") != "int":
+                    continue
+                if seq_kind in {"str", "bytes"}:
                     return self._abi_call(
                         "builtins", "str_repeat", [seq, count], tacc(seq, "type"), "ps_str_repeat", span
                     )
+                if seq_kind == "bytearray":
+                    return self._abi_call("builtins", "repeat", [seq, count], tacc(seq, "type"), "ps_ba_repeat", span)
         self.fail(node, "PS2004", f"{_op_text(node.op)} on {left_kind} and {right_kind} is not lowered")
         raise AssertionError("unreachable")
 
