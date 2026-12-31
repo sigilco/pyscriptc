@@ -823,16 +823,27 @@ class CallAttrMixin:
                 )
                 ast.fix_missing_locations(rewritten)
                 return self._expr(rewritten, expect)
-            if attr in {"startswith", "endswith"} and len(node.args) == 1 and isinstance(node.args[0], ast.Tuple):
-                # s.startswith((a, b)) is a or-chain of scalar calls; the empty
-                # tuple is constant False per CPython.
-                elts = node.args[0].elts
-                if not elts:
+            if attr in {"startswith", "endswith"} and 1 <= len(node.args) <= 3 and isinstance(node.args[0], ast.Tuple):
+                self._reject_keywords(node)
+                # s.startswith((a, b), start, end) is an or-chain of scalar
+                # calls. CPython evaluates the receiver, tuple elements and
+                # bounds once before the scan, so pin each reference before
+                # spelling the chain; the tuple elements still test in order.
+                recv = self._pin_strict(receiver, self.prelude, span)
+                recv_id = str(tacc(recv, "id"))
+                pinned_elts = [self._pin_strict(self._expr(elt), self.prelude, span) for elt in node.args[0].elts]
+                pinned_bounds = [self._pin_strict(self._expr(arg), self.prelude, span) for arg in node.args[1:]]
+                if not pinned_elts:
                     return _const_bool(False, span)
-                rewritten = ast.BoolOp(
-                    op=ast.Or(),
-                    values=[ast.Call(func=node.func, args=[elt], keywords=[]) for elt in elts],
-                )
+
+                def scalar_call(elt: dict[str, Any]) -> ast.Call:
+                    recv_name = ast.Name(id=recv_id, ctx=ast.Load())
+                    func = ast.Attribute(value=recv_name, attr=attr, ctx=ast.Load())
+                    args = [ast.Name(id=str(tacc(elt, "id")), ctx=ast.Load())]
+                    args += [ast.Name(id=str(tacc(bound, "id")), ctx=ast.Load()) for bound in pinned_bounds]
+                    return ast.Call(func=func, args=args, keywords=[])
+
+                rewritten = ast.BoolOp(op=ast.Or(), values=[scalar_call(elt) for elt in pinned_elts])
                 for sub in ast.walk(rewritten):
                     sub.lineno, sub.col_offset = node.lineno, node.col_offset
                     sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
