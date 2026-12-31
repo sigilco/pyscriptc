@@ -129,19 +129,31 @@ def test_chained_memoryview_copy_byte_exact(tmp_path: Path) -> None:
     assert got.stdout == _oracle(source)
 
 
-def test_chained_memoryview_mutable_copy_fences(tmp_path: Path) -> None:
+def test_chained_memoryview_mutable_copy_byte_exact(tmp_path: Path) -> None:
+    # The temporary memoryview only supplies the contiguous input. Copying a
+    # bytearray source is a snapshot: later mutation never reaches the copy.
     source = "\n".join(
         [
+            "def source() -> bytearray:",
+            "    print('source')",
+            "    return bytearray(b'xyz')",
+            "",
             "def main() -> None:",
-            "    source = bytearray(b'abc')",
-            "    print(bytearray(memoryview(source)).decode())",
+            "    source_value = bytearray(b'abc')",
+            "    copied = bytearray(memoryview(source_value))",
+            "    made = bytearray(memoryview(source()))",
+            "    empty = bytearray()",
+            "    empty_copy = bytearray(memoryview(empty))",
+            "    source_value[0] = 88",
+            "    print(copied.decode(), made.decode())",
+            "    print(source_value.decode(), len(empty_copy))",
             "",
         ]
     )
     path = write_case(tmp_path, "ba_memoryview_mutable.py", source)
-    got = compile_run(tmp_path, path, "main")
-    assert got.returncode != 0
-    assert "memoryview bytearray copies are lowered for immutable bytes sources" in got.stderr
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
 
 
 def test_chained_memoryview_bytes_copy_byte_exact(tmp_path: Path) -> None:
@@ -174,19 +186,47 @@ def test_chained_memoryview_bytes_copy_byte_exact(tmp_path: Path) -> None:
     assert got.stdout == _oracle(source)
 
 
-def test_chained_memoryview_bytes_mutable_copy_fences(tmp_path: Path) -> None:
+def test_chained_memoryview_bytes_mutable_copy_byte_exact(tmp_path: Path) -> None:
     source = "\n".join(
         [
+            "def source() -> bytearray:",
+            "    print('source')",
+            "    return bytearray(b'xyz')",
+            "",
             "def main() -> None:",
-            "    source = bytearray(b'abc')",
-            "    print(bytes(memoryview(source)))",
+            "    source_value = bytearray(b'abc')",
+            "    frozen = bytes(memoryview(source_value))",
+            "    made = bytes(memoryview(source()))",
+            "    empty = bytearray()",
+            "    empty_frozen = bytes(memoryview(empty))",
+            "    empty_two = bytearray()",
+            "    empty_frozen_two = bytes(memoryview(empty_two))",
+            "    source_value[0] = 88",
+            "    print(repr(frozen), repr(made))",
+            "    print(source_value.decode(), len(empty_frozen))",
+            "    print(empty_frozen is empty_frozen_two, bytes(empty) is bytes(empty_two))",
             "",
         ]
     )
     path = write_case(tmp_path, "bytes_memoryview_mutable.py", source)
-    got = compile_run(tmp_path, path, "main")
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
+def test_chained_memoryview_copy_non_bytes_source_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    source = [49, 50]",
+            "    print(bytes(memoryview(source)))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "memoryview_nonbytes.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--skip-check"])
     assert got.returncode != 0
-    assert "memoryview bytes copies are lowered for immutable bytes sources" in got.stderr
+    assert "memoryview bytes copies are lowered for bytes or bytearray sources" in got.stderr
 
 
 MUTATE = "\n".join(
@@ -278,6 +318,10 @@ FREEZE = "\n".join(
         "    ba[0] = 88",
         "    print(b[0])",
         "    print(ba[0])",
+        "    empty = bytearray()",
+        "    frozen_empty = bytes(empty)",
+        "    empty_two = bytearray()",
+        "    print(len(frozen_empty), frozen_empty is bytes(empty_two))",
         "",
     ]
 )
