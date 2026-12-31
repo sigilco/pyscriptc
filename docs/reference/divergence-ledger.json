@@ -644,23 +644,23 @@
     },
     {
       "id": "D39",
-      "seam": "int(text, base) covers base 0 and bases 2 to 36; the bytes invalid-literal message carries the str repr",
+      "seam": "int(text, base) covers base 0 and bases 2 to 36; an out-of-range constant base stops the compile",
       "listed": true,
       "docs": "docs/reference/divergences.md#39",
       "probe": "probes/divergences/d39_int_base_message.py",
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "invalid literal for int() with base 10: b'1x'\n",
+        "stdout": "raise-hit\n",
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "run",
-        "exit": 0,
-        "stdout": "invalid literal for int() with base 10: '1x'\n",
-        "stderr": ""
+        "stage": "compile",
+        "exit": 3,
+        "stdout": "",
+        "stderr": "probes/divergences/d39_int_base_message.py:2:11: PS2003: int lowers base 0 or 2 to 36 only\n      print(int(\"0\", base=37))\n            ^\n"
       },
-      "status": "divergent"
+      "status": "fenced"
     },
     {
       "id": "D40",
