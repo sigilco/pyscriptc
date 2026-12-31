@@ -823,6 +823,16 @@ class CallAttrMixin:
                 )
                 ast.fix_missing_locations(rewritten)
                 return self._expr(rewritten, expect)
+            if attr == "replace" and kind == "str" and node.keywords:
+                # CPython 3.14 spells the optional replacement cap as
+                # count=; old and new stay positional-only.
+                if len(node.args) != 2 or len(node.keywords) != 1 or node.keywords[0].arg != "count":
+                    self.fail(node, "PS2003", "str.replace accepts only count=")
+                rewritten = ast.copy_location(
+                    ast.Call(func=node.func, args=[*node.args, node.keywords[0].value], keywords=[]), node
+                )
+                ast.fix_missing_locations(rewritten)
+                return self._expr(rewritten, expect)
             if attr in {"startswith", "endswith"} and len(node.args) == 1 and isinstance(node.args[0], ast.Tuple):
                 # s.startswith((a, b)) is a or-chain of scalar calls; the empty
                 # tuple is constant False per CPython.
