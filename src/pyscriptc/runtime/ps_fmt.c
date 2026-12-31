@@ -425,7 +425,7 @@ static void emit_int(PsGrow *g, int64_t v, const Spec *s, int percent) {
     ps_grow_init(&body);
     if (v < 0) {
         ps_grow_byte(&body, '-');
-    } else if (s->sign) {
+    } else if (s->sign == '+' || s->sign == ' ') {
         ps_grow_byte(&body, (unsigned char)s->sign);
     }
     if (s->alt && *prefix) {
@@ -515,7 +515,7 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
         PsBuf repr;
         ps_f64_str(v, &repr);
         int signed_head = repr.len > 0 && repr.data[0] == '-';
-        int extra_sign = !signed_head && s->sign != 0;
+        int extra_sign = !signed_head && (s->sign == '+' || s->sign == ' ');
         need = repr.len + extra_sign;
         buf = malloc((size_t)need + 2);
         if (buf == NULL) {
@@ -542,7 +542,7 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
         char fmt[32];
         char *w = fmt;
         *w++ = '%';
-        if (s->sign) {
+        if (s->sign == '+' || s->sign == ' ') {
             *w++ = s->sign;
         }
         if (s->alt) {
@@ -1038,14 +1038,20 @@ static void apply_dot(PsGrow *g, const PsArg *arg, const Spec *s) {
         if (s->align == '=') {
             bad_spec("'=' alignment not allowed in string format specifier");
         }
+        if (s->sign == ' ') {
+            bad_spec("Space not allowed in string format specifier");
+        }
         if (s->sign) {
             bad_spec("Sign not allowed in string format specifier");
         }
         if (s->alt) {
             bad_spec("Alternate form (#) not allowed in string format specifier");
         }
-        if (s->group) {
-            bad_spec("Cannot specify ',' or '_' with 's'.");
+        if (s->group == ',') {
+            bad_spec("Cannot specify ',' with 's'.");
+        }
+        if (s->group == '_') {
+            bad_spec("Cannot specify '_' with 's'.");
         }
         emit_text(g, arg->b.data, arg->b.len, s);
         return;
