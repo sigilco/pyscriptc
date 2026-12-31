@@ -2681,6 +2681,43 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             )
             ast.fix_missing_locations(comp)
             return self._expr(comp, expect)
+        if _type_kind(src_t) == "bytearray":
+            # list of a bytearray is the list of its byte ints. Bytearray
+            # iteration itself is outside the lowered slice, so rewrite to
+            # the index comprehension a user can already write. Pinning the
+            # source once keeps constructor side effects in CPython order.
+            pinned = self._pin(source, self.prelude, span)
+            index = ast.Name(id="_listi", ctx=ast.Load())
+            comp = ast.copy_location(
+                ast.ListComp(
+                    elt=ast.Subscript(
+                        value=ast.Name(id=tacc(pinned, "id"), ctx=ast.Load()),
+                        slice=index,
+                        ctx=ast.Load(),
+                    ),
+                    generators=[
+                        ast.comprehension(
+                            target=ast.Name(id="_listi", ctx=ast.Store()),
+                            iter=ast.Call(
+                                func=ast.Name(id="range", ctx=ast.Load()),
+                                args=[
+                                    ast.Call(
+                                        func=ast.Name(id="len", ctx=ast.Load()),
+                                        args=[ast.Name(id=tacc(pinned, "id"), ctx=ast.Load())],
+                                        keywords=[],
+                                    )
+                                ],
+                                keywords=[],
+                            ),
+                            ifs=[],
+                            is_async=0,
+                        )
+                    ],
+                ),
+                node,
+            )
+            ast.fix_missing_locations(comp)
+            return self._expr(comp, expect)
         if _type_kind(src_t) != "list":
             self.fail(node, "PS2002", "list() takes a list, a tuple, a set, or *args")
         elem = tacc(src_t, "elem")

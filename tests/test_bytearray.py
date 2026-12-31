@@ -214,6 +214,27 @@ POPCLEAR = "\n".join(
 )
 
 
+TOLIST = "\n".join(
+    [
+        "def side() -> bytearray:",
+        "    print('side')",
+        "    return bytearray([120])",
+        "",
+        "def main() -> None:",
+        "    print(list(bytearray()))",
+        "    print(list(bytearray([97, 98, 255])))",
+        "    ba = bytearray([1, 2, 3])",
+        "    xs = list(ba)",
+        "    ba.append(4)",
+        "    xs[0] = 9",
+        "    print(xs)",
+        "    print(len(ba))",
+        "    print(list(side()))",
+        "",
+    ]
+)
+
+
 def test_extend_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_extend.py", EXTEND) == _oracle(EXTEND)
 
@@ -226,6 +247,10 @@ def test_freeze_is_an_independent_copy(tmp_path: Path) -> None:
 
 def test_pop_and_clear_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_popclear.py", POPCLEAR) == _oracle(POPCLEAR)
+
+
+def test_list_conversion_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_tolist.py", TOLIST) == _oracle(TOLIST)
 
 
 SLICE = "\n".join(
