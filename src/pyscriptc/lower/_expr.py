@@ -2583,7 +2583,24 @@ class ExprMixin(ExprCompareMixin):
     def _slice(self, node: ast.Subscript, span: dict[str, Any], expect: dict[str, Any] | None = None) -> dict[str, Any]:
         slc = node.slice
         assert isinstance(slc, ast.Slice)
-        value = self._expr(node.value)
+        value_node = node.value
+        if (
+            isinstance(value_node, ast.Call)
+            and isinstance(value_node.func, ast.Name)
+            and value_node.func.id == "memoryview"
+        ):
+            # `memoryview(b)[lo:hi]` reads through a view, but the view object
+            # is never exposed in this chained shape. With an immutable bytes
+            # source the read is exactly the bytes slice, and the source still
+            # evaluates before the bounds. A stored memoryview or a mutable
+            # source remains outside the lowered subset.
+            if len(value_node.args) != 1 or value_node.keywords:
+                self.fail(node, "PS2002", "memoryview slices are lowered for one immutable bytes source")
+            value = self._expr(value_node.args[0])
+            if tacc(tacc(value, "type"), "kind") != "bytes":
+                self.fail(node, "PS2002", "memoryview slices are lowered for immutable bytes sources")
+        else:
+            value = self._expr(value_node)
         kind = tacc(tacc(value, "type"), "kind")
         if kind == "list" and tget(tacc(value, "type"), "set"):
             self.fail(node, "PS2002", "a set has no subscript")

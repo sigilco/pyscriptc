@@ -172,6 +172,59 @@ def test_bytes_slice_nonascii_matches_cpython(tmp_path: Path) -> None:
         assert got.stdout == oracle(path, func), func
 
 
+def test_memoryview_bytes_slice_ir_uses_bytes_slice() -> None:
+    # The chained immutable-read projection never materializes a memoryview
+    # object: it is exactly the byte-bounds bytes slice in the typed IR.
+    module = _compile_ir('def probe() -> int:\n    return len(memoryview(b"1234")[1:3])\n')
+    symbols = _collect_call_symbols(module)
+    assert "ps_buf_slice" in symbols
+    assert "ps_str_slice" not in symbols
+
+
+def test_memoryview_bytes_slice_evaluation_order(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def source() -> bytes:",
+            "    print('source')",
+            "    return b'1234'",
+            "",
+            "def lower() -> int:",
+            "    print('lower')",
+            "    return 1",
+            "",
+            "def upper() -> int:",
+            "    print('upper')",
+            "    return 3",
+            "",
+            "def main() -> int:",
+            "    print(int(memoryview(b'123')[1:3]))",
+            "    print(int(memoryview(source())[lower():upper()]))",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "memoryview_bytes_slice.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
+def test_memoryview_mutable_source_still_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> int:",
+            "    data = bytearray(b'123')",
+            "    print(len(memoryview(data)[1:3]))",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "memoryview_mutable.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+    assert "memoryview slices are lowered for immutable bytes sources" in got.stderr
+
+
 def test_bytes_slice_mir_lane_stays_direct() -> None:
     # The MIR leaf slice never admits a bytes subscript, so the MIR text
     # for a bytes slice says "skipped (direct path)" and the ABI shape
