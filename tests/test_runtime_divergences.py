@@ -191,9 +191,7 @@ print(chr(y))
 z: int = 0x1F600
 print(chr(z))
 """,
-}
-
-FENCES = {
+    # Wide ndigits are exact decimal rounding over the binary float, not a fence.
     "round_nd_negative": "x: float = 1234.0\nprint(round(x, -2))\n",
     "round_nd_large": "print(round(1.5, 9))\n",
 }
@@ -220,22 +218,6 @@ print(round(up, 1))
     got = compile_and_run(tmp_path, "carry.py", source)
     want = oracle_run(tmp_path, "carry.py", source)
     assert got == want
-
-
-@pytest.mark.parametrize("name", sorted(FENCES))
-def test_round_nd_fences(tmp_path: Path, name: str) -> None:
-    """Out-of-range constant ndigits is a compile-time PS2003 fence, not a
-    runtime ValueError."""
-    path = write_case(tmp_path, name + ".py", FENCES[name])
-    proc = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(path), "-o", str(tmp_path / name)],
-        cwd=ROOT,
-        env=ENV,
-        capture_output=True,
-    )
-    assert proc.returncode != 0
-    assert b"PS2003" in proc.stderr
-    assert b"between 0 and 8" in proc.stderr
 
 
 CHR_FENCES = {
