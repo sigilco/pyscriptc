@@ -3065,6 +3065,12 @@ class MirEmitter(TupleKeyMixin):
             self.line(f"{reg} = zext i1 {value} to i64")
             tset(self.reg, dst, reg)
             return
+        if vtag == MIR_P:
+            self._abi_decl("ps_int_from_ba", "i64", ["ptr"])
+            reg = self.tmp_reg()
+            self.line(f"{reg} = call i64 @ps_int_from_ba(ptr {value})")
+            tset(self.reg, dst, reg)
+            return
         if vtag == MIR_S:
             self._abi_decl("ps_int_from_bytes", "i64", ["i64", "ptr"])
             length, ptr = self._buf_parts(value)

@@ -224,6 +224,9 @@ class CallsMixin(EmitterBase):
                 reg = self.tmp()
                 self.line(f"{reg} = zext i1 {values[0]} to i64")
                 return reg
+            if arg_kind == "bytearray":
+                self._abi_decl("ps_int_from_ba", "i64", ["ptr"])
+                return self._call_ret("i64", "ps_int_from_ba", [f"ptr {values[0]}"])
             if arg_kind in {"bytes", "str"}:
                 # The bytes kind strips ASCII whitespace only (#1424); str
                 # keeps ps_int_from_bytes, the name the IR spells for both kinds.

@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.test_gates import run_cli, write_case
+from tests.test_gates import compile_run, oracle, run_cli, write_case
 from tests.test_spike import ROOT
 
 from pyscriptc.lower import lower_source
@@ -186,6 +186,39 @@ def test_int_bytes_underscore_separator_matches_cpython(tmp_path: Path) -> None:
         got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "badus"))
         assert got.returncode != 0, bad
         assert "ValueError" in got.stderr, bad
+
+
+def test_int_bytearray_matches_cpython(tmp_path: Path) -> None:
+    source = """
+def probe() -> str:
+    raw = bytearray(b"12")
+    first: int = int(raw)
+    raw[0] = 55
+    spaced: int = int(bytearray(b"\\t-125\\n"))
+    underscored: int = int(bytearray(b"1_2"))
+    hit: int = 0
+    try:
+        int(bytearray(b"junk"))
+    except ValueError:
+        hit = 1
+    space_hit: int = 0
+    try:
+        int(bytearray(b"\\x1c1\\x1c"))
+    except ValueError:
+        space_hit = 1
+    empty_hit: int = 0
+    try:
+        int(bytearray())
+    except ValueError:
+        empty_hit = 1
+    parts: str = str(first) + "|" + str(spaced) + "|" + str(underscored)
+    return parts + "|" + str(hit) + str(space_hit) + str(empty_hit)
+"""
+    path = write_case(tmp_path, "int_bytearray.py", source)
+    got = compile_run(tmp_path, path, "probe", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    assert got.stdout.strip() == "12|-125|12|111"
 
 
 def test_int_other_overloads_keep_fencing() -> None:

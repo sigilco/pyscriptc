@@ -1997,6 +1997,19 @@
       },
       "notes": "pointer module-global read: the answer is borrowed from the program-lifetime global slot and must not be released by the caller"
     },
+    "ps_int_from_ba": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "parses the packed bytes of a borrowed bytearray with byte-input ASCII whitespace; no memory escapes"
+    },
     "ps_int_from_base": {
       "params": {
         "n": {

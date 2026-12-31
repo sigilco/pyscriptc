@@ -841,6 +841,7 @@ int64_t ps_bisect_right(PsSeq *s, int64_t key);
    strip. int(bytes) is ps_int_from_buf, over the ASCII byte set (#1424). */
 int64_t ps_int_from_bytes(int64_t n, const char *s);
 int64_t ps_int_from_buf(int64_t n, const char *s);
+int64_t ps_int_from_ba(PsSeq *s);
 
 /* The str primitives the emitter names in the "str" declaration block
    (the IR declarations table carries its own copies; these are for the

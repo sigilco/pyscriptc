@@ -68,7 +68,7 @@ ok = ['y: str = input()', 'y: str = input("p")']
 
 [[builtin]]
 names = ["int"]
-ok = ['y: int = int(s)', 'y: int = int(x)', 'y: int = int(b)', 'y: int = int(s, 16)', 'y: int = int(t)', 'y: int = int(n)']
+ok = ['y: int = int(s)', 'y: int = int(x)', 'y: int = int(b)', 'y: int = int(bytearray(b))', 'y: int = int(s, 16)', 'y: int = int(t)', 'y: int = int(n)']
 no = [["unknown keyword", 'y: int = int(s, radix=8)', "PS2003"]]
 
 [[builtin]]
