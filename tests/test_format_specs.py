@@ -115,6 +115,39 @@ def test_builtin_format_dynamic_spec_stays_fenced() -> None:
     assert "call to format is not lowered" in braced[0]["message"]
 
 
+def test_new_style_int_precision_raises_like_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "int_precision.py",
+        "\n".join(
+            [
+                "def probe() -> str:",
+                "    out: str = '%05.3d' % 1",
+                "    try:",
+                "        format(1, '.3')",
+                "        out += '|miss'",
+                "    except ValueError as e:",
+                "        out += '|' + str(e)",
+                "    try:",
+                "        '{:.3}'.format(1)",
+                "        out += '|dot-miss'",
+                "    except ValueError as e:",
+                "        out += '|' + str(e)",
+                "    try:",
+                "        format(True, '.3x')",
+                "        out += '|bool-miss'",
+                "    except ValueError as e:",
+                "        out += '|' + str(e)",
+                "    return out",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
 def test_percent_of_unformattable_stays_fenced(tmp_path: Path) -> None:
     path = write_case(
         tmp_path, "percent_set.py", 'def probe() -> str:\n    xs: set[int] = {1, 2}\n    return "%s" % xs\n'
