@@ -226,6 +226,74 @@ def test_int_base_zero_inference_and_errors_match_cpython(tmp_path: Path) -> Non
     assert got.stdout == _oracle(path)
 
 
+def test_int_base_unicode_decimal_digits_match_cpython(tmp_path: Path) -> None:
+    # Unicode Nd digits carry their decimal value in explicit-base str input,
+    # including after a sign or separator and after a base prefix. Bytes input
+    # remains byte-oriented, so the same UTF-8 spellings stay invalid there.
+    lines = [
+        "print(int('١٢٣', 10))",
+        "print(int('١٢٣', 16))",
+        "print(int('+١_٢', 10))",
+        "print(int(' ١٢ ', 10))",
+        "print(int('0x١', 16))",
+        "print(int('0b١', 2))",
+        "print(int('०١٢३४५६७८९', 10))",
+        "print(int('١٢٣', 0))",
+        "print(int('+١_٢', 0))",
+        "print(int('0x١', 0))",
+        "print(int('0b١', 0))",
+        "print(int(b'123', 10))",
+        "print(int(b'\\t123\\r\\n', 10))",
+    ]
+    path = write_case(tmp_path, "unicodebase.py", "\n".join(lines) + "\n")
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "unicodebase"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(path)
+    for body in (
+        "print(int('٢', 2))",
+        "print(int('١_', 10))",
+        "print(int('0١', 0))",
+        "print(int('0_١', 0))",
+        "print(int(b'\\xd9\\xa1', 10))",
+    ):
+        path = write_case(tmp_path, "unicodebasebad.py", body + "\n")
+        got = run_cli(
+            "compile",
+            str(path),
+            "--run",
+            "--emit",
+            "bin",
+            "--call",
+            "main",
+            "-o",
+            str(tmp_path / "unicodebasebad"),
+        )
+        assert got.returncode != 0, body
+        assert "ValueError" in got.stderr, body
+    error_lines = [
+        "for value in (b'\\xd9\\xa1', b'\\xc2\\xa0123', b'1x'):",
+        "    try:",
+        "        int(value, 10)",
+        "        print('miss')",
+        "    except ValueError as e:",
+        "        print(str(e))",
+    ]
+    path = write_case(tmp_path, "unicodebasebytesmsg.py", "\n".join(error_lines) + "\n")
+    got = run_cli(
+        "compile",
+        str(path),
+        "--run",
+        "--emit",
+        "bin",
+        "--call",
+        "main",
+        "-o",
+        str(tmp_path / "unicodebasebytesmsg"),
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(path)
+
+
 def test_int_other_overloads_keep_fencing() -> None:
     # int(float) is not part of this item: it was already lowered on master
     # (ps_float_to_int) and stays as-is. The base row takes str or bytes: a

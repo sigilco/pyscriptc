@@ -1,4 +1,5 @@
 try:
-    print(int(b"1x", 10))
-except ValueError as e:
-    print(str(e))
+    print(int("0", base=37))
+    print("raise-miss")
+except ValueError:
+    print("raise-hit")
