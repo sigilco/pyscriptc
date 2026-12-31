@@ -188,15 +188,48 @@ def test_int_bytes_underscore_separator_matches_cpython(tmp_path: Path) -> None:
         assert "ValueError" in got.stderr, bad
 
 
+def test_int_base_zero_lowers_without_fences() -> None:
+    mod = lower_source(
+        """
+def probe(text: str) -> int:
+    return int(text, 0) + int(text, base=0)
+"""
+    )
+    assert mod["fences"] == []
+
+
+def test_int_base_zero_inference_and_errors_match_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "base_zero.py",
+        "\n".join(
+            [
+                "cases: list[str] = [",
+                '    "0", "00", "0_0", "1_0", "0x10", "0X_10", "0o17", "0O10", "0b101", "0B10",',
+                '    "+0x10", "-0o10", "+0B_101", "-0Xf", " 0x10 ", "000", "00_0", "0_00",',
+                '    "0b_1", "0o_7", "0b1_0", "0o1_0", "010", "01", "0001", "0_1", "00_1",',
+                '    "0__0", "00x1", "0_0x1", "000x1", "0x", "0x_", "0xg", "0b2", "_10", "10_",',
+                "]",
+                "for text in cases:",
+                "    try:",
+                "        print(repr(text), int(text, 0))",
+                "    except ValueError as e:",
+                "        print(repr(text), 'err', str(e))",
+                "print('keyword', int('0o17', base=0), int('0b11', base=0))",
+                "print('bytes', int(b'0x10', 0), int(b'0o17', base=0))",
+                "",
+            ]
+        ),
+    )
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "base_zero"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(path)
+
+
 def test_int_other_overloads_keep_fencing() -> None:
-    # The no-arg form fences. int(float) is not part of this item: it was
-    # already lowered on master (ps_float_to_int) and stays as-is. The
-    # base row takes str or bytes: a non-text base call fences naming it.
-    mod = lower_source("int()\n")
-    assert len(mod["fences"]) == 1
-    fence = mod["fences"][0]
-    assert fence["code"] == "PS2003"
-    assert "int is not lowered for these arguments" in fence["message"]
+    # int(float) is not part of this item: it was already lowered on master
+    # (ps_float_to_int) and stays as-is. The base row takes str or bytes: a
+    # non-text base call fences naming it.
     for source in ("int(2.5, 10)\n", 'int("ff", base=16, radix=8)\n'):
         mod = lower_source(source)
         assert [f["code"] for f in mod["fences"]] == ["PS2003"], source

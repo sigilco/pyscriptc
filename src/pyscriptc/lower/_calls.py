@@ -316,10 +316,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if len(node.args) == 1:
                     base_node = next(kw.value for kw in node.keywords if kw.arg == "base")
                     if isinstance(base_node, ast.Constant) and isinstance(base_node.value, int):
-                        if base_node.value == 0:
-                            self.fail(node, "PS2003", "int base 0 is not lowered")
-                        if base_node.value < 2 or base_node.value > 36:
-                            self.fail(node, "PS2003", "int lowers base 2 to 36 only")
+                        if base_node.value != 0 and (base_node.value < 2 or base_node.value > 36):
+                            self.fail(node, "PS2003", "int lowers base 0 or 2 to 36 only")
                     args.append(self._expr(base_node, _t_leaf("int")))
                 elif _node_type_kind(args[1]) != "int":
                     self.fail(node, "PS2003", "int base is int")

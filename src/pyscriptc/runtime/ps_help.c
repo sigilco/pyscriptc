@@ -425,13 +425,19 @@ int64_t ps_int_from_bytes(int64_t n, const char *s) {
 
 /* int(s, base): CPython's literal read over the digit table, with the
    underscore digit-separator rule (single '_' between digits, none at
-   either end, none next to a base prefix). Bases 2..36 only (the lowerer
-   fences base 0 and out-of-range with a named code); a 0x, 0o or 0b prefix
-   is allowed for its matching base, upper case spellings too, and the sign
-   sits in front of the prefix. The surrounding-whitespace strip uses the
-   Unicode space set, like the base-10 form, and every failure message
-   carries the caller's base and the repr'd literal, like CPython 3.14. */
+   either end, none next to a base prefix). Base 0 infers from the 0x, 0o
+   or 0b prefix and otherwise reads decimal with CPython's leading-zero
+   rule; explicit bases 2..36 accept the matching prefix, upper case
+   spellings too, and the sign sits in front of the prefix. The
+   surrounding-whitespace strip uses the Unicode space set, like the
+   base-10 form, and every failure message carries the caller's base and
+   the repr'd literal, like CPython 3.14. */
 int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
+    const int64_t error_base = base;
+    const int infer = base == 0;
+    if (infer) {
+        base = 10;
+    }
     if (base < 2 || base > 36) {
         ps_raise_cstr(PS_VALUE, "int() base must be >= 2 and <= 36");
     }
@@ -453,16 +459,38 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
         neg = s[i] == '-';
         i++;
     }
+    int plain_leading_zero = 0;
+    if (i < n && s[i] == '0') {
+        plain_leading_zero = infer;
+    }
     if (n - i >= 2 && s[i] == '0') {
         char p = (char)(s[i + 1] | 0x20);
-        char want = base == 16 ? 'x' : base == 8 ? 'o' : base == 2 ? 'b' : 0;
-        /* Only the matching prefix is prefix; '0b1' under base 16 reads the
-           b as a digit value. The prefix may be followed by one '_' ('0x_f'
-           parses); skip the separator with the prefix letters. */
-        if (want && p == want) {
+        int prefixed = 0;
+        if (infer) {
+            if (p == 'x') {
+                base = 16;
+                prefixed = 1;
+            } else if (p == 'o') {
+                base = 8;
+                prefixed = 1;
+            } else if (p == 'b') {
+                base = 2;
+                prefixed = 1;
+            }
+        } else {
+            char want = base == 16 ? 'x' : base == 8 ? 'o' : base == 2 ? 'b' : 0;
+            prefixed = want && p == want;
+        }
+        /* An explicit base treats only the matching prefix as a prefix;
+           '0b1' under base 16 reads the b as a digit value. Base 0 infers
+           the base from the same three spellings. The prefix may be
+           followed by one '_' ('0x_f' parses); skip the separator with the
+           prefix letters. */
+        if (prefixed) {
+            plain_leading_zero = 0;
             if (n - i >= 3 && s[i + 2] == '_') {
                 if (i + 3 >= n) {
-                    ps_int_bad_literal_msg(n, s, base, 0);
+                    ps_int_bad_literal_msg(n, s, error_base, 0);
                 }
                 i += 3;
             } else {
@@ -501,7 +529,7 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
         if (c == '_') {
             int64_t j = i + 1;
             if (digits == 0 || j >= end || s[j] == '_') {
-                ps_int_bad_literal_msg(n, s, base, 0);
+                ps_int_bad_literal_msg(n, s, error_base, 0);
             }
             char nx = s[j];
             int nxd;
@@ -512,10 +540,10 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
             } else if (nx >= 'A' && nx <= 'Z') {
                 nxd = nx - 'A' + 10;
             } else {
-                ps_int_bad_literal_msg(n, s, base, 0);
+                ps_int_bad_literal_msg(n, s, error_base, 0);
             }
             if (nxd >= base) {
-                ps_int_bad_literal_msg(n, s, base, 0);
+                ps_int_bad_literal_msg(n, s, error_base, 0);
             }
             continue;
         }
@@ -527,10 +555,10 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
         } else if (c >= 'A' && c <= 'Z') {
             d = c - 'A' + 10;
         } else {
-            ps_int_bad_literal_msg(n, s, base, 0);
+            ps_int_bad_literal_msg(n, s, error_base, 0);
         }
-        if (d >= base) {
-            ps_int_bad_literal_msg(n, s, base, 0);
+        if (d >= base || (plain_leading_zero && d != 0)) {
+            ps_int_bad_literal_msg(n, s, error_base, 0);
         }
         if (mag > (UINT64_MAX - (uint64_t)d) / (uint64_t)base) {
             ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");
@@ -538,7 +566,7 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
         mag = mag * (uint64_t)base + (uint64_t)d;
     }
     if (digits == 0) {
-        ps_int_bad_literal_msg(n, s, base, 0);
+        ps_int_bad_literal_msg(n, s, error_base, 0);
     }
     if (!neg && mag > (uint64_t)INT64_MAX) {
         ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");

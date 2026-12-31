@@ -127,10 +127,11 @@ def _fence(source: str, code: str, message: str) -> None:
 
 
 def test_int_unknown_forms_fence_with_named_codes() -> None:
-    # base 0 and out-of-range constants fence with a named PS code; an
-    # unknown keyword names itself.
-    _fence("x: int = int('18', base=0)\n", "PS2003", "int base 0 is not lowered")
-    _fence("x: int = int('18', base=99)\n", "PS2003", "int lowers base 2 to 36 only")
+    # Base 0 lowers through the runtime's inference row; out-of-range
+    # constants fence with a named PS code and an unknown keyword names
+    # itself.
+    assert lower_source("x: int = int('18', base=0)\n")["fences"] == []
+    _fence("x: int = int('18', base=99)\n", "PS2003", "int lowers base 0 or 2 to 36 only")
     _fence("x: int = int('ff', radix=16)\n", "PS2003", "unexpected keyword argument radix")
     _fence("x: int = int(255, base=16)\n", "PS2003", "takes a str or bytes value")
     _fence("x: int = int('ff', 16, base=10)\n", "PS2003", "base given more than once")
