@@ -47,6 +47,9 @@ def main() -> int:
     ba[2:4] = empty
     print(len(alias))
     print(alias[2])
+    ba[1:2] = []
+    print(len(alias))
+    print(alias[1])
     bad = bytearray([1, 2, 3])
     vals = [50, 256, 51]
     try:

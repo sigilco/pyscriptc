@@ -307,7 +307,7 @@ class MiscEmitMixin:
                 # keeps the exact-length discipline unlowered for now.
                 if slc.step is not None:
                     self.fail(target, "PS2002", "slices are not lowered")
-                value = self._expr(stmt.value)
+                value = self._expr(stmt.value, {"kind": "list", "elem": {"kind": "int"}})
                 vkind = _node_type_kind(value)
                 list_source_pin = None
                 if vkind == "list" and _type_kind(tacc(tacc(value, "type"), "elem")) == "int":
