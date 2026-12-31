@@ -2,7 +2,7 @@
   "label": "`operator`",
   "status": "🟡",
   "count": 1,
-  "missing": "itemgetter, attrgetter, methodcaller, and_, not_, getitem",
+  "missing": "itemgetter, attrgetter, methodcaller, and_, getitem",
   "codes": [
     "PS2001"
   ]

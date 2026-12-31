@@ -55,6 +55,60 @@ def test_operator_truediv_and_mod(tmp_path: Path) -> None:
     )
 
 
+def test_operator_truth(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "truth.py",
+        [
+            "print(operator.truth(0), operator.truth(1), operator.truth(-2))",
+            "print(operator.truth(0.0), operator.truth(0.5))",
+            "print(operator.truth(''), operator.truth('x'))",
+            "empty: list[int] = []",
+            "full: list[int] = [0]",
+            "print(operator.truth(empty), operator.truth(full))",
+            "empty_d: dict[str, int] = {}",
+            "full_d: dict[str, int] = {'a': 1}",
+            "print(operator.truth(empty_d), operator.truth(full_d))",
+        ],
+    )
+
+
+def test_operator_boolean_identity_and_contains(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "boolean_helpers.py",
+        [
+            "print(operator.not_(1), operator.not_(0))",
+            "print(operator.is_(True, True), operator.is_(True, False))",
+            "print(operator.is_not(True, True), operator.is_not(True, False))",
+            "empty: list[int] = []",
+            "full: list[int] = [1]",
+            "print(operator.contains(empty, 1), operator.contains(full, 1))",
+            "print(operator.contains([], 1), operator.contains([1], 1))",
+        ],
+    )
+
+
+def test_operator_contains_preserves_argument_order(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "contains_order.py",
+        [
+            "events: list[str] = []",
+            "",
+            "def seq() -> list[int]:",
+            "    events.append('seq')",
+            "    return [1]",
+            "",
+            "def needle() -> int:",
+            "    events.append('needle')",
+            "    return 1",
+            "",
+            "print(operator.contains(seq(), needle()), events)",
+        ],
+    )
+
+
 def test_operator_getters_stay_fenced(tmp_path: Path) -> None:
     for name, call in (("itemgetter", "operator.itemgetter(0)"), ("attrgetter", "operator.attrgetter('x')")):
         path = write_case(

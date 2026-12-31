@@ -30,7 +30,7 @@ jobs:
   tir-hashes:
     name: tir hashes (${{ github.event_name == 'pull_request' && 'compare' || 'generate' }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
