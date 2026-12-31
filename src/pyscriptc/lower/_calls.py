@@ -294,6 +294,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 special = _float_special_arg(node)
                 if special is not None:
                     return _ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span))
+            if name == "str" and (node.keywords or len(node.args) > 1):
+                return self._str_constructor_slots(node, span, expect)
             if name not in {"int", "bytes", "bytearray"}:
                 self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
@@ -1280,6 +1282,96 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             "",
             -1,
         )
+
+    def _str_constructor_slots(
+        self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """The str constructor's object/encoding/errors slot layout.
+
+        CPython evaluates positional arguments first and keyword values in
+        their written order. The object value is pinned where it is read: a
+        later keyword expression may rebind the name it came from. Encoding
+        and errors only select the decode lane, so the lowered surface keeps
+        them compile-time constant exactly like `bytes.decode`.
+        """
+
+        names = ["object", "encoding", "errors"]
+        slots: list[ast.expr | None] = [None, None, None]
+        if len(node.args) > 3:
+            self.fail(node, "PS2003", "str takes at most 3 arguments")
+        for index, arg in enumerate(node.args):
+            tset(slots, index, arg)
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                self.fail(node, "PS2002", "str **kwargs are not lowered")
+            if keyword.arg not in names:
+                self.fail(node, "PS2003", f"str has no keyword '{keyword.arg}'")
+            pos = names.index(str(keyword.arg))
+            if slots[pos] is not None:
+                self.fail(node, "PS2003", f"str got multiple values for argument '{keyword.arg}'")
+            tset(slots, pos, keyword.value)
+
+        values: list[dict[str, Any] | None] = [None, None, None]
+        for index, arg in enumerate(node.args):
+            value = self._expr(arg)
+            if index == 0:
+                value = self._pin_strict(value, self.prelude, span)
+            tset(values, index, value)
+        for keyword in node.keywords:
+            pos = names.index(str(keyword.arg))
+            value = self._expr(keyword.value)
+            if pos == 0:
+                value = self._pin_strict(value, self.prelude, span)
+            tset(values, pos, value)
+
+        obj = values[0]
+        decoding = values[1] is not None or values[2] is not None
+        if obj is None:
+            # With no object CPython only type-checks encoding/errors; their
+            # values never enter a decode, so every str-valued spelling is
+            # the empty string.
+            for index, label in ((1, "encoding"), (2, "errors")):
+                if values[index] is not None and _node_type_kind(values[index]) != "str":
+                    self.fail(node, "PS1003", f"str {label} is str")
+            return _ir.const_node(_ir.P_STR, "", _ir.t_leaf("str"), _mk_span(span))
+        if not decoding:
+            obj_ref = ast.Name(id=str(tacc(obj, "id")), ctx=ast.Load())
+            rewritten = ast.copy_location(
+                ast.Call(func=ast.Name(id="str", ctx=ast.Load()), args=[obj_ref], keywords=[]), node
+            )
+            ast.fix_missing_locations(rewritten)
+            return self._expr(rewritten, expect)
+
+        if _node_type_kind(obj) not in {"bytes", "bytearray"}:
+            self.fail(node, "PS2003", "str decoding takes a bytes or bytearray object")
+        encoding = values[1]
+        errors = values[2]
+        if encoding is not None:
+            if _node_type_kind(encoding) != "str":
+                self.fail(node, "PS1003", "str encoding is str")
+            enc_value = str(tget(encoding, "value", ""))
+            normalized = enc_value.lower().replace("-", "").replace("_", "")
+            if tacc(encoding, "kind") != "const" or normalized not in {
+                "utf8",
+                "latin1",
+                "iso88591",
+                "ascii",
+                "usascii",
+            }:
+                self.fail(node, "PS2003", "str decoding lowers the utf-8, latin-1 and ascii encodings only")
+        else:
+            enc_value = "utf-8"
+        if errors is not None:
+            if _node_type_kind(errors) != "str":
+                self.fail(node, "PS1003", "str errors is str")
+            if tacc(errors, "kind") != "const" or str(tget(errors, "value", "")) != "strict":
+                self.fail(node, "PS2003", "str decoding lowers the strict error policy only")
+
+        obj_ref = ast.Name(id=str(tacc(obj, "id")), ctx=ast.Load())
+        decoder = ast.Attribute(value=obj_ref, attr="decode", ctx=ast.Load())
+        rewritten = ast.copy_location(ast.Call(func=decoder, args=[ast.Constant(value=enc_value)], keywords=[]), node)
+        ast.fix_missing_locations(rewritten)
+        return self._expr(rewritten, expect)
 
     def _reject_keywords(self, node: ast.Call) -> None:
         if node.keywords:
