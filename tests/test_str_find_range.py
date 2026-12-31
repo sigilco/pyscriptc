@@ -90,3 +90,23 @@ def main() -> int:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_find_family_accepts_none_bounds(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "none_bounds.py",
+        """
+def main() -> int:
+    text: str = "hello hello"
+    data: bytes = b"hello hello"
+    print(text.find("l", None), text.find("l", -2, None), text.find("h", None, 5))
+    print(text.rfind("l", None), text.index("h", None, None), text.count("l", None, -2))
+    print(data.find(b"l", None), data.rfind(b"l", -2, None), data.count(b"l", None, -2))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")

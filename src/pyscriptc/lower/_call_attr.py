@@ -126,6 +126,14 @@ def _contains_node(hay: dict[str, Any], needle: dict[str, Any], negated: bool, s
     return _ir.contains(dict_to_node(hay), dict_to_node(needle), t_leaf("bool"), _mk_span(span), negated)
 
 
+def _none_bound_default(arg: dict[str, Any], default: int, span: dict[str, Any]) -> dict[str, Any]:
+    """CPython reads an exact None scan/affix bound as the omitted default."""
+
+    if tacc(tacc(arg, "type"), "kind") == "none":
+        return _const_int(default, span)
+    return arg
+
+
 def _if_node(
     cond: dict[str, Any],
     then: list[dict[str, Any]],
@@ -963,7 +971,12 @@ class CallAttrMixin:
             if attr in {"startswith", "endswith"} and len(args) in {2, 3}:
                 # The affix forms with [start [, end]] bounds. The indexes
                 # are code points for str and bytes for bytes, with the same
-                # wrapping/clamping the ranged search helpers carry.
+                # wrapping/clamping the ranged search helpers carry. None is
+                # CPython's spelled form of the omitted bound.
+                if len(args) >= 2:
+                    args[1] = _none_bound_default(args[1], 0, span)
+                if len(args) == 3:
+                    args[2] = _none_bound_default(args[2], 9223372036854775807, span)
                 self._expect(node, tacc(args[0], "type"), {"kind": kind}, f"{kind}.{attr} affix")
                 for extra in args[1:]:
                     self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"{kind}.{attr} bound")
@@ -983,7 +996,12 @@ class CallAttrMixin:
                 # (issues #1246, #1641): the runtime's range scan wraps and
                 # clamps both bounds like a subscript, in code points for
                 # str and bytes for bytes. The end defaults to the length,
-                # which INT64_MAX clamps down to.
+                # which INT64_MAX clamps down to. None is CPython's spelled
+                # form of the omitted bound.
+                if len(args) >= 2:
+                    args[1] = _none_bound_default(args[1], 0, span)
+                if len(args) == 3:
+                    args[2] = _none_bound_default(args[2], 9223372036854775807, span)
                 self._expect(node, tacc(args[0], "type"), {"kind": kind}, f"{kind}.{attr} needle")
                 for extra in args[1:]:
                     self._expect(node, tacc(extra, "type"), {"kind": "int"}, f"{kind}.{attr} bound")
