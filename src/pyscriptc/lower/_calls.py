@@ -298,27 +298,32 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self._reject_keywords(node)
             arg_nodes = list(node.args)
             memoryview_copy = False
-            if name == "bytearray" and len(arg_nodes) == 1 and not node.keywords:
+            memoryview_bytes_copy = False
+            if name in {"bytes", "bytearray"} and len(arg_nodes) == 1 and not node.keywords:
                 candidate = arg_nodes[0]
                 if (
                     isinstance(candidate, ast.Call)
                     and isinstance(candidate.func, ast.Name)
                     and candidate.func.id == "memoryview"
                 ):
-                    # `bytearray(memoryview(source))` always copies the
-                    # contiguous input. When the source is immutable bytes and
-                    # the view object is never exposed, that copy is exactly
-                    # the bytearray bytes-copy constructor; the memoryview
-                    # constructor itself has no user-visible effect.
+                    # `bytes(memoryview(source))` and
+                    # `bytearray(memoryview(source))` copy the contiguous
+                    # input. When the source is immutable bytes and the view
+                    # object is never exposed, those copies erase the
+                    # memoryview constructor itself, which has no user-visible
+                    # effect.
                     if len(candidate.args) != 1 or candidate.keywords:
                         self.fail(
-                            node, "PS2002", "memoryview bytearray copies are lowered for one immutable bytes source"
+                            node, "PS2002", f"memoryview {name} copies are lowered for one immutable bytes source"
                         )
                     arg_nodes[0] = candidate.args[0]
-                    memoryview_copy = True
+                    memoryview_copy = name == "bytearray"
+                    memoryview_bytes_copy = name == "bytes"
             args = [self._expr(arg) for arg in arg_nodes]
             if memoryview_copy and _node_type_kind(args[0]) != "bytes":
                 self.fail(node, "PS2002", "memoryview bytearray copies are lowered for immutable bytes sources")
+            if memoryview_bytes_copy and _node_type_kind(args[0]) != "bytes":
+                self.fail(node, "PS2002", "memoryview bytes copies are lowered for immutable bytes sources")
             if name in {"int", "float"} and len(args) >= 1:
                 args[0] = self._opt_arg_or_type_error(name, args[0], span)
             if name == "int" and node.args and (len(node.args) == 2 or node.keywords):
@@ -347,12 +352,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     self.fail(node, "PS2003", "int base is int")
                 return self._abi_call("builtins", "int", args, _t_leaf("int"), "ps_int_from_base", span)
             if name == "bytes":
-                # The constructor's three shapes dispatch on the argument
-                # types: the int list is the byte values, the int is that
-                # many zero bytes, the str is the utf-8 bytes it already
-                # carries - the encoding keyword being exactly the no-op
-                # the subset's single encoding makes it, with the same
-                # spellings write_text accepts.
+                # The constructor's shapes dispatch on the argument types:
+                # the int list is the byte values, the int is that many zero
+                # bytes, the str is the utf-8 bytes it already carries - the
+                # encoding keyword being exactly the no-op the subset's single
+                # encoding makes it, with the same spellings write_text
+                # accepts. The memoryview-erased immutable input is the copy
+                # constructor CPython gives the transient buffer.
+                if memoryview_bytes_copy:
+                    return self._abi_call("builtins", "bytes", args, _t_leaf("bytes"), "ps_bytes_copy", span)
                 if len(args) == 0:
                     empty = [_const_int(0, span)]
                     return self._abi_call("builtins", "bytes", empty, _t_leaf("bytes"), "ps_bytes_zero", span)
