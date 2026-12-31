@@ -33,3 +33,49 @@ def main() -> int:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_tuple_affixes_with_slice_bounds(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tuple_affix_ranges.py",
+        """
+def receiver() -> str:
+    print("receiver")
+    return "helloworld"
+
+
+def byte_receiver() -> bytes:
+    print("byte receiver")
+    return b"helloworld"
+
+
+def affix(value: str) -> str:
+    print("affix", value)
+    return value
+
+
+def byte_affix(value: bytes) -> bytes:
+    print("byte affix", value)
+    return value
+
+
+def bound(value: int) -> int:
+    print("bound", value)
+    return value
+
+
+def main() -> int:
+    print(receiver().startswith((affix("zz"), affix("hellowo"), affix("lowo")), bound(3), bound(7)))
+    print(receiver().endswith((affix("zz"), affix("rld")), bound(-3)))
+    print(receiver().startswith((), bound(1)))
+    print(byte_receiver().startswith((byte_affix(b"zz"), byte_affix(b"lowo")), bound(3), bound(7)))
+    print(byte_receiver().endswith((byte_affix(b"zz"), byte_affix(b"rld")), bound(-3)))
+    print(byte_receiver().endswith((), bound(1)))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
