@@ -1311,15 +1311,41 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self.fail(node, "PS2003", f"str got multiple values for argument '{keyword.arg}'")
             tset(slots, pos, keyword.value)
 
+        memoryview_str_decode = False
+        if slots[0] is not None and (slots[1] is not None or slots[2] is not None):
+            candidate = slots[0]
+            if (
+                isinstance(candidate, ast.Call)
+                and isinstance(candidate.func, ast.Name)
+                and candidate.func.id == "memoryview"
+            ):
+                # `str(memoryview(data), encoding/errors)` decodes the
+                # contiguous input exactly once. When the view object is never
+                # exposed, erasing the constructor reuses the byte-input decode
+                # lane with no user-visible effect for the sources this lane
+                # accepts.
+                if len(candidate.args) != 1 or candidate.keywords:
+                    self.fail(
+                        node,
+                        "PS2002",
+                        "memoryview str decoding inputs are lowered for one bytes or bytearray source",
+                    )
+                slots[0] = candidate.args[0]
+                memoryview_str_decode = True
+
         values: list[dict[str, Any] | None] = [None, None, None]
-        for index, arg in enumerate(node.args):
-            value = self._expr(arg)
+        for index in range(len(node.args)):
+            arg_node = slots[index]
+            assert arg_node is not None
+            value = self._expr(arg_node)
             if index == 0:
                 value = self._pin_strict(value, self.prelude, span)
             tset(values, index, value)
         for keyword in node.keywords:
             pos = names.index(str(keyword.arg))
-            value = self._expr(keyword.value)
+            keyword_node = slots[pos]
+            assert keyword_node is not None
+            value = self._expr(keyword_node)
             if pos == 0:
                 value = self._pin_strict(value, self.prelude, span)
             tset(values, pos, value)
@@ -1342,6 +1368,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             ast.fix_missing_locations(rewritten)
             return self._expr(rewritten, expect)
 
+        if memoryview_str_decode and _node_type_kind(obj) not in {"bytes", "bytearray"}:
+            self.fail(node, "PS2002", "memoryview str decoding inputs are lowered for bytes or bytearray sources")
         if _node_type_kind(obj) not in {"bytes", "bytearray"}:
             self.fail(node, "PS2003", "str decoding takes a bytes or bytearray object")
         encoding = values[1]
