@@ -112,9 +112,6 @@ def main() -> int:
 
 
 def test_hex_separator_shape_fences() -> None:
-    mod = lower_source("def probe() -> str:\n    return b'abc'.hex(sep=':')\n")
-    assert mod["fences"]
-    assert "keyword" in mod["fences"][0]["message"]
     mod = lower_source("def probe() -> str:\n    return bytearray(b'abc').hex(':', 1, 2)\n")
     assert mod["fences"]
     assert "bytearray.hex expects 0 to 2 argument(s)" in mod["fences"][0]["message"]

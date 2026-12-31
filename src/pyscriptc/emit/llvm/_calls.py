@@ -800,7 +800,11 @@ class CallsMixin(EmitterBase):
             if len(values) > 1:
                 sep_parts: tuple[str, str] = self._buf_parts(values[1])
                 step: str = values[2] if len(values) > 2 else "1"
-                sep_is_str = "1" if self._t_kind(_arg_type(_node_args(expr)[1])) == "str" else "0"
+                sep_is_str = (
+                    values[3]
+                    if len(values) > 3
+                    else ("1" if self._t_kind(_arg_type(_node_args(expr)[1])) == "str" else "0")
+                )
                 self._abi_decl("ps_buf_hex_sep", "void", ["i64", "ptr", "i64", "ptr", "i64", "i64", "ptr"])
                 return self._buf_out(
                     "ps_buf_hex_sep",

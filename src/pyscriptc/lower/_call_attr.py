@@ -299,6 +299,82 @@ class CallAttrMixin:
         self.fail(node, "PS2001", f"{type_name}.{attr} is a type-object method and is not in the lowered subset")
         raise AssertionError("unreachable")
 
+    def _hex_keyword_call(
+        self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any], kind: str
+    ) -> dict[str, Any]:
+        """bytes/bytearray hex with sep/bytes_per_sep keyword spellings.
+
+        Python evaluates keyword values in spelling order, not canonical
+        parameter order. Every explicit value is pinned as it is spelled, so
+        a reversed `bytes_per_sep=..., sep=...` call keeps that side-effect
+        order while the runtime call still reads separator then count.
+        """
+        if len(node.args) > 2:
+            self.fail(node, "PS2003", f"{kind}.hex expects 0 to 2 argument(s)")
+        names = ["sep", "bytes_per_sep"]
+        slots: list[ast.expr | None] = [None, None]
+        for index, arg in enumerate(node.args):
+            tset(slots, index, arg)
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                self.fail(node, "PS2003", f"{kind}.hex **kwargs are not lowered")
+            if keyword.arg not in names:
+                self.fail(node, "PS2003", f"{kind}.hex has no keyword '{keyword.arg}'")
+            pos = names.index(str(keyword.arg))
+            if slots[pos] is not None:
+                self.fail(node, "PS2003", f"{kind}.hex got multiple values for argument '{keyword.arg}'")
+            tset(slots, pos, keyword.value)
+
+        receiver = self._pin_strict(receiver, self.prelude, span)
+        values: list[dict[str, Any] | None] = [None, None]
+        for index, arg in enumerate(node.args):
+            values[index] = self._pin_strict(self._expr(arg), self.prelude, span)
+        for keyword in node.keywords:
+            pos = names.index(str(keyword.arg))
+            values[pos] = self._pin_strict(self._expr(keyword.value), self.prelude, span)
+
+        sep = values[0]
+        step = values[1]
+        if sep is not None and tacc(tacc(sep, "type"), "kind") not in {"str", "bytes"}:
+            self.fail(node, "PS1003", f"a {kind}.hex separator is a str or bytes")
+        if step is not None:
+            self._expect(node, tacc(step, "type"), {"kind": "int"}, f"{kind}.hex bytes_per_sep")
+        if sep is None:
+            # A count without a separator still evaluates the count expression;
+            # the digest itself is the unseparated form.
+            if kind == "bytearray":
+                return self._abi_call("builtins", "bytearray.hex", [receiver], {"kind": "str"}, "ps_ba_hex", span)
+            return _ir.call(
+                _ir.method_callee(kind, "hex"),
+                [dict_to_node(receiver)],
+                _mk_type({"kind": "str"}),
+                _mk_span(span),
+                "",
+                "",
+                -1,
+            )
+        if step is None:
+            step = _const_int(1, span)
+        sep_is_str = _const_int(1 if tacc(tacc(sep, "type"), "kind") == "str" else 0, span)
+        if kind == "bytearray":
+            return self._abi_call(
+                "builtins",
+                "bytearray.hex",
+                [receiver, sep, step, sep_is_str],
+                {"kind": "str"},
+                "ps_ba_hex_sep",
+                span,
+            )
+        return _ir.call(
+            _ir.method_callee(kind, "hex"),
+            [dict_to_node(receiver), dict_to_node(sep), dict_to_node(step), dict_to_node(sep_is_str)],
+            _mk_type({"kind": "str"}),
+            _mk_span(span),
+            "",
+            "",
+            -1,
+        )
+
     def _call_attr(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         assert isinstance(node.func, ast.Attribute)
         enum_call = self._enum_member_call(node, span)
@@ -538,8 +614,10 @@ class CallAttrMixin:
             # The transformation family (issue #2477): copy/upper/lower/strip
             # answer fresh bytearrays, hex the str digest. strip's chars
             # argument is a bytes or bytearray; absent, the whitespace form.
-            self._reject_keywords(node)
             attr = node.func.attr
+            if attr == "hex" and node.keywords:
+                return self._hex_keyword_call(node, span, receiver, "bytearray")
+            self._reject_keywords(node)
             nullary = {"copy", "upper", "lower"}
             if attr in nullary and node.args:
                 self.fail(node, "PS2003", f"bytearray.{attr} expects 0 argument(s)")
@@ -828,6 +906,8 @@ class CallAttrMixin:
         kind = tacc(tacc(receiver, "type"), "kind")
         if kind in {"str", "bytes", "int", "float"}:
             attr = node.func.attr
+            if kind == "bytes" and attr == "hex" and node.keywords:
+                return self._hex_keyword_call(node, span, receiver, kind)
             if attr == "splitlines" and node.keywords:
                 # splitlines(keepends=True) reorders into the positional bool
                 # the lowering already carries.
