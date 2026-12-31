@@ -739,26 +739,102 @@ class CallAttrMixin:
             # `ba.extend(src)` (issue #2477): the two buffer shapes compile -
             # a bytearray source extends through the sequence machinery
             # verbatim (same elem-1 cells), a bytes source bulk-appends
-            # through the pair marshalling. The int-list form and the
-            # arbitrary iterable fall through to the island.
+            # through the pair marshalling. A list[int] source validates into
+            # a hidden bytearray first because CPython leaves the receiver
+            # untouched when any value is out of range; a materialized range
+            # reaches here in that same list shape. The arbitrary iterable
+            # still falls through to the island.
             self._reject_keywords(node)
             if len(node.args) != 1:
                 self.fail(node, "PS2003", "bytearray.extend expects 1 argument(s)")
+            recv_pin = self._pin_strict(receiver, self.prelude, span)
             src_arg = self._expr(node.args[0])
             src_kind = tacc(tacc(src_arg, "type"), "kind")
             if src_kind == "bytearray":
                 call = self._abi_call(
-                    "builtins", "bytearray.extend", [receiver, src_arg], {"kind": "none"}, "ps_seq_extend", span
+                    "builtins", "bytearray.extend", [recv_pin, src_arg], {"kind": "none"}, "ps_seq_extend", span
                 )
                 self.prelude.append(_expr_node(call, span))
                 return _const_none(span)
             if src_kind == "bytes":
                 call = self._abi_call(
-                    "builtins", "bytearray.extend", [receiver, src_arg], {"kind": "none"}, "ps_ba_extend_buf", span
+                    "builtins", "bytearray.extend", [recv_pin, src_arg], {"kind": "none"}, "ps_ba_extend_buf", span
                 )
                 self.prelude.append(_expr_node(call, span))
                 return _const_none(span)
-            self.fail(node, "PS2002", "bytearray.extend is lowered for a bytes or bytearray source")
+            if src_kind == "list" and _type_kind(tacc(tacc(src_arg, "type"), "elem")) == "int":
+                src_pin = self._pin(src_arg, self.prelude, span)
+                item_name = self._temp("extendv")
+                copy_name = self._temp("extendi")
+                temp_name = self._temp("extendtmp")
+                item = ast.Name(id=item_name, ctx=ast.Load())
+                temp = ast.Name(id=temp_name, ctx=ast.Load())
+                statements = [
+                    ast.Assign(
+                        targets=[ast.Name(id=temp_name, ctx=ast.Store())],
+                        value=ast.Call(
+                            func=ast.Name(id="bytearray", ctx=ast.Load()),
+                            args=[ast.Constant(value=0)],
+                            keywords=[],
+                        ),
+                    ),
+                    ast.For(
+                        target=ast.Name(id=item_name, ctx=ast.Store()),
+                        iter=ast.Name(id=tacc(src_pin, "id"), ctx=ast.Load()),
+                        body=[
+                            ast.Expr(
+                                value=ast.Call(
+                                    func=ast.Attribute(value=temp, attr="append", ctx=ast.Load()),
+                                    args=[item],
+                                    keywords=[],
+                                )
+                            )
+                        ],
+                        orelse=[],
+                        type_comment=None,
+                    ),
+                    ast.For(
+                        target=ast.Name(id=copy_name, ctx=ast.Store()),
+                        iter=ast.Call(
+                            func=ast.Name(id="range", ctx=ast.Load()),
+                            args=[
+                                ast.Call(
+                                    func=ast.Name(id="len", ctx=ast.Load()),
+                                    args=[ast.Name(id=temp_name, ctx=ast.Load())],
+                                    keywords=[],
+                                )
+                            ],
+                            keywords=[],
+                        ),
+                        body=[
+                            ast.Expr(
+                                value=ast.Call(
+                                    func=ast.Attribute(
+                                        value=ast.Name(id=tacc(recv_pin, "id"), ctx=ast.Load()),
+                                        attr="append",
+                                        ctx=ast.Load(),
+                                    ),
+                                    args=[
+                                        ast.Subscript(
+                                            value=ast.Name(id=temp_name, ctx=ast.Load()),
+                                            slice=ast.Name(id=copy_name, ctx=ast.Load()),
+                                            ctx=ast.Load(),
+                                        )
+                                    ],
+                                    keywords=[],
+                                )
+                            )
+                        ],
+                        orelse=[],
+                        type_comment=None,
+                    ),
+                ]
+                for statement in statements:
+                    ast.copy_location(statement, node)
+                    ast.fix_missing_locations(statement)
+                    self.prelude.extend(self._stmt(statement))
+                return _const_none(span)
+            self.fail(node, "PS2002", "bytearray.extend is lowered for a bytes, bytearray, or int-list source")
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "append":
             # `ba.append(x)` (issue #2477): the byte push. The receiver reads
             # once and the mutation lands on the same sequence the container

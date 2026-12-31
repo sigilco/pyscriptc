@@ -185,6 +185,50 @@ EXTEND = "\n".join(
     ]
 )
 
+EXTEND_LIST = "\n".join(
+    [
+        "def side() -> list[int]:",
+        "    print('side')",
+        "    return [120]",
+        "",
+        "def main() -> None:",
+        "    empty: list[int] = []",
+        "    ba = bytearray([97])",
+        "    ba.extend(empty)",
+        "    print(len(ba))",
+        "    ba.extend([98, 255])",
+        "    print(len(ba))",
+        "    print(ba[0])",
+        "    print(ba[2])",
+        "    ba.extend(range(100, 102))",
+        "    print(len(ba))",
+        "    print(ba[3])",
+        "    print(ba[4])",
+        "    ba.extend(side())",
+        "    print(len(ba))",
+        "    print(ba[5])",
+        "    bb = bytearray([1])",
+        "    vals = [256]",
+        "    try:",
+        "        bb.extend(vals)",
+        "    except ValueError:",
+        "        print('caught')",
+        "    print(len(bb))",
+        "    cc = bytearray([1])",
+        "    partial = [50, 256, 51]",
+        "    try:",
+        "        cc.extend(partial)",
+        "    except ValueError:",
+        "        print('atomic-caught')",
+        "    print(len(cc))",
+        "    if len(cc) > 1:",
+        "        print('bad-partial')",
+        "    else:",
+        "        print('no-partial')",
+        "",
+    ]
+)
+
 FREEZE = "\n".join(
     [
         "def main() -> None:",
@@ -216,6 +260,10 @@ POPCLEAR = "\n".join(
 
 def test_extend_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_extend.py", EXTEND) == _oracle(EXTEND)
+
+
+def test_extend_int_list_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_extend_list.py", EXTEND_LIST) == _oracle(EXTEND_LIST)
 
 
 def test_freeze_is_an_independent_copy(tmp_path: Path) -> None:
