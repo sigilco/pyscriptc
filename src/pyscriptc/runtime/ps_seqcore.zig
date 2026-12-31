@@ -243,6 +243,13 @@ fn seqIndexAdd(s: *ps.PsSeq) void {
     s.idx_slots.?[at] = @intCast(s.len);
 }
 
+pub fn ps_ba_alloc(s: *ps.PsSeq) callconv(.c) i64 {
+    // `ba.__alloc__()` is implementation-specific: CPython exposes its own
+    // allocation schedule, while this runtime exposes the sequence capacity
+    // it actually owns. Byte cells are one byte each, so cap is the byte count.
+    return s.cap;
+}
+
 pub fn ps_ba_append(s: *ps.PsSeq, v: i64) callconv(.c) void {
     // `ba.append(x)` (issue #2477): CPython range-checks the byte before the
     // push, which the generic sequence push does not know the cell is a byte
@@ -252,7 +259,7 @@ pub fn ps_ba_append(s: *ps.PsSeq, v: i64) callconv(.c) void {
         ps.ps_raise_cstr(ps.PS_VALUE, "byte must be in range(0, 256)");
     }
     const byte: u8 = @intCast(v);
-    ps_seq_push(s, @ptrCast(&byte));
+    seqPush(s, @ptrCast(&byte), true);
 }
 
 pub fn ps_ba_set(s: *ps.PsSeq, i_in: i64, v: i64) callconv(.c) void {
@@ -276,7 +283,7 @@ pub fn ps_ba_extend_buf(dst: *ps.PsSeq, len: i64, data: ?[*]const u8) callconv(.
     }
     var i: i64 = 0;
     while (i < len) : (i += 1) {
-        ps_seq_push(dst, @ptrCast(data.? + @as(usize, @intCast(i))));
+        seqPush(dst, @ptrCast(data.? + @as(usize, @intCast(i))), true);
     }
 }
 
@@ -304,8 +311,13 @@ pub fn ps_ba_clear(s: *ps.PsSeq) callconv(.c) void {
     ps_seq_index_invalidate(s);
 }
 
-pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
-    if (s.len == s.cap) {
+fn seqPush(s: *ps.PsSeq, src: ?*const anyopaque, spare_byte_cell: bool) void {
+    // Bytearray exposes its capacity through `bytearray.__alloc__`. Its pushes
+    // grow one cell early so the observable capacity mirrors CPython's
+    // over-allocation invariant (`alloc > len` after mutation), without
+    // pretending to reproduce CPython's exact allocation schedule.
+    const byte_spare = spare_byte_cell and s.len < s.cap and s.len + 1 == s.cap;
+    if (s.len == s.cap or byte_spare) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
         if (cap < s.len + 1) {
             ps.ps_raise_code(ps.PS_OVERFLOW);
@@ -326,6 +338,10 @@ pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     _ = ps.memcpy(base + @as(usize, @intCast(s.len)) * stride, src, stride);
     s.len += 1;
     seqIndexAdd(s);
+}
+
+pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
+    seqPush(s, src, false);
 }
 
 pub fn ps_seq_set(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
@@ -1170,6 +1186,7 @@ comptime {
     @export(&ps_seq_get, .{ .name = "ps_seq_get", .visibility = .hidden });
     @export(&ps_seq_index_error, .{ .name = "ps_seq_index_error", .visibility = .hidden });
     @export(&ps_ba_get, .{ .name = "ps_ba_get", .visibility = .hidden });
+    @export(&ps_ba_alloc, .{ .name = "ps_ba_alloc", .visibility = .hidden });
     @export(&ps_ba_append, .{ .name = "ps_ba_append", .visibility = .hidden });
     @export(&ps_ba_set, .{ .name = "ps_ba_set", .visibility = .hidden });
     @export(&ps_ba_extend_buf, .{ .name = "ps_ba_extend_buf", .visibility = .hidden });
