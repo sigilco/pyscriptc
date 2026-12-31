@@ -80,6 +80,30 @@ def test_constructor_shapes_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_construct.py", CONSTRUCT) == _oracle(CONSTRUCT)
 
 
+def test_constructor_tuple_byte_exact(tmp_path: Path) -> None:
+    # bytearray(tuple-of-int) mirrors the bytes constructor: the source
+    # evaluates once and the positional fields narrow through the int-list
+    # runtime helper.
+    source = "\n".join(
+        [
+            "def make() -> tuple[int, int]:",
+            "    print('evaluated')",
+            "    return (68, 69)",
+            "",
+            "def main() -> None:",
+            "    t: tuple[int, int, int] = (70, 71, 72)",
+            "    print(bytearray(t).decode())",
+            "    print(bytearray(make()).decode())",
+            "    print(bytearray((65, 66, 67)).decode(), len(bytearray((104, 105))))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "ba_tuple.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
 def test_indexing_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_index.py", INDEX) == _oracle(INDEX)
 
