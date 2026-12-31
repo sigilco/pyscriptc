@@ -472,7 +472,25 @@ class CallAttrMixin:
             type_call = self._type_object_call(node, span, node.func.value.id)
             if type_call is not None:
                 return type_call
+        memoryview_hex = False
+        if (
+            node.func.attr == "hex"
+            and isinstance(node.func.value, ast.Call)
+            and isinstance(node.func.value.func, ast.Name)
+            and node.func.value.func.id == "memoryview"
+        ):
+            # `memoryview(data).hex()` reads the contiguous input exactly once.
+            # When the view object is never exposed, erasing the constructor
+            # reuses the bytes or bytearray hex lane with no user-visible effect
+            # for the sources this lane accepts.
+            candidate = node.func.value
+            if len(candidate.args) != 1 or candidate.keywords:
+                self.fail(node, "PS2002", "memoryview hex digests are lowered for one bytes or bytearray source")
+            node.func.value = candidate.args[0]
+            memoryview_hex = True
         receiver = self._expr(node.func.value)
+        if memoryview_hex and tacc(tacc(receiver, "type"), "kind") not in {"bytes", "bytearray"}:
+            self.fail(node, "PS2002", "memoryview hex digests are lowered for bytes or bytearray sources")
         # boxed:begin
         if tget(tacc(receiver, "type"), "island"):
             return self._island_method_call(node, span, receiver, expect)
