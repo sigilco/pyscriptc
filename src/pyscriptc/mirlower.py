@@ -1663,9 +1663,22 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
 # The admitted builtin calls, as a name set plus "<name>:<arg-kind>"
 # pair set: `len` reads a str's code-point count, `str` renders a scalar
 # (a str argument is the identity), `int` converts a float or a str.
-_BUILTIN_CALLS = frozenset({"len", "str", "int"})
+_BUILTIN_CALLS = frozenset({"len", "str", "int", "float"})
 _BUILTIN_CALL_ARGS = frozenset(
-    {"len:str", "str:int", "str:float", "str:bool", "str:str", "int:float", "int:str", "int:bool"}
+    {
+        "len:str",
+        "str:int",
+        "str:float",
+        "str:bool",
+        "str:str",
+        "int:float",
+        "int:str",
+        "int:bool",
+        "float:float",
+        "float:int",
+        "float:str",
+        "float:bool",
+    }
 )
 
 # The admitted `builtins` module calls the `_rt_call_shape` table does
@@ -3585,7 +3598,7 @@ class _FnLowerer:
         return -1
 
     def emit_builtin_call(self, expr: Dict[str, Any]) -> int:
-        """An admitted builtin call (`len`/`str`/`int`): a marked `MIR_CALL`.
+        """An admitted builtin conversion/length call: a marked `MIR_CALL`.
 
         The callee-table name is the builtin's, the same out-of-band marker
         convention `print` uses: a user function named `len` shares the
@@ -3605,7 +3618,7 @@ class _FnLowerer:
             return value
         etype: Dict[str, Any] = tacc(expr, "type")
         tkind: str = tacc(etype, "kind")
-        tag: int = MIR_S if tkind == "str" else MIR_W
+        tag: int = _param_tag(tkind)
         callee_vid: int = self.builder.add_callee(name)
         dst: int = self.builder.emit_call(callee_vid, [value], tag)
         self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = f"builtin:{name}"

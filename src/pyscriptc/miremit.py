@@ -3020,8 +3020,9 @@ class MirEmitter(TupleKeyMixin):
         int through `ps_i64_str`, a float through `ps_f64_str` and a bool
         through the `True`/`False` select aggregate; `int` of a str reads
         `ps_int_from_bytes` off the buffer parts and `int` of a float
-        calls `ps_float_to_int`. Each spelling matches the direct
-        emitter's line order.
+        calls `ps_float_to_int`. `float` spells the matching identity,
+        widening and buffer-parse conversions. Each spelling matches the
+        direct emitter's line order.
         """
         value: str = self.operand(fn, args_i[0])
         vtag: int = self._operand_tag(fn, args_i[0])
@@ -3058,6 +3059,29 @@ class MirEmitter(TupleKeyMixin):
             piece = "i64" if vtag == MIR_W else "double"
             self._abi_decl(symbol, "void", [piece, "ptr"])
             tset(self.reg, dst, self._buf_out(symbol, [f"{piece} {value}"]))
+            return
+        if name == "float":
+            if vtag == MIR_D:
+                tset(self.reg, dst, value)
+                return
+            if vtag == MIR_B:
+                wide = self.tmp_reg()
+                self.line(f"{wide} = zext i1 {value} to i64")
+                reg = self.tmp_reg()
+                self.line(f"{reg} = sitofp i64 {wide} to double")
+                tset(self.reg, dst, reg)
+                return
+            if vtag == MIR_S:
+                self._abi_decl("ps_float_from_str", "double", ["i64", "ptr"])
+                length, ptr = self._buf_parts(value)
+                reg = self.tmp_reg()
+                self.line(f"{reg} = call double @ps_float_from_str(i64 {length}, ptr {ptr})")
+                self._release_str_value(value)
+                tset(self.reg, dst, reg)
+                return
+            reg = self.tmp_reg()
+            self.line(f"{reg} = sitofp i64 {value} to double")
+            tset(self.reg, dst, reg)
             return
         # name == "int"
         if vtag == MIR_B:

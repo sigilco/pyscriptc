@@ -242,7 +242,11 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
         return {"kind": "int"}
     if name == "int" and len(arg_types) == 1 and tacc(arg_types[0], "kind") in {"int", "bool", "float", "bytes", "str"}:
         return {"kind": "int"}
-    if name == "float" and len(arg_types) == 1 and tacc(arg_types[0], "kind") in {"int", "bool", "float", "str"}:
+    if (
+        name == "float"
+        and len(arg_types) == 1
+        and tacc(arg_types[0], "kind") in {"int", "bool", "float", "bytes", "str"}
+    ):
         return {"kind": "float"}
     if (
         name == "str"

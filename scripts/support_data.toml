@@ -73,7 +73,7 @@ no = [["unknown keyword", 'y: int = int(s, radix=8)', "PS2003"]]
 
 [[builtin]]
 names = ["float"]
-ok = ['y: float = float(n)', 'y: float = float(s)', 'y: float = float(t)', 'y: float = float(x)']
+ok = ['y: float = float(n)', 'y: float = float(s)', 'y: float = float(t)', 'y: float = float(x)', 'y: float = float(b)']
 no = []
 
 [[builtin]]

@@ -1034,6 +1034,7 @@ void ps_str_expandtabs(int64_t n, const char *p, int64_t tabsize, PsBuf *out);
 void ps_str_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out);
 void ps_repr_bytes(int64_t n, const char *p, PsBuf *out);
 double ps_float_from_str(int64_t n, const char *p);
+double ps_float_from_buf(int64_t n, const char *p);
 
 /* ps_loop.c: the run-to-completion loop behind asyncio.run/sleep/gather. */
 void ps_loop_reset(void);
