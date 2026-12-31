@@ -143,6 +143,36 @@ def test_int_iterator_layout_dispatches_across_reassignment(tmp_path: Path) -> N
     )
 
 
+def test_bytearray_iterator_enters_the_mir_lane(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "r24_baiter_mir.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    ba = bytearray([97, 98, 99])",
+                "    it: Iterator[int] = iter(ba)",
+                "    print(next(it))",
+                "    ba.clear()",
+                "    print(next(it, 7))",
+                "    return 0",
+                "",
+                "print(probe())",
+                "",
+            ]
+        ),
+    )
+    out = tmp_path / "r24_baiter.mir"
+    got = run_cli("compile", str(path), "--skip-check", "--strict", "--emit", "mir", "-o", str(out))
+    assert got.returncode == 0, got.stderr
+    text = out.read_text(encoding="utf-8")
+    assert "call @rt:ps_iter_int_at" in text
+    assert "call @rt:ps_ba_clear" in text
+    assert "skipped (direct path)" not in text
+
+
 def test_iter_of_iterator_is_same_cursor(tmp_path: Path) -> None:
     _oracle_diff(
         tmp_path,

@@ -165,6 +165,7 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_ba_from_ints": (0,),
     "rt:ps_ba_get": (0,),
     "rt:ps_ba_append": (0,),
+    "rt:ps_ba_clear": (0,),
     "rt:ps_ba_set": (0,),
     "rt:ps_seq_clear_i64": (0,),
     "rt:ps_seq_clear_f64": (0,),
