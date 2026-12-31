@@ -399,6 +399,27 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     )
                 if len(args) == 1 and _node_type_kind(args[0]) == "int":
                     return self._abi_call("builtins", "bytearray", args, _t_leaf("bytearray"), "ps_ba_zero", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "class":
+                    # Fixed tuples are record classes with positional fields;
+                    # mirror the bytes constructor by unrolling the byte values
+                    # into the list the runtime helper reads. The argument pins
+                    # once and the fields read the pin.
+                    cls = self.classes.get(tget(tacc(args[0], "type"), "name", ""), {})
+                    if tget(cls, "tuple"):
+                        fields = tget(cls, "fields", [])
+                        if any(_type_kind(tacc(field, "type")) != "int" for field in fields):
+                            self.fail(node, "PS2003", "bytearray takes a tuple of int")
+                        pin = self._temp("batup")
+                        tset(self.locals, pin, tacc(args[0], "type"))
+                        self.prelude.append(_assign(pin, args[0], span))
+                        elems = [
+                            _attr(_name(pin, tacc(args[0], "type"), span), tacc(field, "name"), {"kind": "int"}, span)
+                            for field in fields
+                        ]
+                        listlit = _list_node(elems, {"kind": "list", "elem": {"kind": "int"}}, span)
+                        return self._abi_call(
+                            "builtins", "bytearray", [listlit], _t_leaf("bytearray"), "ps_ba_from_ints", span
+                        )
                 if len(args) == 1 and _node_type_kind(args[0]) == "list" and not tget(tacc(args[0], "type"), "set"):
                     if _type_kind(tacc(tacc(args[0], "type"), "elem")) != "int":
                         self.fail(node, "PS2003", "bytearray takes a list of int")
@@ -430,8 +451,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self.fail(
                     node,
                     "PS2003",
-                    "bytearray takes a list of int, an int, a bytes or bytearray value, or a str with the utf-8"
-                    " encoding",
+                    "bytearray takes a list or tuple of int, an int, a bytes or bytearray value, or a str with the"
+                    " utf-8 encoding",
                 )
             if len(args) == 1:
                 folded = _static_builtin_fold(name, args[0], span, fence=self)
