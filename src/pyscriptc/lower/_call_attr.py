@@ -481,6 +481,43 @@ class CallAttrMixin:
             # A handle method (issue #1343): the manifest's `[[method]]` row
             # for the receiver's handle names the thunk and the signature.
             return self._ffi_method_call(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "str" and node.func.attr == "__getitem__":
+            self._reject_keywords(node)
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "str.__getitem__ expects 1 argument(s)")
+            base = self._pin_strict(receiver, self.prelude, span)
+            base_ref = ast.Name(id=str(tacc(base, "id")), ctx=ast.Load())
+            index = node.args[0]
+            slice_node: ast.expr | ast.Slice = index
+            if isinstance(index, ast.Call) and isinstance(index.func, ast.Name) and index.func.id == "slice":
+                if index.keywords:
+                    self.fail(node, "PS2003", "slice keywords are not lowered")
+                if len(index.args) not in {1, 2, 3}:
+                    self.fail(node, "PS2003", "slice expects 1 to 3 argument(s)")
+                # Evaluate the constructor arguments in written order before
+                # spelling the subscript. A value of exactly None is the
+                # omitted bound; its pin remains in the prelude, so its side
+                # effects still happen at the constructor argument position.
+                pins: list[dict[str, Any]] = []
+                for arg in index.args:
+                    pins.append(self._pin_strict(self._expr(arg), self.prelude, span))
+
+                def bound(position: int) -> ast.expr | None:
+                    if position >= len(pins) or tacc(tacc(pins[position], "type"), "kind") == "none":
+                        return None
+                    return ast.Name(id=str(tacc(pins[position], "id")), ctx=ast.Load())
+
+                if len(pins) == 1:
+                    lower, upper, step = None, bound(0), None
+                elif len(pins) == 2:
+                    lower, upper, step = bound(0), bound(1), None
+                else:
+                    lower, upper, step = bound(0), bound(1), bound(2)
+                slice_node = ast.Slice(lower=lower, upper=upper, step=step)
+            rewritten = ast.Subscript(value=base_ref, slice=slice_node, ctx=ast.Load())
+            ast.copy_location(rewritten, node)
+            ast.fix_missing_locations(rewritten)
+            return self._expr(rewritten, expect)
         if tacc(tacc(receiver, "type"), "kind") == "class" and tget(tacc(receiver, "type"), "name") == "ArgParser":
             # argparse parser methods need the lowerer state, so they have a
             # handler instead of a fixed method row.
