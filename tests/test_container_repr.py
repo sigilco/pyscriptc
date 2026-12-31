@@ -122,3 +122,33 @@ def test_list_of_models_repr_chain_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "run")
     assert "Middle(parts=[Leaf(text='a'), Leaf(text='b')])" in got.stdout
     assert "Top(content=Middle(parts=[Leaf(text='a'), Leaf(text='b')]), finish_reason='stop')" in got.stdout
+
+
+_TUPLE_PROBE = r"""
+def make_pair() -> tuple[int, int]:
+    print("make")
+    return (1, 2)
+
+
+def run() -> int:
+    print(repr((1,)))
+    print(repr((None, "x")))
+    print(repr((True, b"x", 1.5)))
+    print(repr((("a", 1), ("b", 2))))
+    print(repr((["x", "y"], {"k": 3})))
+    print(repr([("x", True), ("y", False)]))
+    print(repr({"pair": ("a", 1)}))
+    print(repr("this is the partition method".partition("ti")))
+    print(repr(list(zip(range(2), range(2)))))
+    print(repr(make_pair()))
+    return 0
+"""
+
+
+def test_tuple_container_repr_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "tuple_container_repr.py", _TUPLE_PROBE)
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+    assert "('a', 1), ('b', 2)" in got.stdout
+    assert "('this is the par', 'ti', 'tion method')" in got.stdout
