@@ -247,7 +247,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             folded = _static_scalar(spec)
             if isinstance(folded, str) and "{" not in folded and "}" not in folded:
                 kind = _node_type_kind(arg)
-                if kind in {"int", "float", "str", "bool", "bytes"}:
+                if kind in {"int", "float", "str", "bool", "bytes"} and not (kind == "bytes" and folded != ""):
                     # `format(value, spec)` is the same `__format__` surface an
                     # f-string field spells. The constant spec is safe to splice
                     # as one literal field once braces are excluded, and the

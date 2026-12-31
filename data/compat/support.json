@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-31",
-  "commit": "5487f0cc3f44b02e90cae200ccc1fd3206881b59",
+  "commit": "ced2b61e052d427ff2830653c0f07ff257b6d2cb",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -188,7 +188,7 @@
       "label": "`format`",
       "status": "🟡",
       "count": 1,
-      "missing": "dynamic format specs, format specs containing braces",
+      "missing": "dynamic format specs, format specs containing braces, non-empty bytes format specs",
       "codes": [
         "PS2002"
       ]

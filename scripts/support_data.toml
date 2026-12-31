@@ -185,6 +185,7 @@ ok = [
 no = [
   ["dynamic format specs", 'y: str = format(n, s)', "PS2002"],
   ["format specs containing braces", 'y: str = format(n, "{")', "PS2002"],
+  ["non-empty bytes format specs", 'y: str = format(b, "s")', "PS2002"],
 ]
 
 # ----------------------------------------------------------------- stdlib

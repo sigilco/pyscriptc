@@ -96,6 +96,13 @@ def test_builtin_format_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "probe")
 
 
+def test_builtin_format_nonempty_bytes_spec_stays_fenced() -> None:
+    from pyscriptc.lower import lower_source
+
+    fences = lower_source("def probe(x: bytes) -> str:\n    return format(x, 's')\n")["fences"]
+    assert any(fence["code"] == "PS2002" and "call to format is not lowered" in fence["message"] for fence in fences)
+
+
 def test_builtin_format_dynamic_spec_stays_fenced() -> None:
     from pyscriptc.lower import lower_source
 
