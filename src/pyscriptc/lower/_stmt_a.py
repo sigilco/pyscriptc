@@ -1253,6 +1253,97 @@ class StmtAMixin:
         finally:
             self.locals = saved_locals
             self.fn_body = saved_fn_body
+
+        def _empty_kind(node: ast.expr) -> str | None:
+            if isinstance(node, ast.List) and not node.elts:
+                return "list"
+            if isinstance(node, ast.Dict) and not node.keys:
+                return "dict"
+            if isinstance(node, ast.Set) and not node.elts:
+                return "set"
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and not node.args
+                and not node.keywords
+                and node.func.id in _BARE_CONTAINER_NAMES
+            ):
+                return node.func.id
+            return None
+
+        def _same_container(typ: dict[str, Any], want: str) -> bool:
+            kind = _maybe_type_kind(typ)
+            if want == "dict":
+                return kind == "dict"
+            if want == "set":
+                return kind == "list" and bool(tget(typ, "set"))
+            return kind == "list" and not tget(typ, "set")
+
+        def _rebinding_proof() -> dict[str, Any] | None:
+            """The one concrete container type every same-scope rebinding agrees on.
+
+            `d = {}; d = {"a": 1}` types the initial empty display as the
+            later dict without guessing: the empty value is a valid value of
+            the proven container. Empty rebinds are neutral, nested scopes do
+            not vote, and any unproven, dynamic or disagreeing concrete
+            rebinding refuses the proof.
+            """
+
+            want = bare
+            if want is None and stmt.value is not None:
+                want = _empty_kind(stmt.value)
+            if want is None:
+                return None
+            proven: dict[str, Any] | None = None
+            contradicted = False
+
+            def visit(node: ast.AST) -> None:
+                nonlocal contradicted, proven
+                if (
+                    contradicted
+                    or node is stmt
+                    or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
+                ):
+                    return
+                value_node: ast.expr | None = None
+                if (
+                    isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                    and node.targets[0].id == target
+                ):
+                    value_node = node.value
+                elif (
+                    isinstance(node, ast.AnnAssign)
+                    and isinstance(node.target, ast.Name)
+                    and node.target.id == target
+                    and node.value is not None
+                ):
+                    value_node = node.value
+                if value_node is not None:
+                    empty = _empty_kind(value_node)
+                    if empty is not None:
+                        if empty != want:
+                            contradicted = True
+                            return
+                    else:
+                        typ = self._infer_type_known(value_node) or self._infer_type_of(value_node)
+                        if typ is None or _any_contains(typ) or _has_typevar(typ) or not _same_container(typ, want):
+                            contradicted = True
+                            return
+                        if proven is None:
+                            proven = typ
+                        elif not types_equal(proven, typ):
+                            contradicted = True
+                            return
+                for child in ast.iter_child_nodes(node):
+                    visit(child)
+
+            for item in self.fn_body:
+                visit(item)
+            return None if contradicted else proven
+
+        rebound = _rebinding_proof()
         scanned: dict[str, Any] | None = None
         if bare == "dict":
             if value is not None and key_t is not None:
@@ -1267,6 +1358,10 @@ class StmtAMixin:
             # accumulator (`d = {}; d[1] = 2`) out of the mir lane on the
             # write's own key mismatch.
             scanned = {"kind": "dict", "key": key_t, "value": value}
+        if scanned is not None and rebound is not None and not types_equal(scanned, rebound):
+            return None
+        if scanned is None:
+            scanned = rebound
         if scanned is None:
             return None
         if annotated is not None:
