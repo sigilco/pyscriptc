@@ -40,10 +40,13 @@ def probe() -> str:
     x: float = 123.34
     a: str = format(x, "00") + "|" + format(x, "00e") + "|" + format(x, "00.10f")
     b: str = format(1234.56, ".4") + "|" + format(99.99, ".3") + "|" + format(999.99, ".4")
-    c: str = format(0.0000123456, ".3") + "|" + format(1.23456789, "") + "|" + format(99.99, "#.3")
+    c: str = format(0.0000123456, ".3") + "|" + format(1.23456789, "") + "|" + format(1.23456789)
+    c = c + "|" + format(99.99, "#.3")
     d: str = format(42, "05d") + "|" + format(255, "#x") + "|" + format("hi", ">6")
     e: str = format(True, "d") + "|" + format(True, "") + "|" + format(b"x", "")
-    return a + "/" + b + "/" + c + "/" + d + "/" + e
+    f: str = format(1.23456789, ">12") + "|" + format(1e20, "#") + "|" + format(1234.0, "012,")
+    f = f + "|" + format(1234, "012,")
+    return a + "/" + b + "/" + c + "/" + d + "/" + e + "/" + f
 """
 
 _DOT = """

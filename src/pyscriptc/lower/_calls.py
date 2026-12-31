@@ -226,9 +226,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # Neither dunder defined: the emit's identity hash answers
                 # (divergence 98), so the lowered int result carries it.
                 return self._abi_call("builtins", "hash", [arg], {"kind": "int"}, "ps_hash_identity", span)
-        if name == "format" and not node.keywords and len(node.args) == 2:
+        if name == "format" and not node.keywords and 1 <= len(node.args) <= 2:
             arg = self._expr(node.args[0])
-            spec = self._expr(node.args[1])
+            spec = self._expr(node.args[1]) if len(node.args) == 2 else _const_str("", span)
             if _node_type_kind(arg) == "class" and not tget(tacc(arg, "type"), "island"):
                 cname = str(tget(tacc(arg, "type"), "name"))
                 if self._definer(cname, "__format__") is not None:

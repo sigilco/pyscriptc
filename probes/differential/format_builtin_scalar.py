@@ -21,6 +21,8 @@ def main() -> int:
     print(format(999.99, ".4"))
     print(format(0.0000123456, ".3"))
     print(format(1.23456789, ""))
+    print(format(1.23456789))
+    print(format(42))
     print(format(99.99, "#.3"))
     print(format(side(2.5), "08.2f"))
     print(format(42, "05d"))
@@ -29,6 +31,12 @@ def main() -> int:
     print(format(True, "d"))
     print(format(True, ""))
     print(format(b"x", ""))
+    print(format(1.23456789, ">12"))
+    print(format(1e20, "#"))
+    print(format(1234.0, "012,"))
+    print(format(1234, "012,"))
+    print(format(float("nan"), "012,"))
+    print(format(float("inf"), "012,"))
     return 0
 
 

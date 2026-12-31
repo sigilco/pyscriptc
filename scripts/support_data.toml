@@ -175,6 +175,7 @@ probes = [
 [[builtin]]
 names = ["format"]
 ok = [
+  'y: str = format(x)',
   'y: str = format(x, ".4")',
   'y: str = format(n, "05d")',
   'y: str = format(s, ">6")',
