@@ -1,3 +1,4 @@
+# ruff: noqa: B905 - zip(strict=) is outside the lowered zip surface under test.
 # Derived from the CPython 3.14.9 test suite (PSF-2.0).
 """Extracted from CPython 3.14.9 `test_iter.py` by
 scripts/cpython_corpus_extract.py (#2326). The prints are the

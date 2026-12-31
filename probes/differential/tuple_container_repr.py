@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+# ruff: noqa: B905 - zip(strict=) is outside the lowered zip surface under test.
 """repr() of fixed tuples and printable nested containers."""
 
 
