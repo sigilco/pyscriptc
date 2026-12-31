@@ -20,7 +20,6 @@ from pyscriptc.restlower._shared import (
     _node_id,
     _node_type,
     _node_type_kind,
-    _node_value,
     _pin,
     _span_to,
     _t_leaf,
@@ -536,19 +535,14 @@ def _round(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if slots[0] is None:
         lo.fail(node, "PS2003", "round expects a number argument")
     values: list[dict[str, Any] | None] = [None, None]
-    raw_digits: dict[str, Any] | None = None
     for index, arg in enumerate(node.args):
         # Pin each argument as it is spelled: a consumed None ndigits still
         # runs after the number expression, exactly as CPython evaluates it.
         raw = lo._expr(arg)
-        if index == 1:
-            raw_digits = raw
         tset(values, index, _pin(lo, raw, span, f"rnd{index}"))
     for keyword in node.keywords:
         pos = names.index(str(keyword.arg))
         raw = lo._expr(keyword.value)
-        if pos == 1:
-            raw_digits = raw
         tset(values, pos, _pin(lo, raw, span, f"rnd{pos}"))
 
     arg = values[0]
@@ -568,11 +562,4 @@ def _round(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS1003", "round argument is float")
     if _node_type_kind(digits) != "int":
         lo.fail(node, "PS1003", "round ndigits is int or None")
-    folded = _static_builtin_fold("round", raw_digits, span) if raw_digits is not None else None
-    if folded is not None:
-        nd = _node_value(folded)
-        if isinstance(nd, str) and nd.lstrip("-").isdigit():
-            nd = int(nd)
-        if isinstance(nd, int) and not 0 <= nd <= 8:
-            lo.fail(node, "PS2003", "round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0")
     return lo._abi_call("builtins", "round", [arg, digits], _t_leaf("float"), "ps_round_nd", span)

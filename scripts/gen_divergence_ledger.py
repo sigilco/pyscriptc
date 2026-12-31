@@ -323,7 +323,7 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D37",
-        "round(x, n) outside 0 to 8: a constant fences at compile time, a variable raises ValueError",
+        "historical round ndigits fence (resolved): explicit float ndigits rounds the exact binary value",
         "d37_round_fence.py",
         docs=f"{DOC}#37",
     ),

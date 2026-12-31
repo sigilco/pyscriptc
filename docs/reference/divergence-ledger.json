@@ -604,7 +604,7 @@
     },
     {
       "id": "D37",
-      "seam": "round(x, n) outside 0 to 8: a constant fences at compile time, a variable raises ValueError",
+      "seam": "historical round ndigits fence (resolved): explicit float ndigits rounds the exact binary value",
       "listed": true,
       "docs": "docs/reference/divergences.md#37",
       "probe": "probes/divergences/d37_round_fence.py",
@@ -615,12 +615,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "compile",
-        "exit": 3,
-        "stdout": "",
-        "stderr": "probes/divergences/d37_round_fence.py:1:7: PS2003: round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0\n  print(round(1.5, 9))\n        ^\n"
+        "stage": "run",
+        "exit": 0,
+        "stdout": "1.5\n",
+        "stderr": ""
       },
-      "status": "fenced"
+      "status": "identical"
     },
     {
       "id": "D38",
@@ -1875,12 +1875,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "compile",
-        "exit": 3,
-        "stdout": "",
-        "stderr": "probes/divergences/ad04_round_neg.py:2:7: PS2003: round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0\n  print(round(x, -2))\n        ^\n"
+        "stage": "run",
+        "exit": 0,
+        "stdout": "1200.0\n",
+        "stderr": ""
       },
-      "status": "fenced"
+      "status": "identical"
     },
     {
       "id": "AUDIT-D5",
@@ -1895,12 +1895,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "compile",
-        "exit": 3,
-        "stdout": "",
-        "stderr": "probes/divergences/ad05_round_big.py:1:7: PS2003: round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0\n  print(round(1.5, 9))\n        ^\n"
+        "stage": "run",
+        "exit": 0,
+        "stdout": "1.5\n",
+        "stderr": ""
       },
-      "status": "fenced"
+      "status": "identical"
     },
     {
       "id": "AUDIT-D6",

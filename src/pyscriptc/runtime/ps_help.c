@@ -606,81 +606,107 @@ int64_t ps_round_i64(double x) { return ps_half_even(x); }
 /* CPython rounds the exact binary value of `x` (its `_Py_dg_dtoa` path), so
    `round(2.675, 2)` is `2.67`: the double nearest 2.675 is really
    2.67499999..., and scaling before rounding amplifies that representation
-   error instead. The exact-decimal algorithm here reads the exact decimal
-   expansion of the double from a 55-digit `%.*e` spelling (17 significant
-   digits plus the exponent slack covers every nd in 0..8), cuts at the nd-th
-   decimal place, and rounds the exact remainder half-to-even with a carry
-   walk, which is CPython's answer for every in-range double. Bounds stay a
-   runtime check: constant ndigits outside 0..8 fences at compile time, and a
-   variable ndigits still needs the runtime. */
+   error instead. The exact-decimal algorithm here reads the full exact
+   decimal expansion of the double from a 767-digit `%.*e` spelling (751
+   significant digits cover the smallest subnormal, with slack), cuts at the
+   nd-th decimal place, and rounds the exact remainder half-to-even with a
+   carry walk. Negative ndigits use the same digit positions left of the
+   decimal point; positive ndigits beyond the exact expansion are the input.
+   Clamping only happens after the value cannot affect any finite double:
+   nd < -400 is always a signed zero and nd > 1100 is always the input. */
+static double ps_round_signed_zero(double x) { return signbit(x) ? -0.0 : 0.0; }
+
+static double ps_round_decimal_unit(int64_t nd, int negative) {
+    char full[80];
+    snprintf(full, sizeof full, "%s1e%lld", negative ? "-" : "", -(long long)nd);
+    return strtod(full, NULL);
+}
+
+static double ps_round_scientific_one(int exp10, int negative) {
+    char full[80];
+    snprintf(full, sizeof full, "%s1e%d", negative ? "-" : "", exp10);
+    return strtod(full, NULL);
+}
+
+static double ps_round_scientific_digits(const char *digits, int keep, int exp10, int negative) {
+    char full[1024];
+    int at = 0;
+    if (negative) {
+        full[at++] = '-';
+    }
+    full[at++] = digits[0];
+    if (keep > 1) {
+        full[at++] = '.';
+        memcpy(full + at, digits + 1, (size_t)(keep - 1));
+        at += keep - 1;
+    }
+    snprintf(full + at, sizeof full - (size_t)at, "e%d", exp10);
+    return strtod(full, NULL);
+}
+
 double ps_round_nd(double x, int64_t nd) {
-    char tmp[96];
-    char digits[96];
-    char out[96];
+    char tmp[1024];
+    char digits[769];
+    char out[769];
     int exp10;
-    int keep;
-    int len;
-    int drop;
-    int nonzero;
-    int carry;
+    int64_t keep64;
     const char *mant;
-    if (nd < 0 || nd > 8) {
-        ps_raise_cstr(PS_VALUE, "round ndigits is out of the lowered range");
+    if (!isfinite(x) || x == 0.0) {
+        return x;
     }
-    if (!isfinite(x)) {
-        ps_raise_cstr(PS_VALUE, "cannot round this float");
+    if (nd > 1100) {
+        return x;
     }
-    if (nd == 0) {
-        return (double)ps_half_even(x);
+    if (nd < -400) {
+        return ps_round_signed_zero(x);
     }
-    /* Exact mantissa: %.55e gives the full binary-to-decimal expansion,
-       56 significant digits (one before the point, 55 after). */
-    snprintf(tmp, sizeof tmp, "%.55e", x);
+    snprintf(tmp, sizeof tmp, "%.767e", x);
     mant = tmp[0] == '-' ? tmp + 1 : tmp;
     exp10 = 0;
     sscanf(strchr(tmp, 'e') + 1, "%d", &exp10);
-    /* digits: the 56 mantissa digits with the '.' dropped. */
     digits[0] = mant[0];
-    memcpy(digits + 1, mant + 2, 55);
-    digits[56] = '\0';
-    /* Index of the last kept digit: the 10^-nd place sits nd digits right
-       of the 10^0 digit, which is mantissa index exp10. */
-    keep = exp10 + (int)nd + 1;
-    if (keep <= 0) {
-        /* The cut sits at or left of the first digit. For magnitudes near
-           1.0 (1e-05 at nd=2) scaling is exact while the mantissa is short;
-           for deep subnormals-and-beyond magnitudes CPython rounds to its
-           signed zero, so the sign of x is the answer. */
-        if (x == 0.0) {
-            return x;
-        }
-        if (x < 0.0) {
-            if (-exp10 <= 16) {
-                return -((double)ps_half_even(-x * pow(10.0, (double)nd))) / pow(10.0, (double)nd);
-            }
-            return -0.0;
-        }
-        if (-exp10 <= 16) {
-            return (double)ps_half_even(x * pow(10.0, (double)nd)) / pow(10.0, (double)nd);
-        }
-        return 0.0;
+    memcpy(digits + 1, mant + 2, 767);
+    digits[768] = '\0';
+    /* Number of exact mantissa digits kept: digit i sits at
+       10^(exp10-i), so the 10^-nd place is index exp10+nd and the kept
+       count is one past it. */
+    keep64 = (int64_t)exp10 + nd + 1;
+    if (keep64 < 0) {
+        return ps_round_signed_zero(x);
     }
-    if (keep >= 56) {
+    if (keep64 == 0) {
+        /* No integer digit is kept. Zero is the even tie answer; a
+           remainder above half rounds to one unit at 10^-nd. */
+        int nonzero = 0;
+        for (int i = 1; i < 768; i++) {
+            if (digits[i] != '0') {
+                nonzero = 1;
+                break;
+            }
+        }
+        int first = digits[0] - '0';
+        int up = first > 5 || (first == 5 && nonzero);
+        if (!up) {
+            return ps_round_signed_zero(x);
+        }
+        return ps_round_decimal_unit(nd, signbit(x));
+    }
+    if (keep64 >= 768) {
         return x; /* the cut sits beyond the exact expansion */
     }
-    /* Half-to-even: round up on a remainder above half, or exactly half
-       with an odd last kept digit. */
-    nonzero = 0;
-    for (int i = keep + 1; i < 56; i++) {
+    int keep = (int)keep64;
+    int nonzero = 0;
+    for (int i = keep + 1; i < 768; i++) {
         if (digits[i] != '0') {
             nonzero = 1;
             break;
         }
     }
-    drop = digits[keep] - '0';
-    snprintf(out, sizeof out, "%.*s", keep, digits);
-    carry = drop > 5 || (drop == 5 && (nonzero || (out[keep - 1] - '0') % 2 == 1));
-    len = keep;
+    int drop = digits[keep] - '0';
+    memcpy(out, digits, (size_t)keep);
+    out[keep] = '\0';
+    int carry = drop > 5 || (drop == 5 && (nonzero || (out[keep - 1] - '0') % 2 == 1));
+    int len = keep;
     while (carry && len > 0) {
         if (out[len - 1] == '9') {
             out[len - 1] = '0';
@@ -690,50 +716,18 @@ double ps_round_nd(double x, int64_t nd) {
             carry = 0;
         }
     }
+    double result;
     if (carry) {
-        /* Every kept digit was a 9 (0.999 -> 1.0): the 9.99 -> 10.0 shift
-           moved the point one place right. */
-        memmove(out + 1, out, (size_t)keep);
-        out[0] = '1';
-        keep += 1;
-        exp10 += 1;
+        /* Every kept digit was a 9: the decimal rounding answer is one
+           at the next scientific exponent. */
+        result = ps_round_scientific_one(exp10 + 1, signbit(x));
+    } else {
+        result = ps_round_scientific_digits(out, keep, exp10, signbit(x));
     }
-    /* Reassemble with the '.' at exp10+1 and the sign. */
-    {
-        char full[112];
-        int at = 0;
-        if (x < 0) {
-            full[at++] = '-';
-        }
-        if (exp10 >= 0) {
-            int whole = exp10 + 1;
-            if (whole >= keep) {
-                memcpy(full + at, out, (size_t)keep);
-                at += keep;
-                for (int i = 0; i < whole - keep; i++) {
-                    full[at++] = '0';
-                }
-                full[at] = '\0';
-            } else {
-                memcpy(full + at, out, (size_t)whole);
-                at += whole;
-                full[at++] = '.';
-                memcpy(full + at, out + whole, (size_t)(keep - whole));
-                at += keep - whole;
-                full[at] = '\0';
-            }
-        } else {
-            full[at++] = '0';
-            full[at++] = '.';
-            for (int i = 0; i < -exp10 - 1; i++) {
-                full[at++] = '0';
-            }
-            memcpy(full + at, out, (size_t)keep);
-            at += keep;
-            full[at] = '\0';
-        }
-        return strtod(full, NULL);
+    if (isinf(result)) {
+        ps_raise_cstr(PS_OVERFLOW, "rounded value too large to represent");
     }
+    return result;
 }
 
 void ps_warn(int64_t n, const char *s) {
