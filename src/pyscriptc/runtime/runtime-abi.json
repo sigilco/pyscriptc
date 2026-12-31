@@ -2018,6 +2018,27 @@
       },
       "notes": "scalar parse; the input bytes are borrowed for the duration of the call"
     },
+    "ps_int_from_base_str": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "base": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "scalar parse; the input UTF-8 bytes are borrowed for the duration of the call and Unicode Nd digits read at their decimal value"
+    },
     "ps_int_from_bytes": {
       "params": {
         "n": {

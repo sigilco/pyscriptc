@@ -281,6 +281,7 @@ _RT_BORROW_EXEMPT: Dict[str, str] = {
     "rt:ps_global_get_i64": "scalar global read: no container argument",
     "rt:ps_global_get_ptr": "scalar global read: no container argument",
     "rt:ps_int_from_base": "scalar conversion: no container argument",
+    "rt:ps_int_from_base_str": "scalar conversion: no container argument",
     "rt:ps_int_from_bytes": "scalar conversion: no container argument",
     "rt:ps_math_sqrt": "scalar math: no container argument",
     "rt:ps_str_format": "str formatting: the container never reaches the call",

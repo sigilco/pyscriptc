@@ -321,7 +321,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     args.append(self._expr(base_node, _t_leaf("int")))
                 elif _node_type_kind(args[1]) != "int":
                     self.fail(node, "PS2003", "int base is int")
-                return self._abi_call("builtins", "int", args, _t_leaf("int"), "ps_int_from_base", span)
+                symbol = "ps_int_from_base_str" if kind == "str" else "ps_int_from_base"
+                return self._abi_call("builtins", "int", args, _t_leaf("int"), symbol, span)
             if name == "bytes":
                 # The constructor's three shapes dispatch on the argument
                 # types: the int list is the byte values, the int is that

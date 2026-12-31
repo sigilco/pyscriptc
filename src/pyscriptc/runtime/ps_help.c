@@ -432,7 +432,7 @@ int64_t ps_int_from_bytes(int64_t n, const char *s) {
    surrounding-whitespace strip uses the Unicode space set, like the
    base-10 form, and every failure message carries the caller's base and
    the repr'd literal, like CPython 3.14. */
-int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
+static int64_t ps_int_from_base_kind(int64_t n, const char *s, int64_t base, int str_kind) {
     const int64_t error_base = base;
     const int infer = base == 0;
     if (infer) {
@@ -523,15 +523,16 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
        all-separator literal. Every failure carries the caller's base and the
        repr'd literal, like CPython 3.14. */
     int digits = 0;
-    for (; i < end; i++) {
+    for (; i < end;) {
         int d;
-        char c = s[i];
+        int width = 1;
+        unsigned char c = (unsigned char)s[i];
         if (c == '_') {
             int64_t j = i + 1;
             if (digits == 0 || j >= end || s[j] == '_') {
                 ps_int_bad_literal_msg(n, s, error_base, 0);
             }
-            char nx = s[j];
+            unsigned char nx = (unsigned char)s[j];
             int nxd;
             if (nx >= '0' && nx <= '9') {
                 nxd = nx - '0';
@@ -539,12 +540,22 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
                 nxd = nx - 'a' + 10;
             } else if (nx >= 'A' && nx <= 'Z') {
                 nxd = nx - 'A' + 10;
+            } else if (str_kind && nx >= 0x80) {
+                uint32_t ncp;
+                if (ps_int_next_cp(n, s, j, &ncp) == 0) {
+                    ps_int_bad_literal_msg(n, s, base, 0);
+                }
+                nxd = ps_unicode_decimal_cp(ncp);
+                if (nxd < 0) {
+                    ps_int_bad_literal_msg(n, s, base, 0);
+                }
             } else {
                 ps_int_bad_literal_msg(n, s, error_base, 0);
             }
             if (nxd >= base) {
                 ps_int_bad_literal_msg(n, s, error_base, 0);
             }
+            i++;
             continue;
         }
         digits++;
@@ -554,16 +565,26 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
             d = c - 'a' + 10;
         } else if (c >= 'A' && c <= 'Z') {
             d = c - 'A' + 10;
+        } else if (str_kind && c >= 0x80) {
+            uint32_t cp;
+            width = ps_int_next_cp(n, s, i, &cp);
+            if (width == 0) {
+                width = 1;
+                d = -1;
+            } else {
+                d = ps_unicode_decimal_cp(cp);
+            }
         } else {
             ps_int_bad_literal_msg(n, s, error_base, 0);
         }
-        if (d >= base || (plain_leading_zero && d != 0)) {
+        if (d < 0 || d >= base || (plain_leading_zero && d != 0)) {
             ps_int_bad_literal_msg(n, s, error_base, 0);
         }
         if (mag > (UINT64_MAX - (uint64_t)d) / (uint64_t)base) {
             ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");
         }
         mag = mag * (uint64_t)base + (uint64_t)d;
+        i += width;
     }
     if (digits == 0) {
         ps_int_bad_literal_msg(n, s, error_base, 0);
@@ -572,6 +593,18 @@ int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
         ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");
     }
     return neg ? -(int64_t)(mag - 1) - 1 : (int64_t)mag;
+}
+
+/* Explicit-base bytes input stays byte-oriented: high bytes are literal
+   bytes, never UTF-8 decimal digits. */
+int64_t ps_int_from_base(int64_t n, const char *s, int64_t base) {
+    return ps_int_from_base_kind(n, s, base, 0);
+}
+
+/* Explicit-base str input reads Unicode Nd digits at their decimal value,
+   like CPython's integer parser. */
+int64_t ps_int_from_base_str(int64_t n, const char *s, int64_t base) {
+    return ps_int_from_base_kind(n, s, base, 1);
 }
 
 void ps_chr(int64_t c, PsBuf *out) {

@@ -1547,7 +1547,7 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         if symbol == "ps_int_from_bytes" and len(args) == 1:
             text_arg: Dict[str, Any] = args[0]
             return _type_kind(tacc(text_arg, "type")) == "str" and supported_expr(text_arg)
-        if symbol == "ps_int_from_base" and len(args) == 2:
+        if symbol in {"ps_int_from_base", "ps_int_from_base_str"} and len(args) == 2:
             first: Dict[str, Any] = args[0]
             second: Dict[str, Any] = args[1]
             return (
