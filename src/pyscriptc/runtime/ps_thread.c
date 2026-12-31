@@ -451,6 +451,16 @@ int64_t ps_thread_active_count2(void) {
     return count;
 }
 
+/* Worker threads only, without the main thread counted by the public
+   threading.active_count surface. The asyncio deterministic-clock bridge uses
+   this as a conservative count of threads that may still inject loop work. */
+int64_t ps_thread_worker_count(void) {
+    pthread_mutex_lock(&ps_active_lock);
+    int64_t count = ps_active_threads;
+    pthread_mutex_unlock(&ps_active_lock);
+    return count;
+}
+
 /* ----- Condition ---------------------------------------------------------- */
 
 typedef struct PsCondRec {
@@ -669,7 +679,15 @@ static PsEventRec *ps_event_of(void *box) {
 }
 
 int32_t ps_event_is_set(void *box) {
-    return ps_event_of(box)->flag ? 1 : 0;
+    PsEventRec *rec = ps_event_of(box);
+    if (pthread_mutex_lock(&rec->mutex) != 0) {
+        ps_raise_cstr(PS_RUNTIME, "cannot lock the event");
+    }
+    int32_t set = rec->flag ? 1 : 0;
+    if (pthread_mutex_unlock(&rec->mutex) != 0) {
+        ps_raise_cstr(PS_RUNTIME, "cannot unlock the event");
+    }
+    return set;
 }
 
 void ps_event_set(void *box) {

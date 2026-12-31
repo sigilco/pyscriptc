@@ -1163,6 +1163,9 @@ int32_t ps_threads_pending(void);
    non-daemon thread remains, so daemon threads alone never delay exit. */
 void ps_thread_join_nondaemon(void);
 
+/* ps_thread.c: live worker threads, excluding the main thread. */
+int64_t ps_thread_worker_count(void);
+
 /* ps_signal.c: the native handler surface (issue #1347). `install` hooks the
    C-level `sigaction` handler, which only records the number; the compiled
    handler runs at the safepoint the poll names, outside the signal context,
