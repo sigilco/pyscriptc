@@ -808,20 +808,22 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
     return False
 
 
-# The `builtins` callee names a lowered `print(container)` argument
-# carries: `seq_repr` for a list or set, `map_repr` for a dict. Each is an
-# abi call whose `ps_*_repr` symbol the IR record spells.
-_CONTAINER_REPR_CALLS = frozenset({"seq_repr", "map_repr"})
+# The `builtins` callee names a lowered display conversion: `seq_repr`
+# for a list or set, `map_repr` for a dict, `bytearray.repr` for the mutable
+# byte sequence. Each is an abi call whose `ps_*_repr` symbol the IR record
+# spells.
+_CONTAINER_REPR_CALLS = frozenset({"seq_repr", "map_repr", "bytearray.repr"})
 
 
 def _supported_container_repr(expr: Dict[str, Any]) -> bool:
     """The slice test for a `print` container repr call.
 
-    The admitted shape is the lowering's own: the container value first
-    (a supported list or dict), then the str const repr spec the
+    The admitted container shape is the lowering's own: the container value
+    first (a supported list or dict), then the str const repr spec the
     runtime parses (`pyscriptc.reprspec.type_spec`; a PsSeq cell is only
     a byte size, so the element type rides the call as text), the int
-    const `is_set` tag on the seq form, and a str result.
+    const `is_set` tag on the seq form, and a str result. The bytearray
+    spelling carries only its borrowed receiver.
     """
     if not thas(expr, "symbol"):
         return False
@@ -843,6 +845,13 @@ def _supported_container_repr(expr: Dict[str, Any]) -> bool:
         if _type_kind(tacc(first, "type")) != "dict":
             return False
         spec_arg, tag_args = args[1], args[1:1]
+    elif symbol == "ps_ba_repr":
+        if len(args) != 1:
+            return False
+        first = args[0]
+        if _type_kind(tacc(first, "type")) != "bytearray":
+            return False
+        return supported_expr(first)
     else:
         return False
     if tacc(spec_arg, "kind") != "const" or _type_kind(tacc(spec_arg, "type")) != "str":

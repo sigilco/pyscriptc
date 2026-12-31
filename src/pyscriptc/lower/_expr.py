@@ -2252,6 +2252,17 @@ class ExprMixin(ExprCompareMixin):
                 converted = True
             elif conv != -1:
                 self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
+        if not converted and tacc(tacc(arg, "type"), "kind") == "bytearray":
+            if value.format_spec is not None:
+                self.fail(
+                    value.format_spec,
+                    "PS2004",
+                    "f-string format spec is not lowered for bytearray; CPython rejects every non-empty spec",
+                )
+            args.append(
+                self._abi_call("builtins", "bytearray.repr", [arg], {"kind": "str"}, "ps_ba_repr", tacc(arg, "span"))
+            )
+            converted = True
         if not converted and tacc(tacc(arg, "type"), "kind") == "class" and value.conversion != -1:
             conv = chr(value.conversion)
             if conv not in "sra":
@@ -2428,6 +2439,8 @@ class ExprMixin(ExprCompareMixin):
         span = tacc(expr, "span")
         if kind == "str":
             return expr
+        if kind == "bytearray":
+            return self._abi_call("builtins", "bytearray.repr", [expr], {"kind": "str"}, "ps_ba_repr", span)
         if tget(tacc(expr, "type"), "optional"):
             return self._str_of_opt(node, expr, span)
         if kind == "union":

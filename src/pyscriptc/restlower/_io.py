@@ -206,6 +206,10 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             tset(args, index, lo._union_str(arg, node, span))
             continue
         if not _printable(lo, _node_type(arg)):
+            if _node_type_kind(arg) == "bytearray":
+                # print(ba) applies str(ba), which is the repr spelling.
+                tset(args, index, lo._abi_call("builtins", "bytearray.repr", [arg], _t_leaf("str"), "ps_ba_repr", span))
+                continue
             if _node_type_kind(arg) == "class":
                 called = None
                 if tget(_node_type(arg), "island"):

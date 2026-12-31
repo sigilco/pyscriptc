@@ -471,6 +471,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # own str form of the cell, the same one print uses: the str
                 # arm's text, every other arm's repr.
                 return self._abi_call("builtins", "dyn.str", [args[0]], _t_leaf("str"), "ps_dyn_str_form", span)
+            if (
+                spec is None
+                and name == "str"
+                and len(args) == 1
+                and not node.keywords
+                and _node_type_kind(args[0]) == "bytearray"
+            ):
+                return self._abi_call("builtins", "bytearray.repr", args, _t_leaf("str"), "ps_ba_repr", span)
             if spec is None and name == "str" and len(args) == 1 and _node_type_kind(args[0]) in {"list", "dict"}:
                 # str() of a container is the repr spelling, which the %r
                 # format engine already owns; scalar members only, the same

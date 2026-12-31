@@ -481,6 +481,8 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         if called is not None:
             return called
         lo.fail(node, "PS2004", f"repr of {kind} is not lowered")
+    elif kind == "bytearray":
+        return lo._abi_call("builtins", "bytearray.repr", [arg], _t_leaf("str"), "ps_ba_repr", span)
     elif kind not in {"int", "float", "str", "bool", "bytes"}:
         lo.fail(node, "PS2004", f"repr of {kind} is not lowered")
     fmt = _const_text("%r", "str", span)

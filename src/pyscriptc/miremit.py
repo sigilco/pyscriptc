@@ -245,6 +245,7 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_map_update": (0, 1),
     "seq_repr": (0,),
     "map_repr": (0,),
+    "bytearray.repr": (0,),
 }
 
 

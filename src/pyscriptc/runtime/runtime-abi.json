@@ -2828,6 +2828,23 @@
       },
       "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytearray is borrowed"
     },
+    "ps_ba_repr": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the bytearray(b'...') repr into out.data as backing-shaped memory owned by the caller; the source bytearray is borrowed"
+    },
     "ps_buf_hex": {
       "params": {
         "n": {

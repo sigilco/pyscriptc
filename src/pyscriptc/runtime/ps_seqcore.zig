@@ -509,6 +509,27 @@ pub fn ps_ba_hex(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
     ps_buf_hex(hay.n, hay.p, out);
 }
 
+extern fn ps_repr_bytes(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+
+pub fn ps_ba_repr(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
+    // `repr(ba)` is `bytearray(` + the bytes repr + `)`. Build through the
+    // bytes spelling so quote choice and escaping stay in one place.
+    const hay = baScanArgs(s);
+    var inner: ps.PsBuf = undefined;
+    ps_repr_bytes(hay.n, hay.p, &inner);
+    const prefix = "bytearray(";
+    const total = inner.len + @as(i64, @intCast(prefix.len + 1));
+    const q = ps.ps_str_backing(total).?;
+    _ = ps.memcpy(q, prefix.ptr, prefix.len);
+    if (inner.len > 0) {
+        _ = ps.memcpy(q + prefix.len, inner.data, @intCast(inner.len));
+    }
+    q[@intCast(total - 1)] = ')';
+    out.len = total;
+    out.data = q;
+    ps.ps_rt_str_release(inner.data);
+}
+
 pub fn ps_ba_copy(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
     // `ba.copy()` (issue #2477): a fresh bytearray with the content - the
     // copy never observes the source's later writes.
@@ -1169,6 +1190,7 @@ comptime {
     @export(&ps_ba_splice_bytes, .{ .name = "ps_ba_splice_bytes", .visibility = .hidden });
     @export(&ps_ba_contains_bytes, .{ .name = "ps_ba_contains_bytes", .visibility = .hidden });
     @export(&ps_ba_hex, .{ .name = "ps_ba_hex", .visibility = .hidden });
+    @export(&ps_ba_repr, .{ .name = "ps_ba_repr", .visibility = .hidden });
     @export(&ps_ba_copy, .{ .name = "ps_ba_copy", .visibility = .hidden });
     @export(&ps_ba_upper, .{ .name = "ps_ba_upper", .visibility = .hidden });
     @export(&ps_ba_lower, .{ .name = "ps_ba_lower", .visibility = .hidden });

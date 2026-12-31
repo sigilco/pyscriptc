@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.test_gates import compile_run, write_case
+from tests.test_gates import compile_run, run_cli, write_case
 
 CONSTRUCT = "\n".join(
     [
@@ -212,6 +212,43 @@ POPCLEAR = "\n".join(
         "",
     ]
 )
+
+
+DISPLAY = "\n".join(
+    [
+        "def side() -> bytearray:",
+        "    print('side')",
+        "    return bytearray([120])",
+        "",
+        "def main() -> None:",
+        "    ba = bytearray([97, 98, 99])",
+        "    print(repr(ba))",
+        "    print(str(ba))",
+        "    print(ba)",
+        "    print(f'{ba}')",
+        "    ba.append(10)",
+        "    ba.append(255)",
+        "    print(repr(ba))",
+        "    print(repr(bytearray()))",
+        "    print(repr(side()))",
+        "",
+    ]
+)
+
+
+def test_display_forms_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_display.py", DISPLAY) == _oracle(DISPLAY)
+
+
+def test_display_format_spec_stays_fenced(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "ba_display_spec.py",
+        "def main() -> None:\n    ba = bytearray([97])\n    print(f'{ba:>8}')\n",
+    )
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll"))
+    assert got.returncode == 3, got.stderr
+    assert "f-string format spec is not lowered for bytearray" in got.stderr, got.stderr
 
 
 def test_extend_byte_exact(tmp_path: Path) -> None:
