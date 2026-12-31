@@ -604,20 +604,20 @@
     },
     {
       "id": "D37",
-      "seam": "historical round ndigits fence (resolved): explicit float ndigits rounds the exact binary value",
+      "seam": "historical round ndigits fence (resolved): float exact-binary rounding and int half-even rounding within i64",
       "listed": true,
       "docs": "docs/reference/divergences.md#37",
       "probe": "probes/divergences/d37_round_fence.py",
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "1.5\n",
+        "stdout": "1.5\n120\n140\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "1.5\n",
+        "stdout": "1.5\n120\n140\n",
         "stderr": ""
       },
       "status": "identical"

@@ -323,7 +323,7 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D37",
-        "historical round ndigits fence (resolved): explicit float ndigits rounds the exact binary value",
+        "historical round ndigits fence (resolved): float exact-binary rounding and int half-even rounding within i64",
         "d37_round_fence.py",
         docs=f"{DOC}#37",
     ),

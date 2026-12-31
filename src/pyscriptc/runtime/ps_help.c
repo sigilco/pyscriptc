@@ -603,6 +603,61 @@ static int64_t ps_half_even(double x) {
 
 int64_t ps_round_i64(double x) { return ps_half_even(x); }
 
+/* round(int, ndigits) is exact decimal half-even arithmetic over the i64
+   input. Nonnegative counts are the identity. Negative counts need powers
+   only through 1e18 inside the fixed-width model; 1e19 is the boundary case
+   because it is outside i64 but its half is representable, and every wider
+   count rounds every representable input to zero. Results that round just
+   outside i64 are divergence 1's overflow, never a wrap. */
+int64_t ps_round_int_nd(int64_t x, int64_t nd) {
+    static const int64_t powers[] = {
+        1LL,
+        10LL,
+        100LL,
+        1000LL,
+        10000LL,
+        100000LL,
+        1000000LL,
+        10000000LL,
+        100000000LL,
+        1000000000LL,
+        10000000000LL,
+        100000000000LL,
+        1000000000000LL,
+        10000000000000LL,
+        100000000000000LL,
+        1000000000000000LL,
+        10000000000000000LL,
+        100000000000000000LL,
+        1000000000000000000LL,
+    };
+    if (nd >= 0) {
+        return x;
+    }
+    if (nd <= -20) {
+        return 0;
+    }
+    if (nd == -19) {
+        if (x > 5000000000000000000LL || x < -5000000000000000000LL) {
+            ps_raise_code(PS_OVERFLOW);
+        }
+        return 0;
+    }
+    int64_t scale = powers[(int)-nd];
+    int64_t q = x / scale;
+    int64_t r = x % scale;
+    int64_t magnitude = r < 0 ? -r : r;
+    int64_t twice = magnitude * 2;
+    if (twice > scale || (twice == scale && q % 2 != 0)) {
+        q += x < 0 ? -1 : 1;
+    }
+    int64_t result;
+    if (__builtin_mul_overflow(q, scale, &result)) {
+        ps_raise_code(PS_OVERFLOW);
+    }
+    return result;
+}
+
 /* CPython rounds the exact binary value of `x` (its `_Py_dg_dtoa` path), so
    `round(2.675, 2)` is `2.67`: the double nearest 2.675 is really
    2.67499999..., and scaling before rounding amplifies that representation
