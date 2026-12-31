@@ -71,6 +71,78 @@ def test_for_loop_consumes_iterator(tmp_path: Path) -> None:
     )
 
 
+def test_bytearray_iter_next_and_live_mutation(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r24_baiter.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    ba = bytearray([97, 98, 99])",
+                "    it: Iterator[int] = iter(ba)",
+                "    print(next(it))",
+                "    ba.clear()",
+                "    print(list(it))",
+                "    print(next(it, 7))",
+                "    bb = bytearray([1, 2, 3])",
+                "    live: Iterator[int] = iter(bb)",
+                "    print(next(live))",
+                "    bb.append(4)",
+                "    print(list(live))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_for_over_bytearray_and_iterator_drains(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r24_bafor.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    total = 0",
+                "    for byte in bytearray([5, 6]):",
+                "        total += byte",
+                "    print(total)",
+                "    it: Iterator[int] = iter(bytearray([8, 9]))",
+                "    for byte in it:",
+                "        print(byte)",
+                "    print(list(it))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_int_iterator_layout_dispatches_across_reassignment(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r24_iterlayout.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    it: Iterator[int] = iter(bytearray([20, 21]))",
+                "    print(next(it))",
+                "    it = iter([30, 31])",
+                "    print(next(it))",
+                "    print(list(it))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
 def test_iter_of_iterator_is_same_cursor(tmp_path: Path) -> None:
     _oracle_diff(
         tmp_path,

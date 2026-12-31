@@ -76,6 +76,7 @@ pub extern fn ps_raise_code(code: i32) noreturn;
 pub extern fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) ?*PsSeq;
 pub extern fn ps_seq_cell_retain(s: ?*PsSeq, cell: ?*anyopaque) void;
 pub extern fn ps_seq_get(s: ?*PsSeq, i: i64, out: ?*anyopaque) void;
+pub extern fn ps_ba_get(s: ?*PsSeq, i: i64) i64;
 
 pub extern fn ps_map_new(key_kind: i32, key_size: i64, val_size: i64, cap: i64) ?*PsMap;
 pub extern fn ps_map_new_k(key_kind: i32, key_size: i64, val_size: i64, cap: i64, val_kind: i32) ?*PsMap;
@@ -121,6 +122,10 @@ pub inline fn rcNew(layout: u32) u64 {
 
 pub inline fn rcCount(rc: u64) u32 {
     return @intCast(rc & RC_COUNT_MASK);
+}
+
+pub inline fn rcLayout(rc: u64) u32 {
+    return @intCast((rc >> 32) & 0x3FFFFFFF);
 }
 
 pub inline fn rcIsImmortal(rc: u64) bool {

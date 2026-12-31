@@ -1316,7 +1316,8 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         if _type_kind(tacc(expr, "type")) != "iter":
             return False
         it_arg: Dict[str, Any] = args[0]
-        return _is_supported_list(tacc(it_arg, "type")) and supported_expr(it_arg)
+        it_arg_t = tacc(it_arg, "type")
+        return (_is_supported_list(it_arg_t) or _type_kind(it_arg_t) == "bytearray") and supported_expr(it_arg)
     if cmodule == "builtins" and mname in ("iter.seq", "iter.idx"):
         # The accessors borrow the shell: the sequence read answers a
         # borrowed reference the subscript consumer copies or discards,
@@ -1329,6 +1330,20 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         if _type_kind(tacc(acc_arg, "type")) != "iter":
             return False
         return supported_expr(acc_arg)
+    if cmodule == "builtins" and mname == "iter.int_at":
+        # The int element read borrows the shell and its cursor position;
+        # the runtime layout dispatch returns a scalar, so no ownership
+        # crosses the boundary.
+        if symbol != "ps_iter_int_at" or len(args) != 2:
+            return False
+        at_arg: Dict[str, Any] = args[0]
+        at_idx: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(at_arg, "type")) == "iter"
+            and _type_kind(tacc(at_idx, "type")) == "int"
+            and supported_expr(at_arg)
+            and supported_expr(at_idx)
+        )
     if cmodule == "builtins" and mname == "iter.set_idx":
         if symbol != "ps_iter_set_idx" or len(args) != 2:
             return False
@@ -1609,7 +1624,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if not thas(expr, "symbol"):
         return ""
     symbol: str = tacc(expr, "symbol")
-    if cmodule == "builtins" and mname in ("iter", "iter.seq", "iter.idx", "iter.set_idx"):
+    if cmodule == "builtins" and mname in ("iter", "iter.seq", "iter.idx", "iter.int_at", "iter.set_idx"):
         return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol

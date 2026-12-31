@@ -953,7 +953,7 @@
     },
     {
       "id": "D130",
-      "seam": "a drained list iterator revives when the list grows; CPython's exhaustion drops the iterator's reference to the list, so the appended rows stay invisible to it",
+      "seam": "a drained list or bytearray iterator revives when the sequence grows; CPython's exhaustion drops the iterator's reference to the sequence, so the appended rows stay invisible to it",
       "listed": true,
       "docs": "docs/reference/divergences.md#130",
       "probe": "probes/divergences/d130_list_iterator_sinkstate.py",

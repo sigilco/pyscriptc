@@ -668,6 +668,7 @@ typedef struct PsIter {
 PsIter *ps_iter_new(void *seq);
 void *ps_iter_seq(PsIter *it);
 int64_t ps_iter_idx(PsIter *it);
+int64_t ps_iter_int_at(PsIter *it, int64_t idx);
 void ps_iter_set_idx(PsIter *it, int64_t idx);
 void ps_iter_release_objects(PsIter *it);
 void ps_iter_release_objects_rebind(PsIter *it, PsIter *next);
