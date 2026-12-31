@@ -1317,7 +1317,7 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         items_a: Dict[str, Any] = args[5]
         if _type_kind(tacc(seq_a, "type")) != "bytearray" or _type_kind(tacc(items_a, "type")) != "bytearray":
             return False
-        for index in (1, 2, 3, 4):
+        for index in range(1, 5):
             if _type_kind(tacc(args[index], "type")) != "int":
                 return False
         return all(supported_expr(arg) for arg in args)
