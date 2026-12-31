@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.test_gates import compile_run, write_case
+from tests.test_gates import compile_run, run_cli, write_case
 
 CONSTRUCT = "\n".join(
     [
@@ -481,6 +481,58 @@ def test_slice_write_splices_in_place(tmp_path: Path) -> None:
     # `ba[a:b] = x` replaces the window in place - insertion, deletion,
     # replacement and growth, both source types, the alias observing each.
     assert _run(tmp_path, "ba_splice.py", SPLICE) == _oracle(SPLICE)
+
+
+DEL_SLICE = "\n".join(
+    [
+        "def low() -> int:",
+        "    print('low')",
+        "    return 1",
+        "",
+        "def high() -> int:",
+        "    print('high')",
+        "    return 4",
+        "",
+        "def main() -> None:",
+        "    ba = bytearray([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])",
+        "    del ba[1:4]",
+        "    print(len(ba))",
+        "    print(ba[0])",
+        "    print(ba[1])",
+        "    print(ba[6])",
+        "    del ba[:2]",
+        "    print(len(ba))",
+        "    print(ba[0])",
+        "    del ba[-2:]",
+        "    print(len(ba))",
+        "    print(ba[0])",
+        "    print(ba[2])",
+        "    del ba[20:30]",
+        "    print(len(ba))",
+        "    alias = ba",
+        "    del alias[low():high()]",
+        "    print(len(ba))",
+        "    print(ba[0])",
+        "    del ba[:]",
+        "    print(len(ba))",
+        "",
+    ]
+)
+
+
+def test_slice_delete_splices_in_place(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_del_slice.py", DEL_SLICE) == _oracle(DEL_SLICE)
+
+
+def test_stepped_slice_delete_stays_fenced(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "ba_del_step.py",
+        "def main() -> None:\n    ba = bytearray([1, 2, 3])\n    del ba[::2]\n",
+    )
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll"))
+    assert got.returncode == 3, got.stderr
+    assert "del of a stepped bytearray slice is not lowered" in got.stderr, got.stderr
 
 
 CONTAINS = "\n".join(

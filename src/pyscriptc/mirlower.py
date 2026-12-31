@@ -1306,6 +1306,21 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(idx_a)
             and supported_expr(val_a)
         )
+    if cmodule == "builtins" and mname == "bytearray.setslice":
+        # `ba[a:b] = source` splices in place. The scalar bounds and flags
+        # marshal like every other int; both sequence positions are pure
+        # borrows because the runtime copies the inserted bytes and the
+        # mutation never keeps either caller reference.
+        if symbol != "ps_seq_splice" or len(args) != 6:
+            return False
+        seq_a: Dict[str, Any] = args[0]
+        items_a: Dict[str, Any] = args[5]
+        if _type_kind(tacc(seq_a, "type")) != "bytearray" or _type_kind(tacc(items_a, "type")) != "bytearray":
+            return False
+        for index in (1, 2, 3, 4):
+            if _type_kind(tacc(args[index], "type")) != "int":
+                return False
+        return all(supported_expr(arg) for arg in args)
     if cmodule == "builtins" and mname == "iter":
         # The iterator shell construction: ps_iter_new retains the source
         # sequence itself, so the argument is a borrow and the result an
@@ -1628,6 +1643,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "bytearray.append":
         return symbol
     if cmodule == "builtins" and mname == "bytearray.setitem":
+        return symbol
+    if cmodule == "builtins" and mname == "bytearray.setslice":
         return symbol
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol

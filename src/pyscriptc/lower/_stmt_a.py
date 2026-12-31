@@ -811,6 +811,27 @@ class StmtAMixin:
             self.fail(stmt, "PS2002", "del of an attribute is not lowered")
         if isinstance(target, ast.Subscript):
             if isinstance(target.slice, ast.Slice):
+                value_kind = (
+                    _maybe_type_kind(self.locals.get(target.value.id, {}))
+                    if isinstance(target.value, ast.Name)
+                    else None
+                )
+                if value_kind == "bytearray":
+                    if target.slice.step is not None:
+                        self.fail(stmt, "PS2002", "del of a stepped bytearray slice is not lowered")
+                    assign_target = copy.deepcopy(target)
+                    assign_target.ctx = ast.Store()
+                    assign = ast.Assign(
+                        targets=[assign_target],
+                        value=ast.Call(
+                            func=ast.Name(id="bytearray", ctx=ast.Load()),
+                            args=[ast.Constant(value=0)],
+                            keywords=[],
+                        ),
+                    )
+                    ast.copy_location(assign, stmt)
+                    ast.fix_missing_locations(assign)
+                    return self._stmt(assign)
                 self.fail(stmt, "PS2002", "del of a slice is not lowered")
             # del d[k] lowers to ps_map_del for a declared dict local; every
             # other subscript target keeps the subscript fence.
