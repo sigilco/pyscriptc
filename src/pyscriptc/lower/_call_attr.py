@@ -481,6 +481,23 @@ class CallAttrMixin:
             # A handle method (issue #1343): the manifest's `[[method]]` row
             # for the receiver's handle names the thunk and the signature.
             return self._ffi_method_call(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "str" and node.func.attr == "__contains__":
+            # The direct dunder is the membership test, but the method call
+            # evaluates receiver before needle while `needle in receiver`
+            # evaluates needle first. Pin both in method-call order before
+            # spelling the compare; the compare then reads side-effect-free
+            # names only.
+            self._reject_keywords(node)
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "str.__contains__ expects 1 argument(s)")
+            hay = self._pin_strict(receiver, self.prelude, span)
+            needle = self._pin_strict(self._expr(node.args[0]), self.prelude, span)
+            left = ast.Name(id=str(tacc(needle, "id")), ctx=ast.Load())
+            right = ast.Name(id=str(tacc(hay, "id")), ctx=ast.Load())
+            rewritten = ast.Compare(left=left, ops=[ast.In()], comparators=[right])
+            ast.copy_location(rewritten, node)
+            ast.fix_missing_locations(rewritten)
+            return self._compare(rewritten, span)
         if tacc(tacc(receiver, "type"), "kind") == "class" and tget(tacc(receiver, "type"), "name") == "ArgParser":
             # argparse parser methods need the lowerer state, so they have a
             # handler instead of a fixed method row.
