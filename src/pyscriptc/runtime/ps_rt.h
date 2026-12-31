@@ -595,6 +595,7 @@ int64_t ps_ba_get(PsSeq *s, int64_t i);
 void ps_ba_append(PsSeq *s, int64_t v);
 void ps_ba_set(PsSeq *s, int64_t i, int64_t v);
 void ps_ba_extend_buf(PsSeq *dst, int64_t len, const void *data);
+void ps_bytes_copy(int64_t n, const char *s, PsBuf *out);
 void ps_bytes_of_ba(PsSeq *seq, PsBuf *out);
 int64_t ps_ba_pop(PsSeq *s, int64_t i);
 void ps_ba_clear(PsSeq *s);

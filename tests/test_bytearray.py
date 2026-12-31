@@ -144,6 +144,51 @@ def test_chained_memoryview_mutable_copy_fences(tmp_path: Path) -> None:
     assert "memoryview bytearray copies are lowered for immutable bytes sources" in got.stderr
 
 
+def test_chained_memoryview_bytes_copy_byte_exact(tmp_path: Path) -> None:
+    # Nonempty immutable input copies, so constructor identity is fresh. Empty
+    # input keeps CPython's empty-bytes singleton relation with its source.
+    source = "\n".join(
+        [
+            "def source() -> bytes:",
+            "    print('source')",
+            "    return b'abc'",
+            "",
+            "def main() -> None:",
+            "    x = b'abc'",
+            "    y = bytes(memoryview(x))",
+            "    z = bytes(memoryview(source()))",
+            "    empty_source = b''",
+            "    empty = bytes(memoryview(empty_source))",
+            "    zero_source = bytes(0)",
+            "    zero = bytes(memoryview(zero_source))",
+            "    print(y == x, y is x, repr(y))",
+            "    print(z == b'abc', z is x, repr(z))",
+            "    print(len(empty), empty is empty_source, repr(empty))",
+            "    print(len(zero), zero is zero_source, repr(zero))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "bytes_memoryview_copy.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(source)
+
+
+def test_chained_memoryview_bytes_mutable_copy_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    source = bytearray(b'abc')",
+            "    print(bytes(memoryview(source)))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "bytes_memoryview_mutable.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+    assert "memoryview bytes copies are lowered for immutable bytes sources" in got.stderr
+
+
 MUTATE = "\n".join(
     [
         "def main() -> None:",

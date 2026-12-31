@@ -898,6 +898,21 @@ void ps_bytes_encode(int64_t n, const char *s, PsBuf *out) {
     ps_buf_copy(out, s, n);
 }
 
+/* bytes(memoryview(bytes)): a copy always, like CPython's buffer constructor.
+   The empty input is CPython's empty-bytes singleton, so the constructor
+   preserves it rather than allocating a distinct zero-length backing. The
+   retain is the borrowed-input/owned-output transfer; on the immortal empty
+   backing it is a no-op. */
+void ps_bytes_copy(int64_t n, const char *s, PsBuf *out) {
+    if (n == 0) {
+        out->len = 0;
+        out->data = s == NULL ? &ps_empty_byte : (char *)s;
+        ps_str_retain(out->data);
+        return;
+    }
+    ps_buf_copy(out, s, n);
+}
+
 /* bytes(ba) (issue #2477): the freeze conversion. A copy always - mutating
    the mutable source must never reach the immutable bytes, and the backing
    shape is the one every bytes constructor escapes in. */

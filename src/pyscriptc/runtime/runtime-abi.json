@@ -2907,6 +2907,27 @@
       },
       "notes": "writes the stripped bytes into out.data as backing-shaped memory owned by the caller; source and strip-set bytes are borrowed"
     },
+    "ps_bytes_copy": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "s": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies borrowed immutable bytes into out.data as backing-shaped memory owned by the caller; empty input is retained as the empty-bytes singleton answer rather than copied into a distinct zero-length backing"
+    },
     "ps_bytes_encode": {
       "params": {
         "n": {
