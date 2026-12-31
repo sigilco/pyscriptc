@@ -252,6 +252,75 @@ pub fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     ps.free(q);
 }
 
+fn hexSepByte(sn: i64, sp: ?[*]const u8, sep_is_str: i64) u8 {
+    if (sn == 1) {
+        const c: u8 = sp.?[0];
+        if (c < 0x80) {
+            return c;
+        }
+        ps.ps_raise_cstr(ps.PS_VALUE, "sep must be ASCII.");
+    }
+    if (sn > 1 and sep_is_str != 0) {
+        // A str measures its length in code points. A multi-byte UTF-8
+        // spelling is still one separator character when the first width
+        // covers the whole buffer; CPython rejects it as non-ASCII, while a
+        // spelling of several code points is a length error.
+        const width: i64 = ps_utf8_len(sp.?[0]);
+        if (width == sn) {
+            ps.ps_raise_cstr(ps.PS_VALUE, "sep must be ASCII.");
+        }
+    }
+    ps.ps_raise_cstr(ps.PS_VALUE, "sep must be length 1.");
+}
+
+// bytes.hex(sep, bytes_per_sep): positive counts anchor the groups at the
+// right edge and negative counts anchor them at the left, exactly as
+// CPython spells the direction of the count. The separator itself is one
+// ASCII byte after validation, so the output stays byte-shaped even when it
+// is NUL or DEL.
+pub fn ps_buf_hex_sep(
+    n: i64,
+    p: ?[*]const u8,
+    sn: i64,
+    sp: ?[*]const u8,
+    step: i64,
+    sep_is_str: i64,
+    out: *ps.PsBuf,
+) callconv(.c) void {
+    const digits = "0123456789abcdef";
+    const sep: u8 = hexSepByte(sn, sp, sep_is_str);
+    const grouped = step != 0 and n > 1 and step < n and step > -n;
+    var group: i64 = 0;
+    var first: i64 = 0;
+    if (grouped) {
+        group = if (step < 0) -step else step;
+        if (step > 0) {
+            first = @mod(n, group);
+            if (first == 0) {
+                first = group;
+            }
+        }
+    }
+    const q: [*]u8 = @ptrCast(ps.malloc(@as(usize, @intCast(n * 3)) + 1).?);
+    var at: usize = 0;
+    var i: i64 = 0;
+    while (i < n) : (i += 1) {
+        if (grouped and i > 0) {
+            const boundary = if (step > 0) i >= first and @mod(i - first, group) == 0 else @mod(i, group) == 0;
+            if (boundary) {
+                q[at] = sep;
+                at += 1;
+            }
+        }
+        const c: u8 = p.?[@intCast(i)];
+        q[at] = digits[c >> 4];
+        q[at + 1] = digits[c & 0xF];
+        at += 2;
+    }
+    ps_buf_copy(out, q, @intCast(at));
+    ps.free(q);
+}
+
 // float.hex is the exact binary decomposition: the leading digit is the
 // implicit bit, thirteen hex digits are the raw mantissa field, and the
 // exponent is the unbiased power. inf and nan print bare.
@@ -2581,6 +2650,7 @@ comptime {
     @export(&ps_int_bit_count, .{ .name = "ps_int_bit_count", .visibility = .hidden });
     @export(&ps_int_bit_length, .{ .name = "ps_int_bit_length", .visibility = .hidden });
     @export(&ps_buf_hex, .{ .name = "ps_buf_hex", .visibility = .hidden });
+    @export(&ps_buf_hex_sep, .{ .name = "ps_buf_hex_sep", .visibility = .hidden });
     @export(&ps_float_hex, .{ .name = "ps_float_hex", .visibility = .hidden });
     @export(&ps_float_ratio, .{ .name = "ps_float_ratio", .visibility = .hidden });
     @export(&ps_int_ratio, .{ .name = "ps_int_ratio", .visibility = .hidden });

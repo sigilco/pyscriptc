@@ -797,6 +797,22 @@ class CallsMixin(EmitterBase):
             self._abi_decl("ps_buf_strip", "void", ["i64", "ptr", "i64", "ptr"])
             return self._buf_out("ps_buf_strip", [f"i64 {length}", f"ptr {ptr}", f"i64 {side}"])
         if name == "hex":
+            if len(values) > 1:
+                sep_parts: tuple[str, str] = self._buf_parts(values[1])
+                step: str = values[2] if len(values) > 2 else "1"
+                sep_is_str = "1" if self._t_kind(_arg_type(_node_args(expr)[1])) == "str" else "0"
+                self._abi_decl("ps_buf_hex_sep", "void", ["i64", "ptr", "i64", "ptr", "i64", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_buf_hex_sep",
+                    [
+                        f"i64 {length}",
+                        f"ptr {ptr}",
+                        f"i64 {sep_parts[0]}",
+                        f"ptr {sep_parts[1]}",
+                        f"i64 {step}",
+                        f"i64 {sep_is_str}",
+                    ],
+                )
             self._abi_decl("ps_buf_hex", "void", ["i64", "ptr", "ptr"])
             return self._buf_out("ps_buf_hex", [f"i64 {length}", f"ptr {ptr}"])
         if name in {"strip", "lstrip", "rstrip"} and len(values) > 1:

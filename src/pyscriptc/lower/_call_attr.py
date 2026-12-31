@@ -540,13 +540,33 @@ class CallAttrMixin:
             # argument is a bytes or bytearray; absent, the whitespace form.
             self._reject_keywords(node)
             attr = node.func.attr
-            nullary = {"copy", "upper", "lower", "hex"}
+            nullary = {"copy", "upper", "lower"}
             if attr in nullary and node.args:
                 self.fail(node, "PS2003", f"bytearray.{attr} expects 0 argument(s)")
+            if attr == "hex" and len(node.args) > 2:
+                self.fail(node, "PS2003", "bytearray.hex expects 0 to 2 argument(s)")
             if attr in {"strip", "lstrip", "rstrip"} and len(node.args) > 1:
                 self.fail(node, "PS2003", f"bytearray.{attr} expects 0 or 1 argument(s)")
             if attr == "hex":
-                return self._abi_call("builtins", "bytearray.hex", [receiver], {"kind": "str"}, "ps_ba_hex", span)
+                if not node.args:
+                    return self._abi_call("builtins", "bytearray.hex", [receiver], {"kind": "str"}, "ps_ba_hex", span)
+                sep = self._expr(node.args[0])
+                if tacc(tacc(sep, "type"), "kind") not in {"str", "bytes"}:
+                    self.fail(node, "PS1003", "a bytearray.hex separator is a str or bytes")
+                if len(node.args) == 2:
+                    step = self._expr(node.args[1])
+                    self._expect(node, tacc(step, "type"), {"kind": "int"}, "bytearray.hex bytes_per_sep")
+                else:
+                    step = _const_int(1, span)
+                sep_is_str = _const_int(1 if tacc(tacc(sep, "type"), "kind") == "str" else 0, span)
+                return self._abi_call(
+                    "builtins",
+                    "bytearray.hex",
+                    [receiver, sep, step, sep_is_str],
+                    {"kind": "str"},
+                    "ps_ba_hex_sep",
+                    span,
+                )
             if attr in nullary:
                 return self._abi_call(
                     "builtins", f"bytearray.{attr}", [receiver], {"kind": "bytearray"}, f"ps_ba_{attr}", span
