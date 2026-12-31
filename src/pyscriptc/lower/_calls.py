@@ -2537,7 +2537,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             if dispatched is not None:
                 return dispatched
             return _const_bool(True, span)
-        if kind not in {"bool", "int", "float", "str", "bytes", "list", "dict", "union"}:
+        if kind not in {"bool", "int", "float", "str", "bytes", "list", "dict", "union", "bytearray"}:
             self.fail(node, "PS2002", f"bool() of {kind} is not lowered")
         return self._truthy(arg, span)
 

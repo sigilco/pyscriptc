@@ -1843,7 +1843,7 @@ class ExprMixin(ExprCompareMixin):
             if dispatched is not None:
                 return dispatched
             return _const_bool(True, span)
-        if kind in {"str", "bytes", "list", "dict"}:
+        if kind in {"str", "bytes", "list", "dict", "bytearray"}:
             length = _builtin_call("len", [expr], {"kind": "int"}, span)
             return _compare("!=", length, _const_int(0, span), span)
         if kind == "union":

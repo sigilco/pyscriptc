@@ -214,6 +214,31 @@ POPCLEAR = "\n".join(
 )
 
 
+TRUTHY = "\n".join(
+    [
+        "def side() -> bytearray:",
+        "    print('side')",
+        "    return bytearray([1])",
+        "",
+        "def main() -> None:",
+        "    empty = bytearray()",
+        "    full = bytearray([1])",
+        "    print(bool(empty))",
+        "    print(bool(full))",
+        "    print(not empty)",
+        "    print(not full)",
+        "    print(bool(full and bytearray([2])))",
+        "    print(bool(empty or full))",
+        "    print(bool(side()))",
+        "",
+    ]
+)
+
+
+def test_truthiness_byte_exact(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_truthy.py", TRUTHY) == _oracle(TRUTHY)
+
+
 def test_extend_byte_exact(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_extend.py", EXTEND) == _oracle(EXTEND)
 
