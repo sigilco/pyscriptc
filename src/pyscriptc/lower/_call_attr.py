@@ -946,7 +946,41 @@ class CallAttrMixin:
                     -1,
                 )
             self._reject_keywords(node)
-            args = [self._expr(arg) for arg in node.args]
+            arg_nodes = list(node.args)
+            memoryview_join = False
+            if kind == "bytes" and attr == "join" and len(arg_nodes) == 1 and isinstance(arg_nodes[0], ast.List):
+                source_list = arg_nodes[0]
+                rewritten_elts: list[ast.expr] = []
+                saw_memoryview = False
+                for elt in source_list.elts:
+                    if (
+                        isinstance(elt, ast.Call)
+                        and isinstance(elt.func, ast.Name)
+                        and elt.func.id == "memoryview"
+                    ):
+                        # The direct list is a temporary consumed by the join.
+                        # Erasing a chained immutable memoryview element keeps
+                        # its source expression in the same list position while
+                        # reusing the homogeneous bytes join lane.
+                        if len(elt.args) != 1 or elt.keywords:
+                            self.fail(
+                                node,
+                                "PS2002",
+                                "memoryview join elements are lowered for one immutable bytes source",
+                            )
+                        elt = elt.args[0]
+                        saw_memoryview = True
+                    rewritten_elts.append(elt)
+                if saw_memoryview:
+                    arg_nodes[0] = ast.copy_location(ast.List(elts=rewritten_elts, ctx=ast.Load()), source_list)
+                    ast.fix_missing_locations(arg_nodes[0])
+                    memoryview_join = True
+            args = [self._expr(arg) for arg in arg_nodes]
+            if memoryview_join:
+                joined_type = tacc(args[0], "type")
+                elem_type = tget(joined_type, "elem", {})
+                if tacc(joined_type, "kind") != "list" or _type_kind(elem_type) != "bytes":
+                    self.fail(node, "PS2002", "memoryview join elements are lowered for immutable bytes sources")
             if attr in {"encode", "decode"} and args:
                 enc = args[0]
                 value = str(tget(enc, "value", "")).lower().replace("-", "").replace("_", "")
