@@ -123,6 +123,7 @@ def test_list_of_models_repr_chain_matches_cpython(tmp_path: Path) -> None:
     assert "Middle(parts=[Leaf(text='a'), Leaf(text='b')])" in got.stdout
     assert "Top(content=Middle(parts=[Leaf(text='a'), Leaf(text='b')]), finish_reason='stop')" in got.stdout
 
+
 _TUPLE_PROBE = r"""
 def make_pair() -> tuple[int, int]:
     print("make")
