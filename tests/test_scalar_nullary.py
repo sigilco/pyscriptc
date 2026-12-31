@@ -33,7 +33,7 @@ def main() -> int:
     assert got.stdout == oracle(path, "main")
 
 
-def test_scalar_constructor_keywords_still_fence() -> None:
-    mod = lower_source("def probe() -> str:\n    return str(object='x')\n")
+def test_unknown_scalar_constructor_keywords_still_fence() -> None:
+    mod = lower_source("def probe() -> str:\n    return str(unknown=1)\n")
     assert mod["fences"]
     assert mod["fences"][0]["code"] == "PS2003"
