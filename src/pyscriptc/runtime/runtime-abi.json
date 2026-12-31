@@ -1003,6 +1003,22 @@
           "type": "PsSeq*",
           "ownership": "borrowed"
         },
+        "start": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "stop": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "has_start": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "has_stop": {
+          "type": "int",
+          "ownership": "plain"
+        },
         "items": {
           "type": "PsSeq*",
           "ownership": "borrowed"
