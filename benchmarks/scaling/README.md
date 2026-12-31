@@ -28,7 +28,7 @@ scriptc's `benchmarks/scaling/run.mjs` builds each probe, runs every case at inc
 | `sha256_blocks` | 5e3, 1e4, 2e4, 5e4 | linear SHA-256 block hashing |
 | `bytes_rfind` | 1e4, 2e4, 5e4, 1e5 | reverse byte search near the end |
 
-Wall time includes process startup. This subset has no clock, so there is no in-process `T=` line. The exponent is still taken from the two largest sizes. The line prints `speed=` as `Nx CPython`. The `>3x` flag still means the stored native/CPython ratio of the largest size is above 3. The other flags match scriptc's names: `FAIL`, `MISMATCH`, and `SUPERLINEAR`.
+Wall time includes process startup. This subset has no clock, so there is no in-process `T=` line. The exponent is the median of the adjacent-interval growth exponents, which keeps one noisy few-millisecond endpoint from fabricating superlinear growth. The line prints `speed=` as `Nx CPython`. The `>3x` flag still means the stored native/CPython ratio of the largest size is above 3. The other flags match scriptc's names: `FAIL`, `MISMATCH`, and `SUPERLINEAR`.
 
 ```bash
 uv run python -m benchmarks.scaling.run --only=numeric:sum_squares --reps=3 --json=scaling.json

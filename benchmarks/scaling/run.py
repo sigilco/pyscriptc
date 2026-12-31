@@ -3,9 +3,9 @@
 
 Same shape as scriptc's benchmarks/scaling/run.mjs: each case runs at
 increasing sizes under the compiled binary and under CPython, stdout must
-match, and the line reports times, the growth exponent of the two largest
-sizes, and the speedup against CPython. scriptc reads an in-process timer from
-stderr. These probes time wall clock, startup included.
+match, and the line reports times, the median adjacent-interval growth
+exponent, and the speedup against CPython. scriptc reads an in-process timer
+from stderr. These probes time wall clock, startup included.
 
   uv run python -m benchmarks.scaling.run [--only=numeric:sum_squares] [--reps=3]
        [--sizes=1000,10000] [--json=out.json]
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import statistics
 import sys
 import tempfile
 from pathlib import Path
@@ -190,8 +191,18 @@ def _exponent(rows: list[dict[str, Any]], key: str) -> float | None:
     usable = [row for row in rows if _finite(row.get(key))]
     if len(usable) < 2:
         return None
-    before, after = usable[-2], usable[-1]
-    return math.log(max(after[key], 0.05) / max(before[key], 0.05)) / math.log(after["n"] / before["n"])
+    # Take the median adjacent-interval exponent rather than only the last
+    # pair. These are best-of wall-clock samples with process startup
+    # included, so one noisy few-millisecond endpoint otherwise fabricates
+    # superlinear growth; a real superlinear shape raises the intervals
+    # consistently.
+    exponents = []
+    for before, after in zip(usable, usable[1:], strict=False):
+        growth = math.log(max(after[key], 0.05) / max(before[key], 0.05))
+        scale = math.log(after["n"] / before["n"])
+        if scale > 0:
+            exponents.append(growth / scale)
+    return statistics.median(exponents) if exponents else None
 
 
 def _finite(value: Any) -> bool:
