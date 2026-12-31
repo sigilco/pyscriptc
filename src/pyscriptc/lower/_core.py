@@ -733,7 +733,7 @@ _CMP = {
     ast.NotEq: "!=",
 }
 _SCALAR = {"int", "float", "str", "bytes"}
-_TRUTHY = frozenset({"str", "bytes", "int", "list", "dict"})
+_TRUTHY = frozenset({"str", "bytes", "int", "list", "dict", "bytearray"})
 # Issue #412: the `collections.abc` (and `typing`) abstract containers erase
 # to the concrete container they describe. A read-only or mutable sequence is
 # `list[T]`, a mapping is `dict[K, V]`, an abstract set is `set[T]`; the
