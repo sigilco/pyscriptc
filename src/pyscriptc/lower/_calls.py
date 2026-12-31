@@ -226,9 +226,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # Neither dunder defined: the emit's identity hash answers
                 # (divergence 98), so the lowered int result carries it.
                 return self._abi_call("builtins", "hash", [arg], {"kind": "int"}, "ps_hash_identity", span)
-        if name == "format" and not node.keywords and len(node.args) == 2:
+        if name == "format" and not node.keywords and 1 <= len(node.args) <= 2:
             arg = self._expr(node.args[0])
-            spec = self._expr(node.args[1])
+            spec = self._expr(node.args[1]) if len(node.args) == 2 else _const_str("", span)
             if _node_type_kind(arg) == "class" and not tget(tacc(arg, "type"), "island"):
                 cname = str(tget(tacc(arg, "type"), "name"))
                 if self._definer(cname, "__format__") is not None:
@@ -244,6 +244,33 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         return called
                     self.fail(node, "PS2002", f"{cname} defines neither __str__ nor __repr__")
                 self.fail(node, "PS2002", "a non-empty format spec on a class without __format__ is not lowered")
+            folded = _static_scalar(spec)
+            if isinstance(folded, str) and "{" not in folded and "}" not in folded:
+                kind = _node_type_kind(arg)
+                if kind in {"int", "float", "str", "bool", "bytes"} and not (kind == "bytes" and folded != ""):
+                    # `format(value, spec)` is the same `__format__` surface an
+                    # f-string field spells. The constant spec is safe to splice
+                    # as one literal field once braces are excluded, and the
+                    # existing dot engine then keeps int/float/str padding,
+                    # precision and type semantics in one implementation.
+                    if folded == "" and kind in {"int", "float", "str"}:
+                        # The empty scalar spec is exactly str(value). Routing it
+                        # through the ordinary scalar str lowering also avoids
+                        # conflating it with the dot engine's explicit-spec
+                        # float grammar.
+                        return self._as_str(arg, node)
+                    template = "{0" + ((":" + folded) if folded else "") + "}"
+                    fmt = _const_str(template, span)
+                    rendered = self._abi_call(
+                        "builtins",
+                        "format",
+                        [fmt, self._fstring_arg(arg, node)],
+                        {"kind": "str"},
+                        "ps_str_format",
+                        span,
+                    )
+                    tset(rendered, "format_style", "dot")
+                    return rendered
         if name == "callable" and not node.keywords and len(node.args) == 1:
             # callable(x) folds statically: the subset's types are closed,
             # so the answer is the type's own fact - a func value or a class

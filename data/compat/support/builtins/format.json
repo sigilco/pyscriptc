@@ -1,0 +1,9 @@
+{
+  "label": "`format`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "dynamic format specs, format specs containing braces, non-empty bytes format specs",
+  "codes": [
+    "PS2002"
+  ]
+}

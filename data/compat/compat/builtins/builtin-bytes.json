@@ -1,13 +1,12 @@
 {
   "id": "builtin.bytes",
   "kind": "builtin",
-  "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+  "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
   "names": [
     "bytes",
     "bytearray",
     "memoryview",
     "complex",
-    "format",
     "tuple",
     "type",
     "object",
@@ -26,7 +25,7 @@
     "__import__"
   ],
   "status": "none",
-  "count": 21,
+  "count": 20,
   "unsupported": [
     "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
   ],

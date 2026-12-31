@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-30",
-  "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+  "generated": "2026-12-31",
+  "commit": "ced2b61e052d427ff2830653c0f07ff257b6d2cb",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -10,8 +10,8 @@
   "summary": {
     "builtins": {
       "green": 42,
-      "yellow": 9,
-      "red": 21
+      "yellow": 10,
+      "red": 20
     },
     "stdlib": {
       "green": 1,
@@ -175,12 +175,21 @@
       ]
     },
     {
-      "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+      "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
       "status": "🔴",
-      "count": 21,
+      "count": 20,
       "missing": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)",
       "codes": [
         "PS1003",
+        "PS2002"
+      ]
+    },
+    {
+      "label": "`format`",
+      "status": "🟡",
+      "count": 1,
+      "missing": "dynamic format specs, format specs containing braces, non-empty bytes format specs",
+      "codes": [
         "PS2002"
       ]
     }

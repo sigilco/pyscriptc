@@ -69,6 +69,7 @@ static void grow_f64(PsGrow *g, double v) {
     PsBuf t;
     ps_f64_str(v, &t);
     ps_grow_add(g, t.data, t.len);
+    ps_str_release(t.data);
 }
 
 static void grow_bytes_repr(PsGrow *g, const PsBuf *b) {
@@ -361,6 +362,26 @@ static void emit_grouped(PsGrow *g, const char *digits, int64_t n, char sep, int
     }
 }
 
+static int numeric_zero_equals(const Spec *s) {
+    return (s->zero && (s->align == 0 || s->align == '=')) || (s->fill == '0' && s->align == '=');
+}
+
+static int64_t zero_padded_digit_count(int64_t digits, int64_t plain_len, int64_t width, int64_t step) {
+    /* CPython zero-pads a grouped number before inserting separators. If
+       no digit count lands exactly on the width, the first count whose
+       grouped spelling reaches the width wins, so the grouped result may
+       be one or two bytes wider than the field. */
+    int64_t n = digits;
+    while (n < width) {
+        int64_t separators = n > 0 ? (n - 1) / step : 0;
+        if (plain_len + n + separators >= width) {
+            break;
+        }
+        n++;
+    }
+    return n;
+}
+
 /* Render an integer with sign-magnitude semantics (CPython's %-formats show
    the sign for x/o/b too). digits and base come from s->type. */
 static void emit_int(PsGrow *g, int64_t v, const Spec *s, int percent) {
@@ -410,7 +431,24 @@ static void emit_int(PsGrow *g, int64_t v, const Spec *s, int percent) {
     int64_t head = body.len;
     if (s->group && !percent) {
         int64_t step = s->group == ',' ? 3 : (base == 10 ? 3 : 4);
-        emit_grouped(&body, raw, dn, s->group, step);
+        int64_t digit_count = dn;
+        char *group_digits = raw;
+        if (numeric_zero_equals(s)) {
+            digit_count = zero_padded_digit_count(dn, head, s->width, step);
+            if (digit_count != dn) {
+                group_digits = malloc((size_t)digit_count + 1);
+                if (group_digits == NULL) {
+                    abort();
+                }
+                memset(group_digits, '0', (size_t)(digit_count - dn));
+                memcpy(group_digits + digit_count - dn, raw, (size_t)dn);
+                group_digits[digit_count] = '\0';
+            }
+        }
+        emit_grouped(&body, group_digits, digit_count, s->group, step);
+        if (group_digits != raw) {
+            free(group_digits);
+        }
     } else {
         ps_grow_add(&body, raw, dn);
     }
@@ -430,34 +468,153 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
         conv = 'g';
         fixup = 0;
     }
-    char fmt[32];
-    char *w = fmt;
-    *w++ = '%';
-    if (s->sign) {
-        *w++ = s->sign;
+    int64_t prec = s->prec;
+    int strip_default_sci = 0;
+    if (s->type == 0 && prec >= 0 && isfinite(v)) {
+        /* CPython's missing float presentation type is repr-like, not
+           exactly `%g`: with an explicit precision it switches positive
+           exponents to scientific one digit earlier, and precision zero
+           behaves as one significant digit. Round once through `%e` to
+           learn the exponent after decimal carry, then choose the final
+           spelling. */
+        int64_t significant = prec == 0 ? 1 : prec;
+        int64_t eprec = significant - 1;
+        char efmt[32];
+        snprintf(efmt, sizeof efmt, "%%.%de", (int)eprec);
+        int eneed = snprintf(NULL, 0, efmt, v);
+        if (eneed >= 0) {
+            char *ebuf = malloc((size_t)eneed + 1);
+            if (ebuf == NULL) {
+                abort();
+            }
+            snprintf(ebuf, (size_t)eneed + 1, efmt, v);
+            char *epos = strchr(ebuf, 'e');
+            if (epos != NULL) {
+                long exponent = strtol(epos + 1, NULL, 10);
+                if (exponent >= significant - 1 || exponent < -4) {
+                    conv = 'e';
+                    prec = eprec;
+                    strip_default_sci = !s->alt;
+                } else {
+                    prec = significant;
+                }
+            }
+            free(ebuf);
+        }
     }
-    if (s->alt) {
-        *w++ = '#';
+    char *buf = NULL;
+    int need = 0;
+    if (s->type == 0 && s->prec < 0) {
+        /* No presentation type and no precision is the float's shortest
+           round-trip spelling, not `%g` with its fixed six-digit default.
+           Width, sign, zero padding and grouping still come from the
+           shared padding path below. */
+        PsBuf repr;
+        ps_f64_str(v, &repr);
+        int signed_head = repr.len > 0 && repr.data[0] == '-';
+        int extra_sign = !signed_head && s->sign != 0;
+        need = repr.len + extra_sign;
+        buf = malloc((size_t)need + 2);
+        if (buf == NULL) {
+            abort();
+        }
+        char *outp = buf;
+        if (extra_sign) {
+            *outp++ = (char)s->sign;
+        }
+        memcpy(outp, repr.data, (size_t)repr.len);
+        ps_str_release(repr.data);
+        buf[need] = '\0';
+        if (s->alt && isfinite(v) && strchr(buf, '.') == NULL) {
+            /* Alternate form keeps a decimal point even when the shortest
+               scientific spelling would omit it (`1e+20` -> `1.e+20`). */
+            char *epos = strchr(buf, 'e');
+            if (epos != NULL) {
+                memmove(epos + 1, epos, strlen(epos) + 1);
+                *epos = '.';
+                need++;
+            }
+        }
+    } else {
+        char fmt[32];
+        char *w = fmt;
+        *w++ = '%';
+        if (s->sign) {
+            *w++ = s->sign;
+        }
+        if (s->alt) {
+            *w++ = '#';
+        }
+        if (prec >= 0) {
+            w += sprintf(w, ".%lld", (long long)prec);
+        }
+        *w++ = conv;
+        *w = '\0';
+        need = snprintf(NULL, 0, fmt, v);
+        if (need < 0) {
+            ps_raise_cstr(PS_VALUE, "float formatting failed");
+        }
+        buf = malloc((size_t)(need) + 1);
+        if (buf == NULL) {
+            abort();
+        }
+        snprintf(buf, (size_t)need + 1, fmt, v);
     }
-    if (s->prec >= 0) {
-        w += sprintf(w, ".%lld", (long long)s->prec);
+    if (strip_default_sci) {
+        /* The forced scientific spelling still follows general-format
+           trailing-zero rules: `1.00e+02` is `1e+02` unless `#` asks for
+           the zeros. */
+        char *epos = strchr(buf, 'e');
+        if (epos != NULL) {
+            char *end = epos;
+            char *dot = strchr(buf, '.');
+            if (dot != NULL && dot < epos) {
+                while (end > dot + 1 && end[-1] == '0') {
+                    end--;
+                }
+                if (end == dot + 1) {
+                    end = dot;
+                }
+            }
+            if (end < epos) {
+                memmove(end, epos, strlen(epos) + 1);
+                need = (int64_t)strlen(buf);
+            }
+        }
     }
-    *w++ = conv;
-    *w = '\0';
-    int need = snprintf(NULL, 0, fmt, v);
-    if (need < 0) {
-        ps_raise_cstr(PS_VALUE, "float formatting failed");
-    }
-    char *buf = malloc((size_t)(need) + 1);
-    if (buf == NULL) {
-        abort();
-    }
-    snprintf(buf, (size_t)need + 1, fmt, v);
     if (fixup && !strchr(buf, '.') && !strchr(buf, 'e') && !strchr(buf, 'E') && !strchr(buf, 'n') &&
         !strchr(buf, 'i')) {
         buf[need++] = '.';
         buf[need++] = '0';
         buf[need] = '\0';
+    }
+    if (s->group && !percent && numeric_zero_equals(s)) {
+        int64_t start = (buf[0] == '-' || buf[0] == '+' || buf[0] == ' ') ? 1 : 0;
+        int64_t end = start;
+        while (buf[end] >= '0' && buf[end] <= '9') {
+            end++;
+        }
+        int64_t digits = end - start;
+        /* Non-finite values have no digit run at all: their zero padding
+           is ordinary fill, not a numeric prefix that grouping can split. */
+        int64_t digit_count = 0;
+        if (digits != 0) {
+            digit_count = zero_padded_digit_count(digits, need - digits, s->width, 3);
+        }
+        if (digit_count != digits) {
+            int64_t zeros = digit_count - digits;
+            char *padded = malloc((size_t)need + (size_t)zeros + 1);
+            if (padded == NULL) {
+                abort();
+            }
+            memcpy(padded, buf, (size_t)start);
+            memset(padded + start, '0', (size_t)zeros);
+            memcpy(padded + start + zeros, buf + start, (size_t)(need - start));
+            padded[need + zeros] = '\0';
+            free(buf);
+            buf = padded;
+            need += zeros;
+        }
     }
     PsGrow body;
     ps_grow_init(&body);
