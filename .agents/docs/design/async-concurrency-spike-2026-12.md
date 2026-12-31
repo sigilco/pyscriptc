@@ -78,6 +78,8 @@ Issue #2720 introduces the deterministic virtual-clock direction separately. The
 
 Without that layer, bridge tests will either be slow real-time races or will test only one lucky interleaving.
 
+Implementation note, 2026-12-30: the deterministic mode now serializes each reverse-bridge producer at row completion. The producer wait is test-only; production keeps the asynchronous handoff. Virtual time may jump only when the injected queue is empty and no awake worker can still produce a row. A worker waiting on a still-pending reverse-bridge future is quiescent because the loop must make progress before that worker can inject again; completion or cancellation reclassifies its waiters as producers at the completion edge, before they consume the wakeup. The remaining discipline is test authorship: use one scripted worker or explicit thread synchronization when several independent workers exist.
+
 ## Ownership around CPU parallelism
 
 The memory-model page already names the correct user shapes: immutable snapshots, owned handoff and locked sharing. The implementation gap is that these are disciplines, not proof types.
