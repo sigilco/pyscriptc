@@ -385,6 +385,9 @@ static int64_t zero_padded_digit_count(int64_t digits, int64_t plain_len, int64_
 /* Render an integer with sign-magnitude semantics (CPython's %-formats show
    the sign for x/o/b too). digits and base come from s->type. */
 static void emit_int(PsGrow *g, int64_t v, const Spec *s, int percent) {
+    if (!percent && s->prec >= 0) {
+        ps_raise_cstr(PS_VALUE, "Precision not allowed in integer format specifier");
+    }
     char conv = s->type;
     int base = 10;
     int upper = 0;
