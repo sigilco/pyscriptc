@@ -555,15 +555,290 @@ class Gen:
                 w = self.rng.randint(5, 8)
                 self.emit(f'print({s}.ljust({w}, "."), {s}.rjust({w}, "."))')
 
+    def iteration_adapter_stmt(self) -> None:
+        """Iterator adapters and mapping-item loops, probe-verified byte-exact.
+
+        These shapes stress iteration desugaring and tuple ownership without
+        mutating the iterated container, so they stay clear of divergence 126.
+        """
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.28:
+            var = f"ea{self.counters}"
+            vals = self.rng.sample(["a", "bb", "c"], 2)
+            index = f"ei{self.counters}"
+            item = f"ev{self.counters}"
+            self.emit(f"{var}: list[str] = [{', '.join(repr(v) for v in vals)}]")
+            self.emit(f"for {index}, {item} in enumerate({var}, 1):")
+            self.ind += 1
+            self.emit(f"print({index}, {item}, len({var}))")
+            self.ind -= 1
+        elif shape < 0.55:
+            left = f"za{self.counters}"
+            right = f"zb{self.counters}"
+            num = f"zn{self.counters}"
+            text = f"zt{self.counters}"
+            nums = [str(self.rng.randint(0, 9)) for _ in range(2)]
+            words = self.rng.sample(["x", "yy", "z"], 2)
+            self.emit(f"{left}: list[int] = [{', '.join(nums)}]")
+            self.emit(f"{right}: list[str] = [{', '.join(repr(w) for w in words)}]")
+            self.emit(f"for {num}, {text} in zip({left}, {right}, strict=True):")
+            self.ind += 1
+            self.emit(f"print({num}, {text})")
+            self.ind -= 1
+        elif shape < 0.78:
+            var = f"rv{self.counters}"
+            item = f"rx{self.counters}"
+            vals = [str(self.rng.randint(0, 9)) for _ in range(3)]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"for {item} in reversed({var}):")
+            self.ind += 1
+            self.emit(f"print({item})")
+            self.ind -= 1
+        else:
+            var = f"di{self.counters}"
+            key = f"dk{self.counters}"
+            value = f"dv{self.counters}"
+            k1, k2 = self.rng.sample(["a", "b", "c"], 2)
+            first = self.rng.randint(0, 9)
+            second = self.rng.randint(10, 19)
+            self.emit(f'{var}: dict[str, int] = {{"{k1}": {first}, "{k2}": {second}}}')
+            self.emit(f"for {key}, {value} in {var}.items():")
+            self.ind += 1
+            self.emit(f"print({key}, {value})")
+            self.ind -= 1
+
+    def slicing_stmt(self) -> None:
+        """Negative and stepped slicing plus list slice assignment."""
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.45:
+            text = self.rng.choice(["abcdef", "reversal", "xyzzyx"])
+            var = f"ss{self.counters}"
+            self.emit(f'{var}: str = "{text}"')
+            form = self.rng.random()
+            if form < 0.5:
+                self.emit(f"print({var}[-3:], {var}[:-2], len({var}))")
+            else:
+                self.emit(f"print({var}[::-1], {var}[4:1:-1])")
+        elif shape < 0.75:
+            var = f"sl{self.counters}"
+            vals = [str(self.rng.randint(0, 9)) for _ in range(4)]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"print({var}[1:], {var}[:-1], {var}[::-1])")
+        else:
+            var = f"sa{self.counters}"
+            vals = [str(self.rng.randint(0, 9)) for _ in range(4)]
+            repl = [str(self.rng.randint(20, 29)) for _ in range(3)]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}[1:3] = [{', '.join(repl)}]")
+            self.emit(f"print({var}, len({var}))")
+
+    def comprehension_stmt(self) -> None:
+        """Comprehension and generator-expression shapes in the compilable subset."""
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.27:
+            var = f"lc{self.counters}"
+            mul = self.rng.randint(2, 4)
+            vals = [str(self.rng.randint(0, 5)) for _ in range(3)]
+            self.emit(f"{var}: list[int] = [x * {mul} for x in [{', '.join(vals)}]]")
+            self.emit(f"print({var}, [x + 1 for x in {var} if x > {mul}])")
+        elif shape < 0.50:
+            var = f"dc{self.counters}"
+            words = self.rng.sample(["a", "bb", "ccc"], 2)
+            self.emit(f"{var}: dict[str, int] = {{x: len(x) for x in [{', '.join(repr(w) for w in words)}]}}")
+            self.emit(f"print({var}, sorted({var}))")
+        elif shape < 0.72:
+            var = f"sc{self.counters}"
+            vals = [str(self.rng.randint(1, 8)) for _ in range(4)]
+            self.emit(f"{var}: set[int] = {{x % 3 for x in [{', '.join(vals)}]}}")
+            self.emit(f"print(sorted({var}), len({var}))")
+        elif shape < 0.88:
+            vals = [str(self.rng.randint(1, 5)) for _ in range(3)]
+            self.emit(f"print(sum(x * x for x in [{', '.join(vals)}]))")
+        else:
+            outer = f"nc{self.counters}"
+            first = [str(self.rng.randint(0, 4)) for _ in range(2)]
+            second = [str(self.rng.randint(5, 9))]
+            self.emit(f"{outer}: list[list[int]] = [[{', '.join(first)}], [{', '.join(second)}]]")
+            self.emit(f"print([y for x in {outer} for y in x])")
+
+    def control_surface_stmt(self) -> None:
+        """Control-flow and assignment forms widened after probe verification.
+
+        Chained comparisons, conditional expressions, tuple unpacking, multiple
+        assignment, loop `else`, subscript augmented assignment, truthiness and
+        `try`/`except`/`else`/`finally` exercise control-flow graph edges
+        without entering traceback-rendering divergence territory.
+        """
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.2:
+            var = f"cf{self.counters}"
+            first = self.rng.randint(0, 3)
+            second = first + 1
+            third = second + 1
+            self.emit(f"{var}: int = {first}")
+            self.emit(f"print({var} < {second} < {third}, {var} < {second} != {third}, {third} > {second} > {var})")
+            self.emit(f'print(10 if {var} < {second} else 20, "yes" if {var} == {second} else "no")')
+        elif shape < 0.4:
+            base = self.rng.randint(0, 8)
+            self.emit(f"ua{self.counters}, ub{self.counters} = {base}, {base + 1}")
+            self.emit(f"uc{self.counters}, ud{self.counters} = ({base + 2}, {base + 3})")
+            self.emit(f"ue{self.counters}: int = 0")
+            self.emit(f"uf{self.counters}: int = 0")
+            self.emit(f"ue{self.counters} = uf{self.counters} = {base + 4}")
+            values = ", ".join(f"{name}{self.counters}" for name in ("ua", "ub", "uc", "ud", "ue", "uf"))
+            self.emit(f"print({values})")
+        elif shape < 0.6:
+            bad = self.rng.random() < 0.5
+            text = "x" if bad else str(self.rng.randint(2, 9))
+            self.emit("try:")
+            self.ind += 1
+            self.emit(f'print(int("{text}"))')
+            self.ind -= 1
+            self.emit("except ValueError as e:")
+            self.ind += 1
+            self.emit('print("bad", type(e).__name__)')
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("else")')
+            self.ind -= 1
+            self.emit("finally:")
+            self.ind += 1
+            self.emit('print("fin")')
+            self.ind -= 1
+        elif shape < 0.8:
+            var = f"le{self.counters}"
+            item = f"li{self.counters}"
+            self.emit(f"{var}: list[int] = [0, 1]")
+            self.emit(f"for {item} in {var}:")
+            self.ind += 1
+            self.emit(f"print({item})")
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("done")')
+            self.ind -= 1
+            self.emit(f"for {item} in [0, 1, 2]:")
+            self.ind += 1
+            self.emit(f"if {item} == 1:")
+            self.ind += 1
+            self.emit("break")
+            self.ind -= 1
+            self.emit(f"print({item})")
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("no-break")')
+            self.ind -= 1
+        elif shape < 0.9:
+            stem = f"od{self.counters}"
+            self.emit(f"{stem}: list[int] = [1, 2]")
+            self.emit(f"oc{self.counters}: list[int] = {stem}.copy()")
+            self.emit(f"oc{self.counters}.append(3)")
+            self.emit(f"om{self.counters}: list[int] = {stem} * 2")
+            self.emit(f"print({stem}, oc{self.counters}, om{self.counters})")
+            self.emit(f'dd{self.counters}: dict[str, int] = {{"a": 1}}')
+            self.emit(f'dd{self.counters}.update({{"b": 2}})')
+            self.emit(f'print(dd{self.counters}.pop("a"), dd{self.counters}, len(dd{self.counters}))')
+            self.emit(f'bd{self.counters}: bytes = b"abc"')
+            self.emit(f'ds{self.counters}: str = bd{self.counters}.decode("ascii")')
+            self.emit(f'print(ds{self.counters}, ds{self.counters}.encode("ascii"), bd{self.counters}.hex())')
+            self.emit(f"da{self.counters}: int = 2")
+            self.emit(f"assert da{self.counters} == 2")
+            self.emit('print("ok")')
+            self.emit(f"dw{self.counters}: int = 0")
+            self.emit(f"while dw{self.counters} < 2:")
+            self.ind += 1
+            self.emit(f"print(dw{self.counters})")
+            self.emit(f"dw{self.counters} += 1")
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("done")')
+            self.ind -= 1
+        else:
+            var = f"sa{self.counters}"
+            vals = [str(self.rng.randint(0, 4)) for _ in range(2)]
+            bump = self.rng.randint(3, 7)
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}[0] += {bump}")
+            self.emit(f"print({var})")
+            self.emit(f"if {var}:")
+            self.ind += 1
+            self.emit('print("yes")')
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("no")')
+            self.ind -= 1
+            empty = f"se{self.counters}"
+            self.emit(f"{empty}: list[int] = []")
+            self.emit(f"if {empty}:")
+            self.ind += 1
+            self.emit('print("yes")')
+            self.ind -= 1
+            self.emit("else:")
+            self.ind += 1
+            self.emit('print("no")')
+            self.ind -= 1
+
+    def method_tail_stmt(self) -> None:
+        """The extended bytes/str/list/builtin method surface, byte-exact in probes."""
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.2:
+            var = f"bt{self.counters}"
+            content = "".join(self.rng.choice("abc") for _ in range(5))
+            self.emit(f'{var}: bytes = b"{content}"')
+            self.emit(f'print({var}.find(b"b"), {var}.count(b"a"), {var}.startswith(b"a"), {var}.endswith(b"c"))')
+            self.emit(f'print({var}.replace(b"a", b"z"), len({var}.split(b"b")))')
+            self.emit(f'print({var}.rfind(b"b"), {var}.rsplit(b"b", 1))')
+        elif shape < 0.4:
+            word = self.rng.choice(["abc123", "ABC", "x"])
+            self.emit(f'print("{word}".isalpha(), "{word}".isdigit(), "{word}".isalnum(), "{word}".isspace())')
+            width = self.rng.randint(3, 5)
+            self.emit(f'print("7".zfill({width}), "x".center(5, "-"))')
+        elif shape < 0.58:
+            text = self.rng.choice(["a,b,c,d", "p,q,r", "x,y"])
+            self.emit(f'print("{text}".partition(","), "{text}".rsplit(",", 1))')
+            self.emit(f'print("{text}".split(",", 1), "{text}".splitlines())')
+            self.emit('print("a\\nb\\n".partition(","), "a\\nb\\n".rpartition(","))')
+            self.emit('print("a\\nb\\n".splitlines())')
+        elif shape < 0.76:
+            var = f"lt{self.counters}"
+            vals = [str(self.rng.randint(0, 9)) for _ in range(3)]
+            extra = self.rng.randint(10, 19)
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}.insert(1, {extra})")
+            self.emit(f"print({var}, {var}.index({vals[1]}))")
+            self.emit(f"{var}.remove({extra})")
+            self.emit(f"print({var})")
+        elif shape < 0.9:
+            var = f"ab{self.counters}"
+            vals = [str(self.rng.randint(0, 4)) for _ in range(3)]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"print(sum({var}), any({var}), all({var}))")
+        else:
+            words = self.rng.sample(["aaa", "b", "cc"], 3)
+            self.emit(f"print(min({words!r}, key=len), max({words!r}, key=len))")
+            vals = [str(self.rng.randint(0, 9)) for _ in range(3)]
+            self.emit(f"print(sorted([{', '.join(vals)}], reverse=True))")
+
     def helper_defs(self) -> str:
         """Small typed helpers the probe calls across function boundaries.
-        The ownership-transfer shapes ARC insertion lives in: a container
-        built in one function and consumed in another, in-place mutation
-        through a parameter (byte-exact under single ownership), scalar
-        transformation chains. Verified byte-exact shapes only."""
+
+        The ownership-transfer shapes ARC insertion lives in stay first; the
+        widened tail covers object construction/method calls, default and
+        keyword calls, tuple returns, recursion, closures, generators and
+        module-level class dispatch. Verified byte-exact shapes only.
+        """
         parts: list[str] = []
         shape = self.rng.random()
-        if shape < 0.4:
+        if shape < 0.2:
             mul = self.rng.randint(2, 3)
             parts.append(
                 "def make_values(n: int) -> list[int]:\n"
@@ -580,14 +855,86 @@ class Gen:
                 "    return total\n"
             )
             self.helper_kind = "make_consume"
-        elif shape < 0.7:
+        elif shape < 0.36:
             extra = self.rng.randint(10, 99)
             parts.append(f"def push_extra(xs: list[int]) -> None:\n    xs.append({extra})\n")
             self.helper_kind = "mutate_param"
-        else:
+        elif shape < 0.5:
             suffix = self.rng.choice(["!", "?", "."])
             parts.append(f'def shout(s: str) -> str:\n    return s.upper() + "{suffix}"\n')
             self.helper_kind = "transform"
+        elif shape < 0.62:
+            start = self.rng.randint(1, 4)
+            step = self.rng.randint(2, 5)
+            parts.append(
+                "class FuzzCounter:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x = x\n"
+                "    def bump(self, n: int) -> int:\n"
+                "        self.x += n\n"
+                "        return self.x\n"
+            )
+            self.helper_kind = "object_model"
+            self.helper_start = start
+            self.helper_step = step
+        elif shape < 0.72:
+            parts.append("def total_with_defaults(a: int, b: int = 3, c: int = 5) -> int:\n    return a + b * c\n")
+            parts.append("def pair_after(n: int) -> tuple[int, int]:\n    return n + 1, n + 2\n")
+            self.helper_kind = "call_forms"
+        elif shape < 0.8:
+            parts.append("def fact(n: int) -> int:\n    if n <= 1:\n        return 1\n    return n * fact(n - 1)\n")
+            self.helper_kind = "recursion"
+        elif shape < 0.86:
+            parts.append("from typing import Callable\n")
+            parts.append(
+                "def make_adder(n: int) -> Callable[[int], int]:\n"
+                "    def add(x: int) -> int:\n"
+                "        return x + n\n"
+                "    return add\n"
+            )
+            parts.append(
+                "def bump_counter() -> int:\n"
+                "    total: int = 1\n"
+                "    def bump() -> None:\n"
+                "        nonlocal total\n"
+                "        total += 2\n"
+                "    bump()\n"
+                "    return total\n"
+            )
+            self.helper_kind = "closure"
+        elif shape < 0.93:
+            parts.append(
+                "def even_gen(n: int):\n    i: int = 0\n    while i < n:\n        yield i * 2\n        i += 1\n"
+            )
+            self.helper_kind = "generator"
+        else:
+            parts.append(
+                "class FuzzBase:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x = x\n"
+                "    def val(self) -> int:\n"
+                "        return self.x + 1\n"
+            )
+            parts.append("class FuzzChild(FuzzBase):\n    def val(self) -> int:\n        return self.x + 2\n")
+            parts.append(
+                "class FuzzProp:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x = x\n"
+                "    @property\n"
+                "    def double(self) -> int:\n"
+                "        return self.x * 2\n"
+            )
+            parts.append(
+                "class FuzzStatic:\n"
+                "    scale: int = 3\n"
+                "    @classmethod\n"
+                "    def make(cls, x: int) -> int:\n"
+                "        return x * cls.scale\n"
+                "    @staticmethod\n"
+                "    def twice(x: int) -> int:\n"
+                "        return x * 2\n"
+            )
+            self.helper_kind = "class_dispatch"
         return "\n".join(parts)
 
     def call_helper_stmt(self) -> None:
@@ -606,47 +953,146 @@ class Gen:
         elif kind == "transform":
             word = repr(self.rng.choice(STR_POOL[:6]))
             self.emit(f"print(shout({word}), shout(shout({word})[0:1]))")
+        elif kind == "object_model":
+            start = getattr(self, "helper_start", 1)
+            step = getattr(self, "helper_step", 2)
+            self.emit(f"{var} = FuzzCounter({start})")
+            self.emit(f"print({var}.bump({step}), {var}.x)")
+        elif kind == "call_forms":
+            n = self.rng.randint(1, 4)
+            self.emit(f"print(total_with_defaults({n}), total_with_defaults({n}, 2), total_with_defaults({n}, c=2))")
+            self.emit(f"pa{self.counters}, pb{self.counters} = pair_after({n})")
+            self.emit(f"print(pa{self.counters}, pb{self.counters}, pair_after({n + 1}))")
+        elif kind == "recursion":
+            self.emit(f"print(fact({self.rng.randint(3, 5)}))")
+        elif kind == "closure":
+            n = self.rng.randint(2, 4)
+            self.emit(f"{var} = make_adder({n})")
+            self.emit(f"print({var}({n + 1}), bump_counter())")
+        elif kind == "generator":
+            total = f"gt{self.counters}"
+            item = f"gx{self.counters}"
+            self.emit(f"{total}: int = 0")
+            self.emit(f"for {item} in even_gen({self.rng.randint(3, 5)}):")
+            self.ind += 1
+            self.emit(f"{total} += {item}")
+            self.ind -= 1
+            self.emit(f"print({total})")
+        elif kind == "class_dispatch":
+            base = f"cb{self.counters}"
+            n = self.rng.randint(2, 5)
+            self.emit(f"{base}: FuzzBase = FuzzChild({n})")
+            self.emit(
+                f"print({base}.val(), FuzzBase({n}).val(), FuzzProp({n}).double, "
+                f"FuzzStatic.make({n}), FuzzStatic.twice({n}))"
+            )
+
+    def nested_container_mutation_stmt(self) -> None:
+        """Nested container indexing and single-ownership mutation shapes."""
+        self.counters += 1
+        grid = f"ng{self.counters}"
+        first = self.rng.randint(0, 4)
+        second = self.rng.randint(5, 9)
+        bump = self.rng.randint(2, 5)
+        self.emit(f"{grid}: list[list[int]] = [[{first}, {first + 1}], [{second}, {second + 1}]]")
+        self.emit(f"{grid}[0][1] += {bump}")
+        self.emit(f"print({grid}, {grid}[-1][0])")
+        mapping = f"nd{self.counters}"
+        extra = self.rng.randint(10, 19)
+        self.emit(f'{mapping}: dict[str, list[int]] = {{"a": [{first}, {first + 1}]}}')
+        self.emit(f'{mapping}["a"].append({extra})')
+        self.emit(f'print({mapping}["a"], len({mapping}))')
+
+    def nested_exception_stmt(self) -> None:
+        """Nested caught-exception control flow outside traceback divergence territory."""
+        self.counters += 1
+        bad = self.rng.choice(["x", "zz", ""])
+        good = self.rng.randint(2, 9)
+        self.emit("try:")
+        self.ind += 1
+        self.emit("try:")
+        self.ind += 1
+        self.emit(f'print(int("{bad}"))')
+        self.ind -= 1
+        self.emit("except KeyError as e:")
+        self.ind += 1
+        self.emit('print("inner", type(e).__name__)')
+        self.ind -= 1
+        self.ind -= 1
+        self.emit("except ValueError as e:")
+        self.ind += 1
+        self.emit('print("outer", type(e).__name__)')
+        self.ind -= 1
+        self.emit("try:")
+        self.ind += 1
+        self.emit(f'print(int("{good}"))')
+        self.ind -= 1
+        self.emit("except ValueError:")
+        self.ind += 1
+        self.emit('print("bad")')
+        self.ind -= 1
+        self.emit("else:")
+        self.ind += 1
+        self.emit('print("inner-else")')
+        self.ind -= 1
 
     def generate(self) -> str:
+        helper_src = self.helper_defs()
         n = self.rng.randint(4, 8)
         for _ in range(n):
             pick = self.rng.random()
-            if pick < 0.32:
+            if pick < 0.26:
                 self.print_stmt()
-            elif pick < 0.43:
+            elif pick < 0.28:
+                self.nested_container_mutation_stmt()
+            elif pick < 0.38:
                 self.if_stmt()
-            elif pick < 0.53:
+            elif pick < 0.47:
                 self.for_range_stmt()
-            elif pick < 0.60:
+            elif pick < 0.53:
                 self.list_stmt()
-            elif pick < 0.65:
+            elif pick < 0.57:
                 self.while_stmt()
-            elif pick < 0.69:
+            elif pick < 0.60:
                 self.str_iter_stmt()
-            elif pick < 0.73:
+            elif pick < 0.63:
                 self.nested_list_stmt()
-            elif pick < 0.77:
+            elif pick < 0.66:
                 self.exception_stmt()
-            elif pick < 0.80:
+            elif pick < 0.69:
                 self.mutation_stmt()
-            elif pick < 0.83:
+            elif pick < 0.72:
                 self.format_stmt()
-            elif pick < 0.86:
+            elif pick < 0.75:
                 self.methods_stmt()
-            elif pick < 0.89:
+            elif pick < 0.78:
                 self.loop_control_stmt()
-            elif pick < 0.93:
+            elif pick < 0.81:
                 self.tuple_stmt()
-            elif pick < 0.97:
+            elif pick < 0.84:
                 self.set_stmt()
-            else:
+            elif pick < 0.87:
                 self.dict_stmt()
+            elif pick < 0.90:
+                self.iteration_adapter_stmt()
+            elif pick < 0.93:
+                self.slicing_stmt()
+            elif pick < 0.955:
+                self.comprehension_stmt()
+            elif pick < 0.97:
+                self.method_tail_stmt()
+            elif pick < 0.98:
+                self.control_surface_stmt()
+            elif pick < 0.99:
+                self.nested_exception_stmt()
+            else:
+                self.nested_container_mutation_stmt()
         self.call_helper_stmt()
         body = "\n".join(self.lines)
         return (
             "# SPDX-License-Identifier: Apache-2.0\n"
             '"""Generated by scripts/differential_fuzz.py (#2326 lane 2)."""\n\n\n'
-            + self.helper_defs()
+            + helper_src
             + "\n\ndef probe_main() -> None:\n"
             + "\n".join("    " + line for line in body.splitlines())
             + "\n\n\nprobe_main()\n"

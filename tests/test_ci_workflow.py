@@ -44,14 +44,16 @@ def test_root_architecture_doc_is_in_the_documentation_bubble() -> None:
 
 
 def test_apple_mobile_archives_share_the_macos_platform_runner() -> None:
-    """Issue #1946's capacity direction: one queued macOS job, same coverage."""
+    """Issue #1946's capacity direction, without #2771's cancelling queue."""
     assert "- name: Build the Apple mobile archives and link-check them" in CI
     assert "run: PYSC_SMOKE_SKIP=android packaging/mobile/smoke.sh" in CI
     platform = CI.split("  macos-platform:", 1)[1]
     platform = platform.split("\n  linux-container-suite:", 1)[0]
-    assert "runs-on: macos-15" in platform
+    assert "runs-on: macos-15-intel" in platform
+    assert "runs-on: macos-15\n" not in platform
     assert "group: ci-macos-platform" in platform
     assert "cancel-in-progress: false" in platform
+    assert "queue: max" in platform
     mobile = CI.split("  mobile-archives:", 1)[1]
     mobile = mobile.split("\n  # The library receipt", 1)[0]
     assert "os: macos-26" not in mobile

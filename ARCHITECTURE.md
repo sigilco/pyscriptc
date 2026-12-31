@@ -270,7 +270,43 @@ Without both identity guards, a loop that repeatedly rewrites the same object le
 
 Reference counting destroys the last reference immediately, but only object graphs that never form a cycle are guaranteed to become unreachable in the first place. Stage 3 therefore closes leaks for acyclic admitted shapes and still leaves cyclic object graphs to stage 4. The trial-deletion collector belongs in stage 4 precisely because it depends on correct member ownership: cycle detection can only reason about references after the layout walk can enumerate them.
 
+## The dev/release backend tier
+
+The backend split is a second strangler seam, independent of the memory ladder: one MIR feeds two emission paths, and a function outside the dev tier's slice falls back instead of forcing the MIR to grow a backend-specific shape. The semantic contract is one compiler, not two dialects.
+
+```
+                    lowered module
+                         │
+                         v
+                      mirlower
+                         │
+                         v
+                     MIR module
+                         │
+        +----------------+----------------+
+        |                                 |
+        v                                 v
+  dev tier: clifemit               release tier: miremit/direct LLVM
+  SSA-native CLIF text             alloca-shaped LLVM text
+        |                                 |
+        v                                 v
+  ps-clif-driver                   clang / zig cc
+  CLIF -> object                   LLVM -> object
+        |                                 |
+        +----------------+----------------+
+                         |
+                         v
+               link the same runtime objects
+```
+
+The two emitters make different compile-time trade-offs. `miremit.py` re-slotifies SSA into allocas so the production lane stays byte-identical with the direct LLVM emitter; `clifemit.py` keeps MIR value ids as SSA values and maps block arguments onto CLIF block parameters, avoiding that re-slotification cost. The object file then links against the same runtime either way, so ownership, layout and platform behavior do not fork with the backend.
+
+Current implementation state:
+
+- `packaging/ps-clif-driver` is the small Rust shim that reads CLIF text and writes an object through cranelift; cranelift itself remains a library dependency of that shim, not a compiler-framework dependency.
+- `src/pyscriptc/clifemit.py` covers the scalar MIR slice: int/float arithmetic, checked-overflow traps, comparisons, conversions and control flow. Object operations raise `ClifError` and belong to the LLVM fallback.
+- The user-facing dev/release default is still design work (#2299): flag spelling, target restrictions, CI parity and distribution cost are not settled by the existence of the emitter. Until that decision lands, the production compile path remains the LLVM lane.
+
 ## Later stages (sections land with the stages)
 
 - **Cycle collection** — the Bacon–Rajan trial-deletion shape (stage 4).
-- **The dev/release backend tier** — the cranelift lane's place in the pipeline.

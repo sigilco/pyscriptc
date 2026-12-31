@@ -17,14 +17,20 @@
    since every thread writes the same pointer.
 
    Linux glibc only: a wasm build has no system libm at all (compiler-rt
-   is the honest implementation there), and the macOS water is the
+   is the honest implementation there), a musl build is statically linked
+   so dlopen cannot reach a system libm, and the macOS water is the
    platform libm question tracked in #2104. The float-width variants are
    deliberately not shimmed: their oracle is the ndarray module's numpy
    water, not glibc, which is a separate analysis. */
 
 #if defined(__linux__) && !defined(__wasm__)
 
+/* `__GLIBC__` comes in through the target C library's own headers, so the
+   include precedes the guard. On musl this translation unit is empty: the
+   strong symbols must not override the static libm there. */
 #include <dlfcn.h>
+
+#if defined(__GLIBC__)
 
 static void *ps_libm_handle(void) {
     static void *handle = 0;
@@ -64,4 +70,6 @@ PS_LIBM_SHIM(sin)
 PS_LIBM_SHIM(cos)
 PS_LIBM_SHIM(tan)
 
-#endif
+#endif /* __GLIBC__ */
+
+#endif /* __linux__ && !__wasm__ */

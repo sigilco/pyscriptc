@@ -21,6 +21,7 @@ def worker(loop: asyncio.AbstractEventLoop) -> None:
     loop.call_soon_threadsafe(callback, 1)
     future: concurrent.futures.Future[int] = asyncio.run_coroutine_threadsafe(delayed(3, 0.10), loop)
     print("result", future.result())
+    loop.call_soon_threadsafe(callback, 2)
 
 
 async def main() -> int:
