@@ -609,6 +609,7 @@ int32_t ps_ba_contains_bytes(PsSeq *s, int64_t sn, const char *sp);
 int32_t ps_ba_contains_ba(PsSeq *s, PsSeq *needle);
 int32_t ps_ba_contains_int(PsSeq *s, int64_t v);
 void ps_ba_hex(PsSeq *s, PsBuf *out);
+void ps_ba_repr(PsSeq *s, PsBuf *out);
 PsSeq *ps_ba_copy(PsSeq *s);
 PsSeq *ps_ba_upper(PsSeq *s);
 PsSeq *ps_ba_lower(PsSeq *s);
