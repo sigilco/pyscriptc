@@ -947,28 +947,28 @@ class CallAttrMixin:
                 )
             self._reject_keywords(node)
             arg_nodes = list(node.args)
-            memoryview_separator = False
-            if kind == "bytes" and attr in {"split", "rsplit"} and arg_nodes:
+            memoryview_noun = ""
+            if kind == "bytes" and attr in {"split", "rsplit", "strip", "lstrip", "rstrip"} and arg_nodes:
                 candidate = arg_nodes[0]
                 if (
                     isinstance(candidate, ast.Call)
                     and isinstance(candidate.func, ast.Name)
                     and candidate.func.id == "memoryview"
                 ):
-                    # `b.split(memoryview(sep))` only reads the separator
-                    # during the scan. When the view's source is immutable
-                    # bytes and the view object is never exposed, that scan is
-                    # exactly the bytes-separator form; the constructor itself
-                    # has no user-visible effect for a statically bytes source.
+                    # These chained forms only read the memoryview input
+                    # during their scan. When the view's source is immutable
+                    # bytes and the view object is never exposed, those scans
+                    # are exactly the bytes-argument forms; the constructor
+                    # itself has no user-visible effect for a statically bytes
+                    # source.
+                    noun = "split separators" if attr in {"split", "rsplit"} else "strip chars"
                     if len(candidate.args) != 1 or candidate.keywords:
-                        self.fail(
-                            node, "PS2002", "memoryview split separators are lowered for one immutable bytes source"
-                        )
+                        self.fail(node, "PS2002", f"memoryview {noun} are lowered for one immutable bytes source")
                     arg_nodes[0] = candidate.args[0]
-                    memoryview_separator = True
+                    memoryview_noun = noun
             args = [self._expr(arg) for arg in arg_nodes]
-            if memoryview_separator and tacc(tacc(args[0], "type"), "kind") != "bytes":
-                self.fail(node, "PS2002", "memoryview split separators are lowered for immutable bytes sources")
+            if memoryview_noun and tacc(tacc(args[0], "type"), "kind") != "bytes":
+                self.fail(node, "PS2002", f"memoryview {memoryview_noun} are lowered for immutable bytes sources")
             if attr in {"encode", "decode"} and args:
                 enc = args[0]
                 value = str(tget(enc, "value", "")).lower().replace("-", "").replace("_", "")
