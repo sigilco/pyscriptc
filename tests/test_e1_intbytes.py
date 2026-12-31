@@ -188,6 +188,41 @@ def test_int_bytes_underscore_separator_matches_cpython(tmp_path: Path) -> None:
         assert "ValueError" in got.stderr, bad
 
 
+def test_bytes_copy_constructor_lowers_without_fences() -> None:
+    mod = lower_source(
+        """
+def probe(p: bytes) -> bool:
+    return bytes(p) is p
+"""
+    )
+    assert mod["fences"] == []
+
+
+def test_bytes_copy_constructor_identity_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "bytes_copy.py",
+        "\n".join(
+            [
+                "def probe(p: bytes) -> bool:",
+                "    return bytes(p) is p",
+                "",
+                "",
+                'payload: bytes = b"abc\\x00\\xff"',
+                "copy: bytes = bytes(payload)",
+                "print(probe(payload), copy is payload, copy == payload, repr(copy))",
+                'empty: bytes = b""',
+                "print(bytes(empty) is empty, repr(bytes(empty)))",
+                'print(bytes(b"abc") == b"abc", bytes(b"ab") < bytes(b"abc"))',
+                "",
+            ]
+        ),
+    )
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "bytes_copy"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == _oracle(path)
+
+
 def test_int_other_overloads_keep_fencing() -> None:
     # The no-arg form fences. int(float) is not part of this item: it was
     # already lowered on master (ps_float_to_int) and stays as-is. The
