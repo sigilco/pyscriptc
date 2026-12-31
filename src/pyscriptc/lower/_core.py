@@ -963,6 +963,24 @@ def _is_none_expr(node: ast.expr) -> bool:
     return isinstance(node, ast.Constant) and node.value is None
 
 
+def _empty_display_text(node: ast.expr) -> str | None:
+    """The exact `repr` text of a literal empty container display.
+
+    An empty display evaluates no element expressions, so operations whose
+    answer does not inspect elements can fold it without choosing an element
+    type. `set()` is a call in source, not a display; the set row is here
+    only for completeness of the AST shape.
+    """
+
+    if isinstance(node, ast.List) and not node.elts:
+        return "[]"
+    if isinstance(node, ast.Dict) and not node.keys:
+        return "{}"
+    if isinstance(node, ast.Set) and not node.elts:
+        return "set()"
+    return None
+
+
 def _declared_globals(body: list[ast.stmt]) -> set[str]:
     names: set[str] = set()
     for stmt in body:
