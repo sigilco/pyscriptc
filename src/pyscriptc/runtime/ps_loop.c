@@ -873,6 +873,15 @@ void ps_loop_reset(void) {
     pthread_mutex_unlock(&ps_bridge_lock);
     while (stale != NULL) {
         PsBridgeRow *next = stale->next;
+        /* A reset can only meet rows from a run boundary that already
+           rejected new submissions, but completing them here keeps the
+           deterministic producer wait total even on that defensive path. */
+        pthread_mutex_lock(&ps_bridge_lock);
+        if (stale->sequence > ps_bridge_processed) {
+            ps_bridge_processed = stale->sequence;
+        }
+        pthread_cond_broadcast(&ps_bridge_processed_cond);
+        pthread_mutex_unlock(&ps_bridge_lock);
         free(stale);
         stale = next;
     }
