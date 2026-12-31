@@ -115,7 +115,7 @@ def test_protocol_dispatch_hash_bool_format(tmp_path: Path) -> None:
                 "    while z:",
                 "        break",
                 '    print("loop ok")',
-                '    print(f"{p:x}", format(p, "q"), f"{p}")',
+                '    print(f"{p:x}", format(p, "q"), format(p), f"{p}")',
                 "    return 0",
                 "",
             ]
