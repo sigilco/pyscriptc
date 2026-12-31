@@ -1886,6 +1886,19 @@
       },
       "notes": "exact int/float comparison - the direct path's _emit_int_float_compare algorithm; scalar-only, no object traffic"
     },
+    "ps_ba_alloc": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "returns the borrowed bytearray's allocated byte capacity as a scalar; no memory crosses the boundary"
+    },
     "ps_ba_append": {
       "params": {
         "seq": {

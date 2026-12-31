@@ -602,6 +602,14 @@ class CallAttrMixin:
             frame = self.classes.get(str(tget(tacc(receiver, "type"), "name")))
             if frame is not None and tget(frame, "coro") == "async_generator":
                 return self._agen_athrow(node, span, receiver)
+        if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr == "__alloc__":
+            # CPython exposes its implementation-specific allocation size here;
+            # the runtime answers its own sequence capacity, honestly not
+            # CPython's exact schedule.
+            self._reject_keywords(node)
+            if node.args:
+                self.fail(node, "PS2003", "bytearray.__alloc__ expects 0 argument(s)")
+            return self._abi_call("builtins", "bytearray.__alloc__", [receiver], {"kind": "int"}, "ps_ba_alloc", span)
         if tacc(tacc(receiver, "type"), "kind") == "bytearray" and node.func.attr in {
             "copy",
             "upper",
