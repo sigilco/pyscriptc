@@ -33,3 +33,22 @@ def main() -> int:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_affix_family_accepts_none_bounds(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "affix_none_bounds.py",
+        """
+def main() -> int:
+    text: str = "hello hello"
+    data: bytes = b"hello hello"
+    print(text.startswith("he", None), text.startswith("ll", 2, None), text.endswith("lo", None, 5))
+    print(data.startswith(b"he", None), data.startswith(b"ll", 2, None), data.endswith(b"lo", None, 5))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
