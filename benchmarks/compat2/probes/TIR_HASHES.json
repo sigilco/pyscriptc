@@ -6656,7 +6656,7 @@
   "stdlib.operator.setitem": "c71e32d53a02268a1129e5db04d169328798eb601650384b808c0bca2d02a0cd",
   "stdlib.operator.sub": "b1cbaa6e2e1005bcb6667e8f4edf9aac9cdb52930ff62998392772e740950ee0",
   "stdlib.operator.truediv": "913a945cce1f7f6d38b3ae160fe3bdd3a5bf80a7f9b36c8d0eb5b7b1b65bb200",
-  "stdlib.operator.truth": "0c79830f3b7217e93b67c5b4c79e708b607cf5fd761e5214e531f0b9eed037d8",
+  "stdlib.operator.truth": "0f68a06b43cec82bd4d213e299653a75174273edfe954746a4490be4dbfe3923",
   "stdlib.operator.xor": "5426f10bd7002402f2ceefed95b1f60cfa96c7dca6790230485875afd04f385a",
   "stdlib.optparse": "7fbd69660b72c51f6207eca5c77f989a4967eb9e012cbff6d4ffd4512387be8c",
   "stdlib.optparse.BadOptionError": "26ca553351d0d7c24bea2445c1ff46a5dc9c94d24b4df5d8dbbc634ffa4696ed",
