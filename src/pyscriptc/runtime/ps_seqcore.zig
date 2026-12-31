@@ -501,12 +501,26 @@ pub fn ps_ba_count_range_ba(s: *ps.PsSeq, needle: *ps.PsSeq, start: i64, end: i6
 }
 
 extern fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void;
+extern fn ps_buf_hex_sep(
+    n: i64,
+    p: ?[*]const u8,
+    sn: i64,
+    sp: ?[*]const u8,
+    step: i64,
+    sep_is_str: i64,
+    out: *ps.PsBuf,
+) callconv(.c) void;
 
 pub fn ps_ba_hex(s: *ps.PsSeq, out: *ps.PsBuf) callconv(.c) void {
     // `ba.hex()` (issue #2477): the hex digest is a str, the same shape the
     // bytes form answers.
     const hay = baScanArgs(s);
     ps_buf_hex(hay.n, hay.p, out);
+}
+
+pub fn ps_ba_hex_sep(s: *ps.PsSeq, sn: i64, sp: ?[*]const u8, step: i64, sep_is_str: i64, out: *ps.PsBuf) callconv(.c) void {
+    const hay = baScanArgs(s);
+    ps_buf_hex_sep(hay.n, hay.p, sn, sp, step, sep_is_str, out);
 }
 
 pub fn ps_ba_copy(s: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
@@ -1169,6 +1183,7 @@ comptime {
     @export(&ps_ba_splice_bytes, .{ .name = "ps_ba_splice_bytes", .visibility = .hidden });
     @export(&ps_ba_contains_bytes, .{ .name = "ps_ba_contains_bytes", .visibility = .hidden });
     @export(&ps_ba_hex, .{ .name = "ps_ba_hex", .visibility = .hidden });
+    @export(&ps_ba_hex_sep, .{ .name = "ps_ba_hex_sep", .visibility = .hidden });
     @export(&ps_ba_copy, .{ .name = "ps_ba_copy", .visibility = .hidden });
     @export(&ps_ba_upper, .{ .name = "ps_ba_upper", .visibility = .hidden });
     @export(&ps_ba_lower, .{ .name = "ps_ba_lower", .visibility = .hidden });

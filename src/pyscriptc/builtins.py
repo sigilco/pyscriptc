@@ -293,7 +293,11 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
             return None
         return {"kind": "bytes"}
     if name == "hex":
-        if tacc(receiver, "kind") != "bytes" or arg_types:
+        if tacc(receiver, "kind") != "bytes" or len(arg_types) > 2:
+            return None
+        if len(arg_types) >= 1 and tacc(arg_types[0], "kind") not in {"str", "bytes"}:
+            return None
+        if len(arg_types) == 2 and tacc(arg_types[1], "kind") != "int":
             return None
         return {"kind": "str"}
     if name in {"decode", "decode_latin1", "decode_ascii"}:

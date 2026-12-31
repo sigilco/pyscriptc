@@ -2828,6 +2828,39 @@
       },
       "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytearray is borrowed"
     },
+    "ps_ba_hex_sep": {
+      "params": {
+        "s": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "sn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "step": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sep_is_str": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the separated hexadecimal form of the borrowed bytearray into out.data as backing-shaped memory owned by the caller; the separator bytes are borrowed and scalar arguments carry no ownership"
+    },
     "ps_buf_hex": {
       "params": {
         "n": {
@@ -2848,6 +2881,43 @@
         "ownership": "none"
       },
       "notes": "writes the hexadecimal form into out.data as backing-shaped memory owned by the caller; the source bytes are borrowed"
+    },
+    "ps_buf_hex_sep": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sp": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "step": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "sep_is_str": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "writes the separated hexadecimal form into out.data as backing-shaped memory owned by the caller; source and separator bytes are borrowed and scalar arguments carry no ownership"
     },
     "ps_buf_strip": {
       "params": {
