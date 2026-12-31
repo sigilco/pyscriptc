@@ -308,24 +308,26 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     and candidate.func.id == "memoryview"
                 ):
                     # These chained forms read the contiguous memoryview input
-                    # exactly once. When the source is immutable bytes and the
-                    # view object is never exposed, the bytes and bytearray copy
-                    # constructors and the int parser can erase the memoryview
-                    # constructor itself, which has no user-visible effect.
+                    # exactly once. The copy constructors accept the bytes-like
+                    # sources they already copy directly; the int parser stays
+                    # on immutable bytes. When the view object is never exposed,
+                    # erasing the memoryview constructor itself has no
+                    # user-visible effect.
                     if len(candidate.args) != 1 or candidate.keywords:
-                        noun = "conversions" if name == "int" else "copies"
-                        self.fail(
-                            node, "PS2002", f"memoryview {name} {noun} are lowered for one immutable bytes source"
-                        )
+                        if name == "int":
+                            detail = "conversions are lowered for one immutable bytes source"
+                        else:
+                            detail = "copies are lowered for one bytes or bytearray source"
+                        self.fail(node, "PS2002", f"memoryview {name} {detail}")
                     arg_nodes[0] = candidate.args[0]
                     memoryview_bytearray_copy = name == "bytearray"
                     memoryview_bytes_copy = name == "bytes"
                     memoryview_int_input = name == "int"
             args = [self._expr(arg) for arg in arg_nodes]
-            if memoryview_bytearray_copy and _node_type_kind(args[0]) != "bytes":
-                self.fail(node, "PS2002", "memoryview bytearray copies are lowered for immutable bytes sources")
-            if memoryview_bytes_copy and _node_type_kind(args[0]) != "bytes":
-                self.fail(node, "PS2002", "memoryview bytes copies are lowered for immutable bytes sources")
+            if memoryview_bytearray_copy and _node_type_kind(args[0]) not in {"bytes", "bytearray"}:
+                self.fail(node, "PS2002", "memoryview bytearray copies are lowered for bytes or bytearray sources")
+            if memoryview_bytes_copy and _node_type_kind(args[0]) not in {"bytes", "bytearray"}:
+                self.fail(node, "PS2002", "memoryview bytes copies are lowered for bytes or bytearray sources")
             if memoryview_int_input and _node_type_kind(args[0]) != "bytes":
                 self.fail(node, "PS2002", "memoryview int conversions are lowered for immutable bytes sources")
             if name in {"int", "float"} and len(args) >= 1:
@@ -361,9 +363,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # bytes, the str is the utf-8 bytes it already carries - the
                 # encoding keyword being exactly the no-op the subset's single
                 # encoding makes it, with the same spellings write_text
-                # accepts. The memoryview-erased immutable input is the copy
+                # accepts. The memoryview-erased bytes input is the copy
                 # constructor CPython gives the transient buffer.
-                if memoryview_bytes_copy:
+                if memoryview_bytes_copy and _node_type_kind(args[0]) == "bytes":
                     return self._abi_call("builtins", "bytes", args, _t_leaf("bytes"), "ps_bytes_copy", span)
                 if len(args) == 0:
                     empty = [_const_int(0, span)]
