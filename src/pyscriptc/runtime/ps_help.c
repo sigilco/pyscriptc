@@ -417,6 +417,17 @@ int64_t ps_int_from_buf(int64_t n, const char *s) {
     return ps_int_read(n, s, 1);
 }
 
+/* int(bytearray): the same byte-input read over the packed mutable bytes.
+   An empty bytearray has no backing allocation, so the parser borrows a
+   stable empty string instead of the null data pointer. */
+int64_t ps_int_from_ba(PsSeq *s) {
+    const char *p = (const char *)s->data;
+    if (p == NULL) {
+        p = "";
+    }
+    return ps_int_from_buf(s->len, p);
+}
+
 /* int(str): the Unicode whitespace strip and the str repr, the base-10
    form CPython shares with int(s, base). The name predates the split. */
 int64_t ps_int_from_bytes(int64_t n, const char *s) {
