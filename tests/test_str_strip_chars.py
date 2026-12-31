@@ -39,3 +39,44 @@ def main() -> int:
     got = compile_run(tmp_path, path, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_memoryview_strip_chars_match_cpython(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def chars() -> bytes:",
+            "    print('chars')",
+            "    return b'ac'",
+            "",
+            "def main() -> int:",
+            "    print(repr(b'abc'.strip(memoryview(b'ac'))))",
+            "    print(repr(b'abc'.lstrip(memoryview(b'ac'))))",
+            "    print(repr(b'abc'.rstrip(memoryview(b'ac'))))",
+            "    print(repr(b'cacabcac'.strip(memoryview(chars()))))",
+            "    print(repr(b'abc'.strip(memoryview(b''))))",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "memoryview_strip.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
+
+
+@needs_zig
+def test_memoryview_mutable_strip_chars_still_fence(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> int:",
+            "    chars = bytearray(b'ac')",
+            "    print(repr(b'abc'.strip(memoryview(chars))))",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "memoryview_mutable_strip.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+    assert "memoryview strip chars are lowered for immutable bytes sources" in got.stderr
