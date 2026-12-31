@@ -307,10 +307,33 @@ class MiscEmitMixin:
                 # keeps the exact-length discipline unlowered for now.
                 if slc.step is not None:
                     self.fail(target, "PS2002", "slices are not lowered")
-                value = self._expr(stmt.value)
+                value_node = stmt.value
+                memoryview_source = False
+                if (
+                    isinstance(value_node, ast.Call)
+                    and isinstance(value_node.func, ast.Name)
+                    and value_node.func.id == "memoryview"
+                ):
+                    # A transient memoryview splice source only supplies its
+                    # contiguous bytes during the copy. When the source is
+                    # statically immutable bytes and the view object is never
+                    # exposed, that copy is exactly the bytes-source form.
+                    if len(value_node.args) != 1 or value_node.keywords:
+                        self.fail(
+                            stmt, "PS2002", "memoryview splice sources are lowered for one immutable bytes source"
+                        )
+                    value_node = value_node.args[0]
+                    memoryview_source = True
+                value = self._expr(value_node)
                 vkind = _node_type_kind(value)
+                if memoryview_source and vkind != "bytes":
+                    self.fail(stmt, "PS2002", "memoryview splice sources are lowered for immutable bytes sources")
                 if vkind not in {"bytes", "bytearray"}:
                     self.fail(stmt, "PS1003", "a bytearray slice assignment takes a bytes or bytearray")
+                # CPython evaluates the assignment source before the slice
+                # bounds. Pin even a name: a bound expression may rebind that
+                # name after CPython has already loaded the source object.
+                value = self._pin_strict(value, self.prelude, span)
                 start, has_start = self._slice_bound(slc.lower, span)
                 stop, has_stop = self._slice_bound(slc.upper, span)
                 flags = [
