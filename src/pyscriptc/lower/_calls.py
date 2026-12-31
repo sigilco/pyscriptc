@@ -290,6 +290,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if name in self.typevars:
             self.fail(node, "PS2002", f"{name} is a TypeVar and is not a value")
         if name in {"int", "float", "len", "str", "id", "bytes", "bytearray"}:
+            if name in {"int", "float", "str"} and not node.args and not node.keywords:
+                if name == "int":
+                    return _const_int(0, span)
+                if name == "float":
+                    return _const_float_text("0.0", span)
+                return _const_str("", span)
             if name == "float":
                 special = _float_special_arg(node)
                 if special is not None:
@@ -2522,6 +2528,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
 
     def _bool_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         self._reject_keywords(node)
+        if not node.args:
+            return _const_bool(False, span)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "bool expects 1 argument(s)")
         # The argument is consumed for its truthiness, so the join inside a

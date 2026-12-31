@@ -189,14 +189,9 @@ def test_int_bytes_underscore_separator_matches_cpython(tmp_path: Path) -> None:
 
 
 def test_int_other_overloads_keep_fencing() -> None:
-    # The no-arg form fences. int(float) is not part of this item: it was
-    # already lowered on master (ps_float_to_int) and stays as-is. The
-    # base row takes str or bytes: a non-text base call fences naming it.
-    mod = lower_source("int()\n")
-    assert len(mod["fences"]) == 1
-    fence = mod["fences"][0]
-    assert fence["code"] == "PS2003"
-    assert "int is not lowered for these arguments" in fence["message"]
+    # int(float) is not part of this item: it was already lowered on master
+    # (ps_float_to_int) and stays as-is. The base row takes str or bytes: a
+    # non-text base call fences naming it.
     for source in ("int(2.5, 10)\n", 'int("ff", base=16, radix=8)\n'):
         mod = lower_source(source)
         assert [f["code"] for f in mod["fences"]] == ["PS2003"], source
