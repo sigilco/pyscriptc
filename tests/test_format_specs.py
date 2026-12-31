@@ -148,6 +148,34 @@ def test_new_style_int_precision_raises_like_cpython(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "probe")
 
 
+def test_format_minus_and_string_spec_errors_match_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "format_sign.py",
+        "\n".join(
+            [
+                "def probe() -> str:",
+                "    out: str = format(1, '-') + '|' + format(-1, '-') + '|' + format(1.5, '-')",
+                "    try:",
+                "        format('x', ' ')",
+                "        out += '|space-miss'",
+                "    except ValueError as e:",
+                "        out += '|' + str(e)",
+                "    try:",
+                "        format('x', ',')",
+                "        out += '|group-miss'",
+                "    except ValueError as e:",
+                "        out += '|' + str(e)",
+                "    return out",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
 def test_percent_of_unformattable_stays_fenced(tmp_path: Path) -> None:
     path = write_case(
         tmp_path, "percent_set.py", 'def probe() -> str:\n    xs: set[int] = {1, 2}\n    return "%s" % xs\n'
