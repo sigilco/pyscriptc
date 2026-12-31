@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-30",
-  "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+  "generated": "2026-12-31",
+  "commit": "12dc44aa959562090a2e7e57bfca7fd6fb97cfc3",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-30",
-    "commit": "569324f3038c9c5160fc7027c7525e7771ac8e7c",
+    "date": "2026-12-31",
+    "commit": "12dc44aa959562090a2e7e57bfca7fd6fb97cfc3",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 1985.5,
-    "fences": 3317
+    "fences": 3316
   },
   "builtins": [
     {
@@ -1934,7 +1934,7 @@
         "blocked": 66
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 207,
+      "fences": 206,
       "definitions": 133,
       "fenced_definitions": 75,
       "top_families": [
@@ -2899,7 +2899,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 59,
+      "count": 58,
       "packages": 12
     },
     {
@@ -3080,6 +3080,15 @@
       "packages_partial": 10,
       "packages_none": 8,
       "fences": 3317
+    },
+    {
+      "date": "2026-12-31",
+      "commit": "12dc44aa959562090a2e7e57bfca7fd6fb97cfc3",
+      "weighted_pass": 1985.5,
+      "packages_full": 3,
+      "packages_partial": 10,
+      "packages_none": 8,
+      "fences": 3316
     }
   ]
 }

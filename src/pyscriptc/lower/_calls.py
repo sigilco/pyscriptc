@@ -356,6 +356,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         return self._abi_call(
                             "builtins", "bytes", [listlit], _t_leaf("bytes"), "ps_bytes_from_ints", span
                         )
+                if len(args) == 1 and not node.keywords and _node_type_kind(args[0]) == "bytes":
+                    # bytes(b) of the exact immutable type returns the same
+                    # object in CPython. Like str(s), the argument expression
+                    # is therefore the whole lowering; copying would both cost
+                    # bytes and answer the wrong identity.
+                    return args[0]
                 if len(args) == 1 and _node_type_kind(args[0]) == "list" and not tget(tacc(args[0], "type"), "set"):
                     if _type_kind(tacc(tacc(args[0], "type"), "elem")) != "int":
                         self.fail(node, "PS2003", "bytes takes a list of int")
