@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.test_gates import run_cli, write_case
+from tests.test_gates import compile_run, run_cli, write_case
 from tests.test_spike import ROOT
 
 from pyscriptc.lower import lower_source
@@ -200,3 +200,51 @@ def test_int_other_overloads_keep_fencing() -> None:
     for source in ("int(2.5, 10)\n", 'int("ff", base=16, radix=8)\n'):
         mod = lower_source(source)
         assert [f["code"] for f in mod["fences"]] == ["PS2003"], source
+
+
+def test_int_memoryview_bytes_matches_cpython(tmp_path: Path) -> None:
+    # The chained immutable-memoryview form erases the transient view object;
+    # the source still evaluates exactly once before the byte-input parse.
+    source = "\n".join(
+        [
+            "def source() -> bytes:",
+            "    print('source')",
+            "    return b'  +1_234\\t'",
+            "",
+            "def main() -> None:",
+            "    print(int(memoryview(b'12')))",
+            "    print(int(memoryview(source())))",
+            "    print(int(memoryview(b' -5 ')))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "int_memoryview.py", source)
+    got = compile_run(tmp_path, path, "main", extra=["--strict"])
+    assert got.returncode == 0, got.stderr
+    oracle = subprocess.run(
+        [sys.executable, "-c", source + "\nmain()\n"], capture_output=True, text=True, check=True
+    ).stdout
+    assert got.stdout == oracle
+
+
+def test_int_memoryview_invalid_and_empty_match_bytes_literals(tmp_path: Path) -> None:
+    for literal in ("b'1x'", "b''"):
+        path = write_case(tmp_path, "badmv.py", f"print(int(memoryview({literal})))\n")
+        got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "badmv"))
+        assert got.returncode != 0, literal
+        assert f"ValueError: invalid literal for int() with base 10: {literal}" in got.stderr, got.stderr
+
+
+def test_int_memoryview_mutable_source_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def main() -> None:",
+            "    source = bytearray(b'12')",
+            "    print(int(memoryview(source)))",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "int_memoryview_mutable.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode != 0
+    assert "memoryview int conversions are lowered for immutable bytes sources" in got.stderr

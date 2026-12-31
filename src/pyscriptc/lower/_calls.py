@@ -297,33 +297,37 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             if name not in {"int", "bytes", "bytearray"}:
                 self._reject_keywords(node)
             arg_nodes = list(node.args)
-            memoryview_copy = False
+            memoryview_bytearray_copy = False
             memoryview_bytes_copy = False
-            if name in {"bytes", "bytearray"} and len(arg_nodes) == 1 and not node.keywords:
+            memoryview_int_input = False
+            if name in {"bytes", "bytearray", "int"} and len(arg_nodes) == 1 and not node.keywords:
                 candidate = arg_nodes[0]
                 if (
                     isinstance(candidate, ast.Call)
                     and isinstance(candidate.func, ast.Name)
                     and candidate.func.id == "memoryview"
                 ):
-                    # `bytes(memoryview(source))` and
-                    # `bytearray(memoryview(source))` copy the contiguous
-                    # input. When the source is immutable bytes and the view
-                    # object is never exposed, those copies erase the
-                    # memoryview constructor itself, which has no user-visible
-                    # effect.
+                    # These chained forms read the contiguous memoryview input
+                    # exactly once. When the source is immutable bytes and the
+                    # view object is never exposed, the bytes and bytearray copy
+                    # constructors and the int parser can erase the memoryview
+                    # constructor itself, which has no user-visible effect.
                     if len(candidate.args) != 1 or candidate.keywords:
+                        noun = "conversions" if name == "int" else "copies"
                         self.fail(
-                            node, "PS2002", f"memoryview {name} copies are lowered for one immutable bytes source"
+                            node, "PS2002", f"memoryview {name} {noun} are lowered for one immutable bytes source"
                         )
                     arg_nodes[0] = candidate.args[0]
-                    memoryview_copy = name == "bytearray"
+                    memoryview_bytearray_copy = name == "bytearray"
                     memoryview_bytes_copy = name == "bytes"
+                    memoryview_int_input = name == "int"
             args = [self._expr(arg) for arg in arg_nodes]
-            if memoryview_copy and _node_type_kind(args[0]) != "bytes":
+            if memoryview_bytearray_copy and _node_type_kind(args[0]) != "bytes":
                 self.fail(node, "PS2002", "memoryview bytearray copies are lowered for immutable bytes sources")
             if memoryview_bytes_copy and _node_type_kind(args[0]) != "bytes":
                 self.fail(node, "PS2002", "memoryview bytes copies are lowered for immutable bytes sources")
+            if memoryview_int_input and _node_type_kind(args[0]) != "bytes":
+                self.fail(node, "PS2002", "memoryview int conversions are lowered for immutable bytes sources")
             if name in {"int", "float"} and len(args) >= 1:
                 args[0] = self._opt_arg_or_type_error(name, args[0], span)
             if name == "int" and node.args and (len(node.args) == 2 or node.keywords):
