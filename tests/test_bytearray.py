@@ -483,6 +483,73 @@ def test_slice_write_splices_in_place(tmp_path: Path) -> None:
     assert _run(tmp_path, "ba_splice.py", SPLICE) == _oracle(SPLICE)
 
 
+SPLICE_LIST = "\n".join(
+    [
+        "def side() -> list[int]:",
+        "    print('side')",
+        "    return [120]",
+        "",
+        "def badside() -> list[int]:",
+        "    print('badside')",
+        "    return [50, 256]",
+        "",
+        "def recv() -> bytearray:",
+        "    print('recv')",
+        "    return bytearray([1, 2, 3])",
+        "",
+        "def low() -> int:",
+        "    print('low')",
+        "    return 1",
+        "",
+        "def high() -> int:",
+        "    print('high')",
+        "    return 3",
+        "",
+        "def main() -> None:",
+        "    empty: list[int] = []",
+        "    ba = bytearray([0, 1, 2, 3, 4, 5])",
+        "    alias = ba",
+        "    ba[1:3] = [9, 8, 7]",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    print(alias[1])",
+        "    print(alias[3])",
+        "    print(alias[6])",
+        "    ba[:0] = range(100, 102)",
+        "    print(len(alias))",
+        "    print(alias[0])",
+        "    print(alias[2])",
+        "    ba[-2:] = side()",
+        "    print(len(alias))",
+        "    print(alias[len(alias) - 1])",
+        "    ba[2:4] = empty",
+        "    print(len(alias))",
+        "    print(alias[2])",
+        "    bad = bytearray([1, 2, 3])",
+        "    vals = [50, 256, 51]",
+        "    try:",
+        "        bad[1:2] = vals",
+        "        print('raise-miss')",
+        "    except ValueError:",
+        "        print('raise-hit')",
+        "    print(len(bad))",
+        "    print(bad[0])",
+        "    print(bad[1])",
+        "    print(bad[2])",
+        "    try:",
+        "        recv()[low() : high()] = badside()",
+        "        print('order-miss')",
+        "    except ValueError:",
+        "        print('order-hit')",
+        "",
+    ]
+)
+
+
+def test_slice_write_int_list_validates_then_splices(tmp_path: Path) -> None:
+    assert _run(tmp_path, "ba_splice_list.py", SPLICE_LIST) == _oracle(SPLICE_LIST)
+
+
 CONTAINS = "\n".join(
     [
         "def main() -> None:",

@@ -309,14 +309,61 @@ class MiscEmitMixin:
                     self.fail(target, "PS2002", "slices are not lowered")
                 value = self._expr(stmt.value)
                 vkind = _node_type_kind(value)
-                if vkind not in {"bytes", "bytearray"}:
+                list_source_pin = None
+                if vkind == "list" and _type_kind(tacc(tacc(value, "type"), "elem")) == "int":
+                    list_source_pin = self._pin(value, self.prelude, span)
+                if vkind not in {"bytes", "bytearray"} and list_source_pin is None:
                     self.fail(stmt, "PS1003", "a bytearray slice assignment takes a bytes or bytearray")
+                container = self._pin(container, self.prelude, span)
                 start, has_start = self._slice_bound(slc.lower, span)
+                start = self._pin_slice_int(start, span)
                 stop, has_stop = self._slice_bound(slc.upper, span)
+                stop = self._pin_slice_int(stop, span)
                 flags = [
                     _const_flag_node(has_start, span),
                     _const_flag_node(has_stop, span),
                 ]
+                if list_source_pin is not None:
+                    # A list[int] source validates into a hidden bytearray
+                    # after the slice bounds evaluate but before the splice.
+                    # That keeps CPython's atomic error behavior: an
+                    # out-of-range byte leaves the receiver untouched even
+                    # when valid elements precede it.
+                    item_name = self._temp("splicev")
+                    temp_name = self._temp("splicetmp")
+                    item = ast.Name(id=item_name, ctx=ast.Load())
+                    temp = ast.Name(id=temp_name, ctx=ast.Load())
+                    statements = [
+                        ast.Assign(
+                            targets=[ast.Name(id=temp_name, ctx=ast.Store())],
+                            value=ast.Call(
+                                func=ast.Name(id="bytearray", ctx=ast.Load()),
+                                args=[ast.Constant(value=0)],
+                                keywords=[],
+                            ),
+                        ),
+                        ast.For(
+                            target=ast.Name(id=item_name, ctx=ast.Store()),
+                            iter=ast.Name(id=tacc(list_source_pin, "id"), ctx=ast.Load()),
+                            body=[
+                                ast.Expr(
+                                    value=ast.Call(
+                                        func=ast.Attribute(value=temp, attr="append", ctx=ast.Load()),
+                                        args=[item],
+                                        keywords=[],
+                                    )
+                                )
+                            ],
+                            orelse=[],
+                            type_comment=None,
+                        ),
+                    ]
+                    for statement in statements:
+                        ast.copy_location(statement, stmt)
+                        ast.fix_missing_locations(statement)
+                        self.prelude.extend(self._stmt(statement))
+                    value = _name(temp_name, self.locals[temp_name], span)
+                    vkind = "bytearray"
                 sym = "ps_seq_splice" if vkind == "bytearray" else "ps_ba_splice_bytes"
                 call = self._abi_call(
                     "builtins",
