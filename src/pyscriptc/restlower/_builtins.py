@@ -558,8 +558,10 @@ def _round(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         return lo._abi_call("builtins", "round", [arg], _t_leaf("int"), "ps_round_i64", span)
     if digits is None:
         raise AssertionError("round ndigits slot is present")
-    if _node_type_kind(arg) != "float":
-        lo.fail(node, "PS1003", "round argument is float")
     if _node_type_kind(digits) != "int":
         lo.fail(node, "PS1003", "round ndigits is int or None")
+    if _node_type_kind(arg) == "int":
+        return lo._abi_call("builtins", "round", [arg, digits], _t_leaf("int"), "ps_round_int_nd", span)
+    if _node_type_kind(arg) != "float":
+        lo.fail(node, "PS1003", "round argument is int or float")
     return lo._abi_call("builtins", "round", [arg, digits], _t_leaf("float"), "ps_round_nd", span)
