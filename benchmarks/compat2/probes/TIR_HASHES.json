@@ -107,7 +107,7 @@
   "builtins.bytearray.decode": "c2f8dc3713cbddf3c767fdaac619226154754d35599fe6294dfdebb57814a26f",
   "builtins.bytearray.endswith": "b08cf261e3933823c88dc2619fe05796cb9319f2c98008ba88b1034cad37b04f",
   "builtins.bytearray.expandtabs": "25643990fc44a5f3f62bb25cd06d4c0eff422075cfe8cd50741ff973379d109c",
-  "builtins.bytearray.extend": "6e7b3f0101cf80436a5e99899af7f826af11cc809df5d4e90095c101a36ef9c5",
+  "builtins.bytearray.extend": "2bc87fc0ffe79051512e265a903cbb008e09a7be49ba83cbd08668503bf4c6e2",
   "builtins.bytearray.find": "14b4a6ea272ccdac8df895e1089e8e60560cbe333e47cc401c9e1306275d71e7",
   "builtins.bytearray.fromhex": "ecc7dd98d21609a1225dc7e702d83e367a7b2df5e114d3872be7657ae8465066",
   "builtins.bytearray.hex": "05b8dd31d830b625ad2fde69008821d0faf7fb417d187301f3c1f0a44923199c",
