@@ -35,6 +35,9 @@ def read_all() -> str:
     return f"{read_x()} {read_sum():.1f} {z2} {two}"
 
 
-print(read_all())
+# The probe lane runs native and oracle in different work directories, and z2
+# embeds os.getcwd(): normalize the cwd away so the comparison tests the call
+# slots rather than the lane harness layout.
+print(read_all().replace(z, "<cwd>"))
 print(z2.startswith(z))
 print(two == 40)
