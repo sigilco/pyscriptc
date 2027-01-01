@@ -602,7 +602,7 @@ class StmtBMixin:
             # The runtime iterator shell carries no user-visible fields:
             # the cursor reads and writes go through the rt accessors the
             # shell type exports, exactly like the restlower drains.
-            from pyscriptc.restlower._iterators import _it_idx, _it_seq, _it_set_idx
+            from pyscriptc.restlower._iterators import _it_idx, _it_seq, _it_set_idx, _it_sink
 
             seq_r = _it_seq(self, itn_n, seq_t, span)
             idx_r = _it_idx(self, itn_n, span)
@@ -641,17 +641,36 @@ class StmtBMixin:
                 dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
                 _mk_span_of(span),
             )
+        user_broke = self.broke_flag
+        own_broke = False
+        if shell and self.break_flag is not None and user_broke is None:
+            user_broke = self._temp("ubrk")
+            tset(self.locals, user_broke, {"kind": "bool"})
+            self.broke_flag = user_broke
+            own_broke = True
         body = self._loop_body(stmt)
+        if own_broke:
+            self.broke_flag = None
         out = [_assign(itn, iterable, span)]
         if fresh:
             inl = self._loop_zero(target, elem, span)
             if inl is not None:
                 out.append(inl)
-        out += self._user_while(
+        loop = self._user_while(
             _compare("<", idx_r, _len_call(seq_r, span), span),
             [*bind, advance, *body],
             span,
         )
+        if own_broke:
+            loop = [_assign(user_broke, _const_bool(False, span), span), *loop]
+        out += loop
+        if shell:
+            sink = _it_sink(self, itn_n, span)
+            if self.break_flag is None:
+                out.append(sink)
+            else:
+                assert user_broke is not None
+                out.append(_if_stmt(_not_bool(user_broke, span), [sink], span))
         return out
 
     def _for_dunder(self, stmt: ast.For, iterable: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:

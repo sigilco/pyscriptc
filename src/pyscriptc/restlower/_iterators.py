@@ -99,6 +99,19 @@ def _it_set_idx(lo: Any, itn: dict[str, Any], val: dict[str, Any], span: dict[st
     return _expr_stmt(call, span)
 
 
+def _it_sink(lo: Any, itn: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+    """Move the cursor to the permanent end state after a failed next attempt.
+
+    CPython's list iterator stays live while it merely reaches the end, so
+    an append before the next attempt is still visible. Once a next attempt
+    has found no element, the iterator sinks and later appends cannot revive
+    it. The maximum index is that sink state: no real sequence length can
+    reach it, and the shell keeps its source reference alive as before.
+    """
+
+    return _it_set_idx(lo, itn, _int((1 << 63) - 1, span), span)
+
+
 def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`it = iter(xs)`: an iterator record {seq, idx} over the source. Eager
     model: dict/str/bytes/file sources materialize first, lists are shared,
@@ -242,7 +255,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             [
                 _if_stmt(
                     _cmp(">=", idx_r, _len_of(seq_r, span), span),
-                    [_raise_stmt("StopIteration", None, span)],
+                    [_it_sink(lo, itn, span), _raise_stmt("StopIteration", None, span)],
                     [],
                     span,
                 ),
@@ -257,7 +270,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         _if_stmt(
             _cmp("<", idx_r, _len_of(seq_r, span), span),
             [_asg(out, item, span), advance],
-            [_asg(out, default, span)],
+            [_it_sink(lo, itn, span), _asg(out, default, span)],
             span,
         )
     )

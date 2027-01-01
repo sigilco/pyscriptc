@@ -261,6 +261,67 @@ def test_stop_iteration_raises_and_catches(tmp_path: Path) -> None:
     )
 
 
+def test_iterator_sinkstate_after_failed_next(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r24_itersink.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    xs: list[int] = [1, 2, 3]",
+                "    it: Iterator[int] = iter(xs)",
+                "    total: int = 0",
+                "    for x in it:",
+                "        total += x",
+                "    xs.append(4)",
+                "    drained: list[int] = list(it)",
+                "    ys: list[int] = [1]",
+                "    yt: Iterator[int] = iter(ys)",
+                "    first: int = next(yt)",
+                "    try:",
+                "        next(yt)",
+                "    except StopIteration:",
+                "        first += 10",
+                "    ys.append(2)",
+                "    revived: list[int] = list(yt)",
+                "    return total + first * 10 + len(drained) * 100 + len(revived) * 1000",
+                "",
+            ]
+        ),
+    )
+
+
+def test_iterator_end_stays_live_before_next_attempt(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r24_iterliveend.py",
+        "\n".join(
+            [
+                "from typing import Iterator",
+                "",
+                "def probe() -> int:",
+                "    xs: list[int] = [1]",
+                "    it: Iterator[int] = iter(xs)",
+                "    first: int = next(it)",
+                "    xs.append(2)",
+                "    rest: list[int] = list(it)",
+                "    ys: list[int] = [1, 2]",
+                "    yt: Iterator[int] = iter(ys)",
+                "    seen: int = 0",
+                "    for x in yt:",
+                "        seen = x",
+                "        break",
+                "    ys.append(3)",
+                "    tail: list[int] = list(yt)",
+                "    return first + len(rest) * 10 + rest[0] + seen * 100 + len(tail) * 1000 + tail[1] * 10000",
+                "",
+            ]
+        ),
+    )
+
+
 def test_iter_of_dict_keys_and_str(tmp_path: Path) -> None:
     _oracle_diff(
         tmp_path,

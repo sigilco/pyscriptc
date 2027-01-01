@@ -2554,8 +2554,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         source = self._expr(node.args[0])
         src_t = tacc(source, "type")
         if _type_kind(src_t) == "iter":
-            # list(it): drain the remaining elements and move the cursor to
-            # the end, like CPython's consuming list(iterator).
+            # list(it): drain the remaining elements; the failed final next
+            # attempt inside the drain sinks the cursor, like CPython.
+            from pyscriptc.restlower._iterators import _it_sink
+
             elem = tacc(src_t, "elem")
             if _type_kind(elem) == "bool":
                 self.fail(node, "PS2002", "list[bool] is not lowered")
@@ -2590,19 +2592,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         ),
                         span,
                     ),
-                    _ir.expr_stmt(
-                        dict_to_node(
-                            self._abi_call(
-                                "builtins",
-                                "iter.set_idx",
-                                [itn, _len_call(seq_r, span)],
-                                _t_leaf("none"),
-                                "ps_iter_set_idx",
-                                span,
-                            )
-                        ),
-                        _mk_span(span),
-                    ),
+                    _it_sink(self, itn, span),
                 ]
             )
             return _name(out, typ, span)
