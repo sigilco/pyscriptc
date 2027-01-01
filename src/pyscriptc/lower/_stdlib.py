@@ -1948,8 +1948,11 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         "str",
                         "int",
                         "float",
+                        "bool",
                     }:
-                        self.fail(stmt, "PS2002", "a module global initializer must be a str, int or float constant")
+                        self.fail(
+                            stmt, "PS2002", "a module global initializer must be a str, int, float or bool constant"
+                        )
                     slot = self.global_slots[target_name]
                     if tget(slot, "type") is None:
                         tset(slot, "type", tacc(value, "type"))
