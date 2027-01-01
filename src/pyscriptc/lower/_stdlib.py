@@ -2088,10 +2088,14 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         value = self._expr(stmt.value)
                     if (
                         tacc(value, "kind") != "const"
-                        or tacc(tacc(value, "type"), "kind") not in {"int", "str"}
+                        or tacc(tacc(value, "type"), "kind") not in {"int", "str", "float", "bool", "bytes"}
                         or not _module_closed(value)
                     ):
-                        self.fail(stmt, "PS2002", "a module global initializer must be a str or int constant")
+                        self.fail(
+                            stmt,
+                            "PS2002",
+                            "a module global initializer must be a str, int, float, bool or bytes constant",
+                        )
                     slot = self.global_slots[target]
                     if tget(slot, "type") is None:
                         tset(slot, "type", tacc(value, "type"))
