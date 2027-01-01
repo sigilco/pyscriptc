@@ -52,3 +52,6 @@ def main() -> int:
     except Exception as broad:
         print("broad", str(broad))
     return 0
+
+
+main()
