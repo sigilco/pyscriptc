@@ -334,19 +334,27 @@ def test_module_instance_rebind_through_global(tmp_path: Path) -> None:
     )
 
 
-def test_annotated_bool_call_fences_honestly(tmp_path: Path) -> None:
-    """A type the slot layer cannot represent fences instead of replaying
-    the constant - the replay would re-run the call at every read."""
-    path = write_case(
+def test_annotated_bool_call_lowers(tmp_path: Path) -> None:
+    """A bool call result is a module slot like the other scalars: bools
+    share the i64 storage class, so the one call result serves every read
+    instead of fencing or replaying the call."""
+    differential(
         tmp_path,
         "boolcall.py",
         "def pick() -> bool:\n    return True\nb: bool = pick()\n\n\n"
         "def read() -> bool:\n    return b\n\n\nprint(read())\n",
     )
-    out = str(tmp_path / "boolcall.bin")
-    got = run_cli("compile", str(path), "--emit", "bin", "-o", out)
-    assert got.returncode != 0
-    assert "global b of bool is not lowered" in got.stderr or "global b of bool is not lowered" in got.stdout
+
+
+def test_annotated_bytes_call_lowers(tmp_path: Path) -> None:
+    """A bytes call result takes the copy-shaped str storage class: bytes
+    are immutable, so the one stored value keeps CPython semantics."""
+    differential(
+        tmp_path,
+        "bytescall.py",
+        'def pick() -> bytes:\n    return b"xy"\nb: bytes = pick()\n\n\n'
+        "def read() -> bytes:\n    return b\n\n\nprint(read())\n",
+    )
 
 
 def test_instance_assign_interleaved_with_script_statements(tmp_path: Path) -> None:
