@@ -11,6 +11,7 @@ from pyscriptc.restlower._iterators import (
     _it_idx,
     _it_seq,
     _it_set_idx,
+    _it_sink,
     _lambda_params,
     _mk_iter,
 )
@@ -71,7 +72,7 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
                     ),
                     span,
                 ),
-                _it_set_idx(lo, itn, _len_of(seq_r, span), span),
+                _it_sink(lo, itn, span),
             ]
         )
         return _nm(name, list_t, span)
@@ -169,7 +170,7 @@ def _islice(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             _if_stmt(
                 _cmp("<=", new_idx, _len_of(seq_r, span), span),
                 [_it_set_idx(lo, itn, new_idx, span)],
-                [_it_set_idx(lo, itn, _len_of(seq_r, span), span)],
+                [_it_sink(lo, itn, span)],
                 span,
             )
         )
@@ -443,7 +444,7 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 _if_stmt(
                     _cmp("<", _nm(i, int_t, span), _nm(n, int_t, span), span),
                     [_it_set_idx(lo, itn, _incr(_it_idx(lo, itn, span), 1, span), span)],
-                    [],
+                    [_it_sink(lo, itn, span)],
                     span,
                 ),
             ]
@@ -529,8 +530,7 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     )
     _fn_restore(lo, saves)
     if itn is not None:
-        seq_full = _it_seq(lo, itn, _t_list(elem), span)
-        lo.prelude.append(_it_set_idx(lo, itn, _len_of(seq_full, span), span))
+        lo.prelude.append(_it_sink(lo, itn, span))
     return _mk_iter(lo, _nm(out, lo.locals[out], span), node, span)
 
 
