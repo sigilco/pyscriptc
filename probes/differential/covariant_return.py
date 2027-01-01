@@ -19,3 +19,6 @@ def main() -> None:
     print(direct.send("b"))
     made = factory()
     print(made.send("c"))
+
+
+main()
