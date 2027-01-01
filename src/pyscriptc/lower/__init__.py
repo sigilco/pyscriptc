@@ -1971,7 +1971,7 @@ class Lowerer(
         if tget(slot, "island"):
             key = _text_ir(self._slot_island_key(name), "str", span)
         # boxed:end
-        if _type_kind(typ) == "str":
+        if _type_kind(typ) in {"str", "bytes"}:
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_str", span)
         if _type_kind(typ) in {"int", "bool"}:
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_i64", span)
@@ -2020,7 +2020,7 @@ class Lowerer(
             )
         # boxed:end
         key = _text_ir(tget(slot, "foreign_key") or self._slot_key(name), "str", span)
-        if _type_kind(typ) == "str":
+        if _type_kind(typ) in {"str", "bytes"}:
             symbol = "ps_global_set_str"
         elif _type_kind(typ) in {"int", "bool"}:
             symbol = "ps_global_set_i64"
