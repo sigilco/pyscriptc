@@ -352,7 +352,7 @@ def test_annotated_bytes_call_lowers(tmp_path: Path) -> None:
     differential(
         tmp_path,
         "bytescall.py",
-        "def pick() -> bytes:\n    return b\"xy\"\nb: bytes = pick()\n\n\n"
+        'def pick() -> bytes:\n    return b"xy"\nb: bytes = pick()\n\n\n'
         "def read() -> bytes:\n    return b\n\n\nprint(read())\n",
     )
 
