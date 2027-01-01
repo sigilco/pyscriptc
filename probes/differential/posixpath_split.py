@@ -20,3 +20,6 @@ def main() -> int:
     print(len(os.path.split("/a/b.txt")))
     print(len((1, 2, 3)))
     return 0
+
+
+main()
