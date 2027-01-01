@@ -2569,6 +2569,64 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             idx_r = self._abi_call("builtins", "iter.idx", [itn], int_t, "ps_iter_idx", span)
             out = self._temp("dr")
             tset(self.locals, out, typ)
+            if _type_kind(elem) == "int":
+                # list[int] and bytearray share the int element lane but
+                # pack their cells differently. Drain through the runtime
+                # layout dispatch so an erased Iterator[int] annotation
+                # cannot reinterpret the source cells.
+                seqp = self._pin(seq_r, self.prelude, span)
+                startp = self._pin(idx_r, self.prelude, span)
+                pos = self._temp("dri")
+                length = self._temp("drl")
+                tset(self.locals, pos, int_t)
+                tset(self.locals, length, int_t)
+                pos_n = _name(pos, int_t, span)
+                seqp_n = _name(tacc(seqp, "id"), seq_t, span)
+                item = self._abi_call("builtins", "iter.int_at", [itn, pos_n], elem, "ps_iter_int_at", span)
+                push = _ir.expr_stmt(
+                    dict_to_node(
+                        _ir.call(
+                            _ir.module_callee("builtins", "list.append"),
+                            [dict_to_node(_name(out, typ, span)), dict_to_node(item)],
+                            _mk_type(_t_leaf("none")),
+                            _mk_span(span),
+                            "ps_list_push",
+                            "",
+                            -1,
+                        )
+                    ),
+                    _mk_span(span),
+                )
+                step = [
+                    push,
+                    _assign(pos, _binary_int("+", pos_n, _const_int(1, span), span), span),
+                ]
+                self.prelude.extend(
+                    [
+                        _assign(out, _ir.list_lit([], _mk_type(typ), _mk_span(span)), span),
+                        _assign(pos, startp, span),
+                        _assign(length, _len_of(seqp_n, int_t, span), span),
+                        _ir.while_stmt(
+                            dict_to_node(_compare("<", pos_n, _name(length, int_t, span), span)),
+                            [dict_to_node(stmt) for stmt in step],
+                            _mk_span(span),
+                        ),
+                        _ir.expr_stmt(
+                            dict_to_node(
+                                self._abi_call(
+                                    "builtins",
+                                    "iter.set_idx",
+                                    [itn, _name(length, int_t, span)],
+                                    _t_leaf("none"),
+                                    "ps_iter_set_idx",
+                                    span,
+                                )
+                            ),
+                            _mk_span(span),
+                        ),
+                    ]
+                )
+                return _name(out, typ, span)
             self.prelude.extend(
                 [
                     _assign(

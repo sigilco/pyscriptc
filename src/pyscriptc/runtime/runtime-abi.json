@@ -2048,6 +2048,23 @@
       },
       "notes": "scalar cursor read; the iterator shell is borrowed"
     },
+    "ps_iter_int_at": {
+      "params": {
+        "it": {
+          "type": "PsIter*",
+          "ownership": "borrowed"
+        },
+        "idx": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "int",
+        "ownership": "plain"
+      },
+      "notes": "reads one int element through the iterator shell; the shell is borrowed and the runtime dispatches list versus bytearray cell packing from the source layout"
+    },
     "ps_iter_new": {
       "params": {
         "seq": {

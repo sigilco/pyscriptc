@@ -416,7 +416,7 @@ class StmtBMixin:
             return self._for_dunder(stmt, iterable, span)
         if kind == "str":
             elem = {"kind": "str"}
-        elif kind == "bytes":
+        elif kind in {"bytes", "bytearray"}:
             elem = {"kind": "int"}
         elif kind == "list":
             elem = tacc(tacc(iterable, "type"), "elem")
@@ -618,7 +618,13 @@ class StmtBMixin:
         else:
             target = stmt.target.id
             fresh = self._bind_loop_target(target, elem, stmt.target)
-        item = _item(seq_r, idx_r, elem, span)
+        if shell and _type_kind(elem) == "int":
+            # The shell's int element may come from either list[int] cells
+            # or bytearray's packed bytes; the runtime helper dispatches on
+            # the source layout instead of trusting the erased static type.
+            item = self._abi_call("builtins", "iter.int_at", [itn_n, idx_r], elem, "ps_iter_int_at", span)
+        else:
+            item = _item(seq_r, idx_r, elem, span)
         if unpack:
             item_t = self._temp("item")
             tset(self.locals, item_t, elem)

@@ -1276,6 +1276,13 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             ba_arg: Dict[str, Any] = args[0]
             return _type_kind(tacc(ba_arg, "type")) == "bytearray" and supported_expr(ba_arg)
         return False
+    if cmodule == "builtins" and mname == "bytearray.clear":
+        # `ba.clear()`: the mutation lands in the borrowed receiver, so no
+        # ownership crosses the boundary and the call produces nothing.
+        if symbol != "ps_ba_clear" or len(args) != 1:
+            return False
+        clear_arg: Dict[str, Any] = args[0]
+        return _type_kind(tacc(clear_arg, "type")) == "bytearray" and supported_expr(clear_arg)
     if cmodule == "builtins" and mname == "bytearray.append":
         # `ba.append(x)` (issue #2477): the receiver pointer and the int
         # value are the slice's own marshalling; the mutation lands in
@@ -1316,7 +1323,8 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         if _type_kind(tacc(expr, "type")) != "iter":
             return False
         it_arg: Dict[str, Any] = args[0]
-        return _is_supported_list(tacc(it_arg, "type")) and supported_expr(it_arg)
+        it_arg_t = tacc(it_arg, "type")
+        return (_is_supported_list(it_arg_t) or _type_kind(it_arg_t) == "bytearray") and supported_expr(it_arg)
     if cmodule == "builtins" and mname in ("iter.seq", "iter.idx"):
         # The accessors borrow the shell: the sequence read answers a
         # borrowed reference the subscript consumer copies or discards,
@@ -1329,6 +1337,20 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         if _type_kind(tacc(acc_arg, "type")) != "iter":
             return False
         return supported_expr(acc_arg)
+    if cmodule == "builtins" and mname == "iter.int_at":
+        # The int element read borrows the shell and its cursor position;
+        # the runtime layout dispatch returns a scalar, so no ownership
+        # crosses the boundary.
+        if symbol != "ps_iter_int_at" or len(args) != 2:
+            return False
+        at_arg: Dict[str, Any] = args[0]
+        at_idx: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(at_arg, "type")) == "iter"
+            and _type_kind(tacc(at_idx, "type")) == "int"
+            and supported_expr(at_arg)
+            and supported_expr(at_idx)
+        )
     if cmodule == "builtins" and mname == "iter.set_idx":
         if symbol != "ps_iter_set_idx" or len(args) != 2:
             return False
@@ -1609,7 +1631,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if not thas(expr, "symbol"):
         return ""
     symbol: str = tacc(expr, "symbol")
-    if cmodule == "builtins" and mname in ("iter", "iter.seq", "iter.idx", "iter.set_idx"):
+    if cmodule == "builtins" and mname in ("iter", "iter.seq", "iter.idx", "iter.int_at", "iter.set_idx"):
         return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol
@@ -1625,7 +1647,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "bytearray":
         return symbol
-    if cmodule == "builtins" and mname == "bytearray.append":
+    if cmodule == "builtins" and mname in ("bytearray.append", "bytearray.clear"):
         return symbol
     if cmodule == "builtins" and mname == "bytearray.setitem":
         return symbol
@@ -1948,8 +1970,9 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
                 return False
         return True
     if kind == "raise":
-        # The raises the slice covers: `range`'s zero-step check and the
-        # optional-cell guards (`AssertionError` bare, `AttributeError`
+        # The raises the slice covers: `range`'s zero-step check, the
+        # iterator cursor exhaustion signal and the optional-cell guards
+        # (`AssertionError` and `StopIteration` bare, `AttributeError`
         # with a str const message — the `_opt_payload` shape). Each ends
         # its block through `ps_raise_code`/`ps_raise_msg`, the way the
         # direct path's `emit_raise` does. The absence reads spell "not
@@ -1957,7 +1980,7 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         # non-raising reraise), spelled as membership tests to keep `Any`
         # out of the locals.
         exc: str = tacc(stmt, "exc")
-        if exc != "ValueError" and exc != "AssertionError" and exc != "AttributeError":
+        if exc not in {"ValueError", "AssertionError", "AttributeError", "StopIteration"}:
             return False
         raw_message: Dict[str, Any] | None = None
         if thas(stmt, "message"):
@@ -2800,10 +2823,11 @@ class _FnLowerer:
             self.emit_while(stmt)
             return
         if kind == "raise":
-            # `range`'s zero-step check and the optional-cell guards: a
-            # bare `ps_raise_code` for ValueError/AssertionError, and
-            # `ps_raise_msg` for AttributeError's str const message, the
-            # direct path's `emit_raise` arms.
+            # `range`'s zero-step check, iterator exhaustion and the
+            # optional-cell guards: a bare `ps_raise_code` for
+            # ValueError/AssertionError/StopIteration, and `ps_raise_msg`
+            # for AttributeError's str const message, the direct path's
+            # `emit_raise` arms.
             exc_name: str = tacc(stmt, "exc")
             exc_code: int = _MIR_EXC[exc_name]
             code = self.builder.const_w(exc_code)

@@ -804,6 +804,19 @@ pub fn ps_iter_idx(it: *PsIter) callconv(.c) i64 {
     return it.idx;
 }
 
+pub fn ps_iter_int_at(it: *PsIter, idx: i64) callconv(.c) i64 {
+    // An int-element iterator can walk either list cells or a bytearray's
+    // packed bytes. The static Iterator[int] type erases that distinction,
+    // so the read dispatches on the source object's layout word.
+    const seq: *ps.PsSeq = @ptrCast(@alignCast(it.seq.?));
+    if (ps.rcLayout(seq.rc) == ps.PS_LAYOUT_BYTEARRAY) {
+        return ps.ps_ba_get(seq, idx);
+    }
+    var out: i64 = 0;
+    ps.ps_seq_get(seq, idx, &out);
+    return out;
+}
+
 pub fn ps_iter_set_idx(it: *PsIter, idx: i64) callconv(.c) void {
     it.idx = idx;
 }
@@ -876,6 +889,7 @@ comptime {
     @export(&ps_iter_new, .{ .name = "ps_iter_new", .visibility = .hidden });
     @export(&ps_iter_seq, .{ .name = "ps_iter_seq", .visibility = .hidden });
     @export(&ps_iter_idx, .{ .name = "ps_iter_idx", .visibility = .hidden });
+    @export(&ps_iter_int_at, .{ .name = "ps_iter_int_at", .visibility = .hidden });
     @export(&ps_iter_set_idx, .{ .name = "ps_iter_set_idx", .visibility = .hidden });
     @export(&ps_iter_release_objects, .{ .name = "ps_iter_release_objects", .visibility = .hidden });
     @export(&ps_iter_release_objects_rebind, .{ .name = "ps_iter_release_objects_rebind", .visibility = .hidden });

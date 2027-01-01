@@ -70,11 +70,14 @@ def _elem_list(lo: Any, node: ast.Call, source: dict[str, Any], span: dict[str, 
 
 
 def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) -> dict[str, Any]:
-    """Wrap a materialized `list[T]` in an iterator record {seq, idx}: the
-    cursor `next()`/`for`/`list()` advance. R24's eager model — the elements
-    are computed up front; the record only tracks position."""
+    """Wrap a sequence in an iterator record {seq, idx}: the cursor
+    `next()`/`for`/`list()` advance. R24's eager model materializes most
+    non-list sources first; a bytearray stays live because mutation before
+    the drain is observable."""
 
-    it_t = lo._iter_type(tacc(_node_type(seq), "elem"), node)
+    seq_t = _node_type(seq)
+    elem = _t_leaf("int") if _type_kind(seq_t) == "bytearray" else tacc(seq_t, "elem")
+    it_t = lo._iter_type(elem, node)
     itn = lo._temp("it")
     tset(lo.locals, itn, it_t)
     # The shell constructor retains the sequence itself, so the iterator
@@ -115,7 +118,7 @@ def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         called = lo._dunder_call(node, source, "__iter__", [], span)
         if called is not None:
             return called
-    if _type_kind(src_t) == "list":
+    if _type_kind(src_t) in {"list", "bytearray"}:
         seq = source
     elif _type_kind(src_t) == "dict":
         key_t = tacc(src_t, "key")
@@ -233,7 +236,14 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     seq_t = _t_list(elem)
     seq_r = _it_seq(lo, itn, seq_t, span)
     idx_r = _it_idx(lo, itn, span)
-    item = _sub(seq_r, idx_r, elem, span)
+    if _type_kind(elem) == "int":
+        # list[int] and bytearray share the int element lane but pack
+        # their cells differently. The runtime read dispatches on the
+        # source object's layout, so an annotation erasing the source
+        # sequence type cannot reinterpret packed bytes as list cells.
+        item = lo._abi_call("builtins", "iter.int_at", [itn, idx_r], elem, "ps_iter_int_at", span)
+    else:
+        item = _sub(seq_r, idx_r, elem, span)
     advance = _it_set_idx(lo, itn, _incr(idx_r, 1, span), span)
     out = lo._temp("nx")
     tset(lo.locals, out, elem)
