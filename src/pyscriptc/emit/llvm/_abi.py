@@ -580,8 +580,43 @@ class AbiMixin(EmitterBase):
 
     # boxed:end
 
+    # boxed:begin
+    def _emit_island_veneers(self) -> None:
+        """The compat veneer carry (issue #2754): one registration call per
+        veneer module, in the dependency order the lowering recorded, so an
+        islanded module's own `from pyscriptc import ...` resolves against
+        the carried facade instead of failing at startup. Every seed path
+        emits these before its seed."""
+        veneers = _opt_record(self.module, "islandVeneers") or {}
+        if not veneers:
+            return
+        # The carry costs the island runtime: a program whose fallback plan
+        # never islands anything must not link libpython for the veneers
+        # alone (the wasm and host-floor lanes compile exactly those). Emit
+        # only when a seed path will actually run.
+        has_seed = bool(_opt_str_or_none(self.module, "islandSource"))
+        has_seed = has_seed or bool(_opt_str_or_none(self.module, "islandGroup"))
+        has_seed = has_seed or bool(_opt_record(self.module, "islandModules"))
+        has_seed = has_seed or bool(_opt_str_or_none(self.module, "islandSeedIndex"))
+        if not has_seed:
+            return
+        self._abi_decl("ps_island_veneer", "void", ["i64", "ptr", "i64", "ptr"])
+        for veneer_name, veneer_source in veneers.items():
+            ndata = veneer_name.encode("utf-8")
+            nsymbol = self.format_global(f"island.veneer.name.{veneer_name}", ndata)
+            sdata = veneer_source.encode("utf-8")
+            ssymbol = self.format_global(f"island.veneer.src.{veneer_name}", sdata)
+            self._call_void(
+                "ps_island_veneer",
+                [f"i64 {len(ndata)}", f"ptr {nsymbol}", f"i64 {len(sdata)}", f"ptr {ssymbol}"],
+            )
+
+    # boxed:end
     def _emit_island_seed_global(self) -> None:
         """The main-prologue seed, when the module plans island definitions."""
+        # boxed:begin
+        self._emit_island_veneers()
+        # boxed:end
         source: str | None = _opt_str_or_none(self.module, "islandSource")
         if source:
             self._emit_island_seed(source)

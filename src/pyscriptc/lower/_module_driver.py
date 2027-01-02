@@ -724,6 +724,21 @@ class ModuleDriverMixin:
                 tset(module, "islandSource", module_plane)
             if island_globals:
                 tset(module, "islandGlobals", island_globals)
+            # Issue #2754: carry the compile-time compat veneers into the
+            # embedded interpreter. An islanded module execs the original
+            # source, and that source can still spell `from pyscriptc import
+            # parse`; embedded CPython ships no `pyscriptc` module, so the
+            # seed died at startup with ModuleNotFoundError. The facade and
+            # its pure-Python veneer modules (the transitive closure is
+            # `_irnode`, `tacc`, `_runtime_model` and `_runtime_db`, all
+            # stdlib-only beyond the closure itself) ride the module record
+            # in dependency order, and the emitter registers them before any
+            # seed runs.
+            from pyscriptc.boxed import veneer_sources
+
+            veneers = veneer_sources()
+            if veneers:
+                tset(module, "islandVeneers", veneers)
             kept_ids = {id(fence) for fence in fences}
             routed = [fence.as_dict() for fence in pre_route_fences if id(fence) not in kept_ids]
             if routed:

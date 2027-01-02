@@ -627,6 +627,11 @@ class FuncsMixin(EmitterBase):
         the bootstrap's finder inflates one module body per import.
         """
 
+        # boxed:begin
+        # Issue #2754: the veneer carry registers before the top-level seed,
+        # the same as the partial seed path.
+        self._emit_island_veneers()
+        # boxed:end
         source: str = _opt_str(self.module, "islandSource")
         if not source:
             raise IRError("an island top level carries no islandSource")
