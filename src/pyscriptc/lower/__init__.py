@@ -966,6 +966,13 @@ class Lowerer(
         db_names = getattr(self, "parse_names", None) or {}
         tree, _added_json = rewrite_db_queries(tree, db_names)
         self.parse_names = db_names
+        # The pool veneer desugars the same way (issue #2751): the rewrite
+        # reads the same binding table and splices the generic composition
+        # once, so the instantiation machinery specializes it per call
+        # site.
+        from pyscriptc.lower._poolmap import rewrite_pool_map
+
+        tree, _added_pool = rewrite_pool_map(tree, db_names)
         return rewrite_compat_imports(tree)
 
     def _ir_name(self, name: str) -> str:

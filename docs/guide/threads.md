@@ -51,6 +51,14 @@ def worker(q: queue.Queue, out: queue.Queue) -> None:
 
 **5. Daemon for background work you do not join.** Process exit joins every alive non-daemon thread first, like CPython: a worker you never join still finishes its current work before the process exits, and one that never finishes blocks exit forever. Threads doing truly unbounded background work should be `daemon=True` so exit does not wait on them.
 
+## Structured worker pools: `pyscriptc.pool_map`
+
+`from pyscriptc import pool_map` is the one spelling in both worlds: under CPython it is ordinary Python in the package, and under pyscriptc the compiler desugars it to the same chunked-worker composition over `threading.Thread`. `pool_map(fn, xs, workers)` applies `fn` to every element of `xs` across `workers` threads and answers the results concatenated in input order.
+
+The ownership boundary is structural, not voluntary. The input list is copied before the workers start, so later caller mutation cannot retroactively change the scheduled work; the snapshot is shallow, so scalar immutable values are the supported safe case and callers must not mutate element objects concurrently. Each worker receives a fresh output slice and error slot; only the worker writes them, and the caller reads them only after `join()`. A worker exception is captured, all workers are joined, and the earliest input-order exception is re-raised by the caller as a `ValueError` carrying the original message: the exception object itself cannot cross the thread boundary in the subset, so its type narrows where CPython re-raises the original object. `workers < 1` raises `ValueError`, and an empty input answers `[]`.
+
+The v1 surface is intentionally scoped to plain function values and list inputs. Mutable shared output collection, worker pools as long-lived objects, and proof-typed sharing remain out of scope.
+
 ## Pitfalls the GIL never taught you
 
 **"It worked under CPython" is not evidence.** The GIL serialized your accidental races at bytecode granularity. Native execution interleaves at machine-instruction granularity on two cores. Anything shared without synchronization is a bug even when it prints the right answer.

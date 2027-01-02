@@ -31,6 +31,9 @@ if _TYPE_CHECKING:
     from pyscriptc._runtime_model import (
         parse as parse,
     )
+    from pyscriptc._runtime_pool import (
+        pool_map as pool_map,
+    )
 
 
 def _resolve_version() -> str:
@@ -68,6 +71,7 @@ _LAZY = {
     "db_execute": "pyscriptc._runtime_db",
     "db_query": "pyscriptc._runtime_db",
     "db_query_one": "pyscriptc._runtime_db",
+    "pool_map": "pyscriptc._runtime_pool",
     "dump": "pyscriptc._runtime_model",
     "parse": "pyscriptc._runtime_model",
 }

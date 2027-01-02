@@ -151,8 +151,13 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
         lo.fail(args_node, "PS2002", "threading.Thread args is a tuple")
     if any(isinstance(elt, ast.Starred) for elt in args_node.elts):
         lo.fail(args_node, "PS2002", "threading.Thread args does not take star unpacking")
-    if len(args_node.elts) > 3:
-        lo.fail(args_node, "PS2002", "threading.Thread args takes at most 3 arguments")
+    if len(args_node.elts) > 8:
+        # The cap is a rollout guard, not a machinery limit: every element
+        # rides the closure env with its own static type either way, so a
+        # wider tuple only asks the env layout for more slots. 8 covers the
+        # structured worker composition of issue #2751 (seven slots) with
+        # one to spare; wider shapes still fence honestly.
+        lo.fail(args_node, "PS2002", "threading.Thread args takes at most 8 arguments")
     fields = [lo._expr(elt) for elt in args_node.elts]
     if _node_type_kind(target) == "func":
         want = tacc(_node_type(target), "params")
