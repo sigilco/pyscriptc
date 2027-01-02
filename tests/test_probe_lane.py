@@ -177,3 +177,50 @@ def test_live_slice_matches_and_reports() -> None:
     assert row.verdict == lane.MATCH
     assert row.native is not None and row.cpython is not None
     assert row.native.stdout == row.cpython.stdout
+
+
+def test_strict_probes_flip_differential_only() -> None:
+    default = lane.semantic_probes()
+    assert all(not p.strict for p in default if p.name.startswith(("differential/", "divergences/")))
+    assert all(p.strict for p in default if p.name.startswith("cpython/"))
+    flipped = lane.semantic_probes(strict_differential=True)
+    differential = [p for p in flipped if p.name.startswith("differential/")]
+    assert differential and all(p.strict for p in differential)
+    divergences = [p for p in flipped if p.name.startswith("divergences/")]
+    assert divergences and all(not p.strict for p in divergences)
+    assert all(p.strict for p in flipped if p.name.startswith("cpython/"))
+
+
+def test_select_programs_threads_strict_probes() -> None:
+    plain = lane.select_programs(lane.LANE_PROBES, "differential/")
+    stricted = lane.select_programs(lane.LANE_PROBES, "differential/", strict_probes=True)
+    assert plain and stricted
+    assert all(not p.strict for p in plain)
+    assert all(p.strict for p in stricted)
+
+
+def test_strict_probes_report_records_the_plane(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    row = lane.LaneRow("b", lane.LANE_PROBES, "b.py", lane.MATCH, "match", "compiled")
+    monkeypatch.setattr(lane, "has_c_toolchain", lambda: True)
+    monkeypatch.setattr(lane, "resolve_oracle", lambda: "python3.14")
+    monkeypatch.setattr(lane, "run_lane", lambda *a, **k: [row])
+    out = tmp_path / "report.json"
+    code = lane.main(["--strict-probes", "--lane", "probes", "--only", "differential/", "--json-out", str(out)])
+    assert code == 0
+    assert json.loads(out.read_text())["strict_probes"] is True
+
+
+def test_compile_program_passes_strict_for_strict_programs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    source = tmp_path / "p.py"
+    source.write_text("print(1)\n")
+    seen: dict[str, list[str]] = {}
+
+    def fake_run(args: list[str], **kwargs: object) -> object:
+        seen["args"] = args
+        return type("R", (), {"returncode": 0, "stderr": b"", "stdout": b""})()
+
+    monkeypatch.setattr(lane.subprocess, "run", fake_run)
+    lane.compile_program(lane.Program("probes/p", lane.LANE_PROBES, source, strict=True), tmp_path / "prog", 1.0)
+    assert "--strict" in seen["args"]
+    lane.compile_program(lane.Program("probes/p", lane.LANE_PROBES, source), tmp_path / "prog", 1.0)
+    assert "--strict" not in seen["args"]

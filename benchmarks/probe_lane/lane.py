@@ -186,7 +186,7 @@ class Program:
     strict: bool = False
 
 
-def semantic_probes() -> list[Program]:
+def semantic_probes(strict_differential: bool = False) -> list[Program]:
     """Every probe source under `probes/`, one construct each.
 
     The three inputs are the lane's semantic corpus: `differential/` holds the
@@ -195,6 +195,12 @@ def semantic_probes() -> list[Program]:
     `cpython/` holds the probes extracted from CPython's own test suite by
     scripts/cpython_corpus_extract.py (#2326). All are plain Python programs,
     so all compile and run the same way.
+
+    `strict_differential` compiles the differential probes with `--strict`,
+    measuring the pure native plane without the island plane absorbing a
+    regression (#2909). The divergence probes never flip: their comparison is
+    against the bytes the ledger recorded in the default mode, so a strict
+    compile would invalidate the recorded row rather than measure anything.
     """
 
     programs: list[Program] = []
@@ -209,6 +215,7 @@ def semantic_probes() -> list[Program]:
                     lane=LANE_PROBES,
                     path=path,
                     kind="program",
+                    strict=strict_differential and subdir == "differential",
                 )
             )
     cpython_dir = PROBES / "cpython"
@@ -936,12 +943,12 @@ def has_c_toolchain() -> bool:
     return resolve_zig() is not None
 
 
-def select_programs(lane: str | None, only: str | None) -> list[Program]:
+def select_programs(lane: str | None, only: str | None, strict_probes: bool = False) -> list[Program]:
     """The programs the lane covers, filtered by lane name and by a substring."""
 
     programs = []
     if lane in (None, "all", LANE_PROBES):
-        programs.extend(semantic_probes())
+        programs.extend(semantic_probes(strict_differential=strict_probes))
     if lane in (None, "all", LANE_CORPUS):
         programs.extend(corpus_programs())
     if only:
@@ -949,7 +956,7 @@ def select_programs(lane: str | None, only: str | None) -> list[Program]:
     return programs
 
 
-def build_report(rows: list[LaneRow], oracle: str, seconds: float) -> dict[str, Any]:
+def build_report(rows: list[LaneRow], oracle: str, seconds: float, strict_probes: bool = False) -> dict[str, Any]:
     """The machine-readable report the nightly publishes as an artifact."""
 
     tally = counts(rows)
@@ -958,6 +965,7 @@ def build_report(rows: list[LaneRow], oracle: str, seconds: float) -> dict[str, 
         "issue": 523,
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "oracle": oracle,
+        "strict_probes": strict_probes,
         "seconds": round(seconds, 3),
         "summary": {
             "programs": len(rows),
@@ -983,6 +991,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path, help="append the markdown summary to this file")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="compile timeout in seconds")
     parser.add_argument("--run-timeout", type=float, default=RUN_TIMEOUT, help="run timeout in seconds")
+    parser.add_argument(
+        "--strict-probes",
+        action="store_true",
+        help="compile the differential probes with --strict, measuring the pure native plane (#2909)",
+    )
     args = parser.parse_args(argv)
 
     if not has_c_toolchain():
@@ -999,13 +1012,13 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    programs = select_programs(args.lane, args.only)
+    programs = select_programs(args.lane, args.only, strict_probes=args.strict_probes)
     if not programs:
         print(f"no programs match lane={args.lane!r} only={args.only!r}", file=sys.stderr)
         return 2
     started = time.monotonic()
     rows = run_lane(programs, oracle, args.timeout, args.run_timeout, ledger=load_ledger())
-    report = build_report(rows, oracle, time.monotonic() - started)
+    report = build_report(rows, oracle, time.monotonic() - started, strict_probes=args.strict_probes)
     if args.json_out is not None:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
