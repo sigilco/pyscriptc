@@ -346,6 +346,7 @@ class ModuleDriverMixin:
         # set, so `_boxed_resolve` sees the same island set the planner
         # would have produced from a body fence.
         self._boxed_functions = list(functions)
+        self._boxed_tree = tree
         self._boxed_resolve(fences)
         # The island top level (issue #613, Decision A): the synthesized
         # entry is the module body, so it is probed like any definition.

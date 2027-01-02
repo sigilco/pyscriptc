@@ -202,10 +202,23 @@ class BoxedResolveMixin:
         # island-to-island call on the same object. One fixpoint: demoting
         # a caller (#674) can make its own native callees need the #620
         # demotion and the other way around.
+        # Issue #2915: a module-level def whose decoration already fences
+        # the signature pass never joins the ordinary function list (the
+        # accept pass excludes it), yet it is exactly the definition whose
+        # decorator list holds the island references (`@audit` over an
+        # island `admin`). Walk every island-planned module def of the
+        # source tree beside the ordinary functions; the demotion rules
+        # are name-based either way.
+        cascade_units: list[Any] = list(self._boxed_functions)
+        seen_units = {fn.name for fn in self._boxed_functions}
+        for stmt in getattr(getattr(self, "_boxed_tree", None), "body", []) or []:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.name not in seen_units:
+                cascade_units.append(stmt)
+                seen_units.add(stmt.name)
         changed = True
         while changed:
             changed = False
-            for fn in self._boxed_functions:
+            for fn in cascade_units:
                 if fn.name not in self.island_fns:
                     continue
                 # Issue #675: a native sibling read as a value (passed as a
