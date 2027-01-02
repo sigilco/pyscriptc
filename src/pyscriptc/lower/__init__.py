@@ -2156,6 +2156,19 @@ class Lowerer(
                 ret,
                 span,
             )
+            # boxed:begin
+            # Issue #2908: an island-routed def's module binding is the
+            # island's own object - the seed runs the real definition,
+            # decorators included (issue #676 planned it there). Emitting
+            # the decoration application native-side would build a closure
+            # cell pointing at a symbol the native records dropped (the
+            # emit_closure KeyError crash), and re-running the decoration
+            # would fork the object identity either way. The slot reads the
+            # island object through the def-handle trampoline instead, the
+            # same adoption a module-level island value already takes.
+            if self.fallback_definitions and (stmt.name in self.island_fns or stmt.name in self._boxed_island):
+                return
+            # boxed:end
             try:
                 for dec in reversed(stmt.decorator_list):
                     value = self._apply_decorator(dec, value, span)
