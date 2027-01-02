@@ -1136,7 +1136,7 @@ jobs:
   report-failure:
     name: open or update nightly-failure issue
     needs: [visible-score, boxed-ledger, embed-acceptance, r0-lane, net-receipt, scaling, baseline]
-    if: ${{ always() && (needs.visible-score.outputs.failed == 'true' || needs.boxed-ledger.outputs.failed == 'true' || needs.embed-acceptance.outputs.failed == 'true' || needs.r0-lane.outputs.failed == 'true' || needs.net-receipt.outputs.failed == 'true' || needs.scaling.outputs.failed == 'true' || needs.baseline.outputs.failed == 'true') }}
+    if: ${{ always() && github.ref == 'refs/heads/master' && (needs.visible-score.outputs.failed == 'true' || needs.boxed-ledger.outputs.failed == 'true' || needs.embed-acceptance.outputs.failed == 'true' || needs.r0-lane.outputs.failed == 'true' || needs.net-receipt.outputs.failed == 'true' || needs.scaling.outputs.failed == 'true' || needs.baseline.outputs.failed == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
