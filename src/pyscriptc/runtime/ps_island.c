@@ -1817,6 +1817,62 @@ static int ps_island_seed(int64_t n, const char *source) {
     return 0;
 }
 
+/* The compat veneer carry (issue #2754): an islanded module execs the
+   original source under embedded CPython, and that source can still spell
+   `from pyscriptc import parse` - the compile-time veneer the native tree
+   erased. Embedded CPython ships no `pyscriptc` module, so the seed would
+   die at startup with ModuleNotFoundError. The compiler embeds the facade
+   and its pure-Python veneer modules as data and registers them here
+   before any seed runs: one real module object in `sys.modules` per
+   veneer name, in dependency order, so the facade's lazy import resolves
+   against the carried copies. A veneer whose exec fails (an optional
+   stdlib piece missing from the host interpreter, the way `_runtime_db`
+   wants sqlite3) drops out of `sys.modules` again: the import then fails
+   at use time exactly the way CPython's own missing module would, never
+   at startup. */
+void ps_island_veneer(int64_t nn, const char *name, int64_t sn, const char *source) {
+    PyObject *name_obj;
+    PyObject *text;
+    PyObject *module;
+    PyObject *result;
+    ps_island_ensure();
+    name_obj = PyUnicode_DecodeUTF8(name, (Py_ssize_t)nn, "strict");
+    if (name_obj == NULL) {
+        ps_island_fail();
+    }
+    module = ps_island_seed_module(PyUnicode_AsUTF8(name_obj));
+    Py_DECREF(name_obj);
+    if (module == NULL) {
+        ps_island_fail();
+    }
+    text = PyUnicode_DecodeUTF8(source, (Py_ssize_t)sn, "strict");
+    if (text == NULL) {
+        Py_DECREF(module);
+        ps_island_fail();
+    }
+    result = PyRun_String(PyUnicode_AsUTF8(text), Py_file_input,
+                          PyModule_GetDict(module), PyModule_GetDict(module));
+    Py_DECREF(text);
+    if (result == NULL) {
+        PyObject *sys;
+        PyObject *modules;
+        PyErr_Clear();
+        sys = PyImport_ImportModule("sys");
+        modules = sys != NULL ? PyObject_GetAttrString(sys, "modules") : NULL;
+        if (modules != NULL) {
+            PyDict_DelItemString(modules, PyModule_GetName(module));
+            Py_DECREF(modules);
+        }
+        Py_XDECREF(sys);
+        Py_DECREF(module);
+        ps_island_done();
+        return;
+    }
+    Py_DECREF(result);
+    Py_DECREF(module);
+    ps_island_done();
+}
+
 void ps_island_fn_seed(int64_t n, const char *source) {
     ps_island_ensure();
     if (ps_island_seed(n, source) < 0) {

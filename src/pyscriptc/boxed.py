@@ -1527,12 +1527,46 @@ def program_island_module(
             "demotedBy": {},
         },
         "islandSource": source,
+        "islandVeneers": veneer_sources(),
         "islandSeedIndex": b64encode(index_blob).decode("ascii"),
         "islandSeedBody": b64encode(body_blob).decode("ascii"),
     }
     if code_cache is not None:
         tset(module, "islandCodeCache", code_cache.hex())
     return module
+
+
+def veneer_sources() -> dict[str, str]:
+    """The compat veneer carry (issue #2754): the facade and its pure-Python
+    veneer modules, in dependency order.
+
+    An islanded module execs the original source under embedded CPython,
+    and that source can still spell `from pyscriptc import parse` - the
+    compile-time veneer the native tree erased. Embedded CPython ships no
+    `pyscriptc` module, so without the carry the seed dies at startup with
+    ModuleNotFoundError. The transitive closure is `_irnode`, `tacc`,
+    `_runtime_model` and `_runtime_db`, all stdlib-only beyond the closure
+    itself; the facade's lazy import resolves against the carried copies
+    the runtime registers before any seed runs.
+    """
+
+    from pathlib import Path
+
+    package_root = Path(__file__).resolve().parent
+    veneer_files = [
+        ("pyscriptc._irnode", package_root / "_irnode.py"),
+        ("pyscriptc.tacc", package_root / "tacc.py"),
+        ("pyscriptc._runtime_model", package_root / "_runtime_model.py"),
+        ("pyscriptc._runtime_db", package_root / "_runtime_db.py"),
+        ("pyscriptc", package_root / "__init__.py"),
+    ]
+    veneers: dict[str, str] = {}
+    for veneer_name, veneer_path in veneer_files:
+        try:
+            veneers[veneer_name] = veneer_path.read_text(encoding="utf-8")
+        except OSError:
+            pass
+    return veneers
 
 
 def unit_needs_island(module: dict[str, Any]) -> bool:
