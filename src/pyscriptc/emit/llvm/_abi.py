@@ -590,6 +590,16 @@ class AbiMixin(EmitterBase):
         veneers = _opt_record(self.module, "islandVeneers") or {}
         if not veneers:
             return
+        # The carry costs the island runtime: a program whose fallback plan
+        # never islands anything must not link libpython for the veneers
+        # alone (the wasm and host-floor lanes compile exactly those). Emit
+        # only when a seed path will actually run.
+        has_seed = bool(_opt_str_or_none(self.module, "islandSource"))
+        has_seed = has_seed or bool(_opt_str_or_none(self.module, "islandGroup"))
+        has_seed = has_seed or bool(_opt_record(self.module, "islandModules"))
+        has_seed = has_seed or bool(_opt_str_or_none(self.module, "islandSeedIndex"))
+        if not has_seed:
+            return
         self._abi_decl("ps_island_veneer", "void", ["i64", "ptr", "i64", "ptr"])
         for veneer_name, veneer_source in veneers.items():
             ndata = veneer_name.encode("utf-8")
