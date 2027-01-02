@@ -897,6 +897,29 @@ class ExprMixin(ExprCompareMixin):
             self.fail(node, "PS2002", f"class {node.id} is not a value")
         if node.id in self.sigs:
             if node.id in self.generic_fns:
+                # A generic taken as a value inside an instantiated copy
+                # resolves through the copy's own substitution (issue #2751):
+                # the worker composition hands its generic worker to
+                # threading.Thread inside the generic pool, and once the
+                # pool instantiates, the worker's TypeVars are concrete.
+                # Queue the matching instantiation and reference it exactly
+                # the way a plain function value is referenced; a reference
+                # outside any instantiation, or one the substitution leaves
+                # open, keeps the honest fence.
+                params, ret = self.sigs[node.id]
+                from pyscriptc.lower._core import _sig_typevars
+
+                tvars = _sig_typevars([*(tacc(param, "type") for param in params), ret])
+                subst = getattr(self, "tv_subst", None) or {}
+                if tvars and all(tv in subst for tv in tvars):
+                    mapping = {tv: subst[tv] for tv in tvars}
+                    emit = self._fn_instance(node, node.id, params, ret, mapping)
+                    ftype = {
+                        "kind": "func",
+                        "params": [self._subst(tacc(param, "type"), mapping, node) for param in params],
+                        "return": self._subst(ret, mapping, node),
+                    }
+                    return _closure_node(self._ir_name(emit), ftype, span)
                 self.fail(node, "PS2002", f"{node.id} is generic and is not a value")
             # boxed:begin
             # The boxed tier (issue #612, Decision E): no cross-seam
