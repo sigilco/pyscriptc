@@ -1,6 +1,6 @@
 # Real script report
 
-Generated 2026-12-25 by the measurement tool.
+Generated 2027-01-02 by the measurement tool.
 
 Command: `uv run python -m benchmarks.real_scripts.measure --markdown benchmarks/real_scripts/REPORT.md`.
 
