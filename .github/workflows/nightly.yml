@@ -754,6 +754,26 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY" \
             | tee nightly/probe-lane.txt
 
+      # Strict variant (#2909): the differential probes again with --strict,
+      # measuring the pure native plane the default-mode lane cannot see
+      # because the island plane absorbs a regression. Report-only like the
+      # main lane. The divergence probes stay out: their comparison is
+      # against the bytes the ledger recorded in the default mode, and the
+      # cpython probes already compile strict in the main lane.
+      - name: Strict differential probe lane
+        id: strict_lane
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p nightly
+          uv run python -m benchmarks.probe_lane.lane \
+            --strict-probes \
+            --lane probes \
+            --only differential/ \
+            --json-out nightly/probe-lane-strict.json \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            | tee nightly/probe-lane-strict.txt
+
       - uses: actions/upload-artifact@v6
         if: always()
         with:
