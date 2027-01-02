@@ -45,6 +45,7 @@ from pyscriptc.emit._ir import (
     _spec_bound,
     _spec_params,
     _spec_return,
+    _str_map,
     _thread_closure,
     _thread_size,
     _type_of,
@@ -402,6 +403,30 @@ class AbiMixin(EmitterBase):
         return self._load_island_result(out, want)
 
     # boxed:begin
+    def _emit_island_writeback(self) -> None:
+        """Re-sync island-mutated scalar globals into the native slots (issue #2901).
+
+        An island function that mutates a module global writes the island
+        namespace; the native slot native readers use never sees it. After
+        every trampoline invocation the writeback re-reads each mutable
+        scalar global out of the island namespace into the program's own
+        slot, so native readers observe the mutation. The set is empty for
+        programs without island global mutations, which emit nothing here.
+        """
+        writeback: dict[str, str] = _str_map(self.module, "islandWriteback")
+        if not writeback:
+            return
+        self._ensure_arg_type()
+        for name, spec in writeback.items():
+            want, _, pad = str(spec).partition(":")
+            data: bytes = name.encode("utf-8")
+            symbol: str = self.format_global(f"island.wb.{name}", data)
+            self._abi_decl("ps_island_writeback_global", "void", ["i64", "ptr", "i32", "i32"])
+            self._call_void(
+                "ps_island_writeback_global",
+                [f"i64 {len(data)}", f"ptr {symbol}", f"i32 {want}", f"i32 {pad or 0}"],
+            )
+
     def _emit_island_fn_call(self, expr: dict[str, Any], values: list[str]) -> str:
         """One call into the boxed island namespace (issue #612).
 
@@ -460,13 +485,15 @@ class AbiMixin(EmitterBase):
                         f"ptr {out}",
                     ],
                 )
-                return self._load_island_result(out, want)
+                result = self._load_island_result(out, want)
+                self._emit_island_writeback()
+                return result
             self._abi_decl(
                 "ps_island_mod_fn_invoke",
                 "ptr",
                 ["i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr"],
             )
-            return self._call_ret(
+            result_ptr = self._call_ret(
                 "ptr",
                 "ps_island_mod_fn_invoke",
                 [
@@ -480,6 +507,8 @@ class AbiMixin(EmitterBase):
                     f"ptr {kw_ptr}",
                 ],
             )
+            self._emit_island_writeback()
+            return result_ptr
         want = _opt_record(fn, "want")
         if want is not None:
             code = self._island_code(want)
@@ -504,13 +533,17 @@ class AbiMixin(EmitterBase):
                     f"ptr {out}",
                 ],
             )
-            return self._load_island_result(out, want)
+            result = self._load_island_result(out, want)
+            self._emit_island_writeback()
+            return result
         self._abi_decl("ps_island_fn_invoke", "ptr", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
-        return self._call_ret(
+        result_ptr = self._call_ret(
             "ptr",
             "ps_island_fn_invoke",
             [f"i64 {size}", f"ptr {symbol}", f"i64 {npos}", f"ptr {pos_ptr}", f"i64 {nkw}", f"ptr {kw_ptr}"],
         )
+        self._emit_island_writeback()
+        return result_ptr
 
     def _emit_island_getitem(self, expr: dict[str, Any], values: list[str]) -> str:
         """One subscript into an island handle: `island_getitem(handle, key, want, &out)`."""

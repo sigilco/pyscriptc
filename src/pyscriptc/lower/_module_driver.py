@@ -724,6 +724,44 @@ class ModuleDriverMixin:
                 tset(module, "islandSource", module_plane)
             if island_globals:
                 tset(module, "islandGlobals", island_globals)
+            # Issue #2901: the writeback set. An island function that mutates
+            # a module global writes the island namespace, and the native
+            # slot the native readers use never sees it - the silent stale
+            # read the one-directional seam documented. Scan the island
+            # definitions for `global` mutations of scalar module slots and
+            # record them; the emitter re-syncs each one after every island
+            # trampoline invocation. Names resolve against the source tree
+            # rather than the ordinary function list because a def whose
+            # decoration fences the signature pass never joins that list
+            # (issue #2915) yet rides the island either way.
+            writeback: dict[str, str] = {}
+            mutated: set[str] = set()
+            for stmt in tree.body:
+                if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if stmt.name not in island:
+                    continue
+                for child in ast.walk(stmt):
+                    if isinstance(child, ast.Global):
+                        mutated.update(child.names)
+            for gname in sorted(mutated):
+                slot = self.global_slots.get(gname)
+                if slot is None:
+                    continue
+                gtyp = tget(slot, "type")
+                if not isinstance(gtyp, dict) or tget(gtyp, "island") or tget(gtyp, "optional"):
+                    continue
+                kind = _type_kind(gtyp)
+                if kind == "list":
+                    try:
+                        pad = self._boxed_island_pad_code(tacc(gtyp, "elem") if tget(gtyp, "elem") is not None else {})
+                    except Exception:
+                        continue
+                    writeback[gname] = f"5:{pad}"
+                elif kind in {"int", "float", "str", "bool", "bytes"}:
+                    writeback[gname] = str({"int": 1, "float": 2, "str": 3, "bool": 4, "bytes": 6}[kind])
+            if writeback and not top_level_island:
+                tset(module, "islandWriteback", writeback)
             kept_ids = {id(fence) for fence in fences}
             routed = [fence.as_dict() for fence in pre_route_fences if id(fence) not in kept_ids]
             if routed:
