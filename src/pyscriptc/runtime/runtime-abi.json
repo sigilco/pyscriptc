@@ -4108,6 +4108,31 @@
       },
       "notes": "copies one annotated island global into the native process-global slot; the name is borrowed and no island reference escapes"
     },
+    "ps_island_veneer": {
+      "params": {
+        "nn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "sn": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "source": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "registers one carried compat veneer module in the embedded interpreter's sys.modules before the seeds run; the name and source are borrowed and no island reference escapes"
+    },
     "ps_sum_f64": {
       "params": {
         "seq": {
