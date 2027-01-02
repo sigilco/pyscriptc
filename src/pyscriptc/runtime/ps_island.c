@@ -33,6 +33,7 @@ PsSeq *ps_argv_get(void);
    once-unboxed shadow values into them (issue #613). */
 void ps_global_set_str(int64_t nn, const char *name, int64_t vn, const char *val);
 void ps_global_set_i64(int64_t n, const char *name, int64_t value);
+void ps_global_set_f64(int64_t n, const char *name, double value);
 void ps_global_set_ptr(int64_t n, const char *name, void *value);
 
 /* The GIL: Py_InitializeEx leaves the calling thread holding it, so every
@@ -2397,6 +2398,62 @@ void ps_island_top_global(int64_t n, const char *name, int32_t want, int32_t pad
             ps_global_set_ptr((int64_t)strlen(full), full, (void *)(uintptr_t)arg.i);
             break;
         }
+    }
+    ps_island_done();
+}
+
+/* The writeback half of the two-way seam (issue #2901): an island function
+   that mutates a module global writes the island namespace, and nothing
+   native-side sees it. After each trampoline invocation the emitter calls
+   here once per mutable scalar global, so the native slot native readers
+   use picks up the island value. Same read and unmarshal path as
+   ps_island_top_global, but the slot name is the program's own - the
+   Stage-2 shape's native module init owns that slot. */
+void ps_island_writeback_global(int64_t n, const char *name, int32_t want, int32_t pad) {
+    PyObject *name_obj;
+    PyObject *value;
+    PsArg arg;
+    memset(&arg, 0, sizeof(arg));
+    ps_island_ensure();
+    if (ps_island_ns == NULL) {
+        ps_island_done();
+        return;
+    }
+    name_obj = PyUnicode_DecodeUTF8(name, (Py_ssize_t)n, "strict");
+    if (name_obj == NULL) {
+        ps_island_fail();
+    }
+    value = PyDict_GetItemWithError(ps_island_ns, name_obj);
+    Py_DECREF(name_obj);
+    if (value == NULL) {
+        /* An island function can run before the name binds (a mutation of
+           a global the top level has not reached yet, or a del). The native
+           slot keeps its value either way; the read that matters is the
+           one after the mutation. */
+        PyErr_Clear();
+        ps_island_done();
+        return;
+    }
+    Py_INCREF(value);
+    ps_island_set_arg(value, want, pad, &arg);
+    Py_DECREF(value);
+    switch (want) {
+    case 1: /* int */
+        ps_global_set_i64(n, name, arg.i);
+        break;
+    case 2: /* float */
+        ps_global_set_f64(n, name, arg.f);
+        break;
+    case 4: /* bool */
+        ps_global_set_i64(n, name, arg.i ? 1 : 0);
+        break;
+    case 3: /* str */
+    case 6: /* bytes */
+        ps_global_set_str(n, name, arg.b.len, (const char *)arg.b.data);
+        break;
+    default: /* list of scalars: crosses as the seq pointer */
+        ps_global_set_ptr(n, name, (void *)(uintptr_t)arg.i);
+        break;
     }
     ps_island_done();
 }

@@ -4108,6 +4108,31 @@
       },
       "notes": "copies one annotated island global into the native process-global slot; the name is borrowed and no island reference escapes"
     },
+    "ps_island_writeback_global": {
+      "params": {
+        "n": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "name": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "want": {
+          "type": "int32_t",
+          "ownership": "plain"
+        },
+        "pad": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies one island-mutated global back into the program's own native slot after an island call; the name is borrowed and no island reference escapes"
+    },
     "ps_sum_f64": {
       "params": {
         "seq": {
